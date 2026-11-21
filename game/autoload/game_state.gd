@@ -95,11 +95,22 @@ func _request(action: String, args: Array) -> void:
 func _advance_phase() -> void:
 	match s.phase:
 		"summary":
-			s.phase = "night"
+			StoreRules.night_start(s, 0)
 			_emit("night_start", {"day": s.day})
-		"night":
+		"dawn":
 			StoreRules.next_day(s)
 			_emit("day_start", {"day": s.day})
+
+
+## Host helpers for systems that change state outside a request (night director, timers).
+func touch() -> void:
+	_dirty = true
+
+
+func host_event(name: String, data: Dictionary) -> void:
+	if is_host():
+		_dirty = true
+		_emit(name, data)
 
 
 func _emit(name: String, data: Dictionary) -> void:

@@ -43,7 +43,7 @@ func show_menu(message := "") -> void:
 
 func show_game(status: String) -> void:
 	_menu.visible = false
-	_ingame.visible = true
+	_ingame.visible = false
 	_reticle.visible = true
 	_ingame.text = status + "\n[Esc] leave"
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -51,7 +51,6 @@ func show_game(status: String) -> void:
 
 func set_reticle(on: bool) -> void:
 	_reticle.visible = on and not _menu.visible
-	_ingame.visible = on and not _menu.visible
 	if not on:
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN

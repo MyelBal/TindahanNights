@@ -13,6 +13,8 @@ const MODEL_SCALE := 1.25
 @export var net_pos := Vector3.ZERO
 @export var aim_yaw := 0.0
 @export var moving := false
+@export var hp := 100
+@export var downed := false
 ## "him" or "her". Set by the owning peer from its menu choice; synced so both see the same look.
 @export var look_id := "":
 	set(v):
@@ -29,6 +31,12 @@ const LOOK_SENS := 0.0025
 const INTERACT_LAYER := 256  # same as StoreInterior.INTERACT_LAYER
 
 signal hovered_changed(kind: String, pid: String)
+signal hurt(amount: int)
+
+const HP_MAX := 100
+const REVIVE_SEC := 1.5
+const REVIVE_RANGE := 1.8
+const SOLO_REVIVE_SEC := 6.0
 
 var bot := false  # automated input for tests
 ## First-person (store) vs third-person (night). Set by the world on phase changes.
@@ -38,6 +46,10 @@ var locked := false
 var fps_cam: Camera3D
 var hovered_kind := ""
 var hovered_pid := ""
+var revive_progress := 0.0  # 0..1 while holding F next to a downed partner
+var _since_hurt := 99.0
+var _down_t := 0.0
+var _flash := 0.0
 var _look_yaw := 0.0
 var _look_pitch := 0.0
 var _cooldown := 0.0
@@ -91,6 +103,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		global_position = global_position.lerp(net_pos, 1.0 - exp(-REMOTE_SMOOTH * delta))
 	_animate(delta)
+	if _flash > 0.0 or downed:
+		_flash = maxf(0.0, _flash - delta)
+		_set_flash(_flash / 0.15 * 0.8)
 
 
 ## Switch view mode. `face_yaw` = where to look when entering first person.
@@ -176,10 +191,66 @@ func _update_hover() -> void:
 		hovered_changed.emit(kind, pid)
 
 
+## Host calls this (from creatures); the owning peer applies it.
+func apply_damage(dmg: int) -> void:
+	if multiplayer.is_server():
+		_hurt.rpc_id(name.to_int(), dmg)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _hurt(dmg: int) -> void:
+	if not is_multiplayer_authority() or downed or fps:
+		return
+	hp = maxi(0, hp - dmg)
+	_since_hurt = 0.0
+	hurt.emit(dmg)
+	_show_hurt.rpc()
+	if hp == 0:
+		downed = true
+		_down_t = 0.0
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _revive() -> void:
+	if is_multiplayer_authority() and downed:
+		downed = false
+		hp = HP_MAX / 2
+
+
+@rpc("any_peer", "call_local", "unreliable")
+func _show_hurt() -> void:
+	_flash = 0.15
+
+
+func _partner_downed_near() -> Player:
+	for p in get_parent().get_children():
+		if p != self and p is Player and p.downed and p.global_position.distance_to(global_position) < REVIVE_RANGE:
+			return p
+	return null
+
+
 func _local_control(delta: float) -> void:
 	if fps:
 		_fps_control(delta)
 		return
+	_since_hurt += delta
+	if downed:
+		velocity = Vector3.ZERO
+		moving = false
+		_down_t += delta
+		if get_parent().get_child_count() == 1 and _down_t >= SOLO_REVIVE_SEC:
+			_revive()
+		return
+	if _since_hurt > 5.0 and hp < HP_MAX:
+		hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
+	var partner := _partner_downed_near()
+	if partner and Input.is_action_pressed("interact"):
+		revive_progress += delta / REVIVE_SEC
+		if revive_progress >= 1.0:
+			revive_progress = 0.0
+			partner._revive.rpc_id(partner.name.to_int())
+	else:
+		revive_progress = 0.0
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if bot:
 		input = Vector2(cos(_t * 0.8), sin(_t * 0.8)) * 0.7
@@ -194,7 +265,7 @@ func _local_control(delta: float) -> void:
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
 	_cooldown -= delta
-	var wants_shoot := Input.is_action_pressed("shoot") or bot
+	var wants_shoot := (Input.is_action_pressed("shoot") or bot) and not locked
 	if wants_shoot and _cooldown <= 0.0:
 		_cooldown = SHOOT_COOLDOWN
 		var origin := global_position + Vector3(0, 1.0, 0) + _aim * 0.7
@@ -217,7 +288,15 @@ func _rebuild_model() -> void:
 	_model = CharacterBuilder.build(look_id if look_id != "" else "him")
 	_model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(_model)
+	_model.visible = not (fps and is_multiplayer_authority())
 	_model.rotation.y = aim_yaw
+
+
+func _set_flash(v: float) -> void:
+	if _model == null:
+		return
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).set_instance_shader_parameter("flash", v)
 
 
 ## Procedural animation: walk cycle, idle breathing, aiming arm with recoil.
@@ -228,7 +307,13 @@ func _animate(delta: float) -> void:
 	_phase += delta * 11.0 * _walk
 	_recoil = move_toward(_recoil, 0.0, delta * 9.0)
 	var s := sin(_phase)
+	var gs := get_tree().root.get_node_or_null("GameState")
+	var store_hours: bool = gs != null and gs.s.phase in ["day", "summary"]
+	var gun := _model.get_node_or_null("Torso/ArmR/Gun") as Node3D
+	if gun:
+		gun.visible = not store_hours
 	_model.rotation.y = lerp_angle(_model.rotation.y, aim_yaw, 1.0 - exp(-20.0 * delta))
+	_model.rotation.x = lerpf(_model.rotation.x, -PI * 0.45 if downed else 0.0, 1.0 - exp(-8.0 * delta))
 	_model.position.y = absf(s) * 0.06 * _walk
 	var torso := _model.get_node("Torso") as Node3D
 	torso.rotation.x = 0.1 * _walk - 0.06 * _recoil
@@ -240,7 +325,7 @@ func _animate(delta: float) -> void:
 	arm_l.rotation.x = -s * 0.55 * _walk + sin(_t * 2.2) * 0.04
 	arm_l.rotation.z = -0.08
 	var arm_r := torso.get_node("ArmR") as Node3D
-	arm_r.rotation.x = -PI * 0.5 - 0.35 * _recoil
+	arm_r.rotation.x = (-PI * 0.5 - 0.35 * _recoil) if not store_hours else (s * 0.55 * _walk)
 	arm_r.position.z = -0.06 * _recoil
 	var head := torso.get_node("Head") as Node3D
 	head.rotation.z = -s * 0.05 * _walk
@@ -249,9 +334,17 @@ func _animate(delta: float) -> void:
 
 func _update_aim() -> void:
 	if bot:
-		var dummy := get_tree().current_scene.get_node_or_null("Dummy") as Node3D
-		if dummy:
-			_aim = PlayerMotion.aim_direction(global_position, dummy.global_position, _aim)
+		var target := get_tree().current_scene.get_node_or_null("Dummy") as Node3D
+		var best := 1e9
+		var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+		if enemies:
+			for e: Node3D in enemies.get_children():
+				var d := e.global_position.distance_to(global_position)
+				if d < best and e.visible:
+					best = d
+					target = e
+		if target:
+			_aim = PlayerMotion.aim_direction(global_position, target.global_position, _aim)
 		return
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:

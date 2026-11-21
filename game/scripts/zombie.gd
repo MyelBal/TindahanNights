@@ -14,7 +14,7 @@ enum State { WALK, ATTACK, DEAD }
 ## reach (attack range multiplier on ATTACK_RANGE; bigger bodies reach further).
 const STATS := {
 	"walker": {"hp": 40, "speed": 2.2, "dmg": 8, "scale": 1.0, "knock": 1.0, "reach": 1.0},
-	"runner": {"hp": 25, "speed": 4.2, "dmg": 6, "scale": 0.92, "knock": 1.3, "reach": 1.0},
+	"runner": {"hp": 25, "speed": 4.2, "dmg": 6, "scale": 0.8, "knock": 1.3, "reach": 1.0},
 	"brute": {"hp": 160, "speed": 1.4, "dmg": 20, "scale": 1.45, "knock": 0.35, "reach": 1.25},
 	"boss": {"hp": 1200, "speed": 1.8, "dmg": 30, "scale": 2.6, "knock": 0.05, "reach": 1.8},
 }
@@ -63,7 +63,7 @@ var _arm_l: Node3D
 var _arm_r: Node3D
 var _leg_l: Node3D
 var _leg_r: Node3D
-var _mats: Array = []  # [[StandardMaterial3D, base Color], ...] for the hit flash
+var _mats: Array = []  # MeshInstance3D parts; hit flash via the voxel shader's `flash` instance uniform
 
 
 # --- Pure helpers (tested) ---------------------------------------------------------
@@ -181,7 +181,7 @@ func _player_nodes() -> Array[Node3D]:
 	if root == null:
 		return out
 	for c in root.get_children():
-		if c is Node3D and c.visible:
+		if c is Node3D and c.visible and not c.get("downed"):
 			out.append(c)
 	return out
 
@@ -264,81 +264,30 @@ func _animate(delta: float) -> void:
 	if _flash > 0.0:
 		_flash -= delta
 		var w := clampf(_flash / FLASH_SEC, 0.0, 1.0)
-		for m in _mats:
-			m[0].albedo_color = m[1].lerp(Color.WHITE, w * 0.85)
+		for mi: MeshInstance3D in _mats:
+			mi.set_instance_shader_parameter("flash", w * 0.85)
 		_model.scale = Vector3(sc * (1.0 + w * 0.18), sc * (1.0 - w * 0.12), sc * (1.0 + w * 0.18))
 		if _flash <= 0.0:
-			for m in _mats:
-				m[0].albedo_color = m[1]
+			for mi: MeshInstance3D in _mats:
+				mi.set_instance_shader_parameter("flash", 0.0)
 	else:
 		_model.scale = Vector3.ONE * sc
 
 
 func _build_model() -> void:
-	var big := type == "brute" or type == "boss"
-	var shirt: Color = SHIRTS.get(type, SHIRTS["walker"])
-	var eye := BOSS_EYE if type == "boss" else EYE
-	_model = Node3D.new()
-	_model.name = "Model"
+	# Filipino folklore look (walker = Aswang, runner = Tiyanak, brute = Kapre, boss = Tikbalang).
+	var r := FolkloreModels.build(type)
+	_model = r.model
 	add_child(_model)
-
-	# Legs pivot at the hip.
-	_leg_l = _pivot(_model, Vector3(-0.15, 0.5, 0))
-	_leg_r = _pivot(_model, Vector3(0.15, 0.5, 0))
-	for leg in [_leg_l, _leg_r]:
-		Player._box(leg, Vector3(0.22, 0.38, 0.25), Vector3(0, -0.19, 0), PANTS)
-		Player._box(leg, Vector3(0.2, 0.12, 0.22), Vector3(0, -0.44, 0), SKIN_DARK)  # bare shin
-	if type == "runner":  # torn shorts: more shin showing
-		Player._box(_leg_l, Vector3(0.21, 0.2, 0.23), Vector3(0, -0.3, 0.005), SKIN)
-
-	# Upper body pivots at the hip so it can hunch and lurch.
-	_body = _pivot(_model, Vector3(0, 0.5, 0))
-	var torso_w := 0.72 if big else 0.6
-	Player._box(_body, Vector3(torso_w, 0.6, 0.34), Vector3(0, 0.3, 0), shirt)
-	# Torn clothes: skin patches through holes, ragged hem, a dangling strip.
-	Player._box(_body, Vector3(0.16, 0.14, 0.02), Vector3(0.12, 0.38, 0.175), SKIN)
-	Player._box(_body, Vector3(0.1, 0.1, 0.02), Vector3(-0.16, 0.18, 0.175), SKIN_DARK)
-	Player._box(_body, Vector3(0.12, 0.12, 0.02), Vector3(-0.1, 0.44, -0.175), SKIN)
-	Player._box(_body, Vector3(0.14, 0.1, 0.35), Vector3(-0.18, -0.03, 0), shirt.darkened(0.2))
-	Player._box(_body, Vector3(0.1, 0.16, 0.35), Vector3(0.2, -0.06, 0), shirt.darkened(0.2))
-	Player._box(_body, Vector3(0.06, 0.2, 0.03), Vector3(0.05, -0.08, 0.17), shirt.darkened(0.35))
-	if big:  # shoulder lumps
-		Player._box(_body, Vector3(0.24, 0.2, 0.36), Vector3(-0.42, 0.52, 0), shirt.darkened(0.1))
-		Player._box(_body, Vector3(0.24, 0.2, 0.36), Vector3(0.42, 0.52, 0), shirt.darkened(0.1))
-
-	# Arms pivot at the shoulder and reach forward (+Z).
-	var arm_x := 0.46 if big else 0.4
-	_arm_l = _pivot(_body, Vector3(-arm_x, 0.52, 0))
-	_arm_r = _pivot(_body, Vector3(arm_x, 0.52, 0))
-	for arm in [_arm_l, _arm_r]:
-		Player._box(arm, Vector3(0.19, 0.22, 0.21), Vector3(0, -0.1, 0), shirt.darkened(0.1))  # torn sleeve
-		Player._box(arm, Vector3(0.16, 0.34, 0.18), Vector3(0, -0.36, 0), SKIN)
-		Player._box(arm, Vector3(0.17, 0.08, 0.19), Vector3(0, -0.56, 0), SKIN_DARK)  # knuckles
+	_body = r.body
+	_head = r.head
+	_arm_l = r.arm_l
+	_arm_r = r.arm_r
+	_leg_l = r.leg_l
+	_leg_r = r.leg_r
+	_mats = r.meshes
 	_arm_l.rotation.x = -1.35
 	_arm_r.rotation.x = -1.25
-
-	# Big cute head with glowing eyes, stitched mouth and a bandage.
-	_head = _pivot(_body, Vector3(0, 0.62, 0.02))
-	Player._box(_head, Vector3(0.54, 0.5, 0.5), Vector3(0, 0.25, 0), SKIN)
-	Player._box(_head, Vector3(0.56, 0.1, 0.52), Vector3(0, 0.46, 0), SKIN_DARK)  # scalp shadow
-	Player._box(_head, Vector3(0.14, 0.12, 0.03), Vector3(-0.12, 0.28, 0.255), Color("1b1f16"))
-	Player._box(_head, Vector3(0.14, 0.12, 0.03), Vector3(0.12, 0.25, 0.255), Color("1b1f16"))
-	_glow(Player._box(_head, Vector3(0.08, 0.07, 0.03), Vector3(-0.12, 0.28, 0.27), eye), eye)
-	_glow(Player._box(_head, Vector3(0.08, 0.07, 0.03), Vector3(0.12, 0.25, 0.27), eye), eye)
-	Player._box(_head, Vector3(0.24, 0.05, 0.03), Vector3(0, 0.1, 0.255), Color("2a1f1f"))  # mouth
-	Player._box(_head, Vector3(0.04, 0.05, 0.03), Vector3(-0.05, 0.075, 0.265), Color("efe8d0"))  # tooth
-	Player._box(_head, Vector3(0.04, 0.05, 0.03), Vector3(0.06, 0.125, 0.265), Color("efe8d0"))
-	var bandage := Player._box(_head, Vector3(0.58, 0.08, 0.2), Vector3(0, 0.4, 0.17), Color("e7dcc4"))
-	bandage.rotation.z = 0.25
-	if type == "boss":
-		var gold := Color("e8c547")
-		Player._box(_head, Vector3(0.5, 0.1, 0.5), Vector3(0, 0.55, 0), gold)
-		for x in [-0.18, 0.0, 0.18]:
-			Player._box(_head, Vector3(0.1, 0.14, 0.1), Vector3(x, 0.66, 0.2), gold)
-		Player._box(_body, Vector3(torso_w + 0.04, 0.5, 0.08), Vector3(0, 0.2, -0.22), Color("7a1f2b"))  # cape
-
-	_mats.clear()
-	_collect_mats(_model)
 
 
 static func _pivot(parent: Node3D, pos: Vector3) -> Node3D:

@@ -7,6 +7,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform vec4 targets[2];          // xy = player screen UV, z = player view depth, w = hide strength 0..1
 uniform float hole_radius = 0.13;  // in screen heights
 uniform float min_world_y = 1.6;   // never cut the ground or low props
+instance uniform float flash = 0.0; // hit flash for creatures and players (0..1)
 
 varying vec3 world_pos;
 
@@ -22,7 +23,7 @@ float bayer4(vec2 p) {
 }
 
 void fragment() {
-	ALBEDO = pow(COLOR.rgb, vec3(2.2));
+	ALBEDO = mix(pow(COLOR.rgb, vec3(2.2)), vec3(1.0), flash);
 	ROUGHNESS = 0.9;
 	if (world_pos.y > min_world_y) {
 		float aspect = VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;

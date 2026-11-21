@@ -39,16 +39,19 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 7. If time is left, take the next item.
 
 ## Current
+- (idle; next wake-up takes the top unchecked item)
+
+## Previous
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
-- [ ] **H. Night defense core**
-  - Wire `zombie.gd` and `wave_director.gd` into the world for the "night" phase. Replace the night placeholder in `store_ui.gd` `_open_night`.
-  - Folklore reskins via `zombie.gd` types: tiyanak (runner), aswang (walker), kapre (brute), tikbalang (boss); manananggal (flying) later.
-  - Three lanes: north, east, west.
-  - Store HP bar: zombies `hit_store` reduces `GameState.s.store_hp`. Lose = the store is damaged, repairs cost money at dawn, and the day still continues (no hard game over: it's a gift).
-  - Player HP with `apply_damage`; downed partner revive by holding F.
-  - Night ends when the waves are cleared, then dawn rewards (bounty coins per kill).
+- [x] **H. Night defense core.** Done 2026-11-22. Leftovers moved to H2.
+- [ ] **H2. Night depth.**
+  - Navigation: creatures get stuck on trees and houses; use NavigationRegion3D baked at runtime or simple steering.
+  - Lane warning markers (glowing arrows plus a wave preview card).
+  - Manananggal flyer that ignores barricades.
+  - Night 4+ scaling beyond `waves.json` night 3.
+  - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist.
 - [ ] **S1. Bigger walk-in store (user request 2026-11-22).**
   - A larger sari-sari interior to walk around.
   - Aisles of shelves, a glass-front cabinet (estante), a softdrinks refrigerator with a door that opens and cold items inside, the counter, the bodega.
@@ -100,6 +103,13 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~1-2am (loop iteration 1): H night defense.
+  - Folklore voxel creatures: tiyanak, aswang, kapre with glowing cigar, tikbalang.
+  - NightDirector on 3 lanes, bounties, store HP 250 (creatures deal half damage to it).
+  - Player HP with downed/revive (hold F; solo auto-revives after 6 s); creatures ignore downed players.
+  - Moonlit night lighting tween, 6 road lamps, dawn report with repair cost.
+  - Phases: summary -> night -> dawn -> day.
+  - Fixed: own model visible in first person after the look sync; guns hidden during store hours.
 - 2026-11-22:
   - Forward+ quality look, chibi characters
   - orb glitch fix
@@ -117,4 +127,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Bash heredocs with an apostrophe inside sometimes break: use the Write tool for GDScript files.
 - The see-through dither revealed dark interiors: gate it with an occluder raycast and ease it in.
 - Town generation must use only `_rng` (never `pick_random`) so peers build identical towns.
+- Per-mesh hit flash: `instance uniform float flash` in voxel.gdshader plus `set_instance_shader_parameter`.
+- Full-cycle test: `--solo --bot --storebot --autopay --fastday=12 --burst=N --shot-at=50`. It prints EVENT lines (day_start, closed, night_start, wave, dawn).
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.

@@ -187,3 +187,27 @@ func test_new_product_line_gets_starter_crate() -> void:
 	assert_eq(s.bodega.itlog, Catalog.CRATE_UNITS)
 	assert_eq(s.shelf.itlog, 4)
 	assert_eq(s.log.unlocked, ["itlog"])
+
+
+func test_night_bounty_and_store_damage() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.night_start(s, 3)
+	assert_eq(s.phase, "night")
+	assert_eq(StoreRules.night_kill(s, "brute"), 20)
+	assert_eq(s.money, 520)
+	assert_eq(StoreRules.night_store_hit(s, 30), false)
+	assert_eq(s.store_hp, 235)
+	StoreRules.night_end(s)
+	assert_eq(s.phase, "dawn")
+	assert_eq(s.night.repair, 30)
+	assert_eq(s.money, 490)
+	assert_eq(s.store_hp, 250)
+
+
+func test_store_falls_once() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.night_start(s, 3)
+	assert_eq(StoreRules.night_store_hit(s, 600), true)
+	assert_eq(StoreRules.night_store_hit(s, 10), false)
+	StoreRules.night_end(s)
+	assert_eq(s.rep, 42)

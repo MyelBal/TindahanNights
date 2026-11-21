@@ -13,6 +13,10 @@ const GREEN := Color("7ee081")
 const RED := Color("ff6b6b")
 
 var my_id := 1
+var player: Player
+var _night_hud: Label
+var _hp_label: Label
+var _center: Label
 var _top: Label
 var _prompt: Label
 var _crosshair: Label
@@ -59,9 +63,47 @@ func _ready() -> void:
 	_toasts.position = Vector2(-220, 90)
 	_toasts.custom_minimum_size = Vector2(440, 0)
 	add_child(_toasts)
+	_night_hud = _label("", 24, Color("c9bfff"))
+	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_night_hud.position = Vector2(-380, 52)
+	_night_hud.custom_minimum_size = Vector2(760, 0)
+	_night_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_night_hud)
+	_hp_label = _label("", 24, GREEN)
+	_hp_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_hp_label.position = Vector2(24, -60)
+	add_child(_hp_label)
+	_center = _label("", 30, GOLD)
+	_center.set_anchors_preset(Control.PRESET_CENTER)
+	_center.position = Vector2(-300, 60)
+	_center.custom_minimum_size = Vector2(600, 0)
+	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_center)
 	GameState.changed.connect(_refresh)
 	GameState.event.connect(_on_event)
 	visible = false
+
+
+func _process(_d: float) -> void:
+	if not visible:
+		return
+	var night: bool = GameState.s.phase == "night"
+	_night_hud.visible = night
+	_hp_label.visible = night and is_instance_valid(player)
+	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
+	_prompt.visible = not night
+	_center.text = ""
+	if night and is_instance_valid(player):
+		var hpv: int = player.hp
+		var bars := int(round(hpv / 10.0))
+		_hp_label.text = "Buhay  %s  %d" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv]
+		_hp_label.add_theme_color_override("font_color", GREEN.lerp(RED, 1.0 - hpv / 100.0))
+		if player.downed:
+			_center.text = "Natumba ka! Hintayin si partner (o ilang saglit)..."
+		elif player.revive_progress > 0.0:
+			_center.text = "Binubuhay si partner... %d%%" % int(player.revive_progress * 100)
+		elif player._partner_downed_near():
+			_center.text = "Hawakan ang F para buhayin si partner!"
 
 
 func show_store(on: bool) -> void:
@@ -104,7 +146,8 @@ func _refresh() -> void:
 		return
 	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
 	var carrying: String = s.carrying.get(str(my_id), "")
-	_top.text = "Araw %d   %s   ₱%d   %s%s" % [s.day, GameState.clock_text(), s.money, stars,
+	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else "Gabi"
+	_top.text = "Araw %d   %s   ₱%d   %s   [Esc] alis%s" % [s.day, when, s.money, stars,
 		("\nBitbit: kahon ng " + Catalog.info(carrying).name) if carrying != "" else ""]
 	var c := StoreRules.front(s)
 	_order.visible = s.phase == "day" and not c.is_empty()
@@ -132,10 +175,15 @@ func _refresh() -> void:
 	if s.phase == "summary" and _summary_shown_for != int(s.day):
 		_summary_shown_for = int(s.day)
 		_open_summary()
-	elif s.phase == "night" and not _modal_kind.begins_with("night"):
-		_open_night()
-	elif s.phase == "day" and (_modal_kind.begins_with("summary") or _modal_kind.begins_with("night")):
+	elif s.phase == "dawn" and _modal_kind != "dawn":
+		_open_dawn()
+	elif (s.phase == "day" or s.phase == "night") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
 		_close_modal()
+	if s.phase == "night" and s.night.has("wave"):
+		var n: Dictionary = s.night
+		var hearts := int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX))
+		_night_hud.text = "🌙 Gabi %d   Alon %d/%d   Tindahan %s %d   Napatay %d   +₱%d" % [s.day, n.wave, n.waves,
+			"♥".repeat(hearts) + "♡".repeat(10 - hearts), s.store_hp, n.kills, n.bounty]
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 
@@ -150,6 +198,15 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("Araw %d — Bukas na ang tindahan!" % data.day, GOLD)
 		"closed":
 			toast("Sarado na ang tindahan. Magbilang tayo!", GOLD)
+		"night_start":
+			toast("Gumagabi na... ipagtanggol ang tindahan!", Color("c9bfff"))
+		"wave":
+			toast("Alon %d sa %d — paparating sila!" % [data.wave, data.waves], Color("c9bfff"))
+		"kill":
+			if int(data.by) == my_id:
+				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
+		"store_fell":
+			toast("Nasira ang tindahan! Aayusin bukas...", RED)
 		"result":
 			if int(data.peer) != my_id:
 				return
@@ -460,6 +517,36 @@ func _update_summary_shop() -> void:
 		b.pressed.connect(func() -> void: GameState.request("buy", [pid, 1]))
 		row.add_child(b)
 		_shop_box.add_child(row)
+
+
+func _open_dawn() -> void:
+	_close_modal()
+	_modal_kind = "dawn"
+	var s := GameState.s
+	var n: Dictionary = s.night
+	var p := _panel(Color("1b1530", 0.95))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.position = Vector2(-380, -240)
+	p.custom_minimum_size = Vector2(760, 0)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	p.add_child(col)
+	col.add_child(_label("☀ Umaga na! " + ("Nasira ang tindahan..." if n.get("destroyed", false) else "Nakaligtas ang tindahan!"), 32, GOLD))
+	var line := ""
+	for t in ["runner", "walker", "brute", "boss"]:
+		if int(n.by_type.get(t, 0)) > 0:
+			line += "%s ×%d   " % [FolkloreModels.display_name(t), n.by_type[t]]
+	col.add_child(_label("Napatay: %d   %s" % [n.kills, line], 20))
+	col.add_child(_label("Gantimpala: +₱%d" % n.bounty, 24, GREEN))
+	col.add_child(_label("Pag-ayos ng tindahan: -₱%d" % n.repair, 24, RED if int(n.repair) > 0 else CREAM))
+	col.add_child(_label("Pera ngayon: ₱%d" % s.money, 22))
+	var go := _button("Buksan ang tindahan ☀" if GameState.is_host() else "Hinihintay ang host...", GOLD)
+	go.disabled = not GameState.is_host()
+	go.pressed.connect(func() -> void: GameState.request("continue"))
+	col.add_child(go)
+	_modal = p
+	add_child(p)
+	modal_changed.emit(true)
 
 
 func _open_night() -> void:

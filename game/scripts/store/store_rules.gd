@@ -18,7 +18,7 @@ static func new_game() -> Dictionary:
 		"day": 1, "phase": "menu", "clock": 0.0, "money": START_MONEY, "rep": 50,
 		"shelf": {}, "bodega": {}, "queue": [], "next_id": 1, "tray": {}, "carrying": {},
 		"listahan": [], "cashier": 0, "spawn_timer": 3.0, "log": {}, "date": {"y": 2026, "m": 12, "d": 1},
-		"store_hp": 100, "store_tier": 1,
+		"store_hp": 250, "store_tier": 1, "night": {},
 	}
 	for pid in Catalog.ORDER:
 		s.shelf[pid] = 0
@@ -330,3 +330,54 @@ static func _leave(s: Dictionary, i: int, _happy: bool) -> void:
 
 static func _rep(s: Dictionary, d: int) -> void:
 	s.rep = clampi(s.rep + d, 0, 100)
+
+
+
+# ------------------------------------------------------------------ night
+
+const STORE_HP_MAX := 250
+const STORE_DAMAGE_MULT := 0.5
+const BOUNTY := {"walker": 6, "runner": 5, "brute": 20, "boss": 150}
+const REPAIR_PER_HP := 2
+
+
+static func night_start(s: Dictionary, waves_total: int) -> void:
+	s.phase = "night"
+	s.night = {"wave": 0, "waves": waves_total, "kills": 0, "bounty": 0, "damage": 0, "by_type": {},
+		"destroyed": false, "repair": 0}
+
+
+## A creature died: pay its bounty. Returns the coins earned.
+static func night_kill(s: Dictionary, type: String) -> int:
+	var coins: int = BOUNTY.get(type, 5)
+	s.night.kills += 1
+	s.night.bounty += coins
+	s.night.by_type[type] = int(s.night.by_type.get(type, 0)) + 1
+	s.money += coins
+	return coins
+
+
+## A creature hit the store. Returns true when the store just fell.
+static func night_store_hit(s: Dictionary, dmg: int) -> bool:
+	if s.night.get("destroyed", false):
+		return false
+	dmg = maxi(1, int(ceil(dmg * STORE_DAMAGE_MULT)))
+	s.store_hp = maxi(0, int(s.store_hp) - dmg)
+	s.night.damage += dmg
+	if s.store_hp == 0:
+		s.night.destroyed = true
+		return true
+	return false
+
+
+## Dawn: repair the store (cost scales with damage; a fallen store also costs reputation).
+static func night_end(s: Dictionary) -> void:
+	var missing := STORE_HP_MAX - int(s.store_hp)
+	var repair := missing * REPAIR_PER_HP
+	var paid := mini(repair, int(s.money))
+	s.money -= paid
+	s.night.repair = paid
+	s.store_hp = STORE_HP_MAX
+	if s.night.destroyed:
+		_rep(s, -8)
+	s.phase = "dawn"

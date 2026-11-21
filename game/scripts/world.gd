@@ -27,6 +27,10 @@ var _grass: GrassField
 var _store: StoreInterior
 var _store_ui: StoreUI
 var _me: Player
+var _night: NightDirector
+var _sky_mat: ProceduralSkyMaterial
+var _lamps: Array[OmniLight3D] = []
+var _night_amount := 0.0
 var _voxel_mat: ShaderMaterial
 var _hide_strength := [0.0, 0.0]
 
@@ -59,6 +63,11 @@ func _ready() -> void:
 	add_child(_bullet_spawner)
 	_bullet_spawner.spawn_path = _bullet_spawner.get_path_to(_bullets)
 	_bullet_spawner.spawn_function = _make_bullet
+	_night = NightDirector.new()
+	_night.name = "NightDirector"
+	add_child(_night)
+	_night.setup(self)
+	_build_lamps()
 	_store = StoreInterior.new()
 	add_child(_store)
 	_store_ui = StoreUI.new()
@@ -105,6 +114,7 @@ func _process(_delta: float) -> void:
 			_rig.target = _me
 			_me.hovered_changed.connect(_store_ui.set_hover)
 			_store_ui.my_id = Net.my_id()
+			_store_ui.player = _me
 			_apply_phase(true)
 	var pp := PackedVector3Array()
 	for p: Node3D in _players.get_children():
@@ -122,11 +132,81 @@ var _fps_on := false
 var _blend_cam: Camera3D
 
 
+## Road lamps: dark by day, warm pools of light at night.
+func _build_lamps() -> void:
+	for x in [-16.0, -9.0, -2.5, 4.5, 11.0, 17.5]:
+		var post := Node3D.new()
+		post.position = Vector3(x, 0, 5.4 + 1.5 * sin(x * 0.16))
+		add_child(post)
+		var pole := MeshInstance3D.new()
+		var pm := BoxMesh.new()
+		pm.size = Vector3(0.12, 3.0, 0.12)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("3a3f4b")
+		pm.material = mat
+		pole.mesh = pm
+		pole.position = Vector3(0, 1.5, 0)
+		post.add_child(pole)
+		var head := MeshInstance3D.new()
+		var hm := BoxMesh.new()
+		hm.size = Vector3(0.36, 0.18, 0.36)
+		var hmat := StandardMaterial3D.new()
+		hmat.albedo_color = Color("ffe1a8")
+		hmat.emission_enabled = true
+		hmat.emission = Color("ffcf7a")
+		hmat.emission_energy_multiplier = 0.0
+		hm.material = hmat
+		head.mesh = hm
+		head.position = Vector3(0, 3.0, 0)
+		post.add_child(head)
+		var light := OmniLight3D.new()
+		light.position = Vector3(0, 2.8, 0)
+		light.light_color = Color("ffc36e")
+		light.omni_range = 7.5
+		light.light_energy = 0.0
+		light.shadow_enabled = false
+		light.set_meta("bulb", hmat)
+		post.add_child(light)
+		_lamps.append(light)
+
+
+## Tween between day (0) and night (1): moonlight, deep-blue sky, cooler haze, lamps on.
+func _set_night(on: bool) -> void:
+	var tw := create_tween()
+	tw.tween_method(_apply_night, _night_amount, 1.0 if on else 0.0, 2.5)
+
+
+func _apply_night(t: float) -> void:
+	_night_amount = t
+	var sun := get_node("Sun") as DirectionalLight3D
+	sun.light_energy = lerpf(1.6, 0.7, t)
+	sun.shadow_opacity = lerpf(1.0, 0.55, t)
+	sun.light_color = Color("ffe4c2").lerp(Color("a9bcff"), t)
+	sun.rotation_degrees = Vector3(lerpf(-46.0, -62.0, t), lerpf(-38.0, 150.0, t), 0)
+	(get_node("SkyFill") as DirectionalLight3D).light_energy = lerpf(0.18, 0.05, t)
+	_env.ambient_light_energy = lerpf(0.55, 0.42, t)
+	_env.volumetric_fog_albedo = Color("ffe8cf").lerp(Color("6f78b8"), t)
+	_env.volumetric_fog_density = lerpf(0.006, 0.014, t)
+	_env.glow_intensity = lerpf(0.55, 0.95, t)
+	_sky_mat.sky_top_color = Color("6fa4d8").lerp(Color("0b1026"), t)
+	_sky_mat.sky_horizon_color = Color("f2d7b6").lerp(Color("2a2347"), t)
+	_sky_mat.ground_horizon_color = Color("d9b99a").lerp(Color("1d1a30"), t)
+	for l in _lamps:
+		l.light_energy = 1.8 * t
+		(l.get_meta("bulb") as StandardMaterial3D).emission_energy_multiplier = 4.0 * t
+
+
 func _on_game_event(name: String, _data: Dictionary) -> void:
 	if _args.has("storebot"):
 		print("EVENT ", name, " ", _data if name != "result" else "", " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
 	if name == "day_start" or name == "night_start":
 		_apply_phase(true)
+	if name == "night_start":
+		_set_night(true)
+		if multiplayer.is_server():
+			_night.start(int(GameState.s.day), _players.get_child_count())
+	elif name == "day_start" or name == "dawn":
+		_set_night(false)
 
 
 ## Day = first person inside the store; night = third person outside. `move` teleports the local player.
@@ -235,6 +315,7 @@ func _build_environment() -> void:
 	sky_mat.ground_horizon_color = Color("d9b99a")
 	sky_mat.ground_bottom_color = Color("4a3b33")
 	sky.sky_material = sky_mat
+	_sky_mat = sky_mat
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
@@ -415,6 +496,8 @@ func _on_peer_left(id: int) -> void:
 func _leave(message: String) -> void:
 	Net.leave()
 	GameState.s = StoreRules.new_game()
+	_night.stop()
+	_apply_night(0.0)
 	_store_ui.show_store(false)
 	_me = null
 	_fps_on = false
@@ -484,7 +567,7 @@ func _storebot(delta: float) -> void:
 	if s.phase == "summary" and _args.has("autopay"):
 		GameState.request("continue")
 		return
-	if s.phase == "night" and _args.has("autopay"):
+	if s.phase == "dawn" and _args.has("autopay"):
 		GameState.request("continue")
 		return
 	var c := StoreRules.front(s)
