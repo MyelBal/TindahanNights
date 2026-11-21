@@ -13,6 +13,7 @@ config/icon="res://icon.png"
 Game="*res://autoload/game.gd"
 Net="*res://autoload/net.gd"
 GameState="*res://autoload/game_state.gd"
+Sfx="*res://autoload/sfx.gd"
 
 [display]
 

@@ -143,6 +143,7 @@ func _ready() -> void:
 	if _args.has("fullmap"):
 		get_tree().create_timer(float(_args.get("shot-at", "4")) - 0.5).timeout.connect(_toggle_full_map)
 	_hud.show_menu()
+	Snd.music(self, "day")
 	var testing := false
 	for k in ["solo", "host", "join", "shot", "storebot"]:
 		testing = testing or _args.has(k)
@@ -273,6 +274,7 @@ func _apply_phase(move: bool) -> void:
 		_me.teleport(StoreInterior.SPAWNS[idx] if day else StoreInterior.NIGHT_EXIT + Vector3(idx * 0.8, 0, 0))
 	_store_ui.show_store(true)
 	_hud.set_reticle(not day)
+	Snd.music(self, "day" if day else "night")
 	if day != _fps_on:
 		_fps_on = day
 		_me.set_fps(day)

@@ -206,6 +206,7 @@ func _hurt(dmg: int) -> void:
 		return
 	hp = maxi(0, hp - dmg)
 	_since_hurt = 0.0
+	Snd.play(self, "hurt", null, -4.0)
 	hurt.emit(dmg)
 	_show_hurt.rpc()
 	if hp == 0:

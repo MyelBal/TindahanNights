@@ -43,6 +43,7 @@ func _set_level(lv: int, celebrate: bool) -> void:
 		tw.tween_property(model, "scale", Vector3.ONE * (1.25 if level == 3 else 1.1), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(model, "scale", Vector3.ONE, 0.2)
 		_burst(global_position + Vector3(0, 1.0, 0), Color("ffd166") if level < 3 else Color("7df9ff"), 18 if level < 3 else 40)
+		Snd.play(self, "evolve" if level == 3 else "build", global_position)
 
 
 func set_level(lv: int) -> void:
@@ -173,17 +174,21 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			var c := Color("3ff7ff") if lv == 3 else Color("ffd27a")
 			_streak(from, to, c, 0.07 if lv == 3 else 0.05, 0.06)
 			_flash(from, c, 0.14)
+			Snd.play(self, "shoot", from, -12.0 if lv < 3 else -14.0)
 		"orb":
 			_projectile(from, to, Color("c58bff"), 0.18, 0.3, false)
+			Snd.play(self, "magic", from, -8.0)
 		"ball":
 			_projectile(from, to, Color("1d1b1f") if lv < 3 else Color("ff6a1a"), 0.22 if lv < 3 else 0.35, 0.55, true)
 			_flash(from, Color("ffb347"), 0.25)
 		"pulse":
 			_pulse(from, Color("8fe3ff") if lv == 3 else Color("fff8e8"), float(_st.range))
+			Snd.play(self, "chime", from, -12.0)
 
 
 @rpc("authority", "call_local", "unreliable")
 func fx_chain(points: PackedVector3Array) -> void:
+	Snd.play(self, "zap", points[0], -6.0)
 	for i in range(1, points.size()):
 		var a := points[i - 1]
 		var b := points[i]
@@ -254,6 +259,8 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 			p.y += sin(t * PI) * clampf(a.distance_to(b) * 0.35, 1.0, 4.0)
 		mi.global_position = p, 0.0, 1.0, travel)
 	tw.tween_callback(func() -> void:
+		if arc:
+			Snd.play(self, "boom", b, -4.0)
 		_burst(b, c.lightened(0.4) if arc else Color("e3c7ff"), 14 if arc else 8)
 		mi.queue_free())
 

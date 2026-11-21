@@ -259,6 +259,7 @@ func _build_cabinet_glass() -> void:
 @rpc("any_peer", "call_local", "reliable")
 func set_fridge(open: bool) -> void:
 	_fridge_open = open
+	Snd.play(self, "fridge", FRIDGE_HINGE, -4.0)
 	_fridge_close_t = 8.0
 	_fridge_target.get_child(0).disabled = open
 	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)

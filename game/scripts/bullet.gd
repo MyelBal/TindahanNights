@@ -36,6 +36,7 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int) -> Bull
 
 func _ready() -> void:
 	reset_physics_interpolation()
+	Snd.play(self, "shoot", global_position, -9.0)
 	var shooter_node := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
 	if shooter_node and shooter_node.has_method("recoil"):
 		shooter_node.recoil()

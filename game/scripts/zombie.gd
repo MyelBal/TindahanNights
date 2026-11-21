@@ -276,6 +276,7 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0) -> void:
 	_update_hp_bar()
 	if amount > 0:
 		_flash = FLASH_SEC
+		Snd.play(self, "hit", at, -8.0)
 		# Damage numbers only for your own hits or the tower you have selected.
 		if shooter == multiplayer.get_unique_id() or (shooter != 0 and shooter == TowerRules.focus_shooter):
 			_popup(str(amount), at)
@@ -285,6 +286,7 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0) -> void:
 func die(at: Vector3) -> void:
 	state = State.DEAD
 	visible = false
+	Snd.play(self, "kill", at, -3.0)
 	_poof(at)
 
 

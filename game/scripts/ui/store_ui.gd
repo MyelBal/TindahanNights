@@ -193,6 +193,7 @@ func _refresh() -> void:
 
 
 func _on_event(name: String, data: Dictionary) -> void:
+	_sound_for(name, data)
 	match name:
 		"arrive":
 			toast("Customer!", CREAM)
@@ -261,6 +262,43 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Not enough money!", RED)
 				"sell":
 					toast("Sold for ₱%d" % data.refund, GOLD)
+
+
+## Feedback sounds for store and night events (UI-level, not positional).
+func _sound_for(name: String, data: Dictionary) -> void:
+	var sfx := get_tree().root.get_node_or_null("Sfx")
+	if sfx == null:
+		return
+	match name:
+		"arrive", "day_start": sfx.play("bell", null, -6.0)
+		"wave": sfx.play("wave", null, -4.0)
+		"dawn": sfx.play("dawn", null, -4.0)
+		"kill":
+			if int(data.by) == my_id:
+				sfx.play("coin", null, -12.0)
+		"result":
+			if int(data.peer) != my_id:
+				return
+			var r = data.get("result", "")
+			match data.action:
+				"take": sfx.play("take" if r == "ok" else "error", null, -6.0)
+				"return": sfx.play("take", null, -8.0)
+				"handover": sfx.play("error" if r == "wrong" else "click", null, -6.0)
+				"cash", "ewallet":
+					if r == "ok" or r == "over":
+						sfx.play("kaching")
+					elif r == "caught":
+						sfx.play("coin")
+					else:
+						sfx.play("error")
+				"utang": sfx.play("click")
+				"stock":
+					if int(data.moved) > 0:
+						sfx.play("thud", null, -4.0)
+				"buy": sfx.play("coin" if r else "error", null, -4.0)
+				"build", "upgrade":
+					if r == "money":
+						sfx.play("error")
 
 
 func toast(text: String, color: Color) -> void:
