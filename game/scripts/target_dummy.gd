@@ -19,25 +19,20 @@ func _ready() -> void:
 	add_child(health)
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.9, 2.0, 0.6)
+	bs.size = Vector3(0.9, 2.3, 0.6)
 	cs.shape = bs
-	cs.position = Vector3(0, 1.0, 0)
+	cs.position = Vector3(0, 1.15, 0)
 	add_child(cs)
 	_model = Node3D.new()
 	_model.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_model)
-	Player._box(_model, Vector3(0.16, 1.2, 0.16), Vector3(0, 0.6, 0), Color("7a5134"))
-	Player._box(_model, Vector3(0.8, 0.8, 0.4), Vector3(0, 1.2, 0), Color("d9b45a"))
-	Player._box(_model, Vector3(0.5, 0.5, 0.42), Vector3(0, 1.85, 0), Color("e6c66e"))
-	Player._box(_model, Vector3(0.42, 0.42, 0.04), Vector3(0, 1.2, 0.21), Color("f4efe4"))
-	Player._box(_model, Vector3(0.24, 0.24, 0.05), Vector3(0, 1.2, 0.22), Color("d43f3f"))
-	Player._box(_model, Vector3(1.6, 0.14, 0.14), Vector3(0, 1.4, 0), Color("7a5134"))
+	_model.add_child(CharacterBuilder.scarecrow())
 	_hp_label = Label3D.new()
 	_hp_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	_hp_label.font_size = 36
 	_hp_label.outline_size = 10
 	_hp_label.pixel_size = 0.01
-	_hp_label.position = Vector3(0, 2.6, 0)
+	_hp_label.position = Vector3(0, 2.75, 0)
 	add_child(_hp_label)
 	_refresh()
 

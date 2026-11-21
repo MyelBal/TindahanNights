@@ -10,7 +10,22 @@ const KEYS := {
 }
 
 
+const SETTINGS_PATH := "user://settings.cfg"
+
+## Which character this player picked in the menu: "him" or "her". Remembered between launches.
+var my_look := "him":
+	set(v):
+		my_look = v
+		var cfg := ConfigFile.new()
+		cfg.load(SETTINGS_PATH)
+		cfg.set_value("player", "look", v)
+		cfg.save(SETTINGS_PATH)
+
+
 func _ready() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		my_look = cfg.get_value("player", "look", "him")
 	for action in KEYS:
 		_ensure(action)
 		for k in KEYS[action]:

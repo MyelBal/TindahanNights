@@ -3,7 +3,7 @@ extends Node3D
 ## Tilt-shift follow camera. With no target it slowly orbits the town (menu backdrop).
 
 const PITCH_DEG := -52.0
-const DISTANCE := 26.0
+var DISTANCE := 23.0
 const FOLLOW_SPEED := 6.0
 
 var target: Node3D

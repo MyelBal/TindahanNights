@@ -97,3 +97,11 @@ func test_town_is_identical_on_every_peer() -> void:
 	assert_eq(ta._m.count(), tb._m.count())
 	a.free()
 	b.free()
+
+
+func test_character_has_animation_joints() -> void:
+	for id in ["him", "her"]:
+		var m: Node3D = CharacterBuilder.build(id)
+		for path in ["LegL", "LegR", "Torso", "Torso/ArmL", "Torso/ArmR", "Torso/ArmR/Gun", "Torso/Head"]:
+			assert_true(m.has_node(path), "%s missing %s" % [id, path])
+		m.free()

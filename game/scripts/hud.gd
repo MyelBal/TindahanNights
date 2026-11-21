@@ -114,6 +114,23 @@ func _build_menu() -> void:
 	panel.add_child(col)
 	col.add_child(_label("Tindahan Nights", 46, GOLD))
 	col.add_child(_label("a little store, two of us, and the long nights", 18))
+	var pick := HBoxContainer.new()
+	pick.add_theme_constant_override("separation", 10)
+	pick.add_child(_label("I'm playing as", 18))
+	var group := ButtonGroup.new()
+	for id in ["him", "her"]:
+		var b := _button("Him" if id == "him" else "Her", Color("9fc3ff") if id == "him" else ROSE)
+		b.toggle_mode = true
+		b.button_group = group
+		b.custom_minimum_size = Vector2(90, 40)
+		var on := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
+		on.border_color = GOLD
+		on.set_border_width_all(4)
+		b.add_theme_stylebox_override("pressed", on)
+		b.button_pressed = Game.my_look == id
+		b.pressed.connect(func() -> void: Game.my_look = id)
+		pick.add_child(b)
+	col.add_child(pick)
 	var solo := _button("Play solo", CREAM)
 	solo.pressed.connect(func() -> void: solo_pressed.emit())
 	col.add_child(solo)

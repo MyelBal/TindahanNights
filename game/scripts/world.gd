@@ -91,7 +91,8 @@ func _process(_delta: float) -> void:
 		_rig.target = _players.get_node_or_null(str(Net.my_id()))
 	var pp := PackedVector3Array()
 	for p: Node3D in _players.get_children():
-		pp.append(p.get_global_transform_interpolated().origin)
+		if p.is_inside_tree() and not p.is_queued_for_deletion():
+			pp.append(p.get_global_transform_interpolated().origin)
 	_grass.set_player_positions(pp)
 	_update_see_through(pp)
 	if _fps_label.visible:
@@ -321,6 +322,13 @@ func _parse_args() -> void:
 
 
 func _run_test_flags() -> void:
+	if _args.has("zoom"):
+		_rig.DISTANCE = float(_args["zoom"])
+		_rig.camera.position = Vector3(0, sin(deg_to_rad(52.0)) * _rig.DISTANCE, cos(deg_to_rad(52.0)) * _rig.DISTANCE)
+		(_rig.camera.attributes as CameraAttributesPractical).dof_blur_near_distance = _rig.DISTANCE - 4.0
+		(_rig.camera.attributes as CameraAttributesPractical).dof_blur_far_distance = _rig.DISTANCE + 3.0
+	if _args.has("look"):
+		Game.my_look = _args["look"]
 	if _args.has("solo"):
 		_start_solo()
 	elif _args.has("host"):
