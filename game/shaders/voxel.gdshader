@@ -4,8 +4,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // Voxel world material: vertex colors (sRGB, AO already baked in) plus a dithered
 // see-through hole wherever geometry sits between the camera and a player.
 
-uniform vec4 targets[2];          // xy = player screen UV, z = player view depth, w = 1 when active
-uniform float hole_radius = 0.085; // in screen heights
+uniform vec4 targets[2];          // xy = player screen UV, z = player view depth, w = hide strength 0..1
+uniform float hole_radius = 0.13;  // in screen heights
 uniform float min_world_y = 1.6;   // never cut the ground or low props
 
 varying vec3 world_pos;
@@ -28,10 +28,11 @@ void fragment() {
 		float aspect = VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
 		float depth = -VERTEX.z;
 		for (int i = 0; i < 2; i++) {
-			if (targets[i].w > 0.5 && depth < targets[i].z - 0.8) {
+			if (targets[i].w > 0.01 && depth < targets[i].z - 0.8) {
 				vec2 d = (SCREEN_UV - targets[i].xy) * vec2(aspect, 1.0);
-				float fade = 1.0 - smoothstep(hole_radius * 0.55, hole_radius, length(d));
-				if (fade * 0.92 > bayer4(FRAGCOORD.xy)) {
+				float r = hole_radius * targets[i].w;
+				float fade = 1.0 - smoothstep(r * 0.75, r, length(d));
+				if (fade > bayer4(FRAGCOORD.xy)) {
 					discard;
 				}
 			}

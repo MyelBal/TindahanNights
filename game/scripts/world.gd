@@ -25,6 +25,7 @@ var _high_quality := true
 var _fps_label: Label
 var _grass: GrassField
 var _voxel_mat: ShaderMaterial
+var _hide_strength := [0.0, 0.0]
 
 
 func _ready() -> void:
@@ -99,21 +100,32 @@ func _process(_delta: float) -> void:
 		_fps_label.text = "%d fps  [%s]" % [Engine.get_frames_per_second(), "High" if _high_quality else "Low"]
 
 
-## Tell the voxel shader where players are on screen so trees/roofs in front of them dither away.
+## Tell the voxel shader where players are on screen so trees/roofs that actually hide them fade away.
+## A ray from the camera to each player against canopy/roof boxes decides "hidden"; strength eases in/out.
 func _update_see_through(positions: PackedVector3Array) -> void:
 	if _voxel_mat == null or _rig.camera == null:
 		return
 	var cam := _rig.camera
 	var vp := get_viewport().get_visible_rect().size
 	var view := cam.global_transform.affine_inverse()
+	var space := get_world_3d().direct_space_state
+	var dt := get_process_delta_time()
 	var t: Array[Vector4] = []
 	for k in 2:
+		var w := 0.0
+		var uv := Vector2.ZERO
+		var depth := 0.0
 		if k < positions.size():
-			var p := positions[k] + Vector3(0, 0.9, 0)
-			var uv := cam.unproject_position(p) / vp
-			t.append(Vector4(uv.x, uv.y, -(view * p).z, 1.0))
+			var p := positions[k] + Vector3(0, 1.0, 0)
+			var q := PhysicsRayQueryParameters3D.create(cam.global_position, p, TownBuilder.OCCLUDER_LAYER)
+			var hidden := not space.intersect_ray(q).is_empty()
+			_hide_strength[k] = move_toward(_hide_strength[k], 1.0 if hidden else 0.0, dt * 4.0)
+			w = _hide_strength[k]
+			uv = cam.unproject_position(p) / vp
+			depth = -(view * p).z
 		else:
-			t.append(Vector4.ZERO)
+			_hide_strength[k] = 0.0
+		t.append(Vector4(uv.x, uv.y, depth, w))
 	_voxel_mat.set_shader_parameter("targets", t)
 
 
@@ -337,9 +349,24 @@ func _run_test_flags() -> void:
 		_start_join(_args["join"])
 	if _args.has("bot"):
 		Net.connected.connect(func() -> void: _bot_client_wait())
-	if _args.has("shot"):
+	if _args.has("shot") and not _args.has("burst"):
 		var at := float(_args.get("shot-at", "4"))
 		get_tree().create_timer(at).timeout.connect(_save_shot.bind(_args["shot"]))
+	if _args.has("burst"):
+		# --burst=N : save N frames 0.25 s apart starting at --shot-at, as <shot>_<i>.png
+		var at := float(_args.get("shot-at", "4"))
+		for i in int(_args["burst"]):
+			get_tree().create_timer(at + i * 0.25).timeout.connect(_save_shot.bind(_args["shot"].replace(".png", "_%d.png" % i)))
+	if _args.has("no-ssil"):
+		_env.ssil_enabled = false
+	if _args.has("no-ssao"):
+		_env.ssao_enabled = false
+	if _args.has("no-fog"):
+		_env.volumetric_fog_enabled = false
+	if _args.has("no-glow"):
+		_env.glow_enabled = false
+	if _args.has("no-dof"):
+		_rig.camera.attributes = null
 	if _args.has("quit-at"):
 		get_tree().create_timer(float(_args["quit-at"])).timeout.connect(get_tree().quit)
 

@@ -5,6 +5,9 @@ extends MultiMeshInstance3D
 const CELL := 0.25
 const SHADER := preload("res://shaders/grass.gdshader")
 
+const FLOWER_CHANCE := 0.012
+const FLOWERS := [Color("ff8fb1"), Color("ffd166"), Color("f4efe6"), Color("c9a4f5")]
+
 var _mat: ShaderMaterial
 
 
@@ -25,6 +28,8 @@ func setup(points: PackedVector3Array, colors: PackedColorArray, blades_per_poin
 	for i in xforms.size():
 		mm.set_instance_transform(i, xforms[i])
 		var col := colors[i / blades_per_point]
+		if rng.randf() < FLOWER_CHANCE:
+			col = FLOWERS[rng.randi() % FLOWERS.size()]  # a few blades become tiny flowers
 		var k := rng.randf_range(0.9, 1.12)
 		mm.set_instance_color(i, Color(col.r * k, col.g * k * rng.randf_range(0.98, 1.06), col.b * k))
 	multimesh = mm

@@ -23,6 +23,7 @@ var grass_colors := PackedColorArray()
 
 var _m := VoxelMesher.new()
 var _blockers: Array[AABB] = []
+var _occluders: Array[AABB] = []  # canopies and roofs: only used to test if a player is hidden
 var _no_grass := {}
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
@@ -135,8 +136,6 @@ func _ground() -> void:
 				if _rng.randf() < 0.75:
 					grass_points.append(Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S))
 					grass_colors.append(c)
-				if _rng.randf() < 0.0025:
-					_put(Vector3i(x, 0, z), [Color("ff8fb1"), Color("ffd166"), Color("f1ece0"), Color("b48cf0")][_rng.randi() % 4], 0.02)
 			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05:
 				_put(Vector3i(x, 0, z), COBBLE[_rng.randi() % 4].darkened(0.1), 0.06)  # pebbles at the road edge
 			# Diorama cliff: layered soil under the edge of the map.
@@ -170,6 +169,8 @@ func _plank_wall(o: Vector3i, size: Vector3i, wall: Color, hole: Callable) -> vo
 
 
 func _roof(o: Vector3i, size: Vector3i, roof: Color, overhang := 2) -> void:
+	var rise := mini(size.x, size.z) / 2 + overhang
+	_occluders.append(AABB(Vector3(o.x - overhang, size.y, o.z - overhang) * S, Vector3(size.x + overhang * 2, rise, size.z + overhang * 2) * S))
 	var y := size.y
 	var x0 := -overhang
 	var x1 := size.x - 1 + overhang
@@ -284,6 +285,7 @@ func _tree(p: Vector2i) -> void:
 				var shade := clampi(int(t * (LEAF.size() - 0.01) + _rng.randf_range(-0.6, 0.6)), 0, LEAF.size() - 1)
 				_put(Vector3i(p.x + x, cy + y, p.y + z), LEAF[shade], 0.06)
 	_block(Vector3i(p.x - 1, 0, p.y - 1), Vector3i(4, h, 4))
+	_occluders.append(AABB(Vector3(p.x - r, cy - r, p.y - r) * S, Vector3(r * 2 + 1, r * 2 + 1, r * 2 + 1) * S))
 
 
 func _rock(p: Vector2i) -> void:
@@ -382,7 +384,23 @@ func _sign(root: Node3D) -> void:
 	root.add_child(sign)
 
 
+## Layer 8 = "occluder": not solid, not hit by bullets; raycast only to know if a player is hidden.
+const OCCLUDER_LAYER := 128
+
+
 func _colliders(root: Node3D) -> void:
+	var occ := StaticBody3D.new()
+	occ.name = "Occluders"
+	occ.collision_layer = OCCLUDER_LAYER
+	occ.collision_mask = 0
+	root.add_child(occ)
+	for a in _occluders:
+		var oc := CollisionShape3D.new()
+		var ob := BoxShape3D.new()
+		ob.size = a.size
+		oc.shape = ob
+		oc.position = a.get_center()
+		occ.add_child(oc)
 	var body := StaticBody3D.new()
 	body.name = "Blockers"
 	body.collision_layer = 1
