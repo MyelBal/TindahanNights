@@ -1,0 +1,167 @@
+extends TestCase
+
+
+func _rng(seed_value := 1) -> RandomNumberGenerator:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	return r
+
+
+func _day_with_customer(order: Dictionary, pay: String) -> Dictionary:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	var c := {"id": 1, "seed": 0, "name": "Aling Nena", "order": order, "total": StoreRules.order_total(order),
+		"pay": pay, "state": "waiting", "patience": 50.0, "max_patience": 50.0, "served_at": 0.0}
+	s.queue.append(c)
+	return s
+
+
+func test_new_game_stocks_day_one_products() -> void:
+	var s := StoreRules.new_game()
+	assert_eq(s.money, 500)
+	assert_eq(s.shelf.sardinas, 6)
+	assert_eq(s.bodega.sardinas, 16)
+	assert_eq(s.shelf.bigas, 0)
+
+
+func test_order_total() -> void:
+	assert_eq(StoreRules.order_total({"sardinas": 2, "kape": 3}), 86)
+
+
+func test_cash_tendered_covers_total() -> void:
+	var r := _rng()
+	for i in 200:
+		var t := r.randi_range(5, 300)
+		assert_true(StoreRules.cash_tendered(t, r) >= t)
+
+
+func test_take_and_return_item_moves_stock() -> void:
+	var s := _day_with_customer({"sardinas": 1}, "cash")
+	assert_eq(StoreRules.take_item(s, "sardinas"), "ok")
+	assert_eq(s.shelf.sardinas, 5)
+	assert_eq(s.tray.sardinas, 1)
+	StoreRules.return_item(s, "sardinas")
+	assert_eq(s.shelf.sardinas, 6)
+	assert_true(not s.tray.has("sardinas"))
+
+
+func test_empty_shelf_refuses() -> void:
+	var s := _day_with_customer({"sardinas": 1}, "cash")
+	s.shelf.sardinas = 0
+	assert_eq(StoreRules.take_item(s, "sardinas"), "empty")
+
+
+func test_handover_needs_exact_order() -> void:
+	var s := _day_with_customer({"sardinas": 2}, "cash")
+	StoreRules.take_item(s, "sardinas")
+	assert_eq(StoreRules.handover(s, 1), "wrong")
+	StoreRules.take_item(s, "sardinas")
+	assert_eq(StoreRules.handover(s, 1), "paying")
+	assert_eq(s.cashier, 1)
+
+
+func test_cash_exact_change_earns_sale() -> void:
+	var s := _day_with_customer({"sardinas": 2}, "cash")
+	s.queue[0].paid = 100
+	StoreRules.take_item(s, "sardinas")
+	StoreRules.take_item(s, "sardinas")
+	StoreRules.handover(s, 1)
+	assert_eq(StoreRules.resolve_cash(s, 30).result, "short")
+	var r := StoreRules.resolve_cash(s, 44)
+	assert_eq(r.result, "ok")
+	assert_eq(s.money, 500 + 56 + int(r.tip))
+	assert_true(s.queue.is_empty())
+
+
+func test_cash_overpaying_change_is_a_loss() -> void:
+	var s := _day_with_customer({"kape": 1}, "cash")
+	s.queue[0].paid = 20
+	StoreRules.take_item(s, "kape")
+	StoreRules.handover(s, 1)
+	var r := StoreRules.resolve_cash(s, 15)
+	assert_eq(r.result, "over")
+	assert_eq(s.log.lost_change, 5)
+
+
+func test_fake_receipt_accepted_is_lost_sale() -> void:
+	var s := _day_with_customer({"canton": 2}, "ewallet")
+	s.queue[0].receipt = Receipts.make(_rng(), 36, s.date, 1)
+	StoreRules.take_item(s, "canton")
+	StoreRules.take_item(s, "canton")
+	StoreRules.handover(s, 1)
+	var r := StoreRules.resolve_ewallet(s, true)
+	assert_eq(r.result, "scammed")
+	assert_eq(s.money, 500)
+	assert_eq(s.log.lost_fake, 36)
+
+
+func test_fake_receipt_rejected_returns_goods() -> void:
+	var s := _day_with_customer({"canton": 1}, "ewallet")
+	s.queue[0].receipt = Receipts.make(_rng(), 18, s.date, 2)
+	StoreRules.take_item(s, "canton")
+	StoreRules.handover(s, 1)
+	assert_eq(StoreRules.resolve_ewallet(s, false).result, "caught")
+	assert_eq(s.shelf.canton, 6)
+
+
+func test_real_receipt_wrongly_refused_hurts_reputation() -> void:
+	var s := _day_with_customer({"canton": 1}, "ewallet")
+	s.queue[0].receipt = Receipts.make(_rng(), 18, s.date, 0)
+	StoreRules.take_item(s, "canton")
+	StoreRules.handover(s, 1)
+	assert_eq(StoreRules.resolve_ewallet(s, false).result, "wrongly_refused")
+	assert_eq(s.rep, 44)
+
+
+func test_every_fake_tell_breaks_legitimacy() -> void:
+	var today := {"y": 2026, "m": 12, "d": 1}
+	assert_true(Receipts.is_legit(Receipts.make(_rng(5), 100, today, 0), 100, today))
+	for seed_value in 60:
+		var r := Receipts.make(_rng(seed_value), 100, today, 1)
+		assert_true(not Receipts.is_legit(r, 100, today), "tell %s slipped through" % str(r.tells))
+
+
+func test_utang_is_logged_as_loss() -> void:
+	var s := _day_with_customer({"pandesal": 1}, "utang")
+	StoreRules.take_item(s, "pandesal")
+	StoreRules.handover(s, 1)
+	assert_eq(StoreRules.resolve_utang(s, true).result, "listed")
+	assert_eq(s.listahan.size(), 1)
+	assert_eq(s.log.utang, 30)
+	assert_eq(s.money, 500)
+
+
+func test_restock_moves_bodega_to_shelf() -> void:
+	var s := _day_with_customer({}, "cash")
+	s.shelf.kape = 2
+	assert_eq(StoreRules.stock_shelf(s, 1, "kape"), 0)  # not carrying
+	StoreRules.grab_crate(s, 1, "kape")
+	assert_eq(StoreRules.stock_shelf(s, 1, "kape"), 6)
+	assert_eq(s.shelf.kape, 8)
+	assert_eq(s.bodega.kape, 10)
+
+
+func test_impatient_customer_leaves_angry() -> void:
+	var s := _day_with_customer({"kape": 1}, "cash")
+	s.spawn_timer = 999.0
+	var ev := StoreRules.tick(s, 60.0, _rng())
+	assert_true(ev.has("angry"))
+	assert_true(s.queue.is_empty())
+
+
+func test_day_closes_after_clock_and_empty_queue() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	var r := _rng()
+	for i in 400:
+		StoreRules.tick(s, 1.0, r)
+		while not s.queue.is_empty():
+			s.queue.remove_at(0)
+	assert_eq(s.phase, "summary")
+
+
+func test_buy_crates_spends_money() -> void:
+	var s := StoreRules.new_game()
+	assert_true(StoreRules.buy_crates(s, "kape", 2))
+	assert_eq(s.money, 500 - 7 * 8 * 2)
+	assert_true(not StoreRules.buy_crates(s, "bigas", 1))  # not unlocked yet on day 1

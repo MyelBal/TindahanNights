@@ -1,0 +1,313 @@
+class_name StoreRules
+extends RefCounted
+## All tindahan game rules as pure functions over one state Dictionary (host runs them; snapshot syncs).
+## No scene access, so everything here is unit-tested headless.
+
+const DAY_SECONDS := 240.0       # 6:00 AM -> 6:00 PM
+const LAST_CALL := 0.92          # no new customers after ~5:00 PM
+const QUEUE_MAX := 3
+const START_MONEY := 500
+const CUSTOMER_NAMES := ["Aling Nena", "Mang Kanor", "Ate Joy", "Kuya Ben", "Lola Pilar", "Tita Baby",
+	"Totoy", "Inday", "Mang Isko", "Aling Rosa", "Bunso", "Kuya Jun"]
+const BILLS := [20, 50, 100, 200, 500, 1000]
+const CHANGE_UNITS := [1, 5, 10, 20, 50, 100, 200]
+
+
+static func new_game() -> Dictionary:
+	var s := {
+		"day": 1, "phase": "menu", "clock": 0.0, "money": START_MONEY, "rep": 50,
+		"shelf": {}, "bodega": {}, "queue": [], "next_id": 1, "tray": {}, "carrying": {},
+		"listahan": [], "cashier": 0, "spawn_timer": 3.0, "log": {}, "date": {"y": 2026, "m": 12, "d": 1},
+		"store_hp": 100, "store_tier": 1,
+	}
+	for pid in Catalog.ORDER:
+		s.shelf[pid] = 0
+		s.bodega[pid] = 0
+	for pid in Catalog.unlocked(1):
+		s.shelf[pid] = 6
+		s.bodega[pid] = Catalog.CRATE_UNITS * 2
+	return s
+
+
+static func start_day(s: Dictionary) -> void:
+	s.phase = "day"
+	s.clock = 0.0
+	s.queue = []
+	s.tray = {}
+	s.carrying = {}
+	s.cashier = 0
+	s.spawn_timer = 3.0
+	s.log = {"sales": 0, "tips": 0, "lost_fake": 0, "lost_change": 0, "utang": 0, "served": 0,
+		"angry": 0, "caught": 0, "rep_start": s.rep}
+	for pid in Catalog.unlocked(s.day):
+		if not s.shelf.has(pid):
+			s.shelf[pid] = 0
+
+
+## Seconds between customers: busier with reputation and later days.
+static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
+	var base: float = 11.0 - s.rep * 0.05 - (s.day - 1) * 0.6
+	return clampf(base, 4.0, 12.0) * rng.randf_range(0.8, 1.25)
+
+
+## Advances the day clock, customer patience and spawning. Returns event strings for effects.
+static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[String]:
+	var events: Array[String] = []
+	if s.phase != "day":
+		return events
+	s.clock = minf(1.0, s.clock + dt / DAY_SECONDS)
+	s.spawn_timer -= dt
+	if s.spawn_timer <= 0.0 and s.clock < LAST_CALL and s.queue.size() < QUEUE_MAX:
+		s.queue.append(make_customer(s, rng))
+		s.spawn_timer = spawn_interval(s, rng)
+		events.append("arrive")
+	for i in range(s.queue.size() - 1, -1, -1):
+		var c: Dictionary = s.queue[i]
+		if c.state == "paying":
+			continue
+		c.patience -= dt * (1.0 if i == 0 else 0.5)
+		if c.patience <= 0.0:
+			_leave(s, i, false)
+			s.log.angry += 1
+			_rep(s, -5)
+			events.append("angry")
+	if s.clock >= 1.0 and s.queue.is_empty():
+		s.phase = "summary"
+		events.append("closed")
+	return events
+
+
+static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+	var avail := Catalog.unlocked(s.day)
+	var order := {}
+	var lines := rng.randi_range(1, mini(3, avail.size()))
+	for i in lines:
+		var pid: String = avail[rng.randi() % avail.size()]
+		order[pid] = int(order.get(pid, 0)) + rng.randi_range(1, 2 if pid != "bigas" else 1)
+	var total := order_total(order)
+	var roll := rng.randf()
+	var pay := "cash"
+	var fake_chance := clampf(0.2 + s.day * 0.05, 0.2, 0.45)
+	if roll < 0.25 + s.day * 0.02:
+		pay = "ewallet"
+	elif roll > 0.9:
+		pay = "utang"
+	var c := {
+		"id": s.next_id, "seed": rng.randi(), "name": CUSTOMER_NAMES[rng.randi() % CUSTOMER_NAMES.size()],
+		"order": order, "total": total, "pay": pay, "state": "waiting",
+		"patience": 40.0 + 10.0 * lines, "max_patience": 40.0 + 10.0 * lines, "served_at": 0.0,
+	}
+	s.next_id += 1
+	if pay == "cash":
+		c.paid = cash_tendered(total, rng)
+	elif pay == "ewallet":
+		var tells := 0
+		if rng.randf() < fake_chance:
+			tells = 1 if s.day < 3 or rng.randf() < 0.6 else 2
+		c.receipt = Receipts.make(rng, total, s.date, tells)
+	return c
+
+
+static func order_total(order: Dictionary) -> int:
+	var t := 0
+	for pid in order:
+		t += Catalog.info(pid).price * int(order[pid])
+	return t
+
+
+## A realistic bill the customer hands over: exact sometimes, else the next bill (or two) up.
+static func cash_tendered(total: int, rng: RandomNumberGenerator) -> int:
+	if rng.randf() < 0.15:
+		return total
+	for b in BILLS:
+		if b > total:
+			if rng.randf() < 0.25 and b < 1000:
+				return BILLS[mini(BILLS.find(b) + 1, BILLS.size() - 1)]
+			return b
+	return int(ceil(total / 1000.0)) * 1000
+
+
+static func front(s: Dictionary) -> Dictionary:
+	return s.queue[0] if not s.queue.is_empty() else {}
+
+
+## Take one unit from a shelf onto the counter tray.
+static func take_item(s: Dictionary, pid: String) -> String:
+	if s.phase != "day":
+		return "closed"
+	if int(s.shelf.get(pid, 0)) <= 0:
+		return "empty"
+	s.shelf[pid] -= 1
+	s.tray[pid] = int(s.tray.get(pid, 0)) + 1
+	return "ok"
+
+
+static func return_item(s: Dictionary, pid: String) -> String:
+	if int(s.tray.get(pid, 0)) <= 0:
+		return "none"
+	s.tray[pid] -= 1
+	if s.tray[pid] == 0:
+		s.tray.erase(pid)
+	s.shelf[pid] = int(s.shelf.get(pid, 0)) + 1
+	return "ok"
+
+
+static func tray_matches(tray: Dictionary, order: Dictionary) -> bool:
+	for pid in order:
+		if int(tray.get(pid, 0)) != int(order[pid]):
+			return false
+	for pid in tray:
+		if int(tray[pid]) > 0 and not order.has(pid):
+			return false
+	return true
+
+
+## Hand the tray to the front customer. "paying" opens the payment step for `peer`.
+static func handover(s: Dictionary, peer: int) -> String:
+	var c := front(s)
+	if c.is_empty():
+		return "no_customer"
+	if c.state == "paying":
+		return "busy"
+	if not tray_matches(s.tray, c.order):
+		_rep(s, -2)
+		return "wrong"
+	c.state = "paying"
+	c.served_at = s.clock
+	s.cashier = peer
+	return "paying"
+
+
+## Cash: `given` is the change the player counted out.
+static func resolve_cash(s: Dictionary, given: int) -> Dictionary:
+	var c := front(s)
+	if c.is_empty() or c.pay != "cash" or c.state != "paying":
+		return {"result": "invalid"}
+	var due: int = int(c.paid) - int(c.total)
+	if given < due:
+		_rep(s, -1)
+		return {"result": "short", "diff": due - given}
+	var over := given - due
+	s.money += int(c.total) - over
+	s.log.sales += int(c.total)
+	s.log.lost_change += over
+	var tip := _finish_sale(s, c)
+	return {"result": "ok" if over == 0 else "over", "diff": over, "tip": tip}
+
+
+## E-wallet: the player accepts or rejects the receipt shown on the customer's phone.
+static func resolve_ewallet(s: Dictionary, accepted: bool) -> Dictionary:
+	var c := front(s)
+	if c.is_empty() or c.pay != "ewallet" or c.state != "paying":
+		return {"result": "invalid"}
+	var legit := Receipts.is_legit(c.receipt, int(c.total), s.date)
+	if accepted and legit:
+		s.money += int(c.total)
+		s.log.sales += int(c.total)
+		return {"result": "ok", "tip": _finish_sale(s, c)}
+	if accepted and not legit:
+		s.log.lost_fake += int(c.total)
+		_leave(s, 0, false)
+		_rep(s, -1)
+		return {"result": "scammed", "diff": int(c.total)}
+	if not legit:
+		s.log.caught += 1
+		_return_tray(s)
+		_leave(s, 0, false)
+		_rep(s, 3)
+		return {"result": "caught"}
+	_return_tray(s)
+	_leave(s, 0, false)
+	_rep(s, -6)
+	return {"result": "wrongly_refused"}
+
+
+## Utang: allow (goods go out on the listahan, counted as today's loss) or politely refuse.
+static func resolve_utang(s: Dictionary, allowed: bool) -> Dictionary:
+	var c := front(s)
+	if c.is_empty() or c.pay != "utang" or c.state != "paying":
+		return {"result": "invalid"}
+	if allowed:
+		s.listahan.append({"name": c.name, "amount": int(c.total), "day": s.day})
+		s.log.utang += int(c.total)
+		s.tray = {}
+		_leave(s, 0, true)
+		s.log.served += 1
+		_rep(s, 2)
+		return {"result": "listed"}
+	_return_tray(s)
+	_leave(s, 0, false)
+	_rep(s, -3)
+	return {"result": "refused"}
+
+
+## Pick up a box from the bodega (one product kind per player at a time).
+static func grab_crate(s: Dictionary, peer: int, pid: String) -> String:
+	if int(s.bodega.get(pid, 0)) <= 0:
+		return "empty"
+	s.carrying[str(peer)] = pid
+	return "ok"
+
+
+## Put the carried box's units onto the matching shelf.
+static func stock_shelf(s: Dictionary, peer: int, pid: String) -> int:
+	var carried: String = s.carrying.get(str(peer), "")
+	if carried != pid:
+		return 0
+	var space := Catalog.SHELF_MAX - int(s.shelf.get(pid, 0))
+	var moved := mini(space, int(s.bodega.get(pid, 0)))
+	s.shelf[pid] = int(s.shelf.get(pid, 0)) + moved
+	s.bodega[pid] = int(s.bodega.get(pid, 0)) - moved
+	s.carrying.erase(str(peer))
+	return moved
+
+
+## Buy wholesale crates during the summary. Returns false when money is short.
+static func buy_crates(s: Dictionary, pid: String, crates: int) -> bool:
+	var cost: int = Catalog.info(pid).cost * Catalog.CRATE_UNITS * crates
+	if cost > s.money or Catalog.info(pid).unlock_day > s.day + 1:
+		return false
+	s.money -= cost
+	s.bodega[pid] = int(s.bodega.get(pid, 0)) + Catalog.CRATE_UNITS * crates
+	return true
+
+
+static func net_today(s: Dictionary) -> int:
+	return s.log.sales + s.log.tips - s.log.lost_change
+
+
+static func next_day(s: Dictionary) -> void:
+	s.day += 1
+	s.date.d += 1
+	start_day(s)
+
+
+static func _finish_sale(s: Dictionary, c: Dictionary) -> int:
+	s.tray = {}
+	s.log.served += 1
+	var wait: float = (s.clock - float(c.served_at)) * DAY_SECONDS
+	var mood := float(c.patience) / float(c.max_patience)
+	var tip := 0
+	if mood > 0.5 and wait < 8.0:
+		tip = [1, 2, 5, 5, 10][int(c.seed) % 5]
+		s.money += tip
+		s.log.tips += tip
+	_rep(s, 2 if mood > 0.5 else 1)
+	_leave(s, 0, true)
+	return tip
+
+
+static func _return_tray(s: Dictionary) -> void:
+	for pid in s.tray.keys():
+		s.shelf[pid] = int(s.shelf.get(pid, 0)) + int(s.tray[pid])
+	s.tray = {}
+
+
+static func _leave(s: Dictionary, i: int, _happy: bool) -> void:
+	if i == 0:
+		s.cashier = 0
+	s.queue.remove_at(i)
+
+
+static func _rep(s: Dictionary, d: int) -> void:
+	s.rep = clampi(s.rep + d, 0, 100)
