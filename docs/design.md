@@ -136,3 +136,107 @@ docs/design.md
 - Look of the two player characters (hair, outfit, colors).
 - Real pets she has or loves (replace cat/dog/chick).
 - Real lines, voice recordings, photos, places for the biome.
+
+---
+
+# v2 scope (updated 2026-11-22)
+
+User changes on 2026-11-22. These override the sections above where they conflict.
+
+## A. Three points of view
+- **Day: first-person** inside the sari-sari store, like Roblox store-sim games.
+- **Night: third-person top-down**, with a camera the player can control:
+  - Orbit the yaw: Q/E keys, middle-mouse drag, or LB/RB on a gamepad.
+  - Tilt the pitch: middle-mouse drag up/down, between 30° and 75°.
+  - Zoom: mouse wheel, 12–32 m.
+  - Movement and aiming are relative to the camera.
+  - The tilt-shift blur follows the zoom distance.
+- **Memory chapters: cinematic third-person**, with small playable moments.
+- **Camera blending:** Phantom Camera (MIT) handles priority-based camera switches and tweened transitions between the three views.
+
+## B. Day: Tindahan (first-person store sim)
+- **Customers:**
+  - Bot customers ("suki") walk up to the counter with a speech bubble order, e.g. "Pabili po: 2 sardinas, 1 Kopiko".
+  - Built with the LimboAI (MIT) state machine: walk in → queue → order → pay → leave, or get angry if they wait too long.
+- **Shelves and stock:**
+  - Pick items from the shelves.
+  - Shelves empty over the day; restock them from the bodega (stockroom) crates.
+  - Buy wholesale stock with your earnings.
+- **Cash payment:** the customer hands over a bill. You count the change at the cash register as a mini-game: tap coins and bills into the tray, then submit. Wrong change loses money.
+- **E-wallet payment (the magical twist on modern life):**
+  - The customer shows a receipt on their phone, and you check it.
+  - Fictional parody wallets, **"GPera"** and **"Mayamaya Pay"**. These are not the real GCash or Maya names or logos, which keeps a future public release safe.
+  - Fakes have tells:
+    - wrong amount
+    - wrong recipient name or number
+    - reference number with the wrong length
+    - a date in the future
+    - mismatched font or colors
+    - blurry or edited areas
+  - Accept a fake and that sale is lost.
+- **Utang / palista:** regulars ask to "palista muna". Write it in the listahan notebook. It counts as a loss for the day, as the user decided.
+- **Day summary:** earnings, losses (fakes, wrong change, utang) and net. The money carries into the night shop.
+- **Co-op roles:** one partner works the counter (cash and receipts), the other restocks and fetches orders. Swap anytime.
+
+## C. Night: Filipino folklore defense (the magical twist)
+- The zombie enemy types become Philippine folklore creatures. The existing zombie and wave code is reused; only the models and stats change:
+  - **Tiyanak:** small, fast (runner).
+  - **Aswang:** walker.
+  - **Kapre:** big tree giant (brute).
+  - **Manananggal:** flying, swoops at players.
+  - **Tikbalang:** boss.
+- **Shop (spend the day's earnings):**
+  - **Guns:** blaster, shotgun, rifle.
+  - **Melee:** walis tingting, tsinelas throw, bolo.
+  - **Armor tiers.**
+  - **Skills:** dash, heal pulse, lightning.
+  - **Store defenses:** turrets, barricades, garlic and salt traps.
+- **Hit effects per material:**
+  - creatures: blood or ectoplasm burst
+  - rock: stone chips and dust
+  - tree: leaves and wood splinters
+  - wood: splinters
+  - store: sparks
+  - Built from voxel-debris GPUParticles3D plus the REEBOO stylized hit spark (MIT) and the SquigglyFish hit sampler (CC0, includes SFX).
+
+## D. Memory chapter 1 — "Paano nagsimula" (How it started)
+1. **Classroom:** a typical Philippine classroom, with her in the window seat spinning a pen.
+   - **Her player:** a small pen-spin rhythm input.
+   - **His player:** looks on, mesmerized. Hearts and a slow-motion moment.
+   - **Then:** he walks over and asks her to teach him the pen spin. That's the first move.
+2. **Montage:** months of barely talking.
+   - Hallway passes.
+   - Being put in the same group for school projects.
+   - Recording a song cover for an activity. The melody is original or public-domain; no copyrighted songs.
+3. **The bike lesson at the meetup spot (co-op mini-game):**
+   - **He:** steadies the bike.
+   - **She:** pedals and balances.
+   - **Ending:** she rides on her own, and the title card reads "Good friends."
+- **Built with:** Dialogue Manager 3 (MIT) for lines, the timeline and skips. His real lines and voice replace the placeholders later.
+
+## E. Free libraries and assets (all license-checked)
+| Need | Pick | License |
+|---|---|---|
+| Camera views and blends | Phantom Camera (ramokz) | MIT |
+| Customer and creature AI | LimboAI (behavior trees + state machines) | MIT |
+| Dialogue and cutscenes | Dialogue Manager 3 (nathanhoad) | MIT |
+| Hit VFX | REEBOO stylized VFX free; SquigglyFish hit sampler | MIT; CC0 |
+| SFX | Kenney Impact, Sci-fi, UI and Interface sounds | CC0 |
+| Music | Kenney Music Jingles plus CC0 OpenGameArt tracks | CC0 |
+| Fonts | Google Fonts | OFL |
+
+- Each addon must be the build for Godot 4.7. Pin the versions.
+
+## F. Revised schedule (34 days to Dec 25)
+- **Week 2 (Nov 22–28):**
+  - controllable third-person camera
+  - Phantom Camera switching
+  - first-person store: shelves, customers, cash change mini-game, e-wallet receipt check, utang listahan, day summary
+- **Week 3 (Nov 29–Dec 5):**
+  - night folklore creatures wired in
+  - shop: guns, melee, armor, skills, defenses
+  - per-material hit VFX and SFX
+- **Week 4 (Dec 6–12):** memory chapter 1 (classroom, montage, bike co-op), dialogue system, music.
+- **Week 5 (Dec 13–18):** your real looks, balance, polish. **Feature-complete Dec 18.**
+- **Dec 19–22:** his lines, voice and photos; a secret test on her laptop. **Dec 23–25:** buffer.
+- **Cut list if behind (in order):** duel arena, the montage scene, night 3 (keep 2 nights plus the boss), Manananggal flight.
