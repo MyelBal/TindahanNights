@@ -88,7 +88,13 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Nodes and lots (empty lots to buy for new stores, bases or shops), roads linking them.
   - Campaign chapters with goals (e.g. "Survive 3 nights", "Open your second store", "Reach Osev tier"), each unlocking a memory.
   - Portals (A1) connect distant lots.
-- [ ] **T2. Gun mechanics.**
+- [x] **T2. Gun mechanics.** Done 2026-11-22: 4 guns, magazines, reload, 1-4 switching, Armory in the summary.
+- [ ] **T2b. Melee and gear.**
+  - Melee: walis tingting sweep, tsinelas throw, bolo slash.
+  - Armor tiers: damage reduction.
+  - Skills: dash, heal pulse.
+  - A distinct gun model per type.
+- [ ] ~~T2 original~~
   - Gun types: pistol, SMG, shotgun (spread), rifle (pierce), each with magazine size, reload time (R key + auto reload), fire rate, damage and spread.
   - Ammo HUD and reload animation.
   - Gun shop at dusk (buy and upgrade guns with day money and kill bounty).
@@ -160,6 +166,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~4:30am: T2 guns with Armory.
 - 2026-11-22 ~4am: J audio (procedural Sfx, music loops), save/load with Continue.
 - 2026-11-22 ~3-4am: U1:
   - Pause menu (resume, settings saved to user://settings.cfg, controls, quit).
