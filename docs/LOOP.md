@@ -124,12 +124,18 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - **Skills:** dash, heal pulse, lightning.
   - **Defenses** placed on lane spots: turret, barricade, garlic-and-salt trap (slow + damage).
   - Pure purchase rules go in a `ShopRules` static class with tests.
-- [ ] **J. Juice.**
+- [x] **J (audio).** Done 2026-11-22: procedural Sfx autoload (all sounds and music synthesized, no assets). Still to do: per-material hit VFX, screen shake (J2).
+- [ ] **J2. Visual juice.**
+  - Per-material hit debris: creature, rock, tree, wood, store.
+  - Screen shake on boss hits and explosions; hit-stop on kills.
+  - Coin pickup sparkle.
+- [ ] ~~J. Juice (original)~~
   - Hit VFX per material: creature, rock, tree, wood, metal.
   - SFX: shots, hits, ka-ching, coins, customer bell, UI clicks.
   - Screen shake and damage numbers.
   - Free packs: Kenney audio (CC0) from kenney.nl, REEBOO stylized VFX (MIT) on GitHub, SquigglyFish hit sampler (CC0). Use only official sources, put each download in its own folder, and verify licenses.
-- [ ] **Save/load.** The host writes `user://save.json` at dawn and at summary. Add Continue to the menu.
+- [x] **Save/load.** Done 2026-11-22: user://save.dat (store_var); Continue in the title menu.
+- [ ] ~~Save/load (original)~~ The host writes `user://save.json` at dawn and at summary. Add Continue to the menu.
 - [ ] **K. Pets.**
   - Rescue a cat on day 2, a dog on night 2, a chick on day 4.
   - Feed and pet in the store with clear heart feedback.
@@ -154,6 +160,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~4am: J audio (procedural Sfx, music loops), save/load with Continue.
 - 2026-11-22 ~3-4am: U1:
   - Pause menu (resume, settings saved to user://settings.cfg, controls, quit).
   - Circular minimap plus full map (M or click).
