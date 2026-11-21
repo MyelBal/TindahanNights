@@ -133,7 +133,7 @@ func _build_menu() -> void:
 	_menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	col.add_child(_menu_status)
 	var ips := Net.local_addresses()
-	var hint := "Your address: %s" % (ips[0] if ips.size() > 0 else "no network")
+	var hint := "Your address: %s" % (", ".join(ips) if ips.size() > 0 else "no network")
 	col.add_child(_label(hint, 16))
 
 
