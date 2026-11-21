@@ -12,6 +12,7 @@ A Christmas 2026 gift (deadline **Dec 25**, feature-complete **Dec 18**). A co-o
 It should feel like home, battlefield and keepsake, with reward and challenge at every step. Full spec: `docs/design.md` (read the "v2 scope" section). Phase plan: `docs/superpowers/plans/2026-11-22-master-plan.md`.
 
 ## User rules (must follow)
+- **English-first game.** All UI and common game terms in English (Day 1, Wave 1, Exit, Shop...). Filipino only for names of things: sari-sari store, tindahan, bodega, utang/listahan, creature names, customer names, store tiers. The game font has no emoji, so use none.
 - Free tools and libraries only. Prefer proven free libraries over building from scratch when they fit Godot 4.7.
 - **No subagents.** Do all work in this session yourself.
 - Caveman-terse chat. Commit after each working step. Never push or publish anywhere.
@@ -45,6 +46,30 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **T1. Real tower defense (user request 2026-11-22, TOP PRIORITY).** Famous-TD feel.
+  - TD-friendly terrain: clear winding enemy paths (lanes) from the map edges to the store, with no blockades. Creatures follow path waypoints, not straight lines.
+  - Placeable **build pads** only, beside the paths.
+  - Towers:
+    - Turret (rapid fire).
+    - Wizard tower (Albularyo mage, magic bolts with splash).
+    - Cannon (slow, splash).
+    - Salt-and-garlic tower (slow aura).
+  - Money from kills (bounty) pays for building and upgrades.
+  - Upgrade levels 1 -> 2 -> 3:
+    - Each level changes the look slightly.
+    - **Level 3 = EVOLVE:** a completely new, otherworldly form with a damage spike and a new mechanic (e.g. turret becomes a twin plasma gatling, wizard becomes an Anito spirit that chains lightning, cannon becomes a meteor mortar, salt becomes a holy-water fountain that freezes).
+    - Evolve choice of 2 branches if time allows.
+  - Click a tower: show its range circle, stats, upgrade/evolve/sell panel, and live damage numbers for that tower only. Unselected towers show no damage numbers.
+  - Enemy health bars over every creature.
+  - Pure rules in a `TowerRules` static class with tests: cost, upgrade cost, sell refund, targeting (first / strongest / nearest), DPS table.
+- [ ] **T2. Gun mechanics.**
+  - Gun types: pistol, SMG, shotgun (spread), rifle (pierce), each with magazine size, reload time (R key + auto reload), fire rate, damage and spread.
+  - Ammo HUD and reload animation.
+  - Gun shop at dusk (buy and upgrade guns with day money and kill bounty).
+  - Rules in a `GunRules` static class with tests.
+- [ ] **T3. Enemy tiers.**
+  - Normal, elite (glowing aura, +HP), and named bosses with distinct looks and abilities: Boss Aswang (fast lunge, summons tiyanak), Boss Kapre (smoke cloud, tree slam), Tikbalang king.
+  - Boss health bar at the top of the screen.
 - [x] **H. Night defense core.** Done 2026-11-22. Leftovers moved to H2.
 - [ ] **H2. Night depth.**
   - Navigation: creatures get stuck on trees and houses; use NavigationRegion3D baked at runtime or simple steering.
@@ -52,7 +77,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Manananggal flyer that ignores barricades.
   - Night 4+ scaling beyond `waves.json` night 3.
   - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist.
-- [ ] **S1. Bigger walk-in store (user request 2026-11-22).**
+- [x] **S1. Bigger walk-in store (user request 2026-11-22).** Done 2026-11-22.
   - A larger sari-sari interior to walk around.
   - Aisles of shelves, a glass-front cabinet (estante), a softdrinks refrigerator with a door that opens and cold items inside, the counter, the bodega.
   - The exterior footprint grows to match.
