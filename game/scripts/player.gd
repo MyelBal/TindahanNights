@@ -40,6 +40,7 @@ func _ready() -> void:
 	var tag := Label3D.new()
 	tag.text = "You" if is_multiplayer_authority() else "Partner"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.no_depth_test = true
 	tag.font_size = 40
 	tag.outline_size = 10
 	tag.pixel_size = 0.01

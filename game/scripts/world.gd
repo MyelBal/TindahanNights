@@ -24,6 +24,7 @@ var _env: Environment
 var _high_quality := true
 var _fps_label: Label
 var _grass: GrassField
+var _voxel_mat: ShaderMaterial
 
 
 func _ready() -> void:
@@ -31,6 +32,9 @@ func _ready() -> void:
 	_build_environment()
 	var town := TownBuilder.new()
 	town.build(self)
+	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
+	if chunk:
+		_voxel_mat = chunk.mesh.surface_get_material(0)
 	_grass = GrassField.new()
 	_grass.name = "Grass"
 	add_child(_grass)
@@ -89,8 +93,27 @@ func _process(_delta: float) -> void:
 	for p: Node3D in _players.get_children():
 		pp.append(p.get_global_transform_interpolated().origin)
 	_grass.set_player_positions(pp)
+	_update_see_through(pp)
 	if _fps_label.visible:
 		_fps_label.text = "%d fps  [%s]" % [Engine.get_frames_per_second(), "High" if _high_quality else "Low"]
+
+
+## Tell the voxel shader where players are on screen so trees/roofs in front of them dither away.
+func _update_see_through(positions: PackedVector3Array) -> void:
+	if _voxel_mat == null or _rig.camera == null:
+		return
+	var cam := _rig.camera
+	var vp := get_viewport().get_visible_rect().size
+	var view := cam.global_transform.affine_inverse()
+	var t: Array[Vector4] = []
+	for k in 2:
+		if k < positions.size():
+			var p := positions[k] + Vector3(0, 0.9, 0)
+			var uv := cam.unproject_position(p) / vp
+			t.append(Vector4(uv.x, uv.y, -(view * p).z, 1.0))
+		else:
+			t.append(Vector4.ZERO)
+	_voxel_mat.set_shader_parameter("targets", t)
 
 
 func _unhandled_input(event: InputEvent) -> void:

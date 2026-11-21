@@ -44,12 +44,10 @@ static func ao_level(side1: bool, side2: bool, corner: bool) -> int:
 	return int(side1) + int(side2) + int(corner)
 
 
-static func material() -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.9
-	mat.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
+## Shared world material: vertex colors + see-through hole around players (see voxel.gdshader).
+static func material() -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/voxel.gdshader")
 	return mat
 
 
