@@ -4,6 +4,8 @@ extends CanvasLayer
 
 signal solo_pressed
 signal host_pressed
+signal continue_solo_pressed
+signal continue_host_pressed
 signal join_pressed(address: String)
 signal leave_pressed
 signal pause_pressed
@@ -231,10 +233,19 @@ func _build_menu() -> void:
 		b.pressed.connect(func() -> void: Game.my_look = id)
 		pick.add_child(b)
 	col.add_child(pick)
-	var solo := _button("Play solo", CREAM)
+	var gs := get_tree().root.get_node_or_null("GameState")
+	var day: int = gs.save_day() if gs else 0
+	if day > 0:
+		var cont := _button("Continue  (Day %d)" % day, Color("7ee081"))
+		cont.pressed.connect(func() -> void: continue_solo_pressed.emit())
+		col.add_child(cont)
+		var conth := _button("Continue and host", Color("a8d5a2"))
+		conth.pressed.connect(func() -> void: continue_host_pressed.emit())
+		col.add_child(conth)
+	var solo := _button("New game (solo)" if day > 0 else "Play solo", CREAM)
 	solo.pressed.connect(func() -> void: solo_pressed.emit())
 	col.add_child(solo)
-	var host := _button("Host a game", GOLD)
+	var host := _button("Host a new game" if day > 0 else "Host a game", GOLD)
 	host.pressed.connect(func() -> void: host_pressed.emit())
 	col.add_child(host)
 	_address = LineEdit.new()

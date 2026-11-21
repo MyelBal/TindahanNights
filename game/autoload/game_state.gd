@@ -26,14 +26,52 @@ func is_host() -> bool:
 	return multiplayer.is_server()
 
 
-## Host only: fresh save (later: load from disk) and open day 1.
-func begin() -> void:
+const SAVE_PATH := "user://save.dat"
+
+
+## Host only: start a new game, or continue the saved one, and open the store for the day.
+func begin(continue_save := false) -> void:
 	if not is_host():
 		return
-	s = StoreRules.new_game()
+	if continue_save and has_save():
+		s = load_save()
+	else:
+		s = StoreRules.new_game()
+	if not s.has("towers"):
+		s.towers = {}
 	StoreRules.start_day(s)
 	_dirty = true
+	save_game()
 	_emit("day_start", {"day": s.day})
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
+## Day number of the save, or 0.
+func save_day() -> int:
+	if not has_save():
+		return 0
+	var d := load_save()
+	return int(d.get("day", 0))
+
+
+func load_save() -> Dictionary:
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if f == null:
+		return StoreRules.new_game()
+	var v = f.get_var()
+	return v if v is Dictionary else StoreRules.new_game()
+
+
+## Host: write the whole state (binary Variant keeps int/float types exact).
+func save_game() -> void:
+	if not is_host():
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_var(s)
 
 
 func _process(delta: float) -> void:
@@ -108,10 +146,12 @@ func _request(action: String, args: Array) -> void:
 func _advance_phase() -> void:
 	match s.phase:
 		"summary":
+			save_game()
 			StoreRules.night_start(s, 0)
 			_emit("night_start", {"day": s.day})
 		"dawn":
 			StoreRules.next_day(s)
+			save_game()
 			_emit("day_start", {"day": s.day})
 
 

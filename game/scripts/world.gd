@@ -100,6 +100,8 @@ func _ready() -> void:
 	add_child(_hud)
 	_hud.solo_pressed.connect(_start_solo)
 	_hud.host_pressed.connect(_start_host)
+	_hud.continue_solo_pressed.connect(_start_solo.bind(true))
+	_hud.continue_host_pressed.connect(_start_host.bind(true))
 	_hud.join_pressed.connect(_start_join)
 	_hud.leave_pressed.connect(_leave.bind(""))
 	_pause = PauseMenu.new()
@@ -539,14 +541,14 @@ func request_shoot(origin: Vector3, dir: Vector3) -> void:
 	_bullet_spawner.spawn([origin, dir.normalized(), sender])
 
 
-func _start_solo() -> void:
+func _start_solo(continue_save := false) -> void:
 	Net.solo()
 	_enter_game("Solo")
 	_add_player(1)
-	GameState.begin()
+	GameState.begin(continue_save)
 
 
-func _start_host() -> void:
+func _start_host(continue_save := false) -> void:
 	var err := Net.host()
 	if err != OK:
 		_hud.set_menu_status("Could not host (port %d busy?)" % Net.DEFAULT_PORT)
@@ -554,7 +556,7 @@ func _start_host() -> void:
 	var ips := Net.local_addresses()
 	_enter_game("Hosting. Partner joins with: %s" % (", ".join(ips) if ips.size() > 0 else "?"))
 	_add_player(1)
-	GameState.begin()
+	GameState.begin(continue_save)
 
 
 func _start_join(text: String) -> void:
