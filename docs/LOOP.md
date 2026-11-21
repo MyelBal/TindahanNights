@@ -1,0 +1,120 @@
+# Autonomous Dev Loop — Tindahan Nights
+
+The overnight loop reads this file first on every wake-up. Keep it current: it is the only memory that survives a session reset.
+
+## Mission
+A Christmas 2026 gift (deadline **Dec 25**, feature-complete **Dec 18**). A co-op voxel game for the user and his girlfriend:
+- sari-sari store days in first person
+- Filipino-folklore night defense in third person
+- pets
+- memory chapters
+
+It should feel like home, battlefield and keepsake, with reward and challenge at every step. Full spec: `docs/design.md` (read the "v2 scope" section). Phase plan: `docs/superpowers/plans/2026-11-22-master-plan.md`.
+
+## User rules (must follow)
+- Free tools and libraries only. Prefer proven free libraries over building from scratch when they fit Godot 4.7.
+- **No subagents.** Do all work in this session yourself.
+- Caveman-terse chat. Commit after each working step. Never push or publish anywhere.
+- Parody e-wallet names only (GPera, Mayamaya Pay); never real logos. No copyrighted songs or quotes.
+- The memory placeholders are public-domain lines. The user adds real lines, voice and photos later.
+
+## Per-iteration workflow (repeat every wake-up)
+1. `git log --oneline -8`, then read this file's **Backlog** and **Learnings**.
+2. Take the top unchecked backlog item. Write a 3-line plan in "Current" below.
+3. Build it:
+   - Pure logic goes in testable static classes with tests in `game/tests/` (TDD when practical).
+   - Godot exe: `C:\Users\bauti\AppData\Local\Microsoft\WinGet\Packages\GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe\Godot_v4.7.2-stable_win64_console.exe` (bash: `/c/Users/bauti/...`).
+   - After adding a `class_name` script, run `--headless --path game --import`.
+   - Tests: `--headless --path game -s res://tests/run_tests.gd`. All must pass. A file showing "no tests found" means a compile error.
+4. **Play it as the tester.** Use these flags, then LOOK at the PNGs (scratchpad `shots/`):
+   - `--solo`, `--host`, `--join=127.0.0.1`
+   - `--bot`, `--storebot`, `--autopay`, `--fastday=12`
+   - `--look=her|him`, `--yaw= --pitch= --zoom=`
+   - `--shot=ABS.png --shot-at=S`, `--burst=N`, `--quit-at=S`, `--fps`
+   - Effect toggles: `--no-ssao`, `--no-ssil`, `--no-fog`, `--no-glow`, `--no-dof`
+   - Check online play with two instances: host, then join 127.0.0.1.
+   - Fix what looks wrong or feels bad.
+5. Export: `powershell -ExecutionPolicy Bypass -File tools/export_windows.ps1`. Smoke-test `export/TindahanNights.exe -- --solo ...`.
+6. Commit. Update this file: tick the item, add a **Done log** line, add **Learnings**, and reorder the backlog if priorities changed.
+7. If time is left, take the next item.
+
+## Current
+- (empty: write a plan here when starting an item)
+
+## Backlog (priority order)
+- [ ] **H. Night defense core**
+  - Wire `zombie.gd` and `wave_director.gd` into the world for the "night" phase. Replace the night placeholder in `store_ui.gd` `_open_night`.
+  - Folklore reskins via `zombie.gd` types: tiyanak (runner), aswang (walker), kapre (brute), tikbalang (boss); manananggal (flying) later.
+  - Three lanes: north, east, west.
+  - Store HP bar: zombies `hit_store` reduces `GameState.s.store_hp`. Lose = the store is damaged, repairs cost money at dawn, and the day still continues (no hard game over: it's a gift).
+  - Player HP with `apply_damage`; downed partner revive by holding F.
+  - Night ends when the waves are cleared, then dawn rewards (bounty coins per kill).
+- [ ] **S1. Bigger walk-in store (user request 2026-11-22).**
+  - A larger sari-sari interior to walk around.
+  - Aisles of shelves, a glass-front cabinet (estante), a softdrinks refrigerator with a door that opens and cold items inside, the counter, the bodega.
+  - The exterior footprint grows to match.
+  - Keep the customer window and serve flow working.
+- [ ] **S2. Store tier upgrades.**
+  - Sari-sari -> "Dale" (low-tier discount grocer look: plain warehouse shelves, boxes, yellow and blue signage) -> "Osev" (mid-tier bright mini-mart) -> "Sebin Evelyn" (high-tier 24h convenience store: glass front, coolers, hotdog roller, coffee machine).
+  - Visual references only. Never name or copy the real brands or logos.
+  - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
+- [ ] **S3. Staff.** Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
+- [ ] **A1. Adventure and portals.**
+  - Expedition maps reached through glowing portals with a cool teleport animation: swirl shader, voxel dissolve-out/in, flash, camera FOV punch, sound.
+  - Pets are rescued there. Portal network between branches.
+- [ ] **I. Night shop.**
+  - Opens before the night starts and spends day money.
+  - **Guns:** blaster upgrades, shotgun, rifle.
+  - **Melee:** walis tingting, tsinelas throw, bolo.
+  - **Armor tiers.**
+  - **Skills:** dash, heal pulse, lightning.
+  - **Defenses** placed on lane spots: turret, barricade, garlic-and-salt trap (slow + damage).
+  - Pure purchase rules go in a `ShopRules` static class with tests.
+- [ ] **J. Juice.**
+  - Hit VFX per material: creature, rock, tree, wood, metal.
+  - SFX: shots, hits, ka-ching, coins, customer bell, UI clicks.
+  - Screen shake and damage numbers.
+  - Free packs: Kenney audio (CC0) from kenney.nl, REEBOO stylized VFX (MIT) on GitHub, SquigglyFish hit sampler (CC0). Use only official sources, put each download in its own folder, and verify licenses.
+- [ ] **Save/load.** The host writes `user://save.json` at dawn and at summary. Add Continue to the menu.
+- [ ] **K. Pets.**
+  - Rescue a cat on day 2, a dog on night 2, a chick on day 4.
+  - Feed and pet in the store with clear heart feedback.
+  - Bond levels: a store perk (faster restock, coin magnet, tip luck) and a night assist (pounce, bark stun, peck).
+- [ ] **L. Memory chapter 1 "Paano nagsimula".**
+  - Unlocks after night 1.
+  - Classroom (window seat, pen-spin rhythm input for her, his "turuan mo ako" approach), then a montage, then a bike lesson co-op mini-game, ending with the title card "Good friends".
+  - Use Dialogue Manager 3 (MIT, Godot 4.6+ build) or a small built-in dialog. Hook up `memories.gd` and `memory_dialog.gd`, which already exist.
+- [ ] **Store polish.**
+  - Remove the center grille bar from the line of sight.
+  - Customer voice bubbles with variety; suki regulars who remember you.
+  - Store visual tiers (paint, lights, sign) bought at the summary.
+  - A day-start radio jingle.
+  - Balance the economy: day 1 profit is too high, about ₱1500. Aim for about ₱400–700.
+- [ ] **M. Music and ambience** (CC0): calm day, tense night, warm memory theme.
+- [ ] **Accessibility and settings:** mouse sensitivity, volume, quality (F3 already toggles quality).
+- [ ] **Final:** credits screen listing every library and asset license.
+
+## Done log
+- 2026-11-21: Week 1 foundation:
+  - voxel town, tilt-shift look, online ENet co-op, tests
+  - zombie and wave logic (not wired in)
+  - memory data and dialog, placeholder TTS voice
+  - Tailscale guide, Windows export
+- 2026-11-22:
+  - Forward+ quality look, chibi characters
+  - orb glitch fix
+  - orbit, tilt and zoom camera
+  - first-person store day with cash, e-wallet and utang, summary, wholesale buying, unlocks
+  - store bot harness; 79 tests
+
+## Learnings
+- The headless test runner has no autoloads. Scripts used by tests must not reference autoload names (`Game`, `Net`, `GameState`) at compile time. Use `get_tree().root.get_node("Game")`, or keep logic in static classes.
+- MultiMesh data is empty under the headless renderer. Test pure scatter math instead.
+- `VoxelMesher.build_chunks` splits parts at the origin into up to 4 chunks: always attach all of them.
+- `SceneReplicationConfig` property indices must be sequential in the .tscn file.
+- Setting a synced property whose setter calls `add_child` must defer (`call_deferred`).
+- GDScript cannot infer `:=` from Dictionary or untyped values: use explicit types.
+- Bash heredocs with an apostrophe inside sometimes break: use the Write tool for GDScript files.
+- The see-through dither revealed dark interiors: gate it with an occluder raycast and ease it in.
+- Town generation must use only `_rng` (never `pick_random`) so peers build identical towns.
+- **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
