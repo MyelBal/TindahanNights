@@ -268,7 +268,7 @@ func _tree(p: Vector2i) -> void:
 			for dz in 2:
 				_put(Vector3i(p.x + dx, y, p.y + dz), WOOD.darkened(0.1 if (y + dx) % 4 == 0 else 0.0), 0.05)
 	for b in 2:
-		var dir := Vector2i([1, -1].pick_random(), [1, -1].pick_random())
+		var dir := Vector2i(1 if _rng.randf() < 0.5 else -1, 1 if _rng.randf() < 0.5 else -1)
 		for k in 4:
 			_put(Vector3i(p.x + dir.x * (k + 1), h - 6 + k + b * 2, p.y + dir.y * (k + 1)), WOOD, 0.05)
 	var r := _rng.randf_range(6.0, 8.0)

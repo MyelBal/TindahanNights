@@ -83,3 +83,17 @@ func test_chunking_splits_far_voxels() -> void:
 	v.add(Vector3i(0, 0, 0), Color.RED)
 	v.add(Vector3i(40, 0, 0), Color.RED)
 	assert_eq(v.build_chunks(0.25, 32).size(), 2)
+
+
+func test_town_is_identical_on_every_peer() -> void:
+	var a := Node3D.new()
+	var b := Node3D.new()
+	var ta := TownBuilder.new()
+	var tb := TownBuilder.new()
+	ta.build(a)
+	tb.build(b)
+	assert_eq(ta.grass_points.size(), tb.grass_points.size())
+	assert_eq(a.get_node("Blockers").get_child_count(), b.get_node("Blockers").get_child_count())
+	assert_eq(ta._m.count(), tb._m.count())
+	a.free()
+	b.free()
