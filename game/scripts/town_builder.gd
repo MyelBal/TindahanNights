@@ -1,65 +1,110 @@
 class_name TownBuilder
 extends RefCounted
-## Builds the placeholder voxel barangay as ONE MultiMesh (one draw call) plus simple box colliders.
-## Voxel coords are integers; world position = (coord + 0.5) * S. Ground top is at y = 0.
+## Builds the voxel barangay (0.25 m voxels) as chunked meshes with baked AO, plus box colliders.
+## Voxel coords are integers; world position = coord * S. Ground top is at y = 0.
+## Layout in meters is stable: store front counter ~ z -4.5, road ~ z 3, map 44 x 44 m.
 
-const S := 0.5
-const HALF := 44  # ground half-size in voxels (22 m)
+const S := 0.25
+const HALF := 88  # ground half-size in voxels (22 m)
 
-const GRASS := [Color("5f8f3e"), Color("6e9c45"), Color("557f37"), Color("78a64f")]
-const DIRT := Color("9a7650")
-const STONE := Color("8d8a83")
-const SOIL := Color("5b4330")
+const GRASS := [Color("4f7d34"), Color("5b8a3a"), Color("679644"), Color("74a24b"), Color("86ad55")]
+const DIRT := [Color("8f6a45"), Color("9c7650"), Color("a8825a")]
+const COBBLE := [Color("8a857c"), Color("958f84"), Color("7e7a72"), Color("a09a8d")]
+const GROUT := Color("5e574e")
+const SOIL := [Color("5b4330"), Color("6a4d36"), Color("4d3828"), Color("7a5a3c")]
 const WOOD := Color("7a5134")
+const WOOD_LIGHT := Color("9a6a43")
 const DARK_WOOD := Color("4b3121")
-const LEAF := [Color("3f7a32"), Color("4f8c3a"), Color("356b2b"), Color("5d9a43")]
+const LEAF := [Color("2f6a2c"), Color("3c7a33"), Color("4a8a3a"), Color("5a9b43"), Color("6fae4f")]
+const PRODUCTS := [Color("d8432f"), Color("f2b632"), Color("3a7bd5"), Color("47a35a"), Color("f07c2a"), Color("e9e2d0"), Color("b03a8c")]
 
-var _pos := PackedVector3Array()
-var _col := PackedColorArray()
-var _filled := {}
+var grass_points := PackedVector3Array()
+var grass_colors := PackedColorArray()
+
+var _m := VoxelMesher.new()
 var _blockers: Array[AABB] = []
+var _no_grass := {}
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
+var _noise2 := FastNoiseLite.new()
 
 
 func build(root: Node3D, seed_value: int = 1225) -> void:
+	var t0 := Time.get_ticks_msec()
 	_rng.seed = seed_value
 	_noise.seed = seed_value
-	_noise.frequency = 0.06
-	_ground()
-	_store(Vector3i(-6, 0, -20), Vector3i(12, 6, 10))
-	_house(Vector3i(-34, 0, -24), Vector3i(10, 6, 8), Color("e8dcc0"), Color("b5452f"))
-	_house(Vector3i(20, 0, -26), Vector3i(12, 6, 9), Color("cfe0e3"), Color("2f6f73"))
-	_house(Vector3i(-36, 0, 14), Vector3i(9, 5, 9), Color("c79a6b"), Color("8c3b2a"))
-	_house(Vector3i(24, 0, 16), Vector3i(10, 6, 8), Color("efe6d2"), Color("c0602c"))
-	for t in [Vector2i(-18, -30), Vector2i(-24, -8), Vector2i(14, -12), Vector2i(34, -6), Vector2i(-12, 22),
-			Vector2i(8, 28), Vector2i(-28, 32), Vector2i(36, 34), Vector2i(-40, -2), Vector2i(12, -36),
-			Vector2i(-4, 36), Vector2i(30, -36)]:
+	_noise.frequency = 0.03
+	_noise2.seed = seed_value + 1
+	_noise2.frequency = 0.12
+	_store(Vector3i(-12, 0, -40), Vector3i(24, 12, 20))
+	_house(Vector3i(-68, 0, -48), Vector3i(20, 12, 16), Color("e8dcc0"), Color("b5452f"), true)
+	_house(Vector3i(40, 0, -52), Vector3i(24, 12, 18), Color("cfe0e3"), Color("2f6f73"), false)
+	_house(Vector3i(-72, 0, 28), Vector3i(18, 10, 18), Color("c79a6b"), Color("8c3b2a"), false)
+	_house(Vector3i(48, 0, 32), Vector3i(20, 12, 16), Color("efe6d2"), Color("c0602c"), true)
+	for t in [Vector2i(-36, -60), Vector2i(-48, -16), Vector2i(28, -24), Vector2i(68, -12), Vector2i(-24, 44),
+			Vector2i(16, 56), Vector2i(-56, 64), Vector2i(72, 68), Vector2i(-80, -4), Vector2i(24, -72),
+			Vector2i(-8, 72), Vector2i(60, -72), Vector2i(-80, -76), Vector2i(80, 4)]:
 		_tree(t)
-	for r in [Vector2i(-16, 14), Vector2i(18, 6), Vector2i(-6, -34), Vector2i(38, 22)]:
+	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
 		_rock(r)
-	_fence_line(Vector2i(-26, -14), Vector2i(-10, -14))
-	_fence_line(Vector2i(10, -16), Vector2i(26, -16))
-	_flush(root)
+	_fence_line(Vector2i(-52, -28), Vector2i(-20, -28))
+	_fence_line(Vector2i(20, -32), Vector2i(52, -32))
+	_crates(Vector3i(14, 0, -20))
+	_sacks(Vector3i(-18, 0, -21))
+	_pot(Vector3i(-15, 0, -18))
+	_pot(Vector3i(13, 0, -16))
+	_laundry(Vector3i(-66, 0, -26), 18)
+	_flower_bed(Vector3i(46, 0, 50), 14, 3)
+	_flower_bed(Vector3i(-70, 0, 48), 12, 3)
+	_ground()
+	var t1 := Time.get_ticks_msec()
+	var i := 0
+	for mesh in _m.build_chunks(S, 32):
+		var mi := MeshInstance3D.new()
+		mi.name = "TownChunk_%d" % i
+		mi.mesh = mesh
+		root.add_child(mi)
+		i += 1
+	_sign(root)
 	_colliders(root)
+	print("Town: %d voxels, %d chunks, voxels %d ms, mesh %d ms" % [_m.count(), i, t1 - t0, Time.get_ticks_msec() - t1])
 
 
-func _put(c: Vector3i, color: Color, jitter := 0.06) -> void:
-	if _filled.has(c):
+func _put(c: Vector3i, color: Color, jitter := 0.05) -> void:
+	if _m.has(c):
 		return
-	_filled[c] = true
-	_pos.append((Vector3(c) + Vector3(0.5, 0.5, 0.5)) * S)
 	var k := 1.0 + _rng.randf_range(-jitter, jitter)
-	_col.append(Color(color.r * k, color.g * k, color.b * k))
+	_m.add(c, Color(color.r * k, color.g * k, color.b * k))
+
+
+func _replace(c: Vector3i, color: Color, jitter := 0.04) -> void:
+	_m.remove(c)
+	_put(c, color, jitter)
+
+
+func _box(o: Vector3i, size: Vector3i, color: Color, jitter := 0.05) -> void:
+	for x in size.x:
+		for y in size.y:
+			for z in size.z:
+				_put(o + Vector3i(x, y, z), color, jitter)
 
 
 func _block(min_c: Vector3i, size: Vector3i) -> void:
 	_blockers.append(AABB(Vector3(min_c) * S, Vector3(size) * S))
+	for x in size.x:
+		for z in size.z:
+			_no_grass[Vector2i(min_c.x + x, min_c.z + z)] = true
 
+
+func _pick(arr: Array) -> Color:
+	return arr[_rng.randi() % arr.size()]
+
+
+# ---------------------------------------------------------------- ground
 
 func _path_dist(x: int, z: int) -> float:
-	var road := absf(z - (6 + 3.0 * sin(x * 0.08)))
-	var spur := 999.0 if (z < -10 or z > 6) else absf(x)
+	var road := absf(z - (12 + 6.0 * sin(x * 0.04)))
+	var spur := 999.0 if (z < -20 or z > 12) else absf(x)
 	return minf(road, spur)
 
 
@@ -68,25 +113,43 @@ func _ground() -> void:
 		for z in range(-HALF, HALF):
 			var d := _path_dist(x, z)
 			var c: Color
-			if d < 2.5:
-				c = STONE if _rng.randf() < 0.25 else DIRT
+			var is_grass := false
+			if d < 4.0:
+				# Cobbles: 3x3 stones with darker grout lines, each stone its own shade.
+				var gx := posmod(x + (1 if posmod(floori(z / 3.0), 2) == 0 else 0), 3)
+				var gz := posmod(z, 3)
+				if gx == 0 or gz == 0:
+					c = GROUT
+				else:
+					var h := hash(Vector2i(floori((x + 1) / 3.0), floori(z / 3.0)))
+					c = COBBLE[h % COBBLE.size()]
+			elif d < 5.5:
+				c = _pick(DIRT)
 			else:
-				var n := _noise.get_noise_2d(x, z)
-				c = GRASS[clampi(int((n + 1.0) * 2.0), 0, 3)]
-			_put(Vector3i(x, -1, z), c)
-			if x == -HALF or x == HALF - 1 or z == -HALF or z == HALF - 1:
-				for y in range(-4, -1):
-					_put(Vector3i(x, y, z), SOIL)
-			elif d >= 3.0:
-				var r := _rng.randf()
-				if r < 0.05:
-					_put(Vector3i(x, 0, z), Color(GRASS[3]).lightened(0.06), 0.08)
-				elif r < 0.054:
-					var flowers := [Color("ff8fb1"), Color("ffd166"), Color("f7f3e8")]
-					_put(Vector3i(x, 0, z), flowers[_rng.randi() % 3], 0.02)
+				var n := (_noise.get_noise_2d(x, z) + 1.0) * 0.5
+				var n2 := _noise2.get_noise_2d(x, z) * 0.12
+				c = GRASS[clampi(int((n + n2) * GRASS.size()), 0, GRASS.size() - 1)]
+				is_grass = true
+			_put(Vector3i(x, -1, z), c, 0.04)
+			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)):
+				if _rng.randf() < 0.75:
+					grass_points.append(Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S))
+					grass_colors.append(c)
+				if _rng.randf() < 0.0025:
+					_put(Vector3i(x, 0, z), [Color("ff8fb1"), Color("ffd166"), Color("f1ece0"), Color("b48cf0")][_rng.randi() % 4], 0.02)
+			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05:
+				_put(Vector3i(x, 0, z), COBBLE[_rng.randi() % 4].darkened(0.1), 0.06)  # pebbles at the road edge
+			# Diorama cliff: layered soil under the edge of the map.
+			var edge := mini(mini(x + HALF, HALF - 1 - x), mini(z + HALF, HALF - 1 - z))
+			if edge == 0:
+				for y in range(-10, -1):
+					var band: Color = SOIL[posmod(y + int(_noise2.get_noise_2d(x, z) * 3.0), SOIL.size())]
+					_put(Vector3i(x, y, z), band, 0.05)
 
 
-func _walls(o: Vector3i, size: Vector3i, wall: Color, front_holes: Callable) -> void:
+# ---------------------------------------------------------------- buildings
+
+func _plank_wall(o: Vector3i, size: Vector3i, wall: Color, hole: Callable) -> void:
 	for y in range(size.y):
 		for x in range(size.x):
 			for z in range(size.z):
@@ -94,126 +157,228 @@ func _walls(o: Vector3i, size: Vector3i, wall: Color, front_holes: Callable) -> 
 				var edge_z := z == 0 or z == size.z - 1
 				if not (edge_x or edge_z):
 					continue
-				if z == size.z - 1 and front_holes.call(x, y):
+				if hole.call(x, y, z):
 					continue
-				var c := DARK_WOOD if (edge_x and edge_z) else wall
-				_put(o + Vector3i(x, y, z), c)
+				var c := wall
+				if edge_x and edge_z:
+					c = DARK_WOOD
+				elif y == 0:
+					c = Color("6d6a64")  # stone footing
+				elif y % 3 == 0:
+					c = wall.darkened(0.12)  # plank seam
+				_put(o + Vector3i(x, y, z), c, 0.035)
 
 
-func _roof(o: Vector3i, size: Vector3i, roof: Color) -> void:
+func _roof(o: Vector3i, size: Vector3i, roof: Color, overhang := 2) -> void:
 	var y := size.y
-	var x0 := -1
-	var x1 := size.x
-	var z0 := -1
-	var z1 := size.z
+	var x0 := -overhang
+	var x1 := size.x - 1 + overhang
+	var z0 := -overhang
+	var z1 := size.z - 1 + overhang
 	while x0 <= x1 and z0 <= z1:
 		for x in range(x0, x1 + 1):
 			for z in range(z0, z1 + 1):
-				var stripe := roof.darkened(0.12) if (x % 2 == 0) else roof
-				_put(o + Vector3i(x, y, z), stripe, 0.03)
+				var rim := x == x0 or x == x1 or z == z0 or z == z1
+				var c := roof.darkened(0.14) if posmod(x, 2) == 0 else roof
+				if rim:
+					c = roof.darkened(0.3)
+				_put(o + Vector3i(x, y, z), c, 0.03)
 		x0 += 1
 		x1 -= 1
 		z0 += 1
 		z1 -= 1
 		y += 1
+	for x in range(x0 - 1, x1 + 2):
+		_replace(o + Vector3i(x, y - 1, (z0 + z1) / 2), roof.darkened(0.35), 0.02)  # ridge
 
 
 func _store(o: Vector3i, size: Vector3i) -> void:
-	var holes := func(x: int, y: int) -> bool:
-		return x >= 3 and x <= size.x - 4 and y >= 2 and y <= 4
-	_walls(o, size, Color("6fb3a8"), holes)
+	var fz := size.z - 1
+	var hole := func(x: int, y: int, z: int) -> bool:
+		if z == fz and x >= 5 and x <= size.x - 6 and y >= 4 and y <= 7:
+			return true  # front window
+		if x == size.x - 1 and z >= 6 and z <= 8 and y >= 1 and y <= 7:
+			return true  # side door
+		return false
+	_plank_wall(o, size, Color("6fb3a8"), hole)
+	var wz := o.z + fz
+	# Shelves with products seen through the window.
+	_box(Vector3i(o.x + 1, 1, wz - 4), Vector3i(size.x - 2, size.y - 2, 1), WOOD.darkened(0.25))
+	for shelf_y in [4, 6]:
+		_box(Vector3i(o.x + 4, shelf_y - 1, wz - 3), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
+		for x in range(o.x + 4, o.x + size.x - 4):
+			if _rng.randf() < 0.8:
+				var col := _pick(PRODUCTS)
+				var h := _rng.randi_range(1, 2)
+				for yy in h:
+					_put(Vector3i(x, shelf_y + yy, wz - 3), col, 0.06)
+	# Grille, counter, jars.
+	for x in range(o.x + 5, o.x + size.x - 5):
+		if posmod(x - o.x, 3) == 2:
+			for y in range(4, 8):
+				_put(Vector3i(x, y, wz), Color("2e2e33"), 0.0)
+	_box(Vector3i(o.x + 4, 3, wz + 1), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
+	_box(Vector3i(o.x + 5, 1, wz + 1), Vector3i(size.x - 10, 2, 1), WOOD)
+	for x in [o.x + 6, o.x + 8, o.x + 16]:
+		_put(Vector3i(x, 4, wz + 1), Color("bfe3ef"), 0.0)
+		_put(Vector3i(x, 5, wz + 1), _pick(PRODUCTS), 0.0)
+	# Sign board and awning.
+	_box(Vector3i(o.x + 2, size.y - 4, wz + 1), Vector3i(size.x - 4, 3, 1), Color("c7362f"), 0.02)
 	_roof(o, size, Color("b8562e"))
-	var fz := o.z + size.z - 1
-	for x in range(3, size.x - 3):
-		_put(Vector3i(o.x + x, 1, fz + 1), WOOD)  # counter
-		if x % 2 == 0:
-			for y in range(2, 5):
-				_put(Vector3i(o.x + x, y, fz), Color("3a3a3a"), 0.0)  # grille
-	for x in range(1, size.x - 1):
-		_put(Vector3i(o.x + x, size.y - 1, fz + 1), Color("c7362f"), 0.02)  # sign board
-	_block(o, Vector3i(size.x, size.y, size.z + 1))
+	_block(o, Vector3i(size.x, size.y, size.z + 3))
 
 
-func _house(o: Vector3i, size: Vector3i, wall: Color, roof: Color) -> void:
+func _house(o: Vector3i, size: Vector3i, wall: Color, roof: Color, porch: bool) -> void:
+	var fz := size.z - 1
 	var mid := size.x / 2
-	var fz := o.z + size.z - 1
-	var windows := {}
-	for wx in [1, size.x - 3]:
-		for dx in range(2):
-			for y in range(2, 4):
-				windows[Vector3i(o.x + wx + dx, y, fz)] = true
-	var holes := func(x: int, y: int) -> bool:
-		return (x >= mid - 1 and x <= mid and y <= 3) or windows.has(Vector3i(o.x + x, y, fz))
-	_walls(o, size, wall, holes)
+	var windows := [Vector2i(2, 5), Vector2i(size.x - 6, 5)]
+	var hole := func(x: int, y: int, z: int) -> bool:
+		if z != fz:
+			return false
+		if x >= mid - 1 and x <= mid + 1 and y >= 1 and y <= 6:
+			return true
+		for w in windows:
+			if x >= w.x and x <= w.x + 3 and y >= w.y - 1 and y <= w.y + 1:
+				return true
+		return false
+	_plank_wall(o, size, wall, hole)
+	var wz := o.z + fz
 	for w in windows:
-		_put(w, Color("9fd3e6"), 0.03)
+		for x in range(-1, 5):
+			for y in range(-2, 3):
+				var p := Vector3i(o.x + w.x + x, w.y + y, wz)
+				var frame := x == -1 or x == 4 or y == -2 or y == 2
+				if frame:
+					_replace(p, Color("f3ead8"), 0.02)
+				else:
+					_put(p, Color("8ec9df") if (x + y) % 3 != 0 else Color("b6e0ee"), 0.02)
+	_box(Vector3i(o.x + mid - 1, 1, wz - 1), Vector3i(3, 6, 1), DARK_WOOD.lightened(0.1))  # door
+	if porch:
+		_box(Vector3i(o.x + mid - 3, 0, wz + 1), Vector3i(7, 1, 3), WOOD_LIGHT)
 	_roof(o, size, roof)
 	_block(o, size)
 
 
+# ---------------------------------------------------------------- nature & props
+
 func _tree(p: Vector2i) -> void:
-	var h := _rng.randi_range(5, 8)
+	var h := _rng.randi_range(12, 18)
 	for y in range(h):
-		_put(Vector3i(p.x, y, p.y), WOOD)
-	var r := _rng.randf_range(2.8, 3.8)
+		for dx in 2:
+			for dz in 2:
+				_put(Vector3i(p.x + dx, y, p.y + dz), WOOD.darkened(0.1 if (y + dx) % 4 == 0 else 0.0), 0.05)
+	for b in 2:
+		var dir := Vector2i([1, -1].pick_random(), [1, -1].pick_random())
+		for k in 4:
+			_put(Vector3i(p.x + dir.x * (k + 1), h - 6 + k + b * 2, p.y + dir.y * (k + 1)), WOOD, 0.05)
+	var r := _rng.randf_range(6.0, 8.0)
 	var ri := int(ceil(r))
+	var cy := h + 2
 	for x in range(-ri, ri + 1):
 		for y in range(-ri, ri + 1):
 			for z in range(-ri, ri + 1):
-				var d := Vector3(x, y * 1.2, z).length() + _rng.randf_range(-0.6, 0.4)
-				if d <= r:
-					_put(Vector3i(p.x + x, h + y, p.y + z), LEAF[_rng.randi() % 4], 0.08)
-	_block(Vector3i(p.x, 0, p.y), Vector3i(1, h, 1))
+				var d := Vector3(x, y * 1.25, z).length() + _noise2.get_noise_3d(p.x * 3 + x, y, p.y * 3 + z) * 3.0
+				if d > r:
+					continue
+				var t := clampf((float(y) / ri + 1.0) * 0.5, 0.0, 1.0)  # 0 = underside, 1 = sunlit top
+				var shade := clampi(int(t * (LEAF.size() - 0.01) + _rng.randf_range(-0.6, 0.6)), 0, LEAF.size() - 1)
+				_put(Vector3i(p.x + x, cy + y, p.y + z), LEAF[shade], 0.06)
+	_block(Vector3i(p.x - 1, 0, p.y - 1), Vector3i(4, h, 4))
 
 
 func _rock(p: Vector2i) -> void:
-	var r := _rng.randf_range(1.8, 2.8)
+	var r := _rng.randf_range(4.0, 6.0)
 	var ri := int(ceil(r))
 	for x in range(-ri, ri + 1):
 		for y in range(0, ri + 1):
 			for z in range(-ri, ri + 1):
-				if Vector3(x, y * 1.4, z).length() + _rng.randf_range(-0.5, 0.3) <= r:
-					_put(Vector3i(p.x + x, y, p.y + z), STONE.darkened(_rng.randf_range(0.0, 0.2)), 0.02)
-	_block(Vector3i(p.x - ri, 0, p.y - ri), Vector3i(ri * 2 + 1, ri, ri * 2 + 1))
+				var d := Vector3(x, y * 1.4, z).length() + _noise2.get_noise_3d(p.x + x, y * 2, p.y + z) * 2.0
+				if d <= r:
+					var top := Vector3(x, (y + 1) * 1.4, z).length() + _noise2.get_noise_3d(p.x + x, (y + 1) * 2, p.y + z) * 2.0 > r
+					var c: Color = Color("6f8a3e") if (top and _rng.randf() < 0.6) else COBBLE[_rng.randi() % 4].darkened(_rng.randf_range(0.0, 0.18))
+					_put(Vector3i(p.x + x, y, p.y + z), c, 0.03)
+	_block(Vector3i(p.x - ri + 1, 0, p.y - ri + 1), Vector3i(ri * 2 - 1, ri, ri * 2 - 1))
 
 
 func _fence_line(a: Vector2i, b: Vector2i) -> void:
 	for x in range(a.x, b.x + 1):
-		if x % 3 == 0:
-			for y in range(3):
-				_put(Vector3i(x, y, a.y), WOOD)
-		_put(Vector3i(x, 1, a.y), WOOD.lightened(0.1))
-	_block(Vector3i(a.x, 0, a.y), Vector3i(b.x - a.x + 1, 2, 1))
+		if posmod(x, 6) == 0:
+			for y in range(5):
+				_put(Vector3i(x, y, a.y), DARK_WOOD.lightened(0.15))
+			_put(Vector3i(x, 5, a.y), DARK_WOOD)
+		_put(Vector3i(x, 2, a.y), WOOD_LIGHT)
+		_put(Vector3i(x, 4, a.y), WOOD_LIGHT)
+	_block(Vector3i(a.x, 0, a.y), Vector3i(b.x - a.x + 1, 5, 1))
 
 
-func _flush(root: Node3D) -> void:
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE * S
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.vertex_color_is_srgb = true
-	mat.roughness = 0.92
-	box.material = mat
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = box
-	mm.instance_count = _pos.size()
-	for i in _pos.size():
-		mm.set_instance_transform(i, Transform3D(Basis(), _pos[i]))
-		mm.set_instance_color(i, _col[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = "Voxels"
-	mmi.multimesh = mm
-	root.add_child(mmi)
+func _crates(o: Vector3i) -> void:
+	for c in [Vector3i(0, 0, 0), Vector3i(4, 0, 1), Vector3i(1, 4, 0)]:
+		for x in 4:
+			for y in 4:
+				for z in 4:
+					var edge := int(x == 0 or x == 3) + int(y == 0 or y == 3) + int(z == 0 or z == 3) >= 2
+					_put(o + c + Vector3i(x, y, z), DARK_WOOD if edge else WOOD_LIGHT, 0.05)
+	_block(o, Vector3i(8, 8, 5))
+
+
+func _sacks(o: Vector3i) -> void:
+	for s in [Vector3i(0, 0, 0), Vector3i(3, 0, 0), Vector3i(1, 3, 0)]:
+		for x in 3:
+			for y in 3:
+				for z in 3:
+					if Vector3(x - 1, y - 1, z - 1).length() < 1.5:
+						_put(o + s + Vector3i(x, y, z), Color("d8c59a"), 0.07)
+	_block(o, Vector3i(6, 5, 3))
+
+
+func _pot(o: Vector3i) -> void:
+	_box(o, Vector3i(2, 2, 2), Color("b5562f"))
+	for i in 7:
+		_put(o + Vector3i(_rng.randi_range(-1, 2), _rng.randi_range(2, 4), _rng.randi_range(-1, 2)), _pick(LEAF), 0.08)
+	_put(o + Vector3i(0, 3, 0), Color("ff6f91"), 0.0)
+
+
+func _laundry(o: Vector3i, length: int) -> void:
+	for y in 9:
+		_put(o + Vector3i(0, y, 0), DARK_WOOD)
+		_put(o + Vector3i(length, y, 0), DARK_WOOD)
+	for x in range(1, length):
+		_put(o + Vector3i(x, 8, 0), Color("dcd6c8"), 0.0)
+	var clothes := [Color("e85d75"), Color("4a90d9"), Color("f5d76e"), Color("f7f2ea")]
+	var x := 2
+	while x < length - 3:
+		var col: Color = clothes[_rng.randi() % clothes.size()]
+		var w := _rng.randi_range(2, 3)
+		_box(o + Vector3i(x, 5, 0), Vector3i(w, 3, 1), col, 0.04)
+		x += w + 1
+	_block(o, Vector3i(length + 1, 9, 1))
+
+
+func _flower_bed(o: Vector3i, w: int, d: int) -> void:
+	for x in range(-1, w + 1):
+		for z in range(-1, d + 1):
+			if x == -1 or x == w or z == -1 or z == d:
+				_put(o + Vector3i(x, 0, z), Color("a59c8c"), 0.05)
+			else:
+				_put(o + Vector3i(x, 0, z), SOIL[0], 0.05)
+				if _rng.randf() < 0.7:
+					_put(o + Vector3i(x, 1, z), _pick(LEAF), 0.08)
+					if _rng.randf() < 0.6:
+						_put(o + Vector3i(x, 2, z), [Color("ff7aa8"), Color("ffd166"), Color("ff9b54"), Color("c792ea")][_rng.randi() % 4], 0.03)
+	_block(o - Vector3i(1, 0, 1), Vector3i(w + 2, 2, d + 2))
+
+
+# ---------------------------------------------------------------- sign & colliders
+
+func _sign(root: Node3D) -> void:
 	var sign := Label3D.new()
 	sign.name = "StoreSign"
 	sign.text = "SARI-SARI STORE"
 	sign.font_size = 64
 	sign.outline_size = 12
-	sign.pixel_size = 0.008
+	sign.pixel_size = 0.0075
 	sign.modulate = Color("fff4d6")
-	sign.position = Vector3(0.0, 2.75, -4.47)
+	sign.position = Vector3(0.0, 2.38, -4.72)
 	root.add_child(sign)
 
 

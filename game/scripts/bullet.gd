@@ -34,6 +34,10 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int) -> Bull
 	return b
 
 
+func _ready() -> void:
+	reset_physics_interpolation()
+
+
 func _physics_process(delta: float) -> void:
 	_age += delta
 	var step := dir * SPEED * delta

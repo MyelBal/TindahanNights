@@ -12,6 +12,8 @@ var _orbit := 0.0
 
 
 func _ready() -> void:
+	# Moved every rendered frame, so it must not be physics-interpolated itself.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
 	camera.fov = 32.0
 	camera.near = 1.0
@@ -35,7 +37,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if is_instance_valid(target):
 		rotation.y = lerp_angle(rotation.y, 0.0, clampf(delta * 2.0, 0, 1))
-		global_position = global_position.lerp(target.global_position, clampf(delta * FOLLOW_SPEED, 0, 1))
+		var goal := target.get_global_transform_interpolated().origin
+		global_position = global_position.lerp(goal, 1.0 - exp(-FOLLOW_SPEED * delta))
 	else:
 		_orbit += delta * 0.05
 		rotation.y = _orbit

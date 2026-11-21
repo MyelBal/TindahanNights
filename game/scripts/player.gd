@@ -6,6 +6,8 @@ extends CharacterBody3D
 const SPEED := 6.0
 const SHOOT_COOLDOWN := 0.15
 const GRAVITY := 20.0
+const REMOTE_SMOOTH := 18.0  # how fast the partner's avatar catches up to its synced position
+const SNAP_DIST := 4.0
 
 ## Placeholder looks until real character art: peer 1 (host) and everyone else.
 const LOOKS := {
@@ -14,6 +16,7 @@ const LOOKS := {
 }
 const SKIN := Color("e0ab83")
 
+@export var net_pos := Vector3.ZERO
 @export var aim_yaw := 0.0
 @export var moving := false
 
@@ -29,6 +32,7 @@ func _enter_tree() -> void:
 
 
 func _ready() -> void:
+	net_pos = position
 	collision_layer = 2
 	collision_mask = 1 | 4
 	_model = _build_model(LOOKS["host"] if name.to_int() == 1 else LOOKS["guest"])
@@ -48,6 +52,12 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	if is_multiplayer_authority():
 		_local_control(delta)
+		net_pos = global_position
+	elif global_position.distance_to(net_pos) > SNAP_DIST:
+		global_position = net_pos
+		reset_physics_interpolation()
+	else:
+		global_position = global_position.lerp(net_pos, 1.0 - exp(-REMOTE_SMOOTH * delta))
 	_model.rotation.y = lerp_angle(_model.rotation.y, aim_yaw, clampf(delta * 18.0, 0, 1))
 	_model.position.y = absf(sin(_t * 12.0)) * 0.12 if moving else lerpf(_model.position.y, 0.0, delta * 10.0)
 

@@ -24,6 +24,7 @@ func _ready() -> void:
 	cs.position = Vector3(0, 1.0, 0)
 	add_child(cs)
 	_model = Node3D.new()
+	_model.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_model)
 	Player._box(_model, Vector3(0.16, 1.2, 0.16), Vector3(0, 0.6, 0), Color("7a5134"))
 	Player._box(_model, Vector3(0.8, 0.8, 0.4), Vector3(0, 1.2, 0), Color("d9b45a"))
@@ -86,6 +87,7 @@ func _refresh() -> void:
 
 func _popup(text: String, at: Vector3) -> void:
 	var l := Label3D.new()
+	l.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	l.text = text
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	l.font_size = 48

@@ -20,12 +20,21 @@ var _hud: Hud
 var _dummy: TargetDummy
 var _args := {}
 var _in_game := false
+var _env: Environment
+var _high_quality := true
+var _fps_label: Label
+var _grass: GrassField
 
 
 func _ready() -> void:
 	_parse_args()
 	_build_environment()
-	TownBuilder.new().build(self)
+	var town := TownBuilder.new()
+	town.build(self)
+	_grass = GrassField.new()
+	_grass.name = "Grass"
+	add_child(_grass)
+	_grass.setup(town.grass_points, town.grass_colors, 3)
 	_players = Node3D.new()
 	_players.name = "Players"
 	add_child(_players)
@@ -60,6 +69,15 @@ func _ready() -> void:
 	Net.connected.connect(_on_connected)
 	Net.connection_failed.connect(func(reason: String) -> void: _leave(reason))
 	Net.server_closed.connect(func() -> void: _leave("Your partner closed the game."))
+	var fps_layer := CanvasLayer.new()
+	fps_layer.layer = 5
+	_fps_label = Label.new()
+	_fps_label.position = Vector2(24, 860)
+	_fps_label.add_theme_color_override("font_color", Color("fff4d6"))
+	_fps_label.visible = _args.has("fps")
+	fps_layer.add_child(_fps_label)
+	add_child(fps_layer)
+	set_quality(not _args.has("low"))
 	_hud.show_menu()
 	_run_test_flags()
 
@@ -67,6 +85,20 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	if _in_game and not is_instance_valid(_rig.target):
 		_rig.target = _players.get_node_or_null(str(Net.my_id()))
+	var pp := PackedVector3Array()
+	for p: Node3D in _players.get_children():
+		pp.append(p.get_global_transform_interpolated().origin)
+	_grass.set_player_positions(pp)
+	if _fps_label.visible:
+		_fps_label.text = "%d fps  [%s]" % [Engine.get_frames_per_second(), "High" if _high_quality else "Low"]
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F3:
+			set_quality(not _high_quality)
+		elif event.keycode == KEY_F2:
+			_fps_label.visible = not _fps_label.visible
 
 
 func _build_environment() -> void:
@@ -81,26 +113,94 @@ func _build_environment() -> void:
 	env.sky = sky
 	env.background_mode = Environment.BG_SKY
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.ambient_light_energy = 0.7
+	env.ambient_light_energy = 0.55
+	env.ambient_light_sky_contribution = 0.85
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.tonemap_exposure = 1.05
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.7
-	env.glow_hdr_threshold = 1.1
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.05
+	env.glow_hdr_threshold = 1.0
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
-	env.adjustment_contrast = 1.05
+	env.adjustment_saturation = 1.15
+	env.adjustment_contrast = 1.08
+	# Forward+ only (ignored on Mobile): soft contact shadows, bounce light, warm haze.
+	env.ssao_enabled = true
+	env.ssao_radius = 1.4
+	env.ssao_intensity = 2.2
+	env.ssao_power = 1.6
+	env.ssao_detail = 0.6
+	env.ssil_enabled = true
+	env.ssil_radius = 4.0
+	env.ssil_intensity = 0.8
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.006
+	env.volumetric_fog_albedo = Color("ffe8cf")
+	env.volumetric_fog_anisotropy = 0.6
+	env.volumetric_fog_length = 80.0
 	var we := WorldEnvironment.new()
+	we.name = "WorldEnvironment"
 	we.environment = env
 	add_child(we)
+	_env = env
 	var sun := DirectionalLight3D.new()
 	sun.name = "Sun"
-	sun.rotation_degrees = Vector3(-48, -38, 0)
-	sun.light_color = Color("ffe9cc")
-	sun.light_energy = 1.35
+	sun.rotation_degrees = Vector3(-46, -38, 0)
+	sun.light_color = Color("ffe4c2")
+	sun.light_energy = 1.6
+	sun.light_angular_distance = 1.2
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 70.0
+	sun.shadow_blur = 1.4
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 60.0
 	add_child(sun)
+	var fill := DirectionalLight3D.new()
+	fill.name = "SkyFill"
+	fill.rotation_degrees = Vector3(-60, 140, 0)
+	fill.light_color = Color("9fc3ff")
+	fill.light_energy = 0.18
+	add_child(fill)
+	_add_vignette()
+
+
+## Lightweight post: vignette + slight warm grade. Works on every renderer.
+func _add_vignette() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = -1
+	var rect := ColorRect.new()
+	rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = """
+shader_type canvas_item;
+uniform float strength = 0.45;
+void fragment() {
+	vec2 d = UV - vec2(0.5);
+	float v = smoothstep(0.35, 0.85, length(d * vec2(1.0, 1.15)));
+	COLOR = vec4(0.08, 0.04, 0.06, v * strength);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	rect.material = mat
+	layer.add_child(rect)
+	add_child(layer)
+
+
+## High = all Forward+ effects. Low = for weak laptops. Toggle in game with F3.
+func set_quality(high: bool) -> void:
+	_high_quality = high
+	_env.ssao_enabled = high
+	_env.ssil_enabled = high
+	_env.volumetric_fog_enabled = high
+	get_viewport().msaa_3d = Viewport.MSAA_4X if high else Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale = 1.0 if high else 0.77
+	var sun := get_node("Sun") as DirectionalLight3D
+	sun.shadow_blur = 1.4 if high else 0.6
 
 
 func _make_bullet(data: Variant) -> Node:
