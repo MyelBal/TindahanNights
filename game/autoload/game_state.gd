@@ -85,6 +85,19 @@ func _request(action: String, args: Array) -> void:
 		"continue":
 			_advance_phase()
 			r = {"phase": s.phase}
+		"build":
+			r = {"result": TowerRules.build(s, int(args[0]), args[1]), "pad": int(args[0]), "type": args[1]}
+		"upgrade":
+			r = {"result": TowerRules.upgrade(s, int(args[0])), "pad": int(args[0])}
+			var tw: Dictionary = s.towers.get(str(args[0]), {})
+			if not tw.is_empty():
+				r["name"] = TowerRules.display_name(tw.type, int(tw.level))
+		"sell":
+			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
+		"skip_prep":
+			var w := get_tree().current_scene
+			if w and w.has_method("skip_prep"):
+				w.skip_prep()
 	r["action"] = action
 	r["peer"] = peer
 	_dirty = true

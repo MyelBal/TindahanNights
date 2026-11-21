@@ -186,6 +186,8 @@ func _refresh() -> void:
 		var hearts := int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX))
 		_night_hud.text = "Night %d   Wave %d/%d   Store %s %d   Defeated %d   +₱%d" % [s.day, n.wave, n.waves,
 			"♥".repeat(hearts) + "♡".repeat(10 - hearts), s.store_hp, n.kills, n.bounty]
+		if int(n.get("prep", 0)) > 0:
+			_night_hud.text += "\nBUILD PHASE  %ds   [B] build towers   %s" % [n.prep, "[N] start now" if GameState.is_host() else ""]
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 
@@ -207,6 +209,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"kill":
 			if int(data.by) == my_id:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
+		"prep":
+			toast("Build phase! Press B to place towers on the glowing pads.", GOLD)
 		"store_fell":
 			toast("The store was wrecked! Repairs at dawn...", RED)
 		"result":
@@ -243,6 +247,20 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"buy":
 					if not data.result:
 						toast("Not enough money!", RED)
+				"build":
+					if data.result == "ok":
+						toast("%s built!" % TowerRules.TOWERS[data.type].name, GREEN)
+					elif data.result == "money":
+						toast("Not enough money!", RED)
+				"upgrade":
+					if data.result == "evolved":
+						toast("EVOLVED into %s!" % data.name, Color("7df9ff"))
+					elif data.result == "ok":
+						toast("Upgraded!", GREEN)
+					elif data.result == "money":
+						toast("Not enough money!", RED)
+				"sell":
+					toast("Sold for ₱%d" % data.refund, GOLD)
 
 
 func toast(text: String, color: Color) -> void:

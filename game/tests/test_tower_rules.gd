@@ -1,0 +1,61 @@
+extends TestCase
+
+
+func _state(money := 1000) -> Dictionary:
+	return {"money": money, "towers": {}}
+
+
+func test_build_spends_money_and_takes_pad() -> void:
+	var s := _state()
+	assert_eq(TowerRules.build(s, 3, "turret"), "ok")
+	assert_eq(s.money, 880)
+	assert_eq(TowerRules.build(s, 3, "salt"), "taken")
+	assert_eq(TowerRules.build(s, 4, "nope"), "bad")
+
+
+func test_build_needs_money() -> void:
+	var s := _state(50)
+	assert_eq(TowerRules.build(s, 0, "cannon"), "money")
+	assert_true(s.towers.is_empty())
+
+
+func test_upgrade_to_evolve_then_max() -> void:
+	var s := _state(2000)
+	TowerRules.build(s, 0, "wizard")
+	assert_eq(TowerRules.upgrade(s, 0), "ok")
+	assert_eq(TowerRules.upgrade(s, 0), "evolved")
+	assert_eq(s.towers["0"].level, 3)
+	assert_eq(TowerRules.display_name("wizard", 3), "Anito Spirit")
+	assert_eq(TowerRules.upgrade(s, 0), "max")
+	assert_eq(s.towers["0"].spent, 170 + 150 + 380)
+
+
+func test_evolve_is_a_damage_spike() -> void:
+	for t in TowerRules.ORDER:
+		if t == "salt":
+			continue
+		assert_true(TowerRules.dps(t, 3) > TowerRules.dps(t, 2) * 1.6, t + " evolve is not a spike")
+		assert_true(TowerRules.dps(t, 2) > TowerRules.dps(t, 1), t + " level 2 is not better")
+
+
+func test_sell_refunds_seventy_percent() -> void:
+	var s := _state()
+	TowerRules.build(s, 1, "turret")
+	TowerRules.upgrade(s, 1)
+	assert_eq(TowerRules.sell(s, 1), int((120 + 110) * 0.7))
+	assert_true(s.towers.is_empty())
+
+
+func test_targets_furthest_enemy_in_range() -> void:
+	var enemies := [
+		{"pos": Vector3(3, 0, 0), "progress": 5.0},
+		{"pos": Vector3(20, 0, 0), "progress": 50.0},
+		{"pos": Vector3(0, 0, 4), "progress": 9.0},
+	]
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 7.0, enemies), 2)
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 2.0, enemies), -1)
+
+
+func test_shooter_ids_never_collide_with_peers() -> void:
+	assert_true(TowerRules.shooter_id(0) < 0)
+	assert_true(TowerRules.shooter_id(7) != TowerRules.shooter_id(8))

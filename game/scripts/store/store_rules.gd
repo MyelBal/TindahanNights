@@ -18,14 +18,14 @@ static func new_game() -> Dictionary:
 		"day": 1, "phase": "menu", "clock": 0.0, "money": START_MONEY, "rep": 50,
 		"shelf": {}, "bodega": {}, "queue": [], "next_id": 1, "tray": {}, "carrying": {},
 		"listahan": [], "cashier": 0, "spawn_timer": 3.0, "log": {}, "date": {"y": 2026, "m": 12, "d": 1},
-		"store_hp": 250, "store_tier": 1, "night": {},
+		"store_hp": 250, "store_tier": 1, "night": {}, "towers": {},
 	}
 	for pid in Catalog.ORDER:
 		s.shelf[pid] = 0
 		s.bodega[pid] = 0
 	for pid in Catalog.unlocked(1):
-		s.shelf[pid] = 6
-		s.bodega[pid] = Catalog.CRATE_UNITS * 2
+		s.shelf[pid] = 5
+		s.bodega[pid] = Catalog.CRATE_UNITS
 	return s
 
 
@@ -337,7 +337,7 @@ static func _rep(s: Dictionary, d: int) -> void:
 
 const STORE_HP_MAX := 250
 const STORE_DAMAGE_MULT := 0.5
-const BOUNTY := {"walker": 6, "runner": 5, "brute": 20, "boss": 150}
+const BOUNTY := {"walker": 10, "runner": 8, "brute": 35, "boss": 300}
 const REPAIR_PER_HP := 2
 
 

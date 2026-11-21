@@ -16,6 +16,10 @@ var spawner: MultiplayerSpawner
 var _waves: Node
 var _rng := RandomNumberGenerator.new()
 var _running := false
+var _prep := 0.0
+var _pending := {}
+
+const PREP_SEC := 25.0
 
 
 ## Called by the world on every peer so node paths match; only the host ever starts a night.
@@ -45,9 +49,31 @@ func start(night: int, players: int) -> void:
 		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves}))
 	_waves.night_cleared.connect(func(_n: int) -> void: _finish())
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
+	GameState.s.night.prep = int(PREP_SEC)
 	GameState.touch()
+	GameState.host_event("prep", {"seconds": int(PREP_SEC)})
 	_running = true
-	_waves.start_night(n, players, _rng.randi())
+	_prep = PREP_SEC
+	_pending = {"n": n, "players": players}
+
+
+func _process(delta: float) -> void:
+	if not _running or _prep <= 0.0:
+		return
+	var before := int(ceil(_prep))
+	_prep -= delta
+	var now := maxi(0, int(ceil(_prep)))
+	if now != before:
+		GameState.s.night.prep = now
+		GameState.touch()
+	if _prep <= 0.0 and _waves:
+		_waves.start_night(_pending.n, _pending.players, _rng.randi())
+
+
+## Host: skip the rest of the build phase (both players ready).
+func skip_prep() -> void:
+	if _prep > 0.0:
+		_prep = 0.01
 
 
 func stop() -> void:
@@ -61,12 +87,14 @@ func stop() -> void:
 
 
 func _spawn(type: String, lane: String) -> void:
-	var l: Dictionary = LANES.get(lane, LANES["north"])
+	var p := LaneMap.path(lane)
 	var z := ZOMBIE_SCENE.instantiate()
 	z.type = type
-	z.store_pos = l.attack
-	var side := Vector3(-l.spawn.z, 0, l.spawn.x).normalized()
-	z.position = l.spawn + side * _rng.randf_range(-3.0, 3.0)
+	z.path = p.slice(1, p.size() - 1)
+	z.store_pos = p[p.size() - 1]
+	var dir := (p[1] - p[0]).normalized()
+	var side := Vector3(-dir.z, 0, dir.x)
+	z.position = p[0] + side * _rng.randf_range(-0.6, 0.6)
 	z.killed.connect(_on_killed)
 	z.hit_store.connect(_on_hit_store)
 	enemies.add_child(z, true)

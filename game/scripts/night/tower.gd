@@ -1,0 +1,295 @@
+class_name Tower
+extends Node3D
+## One tower on a pad. Every peer builds the same node (name "Tower_<pad>") from GameState.s.towers;
+## the host picks targets and applies damage, and broadcasts shot effects to everyone.
+
+const ENEMIES_PATH := "Enemies"
+
+var pad := 0
+var type := "turret"
+var level := 1
+var dealt := 0  # damage dealt (host)
+var _st: Dictionary
+var _head: Node3D
+var _muzzle: Node3D
+var _spin: Array = []
+var _cd := 0.0
+var _freeze_cd := 0.0
+var _t := 0.0
+
+
+func setup(pad_index: int, t: String, lv: int) -> void:
+	pad = pad_index
+	type = t
+	_set_level(lv, false)
+
+
+func _set_level(lv: int, celebrate: bool) -> void:
+	level = lv
+	_st = TowerRules.stats(type, level)
+	for c in get_children():
+		if c.name == "Model":
+			c.queue_free()
+	var r := TowerModels.build(type, level)
+	var model: Node3D = r.root
+	model.name = "Model"
+	add_child(model)
+	_head = r.head
+	_muzzle = r.muzzle
+	_spin = r.spin
+	if celebrate:
+		model.scale = Vector3.ONE * 0.2
+		var tw := model.create_tween()
+		tw.tween_property(model, "scale", Vector3.ONE * (1.25 if level == 3 else 1.1), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(model, "scale", Vector3.ONE, 0.2)
+		_burst(global_position + Vector3(0, 1.0, 0), Color("ffd166") if level < 3 else Color("7df9ff"), 18 if level < 3 else 40)
+
+
+func set_level(lv: int) -> void:
+	if lv != level:
+		_set_level(lv, true)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	for i in _spin.size():
+		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
+
+
+func _physics_process(delta: float) -> void:
+	if not multiplayer.is_server():
+		return
+	_cd -= delta
+	_freeze_cd -= delta
+	if type == "salt":
+		_aura()
+		return
+	if _cd > 0.0:
+		return
+	var enemies := _enemies()
+	var list: Array = []
+	for e in enemies:
+		list.append({"pos": e.global_position, "progress": e.progress})
+	var i := TowerRules.pick_target(global_position, float(_st.range), list)
+	if i < 0:
+		return
+	_cd = 1.0 / float(_st.rate)
+	var target: Node3D = enemies[i]
+	var to := target.global_position + Vector3(0, 0.9, 0)
+	var from := _muzzle.global_position
+	match type:
+		"turret":
+			_hit(target, int(_st.dmg), to)
+			fx.rpc("tracer", from, to, level)
+		"wizard":
+			if _st.has("chain"):
+				var chain := _chain_targets(target, enemies, int(_st.chain))
+				var pts := [from]
+				for e in chain:
+					_hit(e, int(_st.dmg), e.global_position + Vector3(0, 0.9, 0))
+					pts.append(e.global_position + Vector3(0, 0.9, 0))
+				fx_chain.rpc(PackedVector3Array(pts))
+			else:
+				fx.rpc("orb", from, to, level)
+				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), 0.0))
+		"cannon":
+			fx.rpc("ball", from, to, level)
+			get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
+
+
+func _aura() -> void:
+	if _cd > 0.0:
+		return
+	_cd = 1.0 / float(_st.rate)
+	var hit_any := false
+	var pulse_freeze: bool = _st.has("freeze") and _freeze_cd <= 0.0
+	for e in _enemies():
+		if e.global_position.distance_to(global_position) <= float(_st.range):
+			hit_any = true
+			e.apply_status("slow", float(_st.slow), 1.2)
+			if pulse_freeze:
+				e.apply_status("freeze", 0.0, float(_st.freeze))
+			_hit(e, int(_st.dmg), e.global_position + Vector3(0, 1.0, 0))
+	if hit_any:
+		if pulse_freeze:
+			_freeze_cd = float(_st.freeze_every)
+		fx.rpc("pulse", global_position, global_position, level)
+
+
+func _hit(e: Node3D, dmg: int, at: Vector3) -> void:
+	if is_instance_valid(e) and e.has_method("apply_hit"):
+		dealt += dmg
+		e.apply_hit(dmg, TowerRules.shooter_id(pad), at)
+
+
+func _splash(at: Vector3, dmg: int, radius: float, burn: float) -> void:
+	for e in _enemies():
+		if e.global_position.distance_to(at - Vector3(0, 0.9, 0)) <= radius:
+			_hit(e, dmg, e.global_position + Vector3(0, 1.0, 0))
+			if burn > 0.0:
+				e.apply_status("burn", burn, 3.0)
+
+
+func _chain_targets(first: Node3D, enemies: Array, count: int) -> Array:
+	var out := [first]
+	var last := first
+	while out.size() < count:
+		var best: Node3D = null
+		var bd := 3.2
+		for e in enemies:
+			if e in out:
+				continue
+			var d: float = e.global_position.distance_to(last.global_position)
+			if d < bd:
+				bd = d
+				best = e
+		if best == null:
+			break
+		out.append(best)
+		last = best
+	return out
+
+
+func _enemies() -> Array:
+	var root := get_tree().current_scene.get_node_or_null(ENEMIES_PATH)
+	var out := []
+	if root:
+		for e in root.get_children():
+			if e.visible and e.get("health") and not e.health.is_dead():
+				out.append(e)
+	return out
+
+
+# ------------------------------------------------------------------ effects (every peer)
+
+@rpc("authority", "call_local", "unreliable")
+func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
+	if _head and kind != "pulse" and kind != "orb":
+		var flat := Vector3(to.x, _head.global_position.y, to.z)
+		if flat.distance_to(_head.global_position) > 0.1:
+			_head.look_at(flat, Vector3.UP, true)
+	match kind:
+		"tracer":
+			var c := Color("3ff7ff") if lv == 3 else Color("ffd27a")
+			_streak(from, to, c, 0.07 if lv == 3 else 0.05, 0.06)
+			_flash(from, c, 0.14)
+		"orb":
+			_projectile(from, to, Color("c58bff"), 0.18, 0.3, false)
+		"ball":
+			_projectile(from, to, Color("1d1b1f") if lv < 3 else Color("ff6a1a"), 0.22 if lv < 3 else 0.35, 0.55, true)
+			_flash(from, Color("ffb347"), 0.25)
+		"pulse":
+			_pulse(from, Color("8fe3ff") if lv == 3 else Color("fff8e8"), float(_st.range))
+
+
+@rpc("authority", "call_local", "unreliable")
+func fx_chain(points: PackedVector3Array) -> void:
+	for i in range(1, points.size()):
+		var a := points[i - 1]
+		var b := points[i]
+		var mid := (a + b) * 0.5 + Vector3(randf_range(-0.4, 0.4), randf_range(0.1, 0.5), randf_range(-0.4, 0.4))
+		_streak(a, mid, Color("7df9ff"), 0.06, 0.15)
+		_streak(mid, b, Color("7df9ff"), 0.06, 0.15)
+		_flash(b, Color("bff4ff"), 0.2)
+
+
+func _fx_root() -> Node:
+	return get_tree().current_scene
+
+
+func _emissive(c: Color, energy := 5.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = c
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = energy
+	return m
+
+
+func _streak(a: Vector3, b: Vector3, c: Color, thick: float, life: float) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(thick, thick, maxf(a.distance_to(b), 0.01))
+	bm.material = _emissive(c)
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root().add_child(mi)
+	mi.global_position = (a + b) * 0.5
+	if a.distance_to(b) > 0.01:
+		mi.look_at(b, Vector3.UP, true)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(0.1, 0.1, 1.0), life)
+	tw.tween_callback(mi.queue_free)
+
+
+func _flash(at: Vector3, c: Color, size: float) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = size
+	sm.height = size * 2.0
+	sm.material = _emissive(c, 6.0)
+	mi.mesh = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root().add_child(mi)
+	mi.global_position = at
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.12)
+	tw.tween_callback(mi.queue_free)
+
+
+func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, arc: bool) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = size
+	sm.height = size * 2.0
+	sm.material = _emissive(c, 3.0)
+	mi.mesh = sm
+	_fx_root().add_child(mi)
+	mi.global_position = a
+	var tw := mi.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		var p := a.lerp(b, t)
+		if arc:
+			p.y += sin(t * PI) * clampf(a.distance_to(b) * 0.35, 1.0, 4.0)
+		mi.global_position = p, 0.0, 1.0, travel)
+	tw.tween_callback(func() -> void:
+		_burst(b, c.lightened(0.4) if arc else Color("e3c7ff"), 14 if arc else 8)
+		mi.queue_free())
+
+
+## Little cubes flying out (explosions, level-ups).
+func _burst(at: Vector3, c: Color, n: int) -> void:
+	for i in n:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE * randf_range(0.06, 0.14)
+		bm.material = _emissive(c, 2.5)
+		mi.mesh = bm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx_root().add_child(mi)
+		mi.global_position = at
+		var dir := Vector3(randf_range(-1, 1), randf_range(0.3, 1.4), randf_range(-1, 1)).normalized()
+		var tw := mi.create_tween().set_parallel(true)
+		tw.tween_property(mi, "global_position", at + dir * randf_range(0.6, 1.6), 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.45)
+		tw.chain().tween_callback(mi.queue_free)
+
+
+func _pulse(at: Vector3, c: Color, radius: float) -> void:
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	var m := _emissive(c, 2.0)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(c, 0.6)
+	tm.material = m
+	mi.mesh = tm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root().add_child(mi)
+	mi.global_position = at + Vector3(0, 0.15, 0)
+	mi.scale = Vector3(0.3, 1.0, 0.3)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), 0.5).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(mi.queue_free)

@@ -28,6 +28,9 @@ var _store: StoreInterior
 var _store_ui: StoreUI
 var _me: Player
 var _night: NightDirector
+var _towers: TowerManager
+var _tower_ui: TowerUI
+var _build_mode := false
 var _sky_mat: ProceduralSkyMaterial
 var _lamps: Array[OmniLight3D] = []
 var _night_amount := 0.0
@@ -43,6 +46,13 @@ func _ready() -> void:
 	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
 	if chunk:
 		_voxel_mat = chunk.mesh.surface_get_material(0)
+	_towers = TowerManager.new()
+	add_child(_towers)
+	_towers.setup(town.pads)
+	_tower_ui = TowerUI.new()
+	_tower_ui.manager = _towers
+	add_child(_tower_ui)
+	_towers.selection_changed.connect(_tower_ui.show_for)
 	_grass = GrassField.new()
 	_grass.name = "Grass"
 	add_child(_grass)
@@ -209,6 +219,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		print("EVENT ", name, " ", _data if name != "result" else "", " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
 	if name == "day_start" or name == "night_start":
 		_apply_phase(true)
+	if name == "day_start":
+		set_build_mode(false)
 	if name == "night_start":
 		_set_night(true)
 		if multiplayer.is_server():
@@ -306,6 +318,43 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 			_hide_strength[k] = 0.0
 		t.append(Vector4(uv.x, uv.y, depth, w))
 	_voxel_mat.set_shader_parameter("targets", t)
+
+
+func skip_prep() -> void:
+	_night.skip_prep()
+
+
+func set_build_mode(on: bool) -> void:
+	_build_mode = on and GameState.s.phase in ["night", "dawn"] and is_instance_valid(_me) and not _fps_on
+	_tower_ui.set_build_mode(_build_mode)
+	if is_instance_valid(_me):
+		_me.build_mode = _build_mode
+	_hud.set_reticle(not _build_mode and not _fps_on)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
+	if not _build_mode:
+		_towers.select(-1)
+
+
+func _input(event: InputEvent) -> void:
+	if not _in_game:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_B:
+			set_build_mode(not _build_mode)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE and _build_mode:
+			set_build_mode(false)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_N and GameState.is_host() and GameState.s.phase == "night":
+			GameState.request("skip_prep")
+	elif _build_mode and event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var hit := _towers.pick(_rig.camera, event.position)
+			if hit.kind != "":
+				_towers.select(hit.pad)
+				get_viewport().set_input_as_handled()
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_towers.select(-1)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -579,6 +628,25 @@ func _storebot(delta: float) -> void:
 		return
 	if s.phase == "dawn" and _args.has("autopay"):
 		GameState.request("continue")
+		return
+	if s.phase == "night" and _args.has("autopay") and int(s.night.get("prep", 0)) > 0:
+		# Test bot: spend money on towers (build on free pads, then upgrade), then start the waves.
+		var kinds := ["turret", "wizard", "cannon", "salt"]
+		for i in _towers.pads.size():
+			if not s.towers.has(str(i)):
+				var t: String = kinds[i % kinds.size()]
+				if int(s.money) >= TowerRules.build_cost(t) + 200:
+					GameState.request("build", [i, t])
+					return
+		for key in s.towers:
+			var tw: Dictionary = s.towers[key]
+			var c := TowerRules.upgrade_cost(tw.type, int(tw.level))
+			if c > 0 and int(s.money) >= c + 200:
+				GameState.request("upgrade", [int(key)])
+				return
+		if _args.has("select"):
+			_towers.select(int(_args["select"]))
+		GameState.request("skip_prep")
 		return
 	var c := StoreRules.front(s)
 	if c.is_empty():

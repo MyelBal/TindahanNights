@@ -1,0 +1,135 @@
+class_name TowerRules
+extends RefCounted
+## Tower defense rules: four tower lines, three levels each (level 3 = EVOLVE into a new form),
+## costs paid from the shared money (kill bounties + store earnings), targeting, build / upgrade / sell.
+
+## The shooter id of the tower whose damage numbers are shown (0 = none). Set by the local selection.
+static var focus_shooter := 0
+
+const ORDER := ["turret", "wizard", "cannon", "salt"]
+const MAX_LEVEL := 3
+const REFUND := 0.7
+
+## dmg per hit, rate = shots per second, range in meters. Optional: splash (radius), chain (targets),
+## slow (fraction), freeze (seconds) every freeze_every seconds, burn (damage per second for 3 s).
+const TOWERS := {
+	"turret": {
+		"name": "Turret", "desc": "Rapid fire. A solid all-rounder.", "cost": 120,
+		"levels": [
+			{"dmg": 7, "rate": 4.0, "range": 7.0},
+			{"dmg": 11, "rate": 5.0, "range": 7.5, "cost": 110},
+			{"dmg": 9, "rate": 13.0, "range": 8.5, "cost": 320, "evolve": "Plasma Gatling"},
+		],
+	},
+	"wizard": {
+		"name": "Albularyo Tower", "desc": "Magic bolts that splash.", "cost": 170,
+		"levels": [
+			{"dmg": 20, "rate": 0.9, "range": 8.0, "splash": 1.4},
+			{"dmg": 32, "rate": 1.0, "range": 8.5, "splash": 1.7, "cost": 150},
+			{"dmg": 40, "rate": 1.3, "range": 9.5, "chain": 5, "cost": 380, "evolve": "Anito Spirit"},
+		],
+	},
+	"cannon": {
+		"name": "Lantaka Cannon", "desc": "Slow, heavy splash damage.", "cost": 200,
+		"levels": [
+			{"dmg": 42, "rate": 0.45, "range": 9.0, "splash": 2.0},
+			{"dmg": 66, "rate": 0.5, "range": 10.0, "splash": 2.3, "cost": 170},
+			{"dmg": 150, "rate": 0.42, "range": 13.0, "splash": 3.2, "burn": 15, "cost": 450, "evolve": "Meteor Mortar"},
+		],
+	},
+	"salt": {
+		"name": "Asin Shrine", "desc": "Salt and garlic slow everything nearby.", "cost": 100,
+		"levels": [
+			{"dmg": 2, "rate": 1.0, "range": 4.0, "slow": 0.35},
+			{"dmg": 4, "rate": 1.0, "range": 4.6, "slow": 0.45, "cost": 90},
+			{"dmg": 8, "rate": 1.0, "range": 5.5, "slow": 0.55, "freeze": 1.2, "freeze_every": 4.0, "cost": 280, "evolve": "Holy Spring"},
+		],
+	},
+}
+
+
+static func build_cost(type: String) -> int:
+	return int(TOWERS[type].cost)
+
+
+## Cost to go from `level` to `level + 1`; -1 when already at max.
+static func upgrade_cost(type: String, level: int) -> int:
+	if level >= MAX_LEVEL:
+		return -1
+	return int(TOWERS[type].levels[level].cost)
+
+
+static func stats(type: String, level: int) -> Dictionary:
+	return TOWERS[type].levels[clampi(level, 1, MAX_LEVEL) - 1]
+
+
+static func display_name(type: String, level: int) -> String:
+	var st := stats(type, level)
+	return st.get("evolve", TOWERS[type].name)
+
+
+static func dps(type: String, level: int) -> float:
+	var st := stats(type, level)
+	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1))
+
+
+static func sell_refund(spent: int) -> int:
+	return int(spent * REFUND)
+
+
+## Shooter id used in damage events for the tower on `pad` (negative, never a peer id).
+static func shooter_id(pad: int) -> int:
+	return -1000 - pad
+
+
+## Index of the enemy to shoot: the one in range that walked furthest along its lane. -1 if none.
+static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array) -> int:
+	var best := -1
+	var best_progress := -1.0
+	for i in enemies.size():
+		var e: Dictionary = enemies[i]
+		var d := Vector2(e.pos.x - tower_pos.x, e.pos.z - tower_pos.z).length()
+		if d <= range_m and float(e.progress) > best_progress:
+			best_progress = float(e.progress)
+			best = i
+	return best
+
+
+# ------------------------------------------------------------------ state ops (host)
+
+static func build(s: Dictionary, pad: int, type: String) -> String:
+	if not TOWERS.has(type):
+		return "bad"
+	if s.towers.has(str(pad)):
+		return "taken"
+	var cost := build_cost(type)
+	if int(s.money) < cost:
+		return "money"
+	s.money -= cost
+	s.towers[str(pad)] = {"type": type, "level": 1, "spent": cost}
+	return "ok"
+
+
+static func upgrade(s: Dictionary, pad: int) -> String:
+	var t: Dictionary = s.towers.get(str(pad), {})
+	if t.is_empty():
+		return "none"
+	var cost := upgrade_cost(t.type, int(t.level))
+	if cost < 0:
+		return "max"
+	if int(s.money) < cost:
+		return "money"
+	s.money -= cost
+	t.level = int(t.level) + 1
+	t.spent = int(t.spent) + cost
+	return "evolved" if t.level == MAX_LEVEL else "ok"
+
+
+static func sell(s: Dictionary, pad: int) -> int:
+	var t: Dictionary = s.towers.get(str(pad), {})
+	if t.is_empty():
+		return 0
+	var refund := sell_refund(int(t.spent))
+	s.money += refund
+	s.towers.erase(str(pad))
+	return refund

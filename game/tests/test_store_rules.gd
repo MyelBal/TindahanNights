@@ -19,8 +19,8 @@ func _day_with_customer(order: Dictionary, pay: String) -> Dictionary:
 func test_new_game_stocks_day_one_products() -> void:
 	var s := StoreRules.new_game()
 	assert_eq(s.money, 500)
-	assert_eq(s.shelf.sardinas, 6)
-	assert_eq(s.bodega.sardinas, 16)
+	assert_eq(s.shelf.sardinas, 5)
+	assert_eq(s.bodega.sardinas, 8)
 	assert_eq(s.shelf.bigas, 0)
 
 
@@ -38,10 +38,10 @@ func test_cash_tendered_covers_total() -> void:
 func test_take_and_return_item_moves_stock() -> void:
 	var s := _day_with_customer({"sardinas": 1}, "cash")
 	assert_eq(StoreRules.take_item(s, "sardinas"), "ok")
-	assert_eq(s.shelf.sardinas, 5)
+	assert_eq(s.shelf.sardinas, 4)
 	assert_eq(s.tray.sardinas, 1)
 	StoreRules.return_item(s, "sardinas")
-	assert_eq(s.shelf.sardinas, 6)
+	assert_eq(s.shelf.sardinas, 5)
 	assert_true(not s.tray.has("sardinas"))
 
 
@@ -101,7 +101,7 @@ func test_fake_receipt_rejected_returns_goods() -> void:
 	StoreRules.take_item(s, "canton")
 	StoreRules.handover(s, 1)
 	assert_eq(StoreRules.resolve_ewallet(s, false).result, "caught")
-	assert_eq(s.shelf.canton, 6)
+	assert_eq(s.shelf.canton, 5)
 
 
 func test_real_receipt_wrongly_refused_hurts_reputation() -> void:
@@ -138,7 +138,7 @@ func test_restock_moves_bodega_to_shelf() -> void:
 	StoreRules.grab_crate(s, 1, "kape")
 	assert_eq(StoreRules.stock_shelf(s, 1, "kape"), 6)
 	assert_eq(s.shelf.kape, 8)
-	assert_eq(s.bodega.kape, 10)
+	assert_eq(s.bodega.kape, 2)
 
 
 func test_impatient_customer_leaves_angry() -> void:
@@ -193,14 +193,14 @@ func test_night_bounty_and_store_damage() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.night_start(s, 3)
 	assert_eq(s.phase, "night")
-	assert_eq(StoreRules.night_kill(s, "brute"), 20)
-	assert_eq(s.money, 520)
+	assert_eq(StoreRules.night_kill(s, "brute"), 35)
+	assert_eq(s.money, 535)
 	assert_eq(StoreRules.night_store_hit(s, 30), false)
 	assert_eq(s.store_hp, 235)
 	StoreRules.night_end(s)
 	assert_eq(s.phase, "dawn")
 	assert_eq(s.night.repair, 30)
-	assert_eq(s.money, 490)
+	assert_eq(s.money, 505)
 	assert_eq(s.store_hp, 250)
 
 

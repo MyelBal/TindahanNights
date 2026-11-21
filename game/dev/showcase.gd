@@ -21,10 +21,12 @@ func _ready() -> void:
 	pm.size = Vector2(10, 10)
 	floor_mi.mesh = pm
 	add_child(floor_mi)
-	var creatures := OS.get_cmdline_user_args().has("--creatures")
+	var creatures := OS.get_cmdline_user_args().has("--creatures") or OS.get_cmdline_user_args().has("--towers")
+	if OS.get_cmdline_user_args().has("--towers"):
+		tower_lineup(self)
 	if creatures:
 		var cx := -3.2
-		for t in ["runner", "walker", "brute", "boss"]:
+		for t in ([] if OS.get_cmdline_user_args().has("--towers") else ["runner", "walker", "brute", "boss"]):
 			var r := FolkloreModels.build(t)
 			var m: Node3D = r.model
 			m.scale = Vector3.ONE * float(load("res://scripts/zombie.gd").stats(t)["scale"])
@@ -43,8 +45,8 @@ func _ready() -> void:
 		env.environment.background_color = Color("1a1830")
 		sun.light_energy = 0.6
 		var c2 := Camera3D.new()
-		c2.position = Vector3(0, 2.6, 7.5)
-		c2.rotation_degrees = Vector3(-10, 0, 0)
+		c2.position = Vector3(0, 2.6, 7.5) if not OS.get_cmdline_user_args().has("--towers") else Vector3(-2.2, 7.5, 6.0)
+		c2.rotation_degrees = Vector3(-10, 0, 0) if not OS.get_cmdline_user_args().has("--towers") else Vector3(-42, 0, 0)
 		c2.fov = 50
 		add_child(c2)
 		c2.make_current()
@@ -71,3 +73,14 @@ func _ready() -> void:
 	await get_tree().create_timer(1.0).timeout
 	get_viewport().get_texture().get_image().save_png(shot)
 	get_tree().quit()
+
+
+static func tower_lineup(parent: Node3D) -> void:
+	var x := -5.0
+	for t in TowerRules.ORDER:
+		for lv in [1, 2, 3]:
+			var r := TowerModels.build(t, lv)
+			r.root.position = Vector3(x, 0, -float(["turret", "wizard", "cannon", "salt"].find(t)) * 2.2)
+			parent.add_child(r.root)
+			x += 1.4
+		x = -5.0

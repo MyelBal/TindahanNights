@@ -43,6 +43,8 @@ var bot := false  # automated input for tests
 var fps := false
 ## True while a store panel (payment, summary) is open: no look/move.
 var locked := false
+## Night build mode: the mouse picks pads/towers instead of shooting.
+var build_mode := false
 var fps_cam: Camera3D
 var hovered_kind := ""
 var hovered_pid := ""
@@ -265,7 +267,7 @@ func _local_control(delta: float) -> void:
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
 	_cooldown -= delta
-	var wants_shoot := (Input.is_action_pressed("shoot") or bot) and not locked
+	var wants_shoot := (Input.is_action_pressed("shoot") or bot) and not locked and not build_mode
 	if wants_shoot and _cooldown <= 0.0:
 		_cooldown = SHOOT_COOLDOWN
 		var origin := global_position + Vector3(0, 1.0, 0) + _aim * 0.7

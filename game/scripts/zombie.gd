@@ -22,6 +22,8 @@ const ATTACK_RANGE := 1.2
 const ATTACK_COOLDOWN := 1.0
 const ATTACK_WINDUP := 0.35
 const AGGRO_RANGE := 8.0
+## While walking a lane, creatures only leave it for players this close.
+const LANE_AGGRO := 4.0
 const GRAVITY := 20.0
 const KNOCKBACK := 5.0
 const KNOCK_DECAY := 18.0
@@ -47,7 +49,20 @@ const SHIRTS := {
 ## Distance from store_pos that counts as "at the store".
 @export var store_reach := 1.5
 
+## Lane waypoints (host only). The creature walks them, then attacks the store at store_pos.
+var path := PackedVector3Array()
+## Meters walked along the lane (towers target the creature that got furthest).
+var progress := 0.0
 var health: Health
+var _wp := 0
+var _slow := 0.0
+var _slow_t := 0.0
+var _frozen_t := 0.0
+var _burn_dps := 0.0
+var _burn_t := 0.0
+var _burn_acc := 0.0
+var _hp_fg: MeshInstance3D
+var _hp_root: Node3D
 var _s: Dictionary = STATS["walker"]
 var _knock := Vector3.ZERO
 var _attack_cd := 0.0
@@ -119,6 +134,7 @@ func _apply_type() -> void:
 		remove_child(_model)
 		_model.queue_free()
 	_build_model()
+	_build_hp_bar(sc)
 
 
 func _physics_process(delta: float) -> void:
@@ -135,20 +151,27 @@ func _host_step(delta: float) -> void:
 	var positions: Array[Vector3] = []
 	for p in players:
 		positions.append(p.global_position)
-	var target := pick_target(global_position, positions, store_pos, AGGRO_RANGE)
+	_tick_status(delta)
+	var store_leg := path.is_empty() or _wp >= path.size()
+	var goal := store_pos if store_leg else path[_wp]
+	var target := pick_target(global_position, positions, goal, AGGRO_RANGE if store_leg else LANE_AGGRO)
 	var idx := positions.find(target)
 	var target_node: Node3D = players[idx] if idx >= 0 else null
 	var to := target - global_position
 	to.y = 0.0
 	var dist := to.length()
-	var reach: float = ATTACK_RANGE * float(_s["reach"]) if target_node else store_reach
+	if target_node == null and not store_leg and dist < 0.6:
+		_wp += 1
+	var reach: float = ATTACK_RANGE * float(_s["reach"]) if target_node else (store_reach if store_leg else -1.0)
 	var in_range := dist <= reach
 
 	var move := Vector3.ZERO
 	if not in_range and dist > 0.01:
 		# Lurching gait: surges forward, then drags a step.
 		var lurch := 0.6 + 0.4 * absf(sin(_t * float(_s["speed"]) * 1.3))
-		move = to / dist * float(_s["speed"]) * lurch
+		var mult := (1.0 - _slow) * (0.0 if _frozen_t > 0.0 else 1.0)
+		move = to / dist * float(_s["speed"]) * lurch * mult
+		progress += move.length() * delta
 	velocity.x = move.x + _knock.x
 	velocity.z = move.z + _knock.z
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
@@ -186,6 +209,46 @@ func _player_nodes() -> Array[Node3D]:
 	return out
 
 
+## Host only: towers slow, freeze or burn. `amount` = slow fraction or burn damage per second.
+func apply_status(kind: String, amount: float, dur: float) -> void:
+	if not multiplayer.is_server() or health.is_dead():
+		return
+	match kind:
+		"slow":
+			_slow = maxf(_slow, amount)
+			_slow_t = maxf(_slow_t, dur)
+		"freeze":
+			_frozen_t = maxf(_frozen_t, dur)
+		"burn":
+			_burn_dps = maxf(_burn_dps, amount)
+			_burn_t = maxf(_burn_t, dur)
+	_show_status.rpc(kind)
+
+
+func _tick_status(delta: float) -> void:
+	_slow_t -= delta
+	if _slow_t <= 0.0:
+		_slow = 0.0
+	_frozen_t -= delta
+	if _burn_t > 0.0:
+		_burn_t -= delta
+		_burn_acc += _burn_dps * delta
+		if _burn_acc >= 1.0:
+			var d := int(_burn_acc)
+			_burn_acc -= d
+			apply_hit(d, -2, global_position + Vector3(0, 1, 0))
+
+
+@rpc("authority", "call_local", "unreliable")
+func _show_status(kind: String) -> void:
+	_status_tint = {"slow": Color("9fd8ff"), "freeze": Color("c9f1ff"), "burn": Color("ff8a3d")}.get(kind, Color.WHITE)
+	_status_t = 0.6
+
+
+var _status_tint := Color.WHITE
+var _status_t := 0.0
+
+
 ## Host only (called by Bullet on the host).
 func apply_hit(amount: int, shooter: int, at: Vector3) -> void:
 	if not multiplayer.is_server() or health.is_dead():
@@ -195,7 +258,7 @@ func apply_hit(amount: int, shooter: int, at: Vector3) -> void:
 	push.y = 0.0
 	if push.length() > 0.01:
 		_knock += push.normalized() * KNOCKBACK * float(_s["knock"])
-	show_hit.rpc(health.hp, amount, at)
+	show_hit.rpc(health.hp, amount, at, shooter)
 	if killed_now:
 		state = State.DEAD
 		collision_layer = 0
@@ -208,11 +271,14 @@ func apply_hit(amount: int, shooter: int, at: Vector3) -> void:
 # --- Broadcast cosmetics -----------------------------------------------------------
 
 @rpc("authority", "call_local", "reliable")
-func show_hit(hp: int, amount: int, at: Vector3) -> void:
+func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0) -> void:
 	health.hp = hp
+	_update_hp_bar()
 	if amount > 0:
 		_flash = FLASH_SEC
-		_popup(str(amount), at)
+		# Damage numbers only for your own hits or the tower you have selected.
+		if shooter == multiplayer.get_unique_id() or (shooter != 0 and shooter == TowerRules.focus_shooter):
+			_popup(str(amount), at)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -261,6 +327,10 @@ func _animate(delta: float) -> void:
 	_model.position.y = absf(sin(f)) * 0.07 if _moving else lerpf(_model.position.y, 0.0, k)
 
 	var sc: float = _s["scale"]
+	if _status_t > 0.0 and _flash <= 0.0:
+		_status_t -= delta
+		for mi: MeshInstance3D in _mats:
+			mi.set_instance_shader_parameter("flash", 0.35 * clampf(_status_t / 0.6, 0.0, 1.0))
 	if _flash > 0.0:
 		_flash -= delta
 		var w := clampf(_flash / FLASH_SEC, 0.0, 1.0)
@@ -288,6 +358,50 @@ func _build_model() -> void:
 	_mats = r.meshes
 	_arm_l.rotation.x = -1.35
 	_arm_r.rotation.x = -1.25
+
+
+func _build_hp_bar(sc: float) -> void:
+	if _hp_root:
+		_hp_root.queue_free()
+	_hp_root = Node3D.new()
+	_hp_root.position = Vector3(0, 2.25 * sc + 0.2, 0)
+	add_child(_hp_root)
+	var w := 0.9 if type != "boss" else 2.2
+	var bg := _bar_quad(Vector2(w + 0.06, 0.14), Color(0.08, 0.05, 0.08, 0.85), 0)
+	_hp_root.add_child(bg)
+	_hp_fg = _bar_quad(Vector2(w, 0.09), Color("7ee081"), 1)
+	_hp_root.add_child(_hp_fg)
+	_hp_root.visible = false
+
+
+func _bar_quad(size: Vector2, c: Color, priority: int) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = size
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	m.billboard_keep_scale = true
+	m.no_depth_test = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = c
+	m.render_priority = priority
+	q.material = m
+	mi.mesh = q
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _update_hp_bar() -> void:
+	if _hp_fg == null:
+		return
+	var f := clampf(float(health.hp) / float(health.max_hp), 0.0, 1.0)
+	_hp_root.visible = f < 1.0 and f > 0.0
+	var q := _hp_fg.mesh as QuadMesh
+	var full := 0.9 if type != "boss" else 2.2
+	q.size.x = full * f
+	q.center_offset.x = -full * (1.0 - f) * 0.5
+	(q.material as StandardMaterial3D).albedo_color = Color("ff5a5a").lerp(Color("7ee081"), f)
 
 
 static func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
