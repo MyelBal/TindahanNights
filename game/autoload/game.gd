@@ -1,0 +1,52 @@
+extends Node
+## Global game setup: input map (defined in code so it stays readable in diffs).
+
+const KEYS := {
+	"move_left": [KEY_A, KEY_LEFT],
+	"move_right": [KEY_D, KEY_RIGHT],
+	"move_up": [KEY_W, KEY_UP],
+	"move_down": [KEY_S, KEY_DOWN],
+	"interact": [KEY_E],
+}
+
+
+func _ready() -> void:
+	for action in KEYS:
+		_ensure(action)
+		for k in KEYS[action]:
+			var ev := InputEventKey.new()
+			ev.physical_keycode = k
+			InputMap.action_add_event(action, ev)
+	_ensure("shoot")
+	var mb := InputEventMouseButton.new()
+	mb.button_index = MOUSE_BUTTON_LEFT
+	InputMap.action_add_event("shoot", mb)
+	var rt := InputEventJoypadMotion.new()
+	rt.axis = JOY_AXIS_TRIGGER_RIGHT
+	rt.axis_value = 1.0
+	InputMap.action_add_event("shoot", rt)
+	_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
+	_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
+	_joy_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)
+	_joy_axis("move_down", JOY_AXIS_LEFT_Y, 1.0)
+	for a in ["aim_left", "aim_right", "aim_up", "aim_down"]:
+		_ensure(a)
+	_joy_axis("aim_left", JOY_AXIS_RIGHT_X, -1.0)
+	_joy_axis("aim_right", JOY_AXIS_RIGHT_X, 1.0)
+	_joy_axis("aim_up", JOY_AXIS_RIGHT_Y, -1.0)
+	_joy_axis("aim_down", JOY_AXIS_RIGHT_Y, 1.0)
+	var jb := InputEventJoypadButton.new()
+	jb.button_index = JOY_BUTTON_A
+	InputMap.action_add_event("interact", jb)
+
+
+func _ensure(action: String) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.25)
+
+
+func _joy_axis(action: String, axis: JoyAxis, value: float) -> void:
+	var ev := InputEventJoypadMotion.new()
+	ev.axis = axis
+	ev.axis_value = value
+	InputMap.action_add_event(action, ev)
