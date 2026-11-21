@@ -1,0 +1,66 @@
+[
+	{
+		"id": "memory_01",
+		"trigger": "store_counter",
+		"speaker": "Him",
+		"text": "How do I love thee? Let me count the ways.",
+		"photo": "",
+		"source": {"author": "Elizabeth Barrett Browning", "work": "Sonnets from the Portuguese, Sonnet 43"}
+	},
+	{
+		"id": "memory_02",
+		"trigger": "tree_hill",
+		"speaker": "Him",
+		"text": "She walks in beauty, like the night / Of cloudless climes and starry skies;",
+		"photo": "",
+		"source": {"author": "Lord Byron", "work": "She Walks in Beauty"}
+	},
+	{
+		"id": "memory_03",
+		"trigger": "night1_end",
+		"speaker": "Him",
+		"text": "You pierce my soul. I am half agony, half hope.",
+		"photo": "",
+		"source": {"author": "Jane Austen", "work": "Persuasion"}
+	},
+	{
+		"id": "memory_04",
+		"trigger": "night2_end",
+		"speaker": "Him",
+		"text": "You must allow me to tell you how ardently I admire and love you.",
+		"photo": "",
+		"source": {"author": "Jane Austen", "work": "Pride and Prejudice"}
+	},
+	{
+		"id": "memory_05",
+		"trigger": "forest_shrine",
+		"speaker": "Him",
+		"text": "Love is my religion—I could die for that—I could die for you.",
+		"photo": "",
+		"source": {"author": "John Keats", "work": "Letter to Fanny Brawne, 13 October 1819"}
+	},
+	{
+		"id": "memory_06",
+		"trigger": "arena_first_win",
+		"speaker": "Him",
+		"text": "You are my sympathy—my better self—my good angel.",
+		"photo": "",
+		"source": {"author": "Charlotte Brontë", "work": "Jane Eyre"}
+	},
+	{
+		"id": "memory_07",
+		"trigger": "boss_defeated",
+		"speaker": "Him",
+		"text": "Love alters not with his brief hours and weeks, / But bears it out even to the edge of doom.",
+		"photo": "",
+		"source": {"author": "William Shakespeare", "work": "Sonnet 116"}
+	},
+	{
+		"id": "memory_08",
+		"trigger": "finale",
+		"speaker": "Him",
+		"text": "Whatever our souls are made of, his and mine are the same.",
+		"photo": "",
+		"source": {"author": "Emily Brontë", "work": "Wuthering Heights"}
+	}
+]
