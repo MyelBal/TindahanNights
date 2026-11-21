@@ -62,6 +62,22 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Click a tower: show its range circle, stats, upgrade/evolve/sell panel, and live damage numbers for that tower only. Unselected towers show no damage numbers.
   - Enemy health bars over every creature.
   - Pure rules in a `TowerRules` static class with tests: cost, upgrade cost, sell refund, targeting (first / strongest / nearest), DPS table.
+- [ ] **U1. Polished game shell (user request 2026-11-22).**
+  - Circular minimap in a corner. It must not block play.
+    - Marks: red for enemies, gold for the main store, pins for other stores and branches, players as arrows, tower pads.
+    - Click it to open a full map.
+  - Pause menu (Esc): Resume, Settings (volume, mouse sensitivity, quality, fullscreen), Controls, Quit to menu, Quit game.
+  - Branded UI kit (not generic AI cards). Use the `impeccable`, `anti-flop-design-system` and `ui-ux-pro-max` skills for direction:
+    - A custom theme: palette from the warm sari-sari signage (red, cream, teal, gold).
+    - A display font plus a readable body font (Google Fonts, OFL).
+    - Stamped or painted button shapes, consistent icons.
+  - App icon (voxel store with a heart) for the .exe and window: set `config/icon` and the Windows export icon (.ico).
+  - Intro: a short in-engine animated title sequence (camera flythrough of the barangay at dawn, logo stamp, "Press any key"). Skippable.
+- [ ] **C1. Campaign and big world.**
+  - A procedurally generated barangay world that extends in chunks (seeded, effectively infinite).
+  - Nodes and lots (empty lots to buy for new stores, bases or shops), roads linking them.
+  - Campaign chapters with goals (e.g. "Survive 3 nights", "Open your second store", "Reach Osev tier"), each unlocking a memory.
+  - Portals (A1) connect distant lots.
 - [ ] **T2. Gun mechanics.**
   - Gun types: pistol, SMG, shotgun (spread), rifle (pierce), each with magazine size, reload time (R key + auto reload), fire rate, damage and spread.
   - Ammo HUD and reload animation.

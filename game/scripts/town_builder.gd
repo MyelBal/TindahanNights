@@ -19,12 +19,15 @@ const LEAF := [Color("2f6a2c"), Color("3c7a33"), Color("4a8a3a"), Color("5a9b43"
 const PRODUCTS := [Color("d8432f"), Color("f2b632"), Color("3a7bd5"), Color("47a35a"), Color("f07c2a"), Color("e9e2d0"), Color("b03a8c")]
 
 var grass_points := PackedVector3Array()
+## Tower build pads (world positions, top of the stone platform).
+var pads := PackedVector3Array()
 var grass_colors := PackedColorArray()
 
 var _m := VoxelMesher.new()
 var _blockers: Array[AABB] = []
 var _occluders: Array[AABB] = []  # canopies and roofs: only used to test if a player is hidden
 var _no_grass := {}
+var _lane_cells := {}
 var _rng := RandomNumberGenerator.new()
 var _noise := FastNoiseLite.new()
 var _noise2 := FastNoiseLite.new()
@@ -45,10 +48,12 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	for t in [Vector2i(-36, -60), Vector2i(-48, -16), Vector2i(28, -24), Vector2i(68, -12), Vector2i(-24, 44),
 			Vector2i(16, 56), Vector2i(-56, 64), Vector2i(72, 68), Vector2i(-80, -4), Vector2i(24, -72),
 			Vector2i(-8, 72), Vector2i(60, -72), Vector2i(-80, -76), Vector2i(80, 4)]:
-		_tree(t)
+		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2:
+			_tree(t)
 	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
-		_rock(r)
-	_fence_line(Vector2i(-52, -28), Vector2i(-26, -28))
+		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4:
+			_rock(r)
+	_fence_line(Vector2i(-52, -28), Vector2i(-34, -28))
 	_fence_line(Vector2i(26, -32), Vector2i(52, -32))
 	_crates(Vector3i(22, 0, -14))
 	_sacks(Vector3i(-28, 0, -18))
@@ -57,6 +62,8 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_laundry(Vector3i(-66, 0, -26), 18)
 	_flower_bed(Vector3i(46, 0, 50), 14, 3)
 	_flower_bed(Vector3i(-70, 0, 48), 12, 3)
+	_carve_lanes()
+	_build_pads()
 	_ground()
 	var t1 := Time.get_ticks_msec()
 	var i := 0
@@ -115,7 +122,11 @@ func _ground() -> void:
 			var d := _path_dist(x, z)
 			var c: Color
 			var is_grass := false
-			if d < 4.0:
+			if _lane_cells.has(Vector2i(x, z)):
+				c = Color("8a6b4a") if _rng.randf() < 0.7 else COBBLE[_rng.randi() % COBBLE.size()].darkened(0.15)
+				if _rng.randf() < 0.08:
+					c = Color("6e543a")
+			elif d < 4.0:
 				# Cobbles: 3x3 stones with darker grout lines, each stone its own shade.
 				var gx := posmod(x + (1 if posmod(floori(z / 3.0), 2) == 0 else 0), 3)
 				var gz := posmod(z, 3)
@@ -313,6 +324,54 @@ func _cabinet(o: Vector3i) -> void:
 				_put(Vector3i(o.x + x, 1, o.z + z), [Color("ff7aa8"), Color("ffd166"), Color("7ee081"), Color("9fc3ff")][posmod(z, 4)], 0.05)
 				_put(Vector3i(o.x + x, 3, o.z + z), [Color("f29b20"), Color("e85d75"), Color("f4efe4")][posmod(z, 3)], 0.05)
 		_put(Vector3i(o.x, 2, o.z + z), WOOD_LIGHT)
+
+
+## Mark every ground cell within half the lane width of a lane segment (enemy path: no grass, no props).
+func _carve_lanes() -> void:
+	var half := LaneMap.WIDTH * 0.5
+	for lane in LaneMap.LANES:
+		var p: Array = LaneMap.LANES[lane]
+		for i in range(1, p.size()):
+			var a := Vector2(p[i - 1].x, p[i - 1].z)
+			var b := Vector2(p[i].x, p[i].z)
+			var lo := Vector2i(floori((minf(a.x, b.x) - half) / S), floori((minf(a.y, b.y) - half) / S))
+			var hi := Vector2i(ceili((maxf(a.x, b.x) + half) / S), ceili((maxf(a.y, b.y) + half) / S))
+			for x in range(lo.x, hi.x + 1):
+				for z in range(lo.y, hi.y + 1):
+					var c := Vector2((x + 0.5) * S, (z + 0.5) * S)
+					if LaneMap.seg_dist(c, a, b) <= half:
+						_lane_cells[Vector2i(x, z)] = true
+						_no_grass[Vector2i(x, z)] = true
+
+
+## Stone tower pads beside the lanes, away from buildings, trees and each other.
+func _build_pads() -> void:
+	var store := AABB(Vector3(-5.8, -1, -12.8), Vector3(11.6, 6, 9.6))
+	for cand in LaneMap.pad_candidates():
+		if absf(cand.x) > 20.3 or absf(cand.z) > 20.3:
+			continue
+		if LaneMap.dist_to_lanes(cand) < 1.6 or store.has_point(cand + Vector3(0, 0.5, 0)):
+			continue
+		var blocked := false
+		for a in _blockers:
+			if a.grow(0.9).has_point(Vector3(cand.x, 0.3, cand.z)):
+				blocked = true
+				break
+		for q in pads:
+			if Vector2(q.x, q.z).distance_to(Vector2(cand.x, cand.z)) < 2.4:
+				blocked = true
+		if blocked:
+			continue
+		var cx := floori(cand.x / S)
+		var cz := floori(cand.z / S)
+		for x in range(-3, 4):
+			for z in range(-3, 4):
+				var r := Vector2(x, z).length()
+				if r <= 3.2:
+					var col := Color("9b968c") if r < 2.3 else Color("6f6a62")
+					_put(Vector3i(cx + x, 0, cz + z), col, 0.05)
+					_no_grass[Vector2i(cx + x, cz + z)] = true
+		pads.append(Vector3((cx + 0.5) * S, 0.25, (cz + 0.5) * S))
 
 
 ## Wooden shelf frame: side posts and three boards (tops at 0.75 m, 1.5 m, 2.25 m).

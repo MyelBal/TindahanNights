@@ -105,3 +105,24 @@ func test_character_has_animation_joints() -> void:
 		for path in ["LegL", "LegR", "Torso", "Torso/ArmL", "Torso/ArmR", "Torso/ArmR/Gun", "Torso/Head"]:
 			assert_true(m.has_node(path), "%s missing %s" % [id, path])
 		m.free()
+
+
+
+func test_tower_pads_sit_beside_lanes() -> void:
+	var root := Node3D.new()
+	var t := TownBuilder.new()
+	t.build(root)
+	assert_true(t.pads.size() >= 10, "only %d pads" % t.pads.size())
+	for p in t.pads:
+		assert_true(LaneMap.dist_to_lanes(p) >= 1.5, "pad on the path at %s" % str(p))
+		assert_true(LaneMap.dist_to_lanes(p) <= 3.5, "pad too far from any lane at %s" % str(p))
+	root.free()
+
+
+func test_lanes_start_at_edge_and_end_at_store() -> void:
+	for lane in LaneMap.LANES:
+		var p := LaneMap.path(lane)
+		var start := p[0]
+		assert_true(absf(start.x) > 21.0 or absf(start.z) > 21.0, lane + " starts inside the map")
+		var end := p[p.size() - 1]
+		assert_true(absf(end.x) < 6.5 and end.z < -3.0 and end.z > -14.0, lane + " does not end at the store")
