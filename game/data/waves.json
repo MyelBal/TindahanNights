@@ -1,0 +1,31 @@
+{
+	"_comment": "Base counts are tuned for 2 players. WaveDirector scales them: 1 player = 0.7x, 2 players = 1.0x (min 1 per type). The boss itself is never scaled. count = sum of types.",
+	"nights": [
+		{
+			"night": 1,
+			"waves": [
+				{"count": 6, "types": {"walker": 6, "runner": 0, "brute": 0}, "interval_sec": 2.0, "spawn_points": ["north"]},
+				{"count": 9, "types": {"walker": 7, "runner": 2, "brute": 0}, "interval_sec": 1.8, "spawn_points": ["north", "east"]},
+				{"count": 12, "types": {"walker": 8, "runner": 4, "brute": 0}, "interval_sec": 1.5, "spawn_points": ["north", "east", "west"]}
+			]
+		},
+		{
+			"night": 2,
+			"waves": [
+				{"count": 10, "types": {"walker": 7, "runner": 3, "brute": 0}, "interval_sec": 1.6, "spawn_points": ["north", "east"]},
+				{"count": 14, "types": {"walker": 8, "runner": 5, "brute": 1}, "interval_sec": 1.4, "spawn_points": ["north", "east", "west"]},
+				{"count": 16, "types": {"walker": 8, "runner": 6, "brute": 2}, "interval_sec": 1.3, "spawn_points": ["north", "east", "west"]},
+				{"count": 20, "types": {"walker": 10, "runner": 7, "brute": 3}, "interval_sec": 1.2, "spawn_points": ["north", "east", "west"]}
+			]
+		},
+		{
+			"night": 3,
+			"waves": [
+				{"count": 16, "types": {"walker": 8, "runner": 6, "brute": 2}, "interval_sec": 1.3, "spawn_points": ["north", "east", "west"]},
+				{"count": 22, "types": {"walker": 10, "runner": 9, "brute": 3}, "interval_sec": 1.1, "spawn_points": ["north", "east", "west"]},
+				{"count": 26, "types": {"walker": 12, "runner": 10, "brute": 4}, "interval_sec": 1.0, "spawn_points": ["north", "east", "west"]},
+				{"boss": true, "count": 7, "types": {"boss": 1, "walker": 4, "runner": 2, "brute": 0}, "interval_sec": 2.0, "spawn_points": ["north"]}
+			]
+		}
+	]
+}

@@ -1,0 +1,155 @@
+extends TestCase
+
+const WaveDirector := preload("res://scripts/wave_director.gd")
+
+
+func _make() -> Node:
+	var d: Node = WaveDirector.new()
+	d.load_waves("res://data/waves.json")
+	return d
+
+
+func _base_total(d: Node, night: int) -> int:
+	var total := 0
+	for w in d.waves_for_night(night):
+		total += int(w["count"])
+	return total
+
+
+func test_load_waves_has_three_nights() -> void:
+	var d := _make()
+	assert_eq(d.night_count(), 3)
+	for n in [1, 2, 3]:
+		assert_true(d.waves_for_night(n).size() >= 3, "night %d waves" % n)
+	d.free()
+
+
+func test_waves_for_unknown_night_is_empty() -> void:
+	var d := _make()
+	assert_eq(d.waves_for_night(0).size(), 0)
+	assert_eq(d.waves_for_night(4).size(), 0)
+	d.free()
+
+
+func test_wave_counts_match_types() -> void:
+	var d := _make()
+	for n in [1, 2, 3]:
+		for w in d.waves_for_night(n):
+			var sum := 0
+			for t in w["types"]:
+				sum += int(w["types"][t])
+			assert_eq(sum, int(w["count"]), "night %d" % n)
+			assert_true(w["spawn_points"].size() > 0)
+			assert_true(float(w["interval_sec"]) > 0.0)
+	d.free()
+
+
+func test_night3_ends_with_boss() -> void:
+	var d := _make()
+	var waves: Array = d.waves_for_night(3)
+	assert_true(bool(waves[-1].get("boss", false)), "last wave is boss")
+	for i in waves.size() - 1:
+		assert_true(not bool(waves[i].get("boss", false)), "only last wave is boss")
+	d.free()
+
+
+func test_scaled_count() -> void:
+	assert_eq(WaveDirector.scaled_count(10, 2), 10)
+	assert_eq(WaveDirector.scaled_count(10, 1), 7)
+	assert_eq(WaveDirector.scaled_count(6, 1), 4)
+	assert_eq(WaveDirector.scaled_count(1, 1), 1, "min 1")
+	assert_eq(WaveDirector.scaled_count(2, 1), 1)
+	assert_eq(WaveDirector.scaled_count(5, 3), 5, "3+ players use base")
+	assert_eq(WaveDirector.scaled_count(0, 2), 0, "zero stays zero")
+
+
+func test_spawn_queue_deterministic() -> void:
+	var d := _make()
+	var a: Array[Dictionary] = d.build_spawn_queue(2, 2, 42)
+	var b: Array[Dictionary] = d.build_spawn_queue(2, 2, 42)
+	var c: Array[Dictionary] = d.build_spawn_queue(2, 2, 7)
+	assert_eq(a, b, "same seed same queue")
+	assert_true(a != c, "different seed differs")
+	d.free()
+
+
+func test_spawn_queue_two_players_uses_base_counts() -> void:
+	var d := _make()
+	for n in [1, 2, 3]:
+		assert_eq(d.build_spawn_queue(n, 2, 1).size(), _base_total(d, n), "night %d" % n)
+	d.free()
+
+
+func test_spawn_queue_solo_is_smaller() -> void:
+	var d := _make()
+	var solo: Array[Dictionary] = d.build_spawn_queue(1, 1, 1)
+	var duo: Array[Dictionary] = d.build_spawn_queue(1, 2, 1)
+	assert_true(solo.size() < duo.size())
+	assert_true(solo.size() >= d.waves_for_night(1).size())
+	d.free()
+
+
+func test_spawn_queue_entries_valid_and_ordered() -> void:
+	var d := _make()
+	var q: Array[Dictionary] = d.build_spawn_queue(3, 2, 99)
+	var waves: Array = d.waves_for_night(3)
+	var last := -1.0
+	var last_wave := 0
+	for e in q:
+		assert_true(e.has("type") and e.has("spawn_point") and e.has("delay"))
+		assert_true(float(e["delay"]) >= last, "delays non-decreasing")
+		last = float(e["delay"])
+		assert_true(int(e["wave"]) >= last_wave, "waves in order")
+		last_wave = int(e["wave"])
+		var w: Dictionary = waves[int(e["wave"]) - 1]
+		assert_true(e["spawn_point"] in w["spawn_points"], "spawn point from wave")
+		assert_true(e["type"] in ["walker", "runner", "brute", "boss"])
+	assert_true(float(q[0]["delay"]) > 0.0)
+	d.free()
+
+
+func test_boss_once_and_first_of_boss_wave() -> void:
+	var d := _make()
+	for players in [1, 2]:
+		var q: Array[Dictionary] = d.build_spawn_queue(3, players, 5)
+		var bosses := q.filter(func(e): return e["type"] == "boss")
+		assert_eq(bosses.size(), 1, "one boss for %d players" % players)
+		var boss_wave: int = d.waves_for_night(3).size()
+		var first: Dictionary = q.filter(func(e): return int(e["wave"]) == boss_wave)[0]
+		assert_eq(first["type"], "boss")
+	for n in [1, 2]:
+		var q2: Array[Dictionary] = d.build_spawn_queue(n, 2, 5)
+		assert_eq(q2.filter(func(e): return e["type"] == "boss").size(), 0)
+	d.free()
+
+
+func test_is_night_cleared() -> void:
+	assert_true(WaveDirector.is_night_cleared(0, 0))
+	assert_true(not WaveDirector.is_night_cleared(1, 0))
+	assert_true(not WaveDirector.is_night_cleared(0, 3))
+	assert_true(not WaveDirector.is_night_cleared(2, 2))
+
+
+func test_tick_runs_night_and_emits_signals() -> void:
+	var d := _make()
+	var waves_seen: Array = []
+	var spawns: Array = []
+	var cleared: Array = []
+	d.wave_started.connect(func(n): waves_seen.append(n))
+	d.spawn_requested.connect(func(t, p): spawns.append([t, p]))
+	d.night_cleared.connect(func(n): cleared.append(n))
+	d.start_night(1, 2, 3)
+	var total: int = d.queue.size()
+	assert_true(d.running)
+	assert_eq(d.tick(0.5).size(), 0, "nothing before first delay")
+	for i in 2000:
+		d.tick(0.1)
+	assert_eq(spawns.size(), total)
+	assert_eq(waves_seen, [1, 2, 3])
+	assert_eq(d.alive, total)
+	assert_eq(cleared.size(), 0, "not cleared while enemies alive")
+	for i in total:
+		d.enemy_died()
+	assert_eq(cleared, [1])
+	assert_true(not d.running)
+	d.free()
