@@ -37,7 +37,7 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_noise.frequency = 0.03
 	_noise2.seed = seed_value + 1
 	_noise2.frequency = 0.12
-	_store(Vector3i(-12, 0, -40), Vector3i(24, 12, 20))
+	_store(Vector3i(-20, 0, -48), Vector3i(40, 14, 32))
 	_house(Vector3i(-68, 0, -48), Vector3i(20, 12, 16), Color("e8dcc0"), Color("b5452f"), true)
 	_house(Vector3i(40, 0, -52), Vector3i(24, 12, 18), Color("cfe0e3"), Color("2f6f73"), false)
 	_house(Vector3i(-72, 0, 28), Vector3i(18, 10, 18), Color("c79a6b"), Color("8c3b2a"), false)
@@ -48,12 +48,12 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 		_tree(t)
 	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
 		_rock(r)
-	_fence_line(Vector2i(-52, -28), Vector2i(-20, -28))
-	_fence_line(Vector2i(20, -32), Vector2i(52, -32))
-	_crates(Vector3i(14, 0, -20))
-	_sacks(Vector3i(-18, 0, -21))
-	_pot(Vector3i(-15, 0, -18))
-	_pot(Vector3i(13, 0, -16))
+	_fence_line(Vector2i(-52, -28), Vector2i(-26, -28))
+	_fence_line(Vector2i(26, -32), Vector2i(52, -32))
+	_crates(Vector3i(22, 0, -14))
+	_sacks(Vector3i(-28, 0, -18))
+	_pot(Vector3i(-23, 0, -14))
+	_pot(Vector3i(-12, 0, -14))
 	_laundry(Vector3i(-66, 0, -26), 18)
 	_flower_bed(Vector3i(46, 0, 50), 14, 3)
 	_flower_bed(Vector3i(-70, 0, 48), 12, 3)
@@ -105,7 +105,7 @@ func _pick(arr: Array) -> Color:
 
 func _path_dist(x: int, z: int) -> float:
 	var road := absf(z - (12 + 6.0 * sin(x * 0.04)))
-	var spur := 999.0 if (z < -20 or z > 12) else absf(x)
+	var spur := 999.0 if (z < -16 or z > 12) else absf(x)
 	return minf(road, spur)
 
 
@@ -193,58 +193,126 @@ func _roof(o: Vector3i, size: Vector3i, roof: Color, overhang := 2) -> void:
 		_replace(o + Vector3i(x, y - 1, (z0 + z1) / 2), roof.darkened(0.35), 0.02)  # ridge
 
 
+## Walk-in sari-sari store, 10 x 8 m (voxels x -20..19, z -48..-17). Front window faces the road (+z).
+## StoreInterior places the live products; keep its coordinates in sync with this layout.
 func _store(o: Vector3i, size: Vector3i) -> void:
 	var fz := size.z - 1
+	var wz := o.z + fz
 	var hole := func(x: int, y: int, z: int) -> bool:
-		if z == fz and x >= 5 and x <= size.x - 6 and y >= 4 and y <= 7:
-			return true  # front window
-		if x == size.x - 1 and z >= 6 and z <= 8 and y >= 1 and y <= 7:
-			return true  # side door
+		if z == fz and x >= 14 and x <= 25 and y >= 4 and y <= 8:
+			return true  # serving window
+		if x == size.x - 1 and z >= 24 and z <= 27 and y >= 0 and y <= 8:
+			return true  # side door (east, near the front)
 		return false
 	_plank_wall(o, size, Color("6fb3a8"), hole)
-	var wz := o.z + fz
-	# Floor: warm wooden planks inside (placed before the ground so grass never grows indoors).
+	# Checkered linoleum floor (classic tindahan), laid before the ground so grass never grows inside.
 	for x in range(o.x + 1, o.x + size.x - 1):
 		for z in range(o.z + 1, wz):
-			_put(Vector3i(x, -1, z), WOOD_LIGHT.darkened(0.08 if posmod(z, 3) == 0 else 0.0), 0.04)
+			var c := Color("efe6d0") if posmod(x / 2 + z / 2, 2) == 0 else Color("3f8f86")
+			_put(Vector3i(x, -1, z), c, 0.03)
 			_no_grass[Vector2i(x, z)] = true
-	# Grille with a wide serving gap in the middle.
-	for x in range(o.x + 5, o.x + size.x - 5):
-		var gap := absi(x - (o.x + size.x / 2)) <= 2
-		if posmod(x - o.x, 3) == 2 and not gap:
-			for y in range(4, 8):
+	# Window grille with a wide serving gap; outside ledge with jars.
+	for x in range(o.x + 14, o.x + 26):
+		if posmod(x, 3) == 0 and absi(x) > 3:
+			for y in range(4, 9):
 				_put(Vector3i(x, y, wz), Color("2e2e33"), 0.0)
-	# Outside ledge where customers stand, with a few jars.
-	_box(Vector3i(o.x + 4, 3, wz + 1), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
-	_box(Vector3i(o.x + 5, 1, wz + 1), Vector3i(size.x - 10, 2, 1), WOOD)
-	for x in [o.x + 6, o.x + 8, o.x + 17]:
+	_box(Vector3i(o.x + 13, 3, wz + 1), Vector3i(14, 1, 2), WOOD_LIGHT)
+	_box(Vector3i(o.x + 14, 1, wz + 1), Vector3i(12, 2, 1), WOOD)
+	for x in [o.x + 15, o.x + 17, o.x + 24]:
 		_put(Vector3i(x, 4, wz + 1), Color("bfe3ef"), 0.0)
 		_put(Vector3i(x, 5, wz + 1), _pick(PRODUCTS), 0.0)
-	# Inside counter under the window.
-	_box(Vector3i(o.x + 4, 0, wz - 2), Vector3i(size.x - 8, 3, 2), WOOD)
-	_box(Vector3i(o.x + 4, 3, wz - 2), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
-	# Back-wall shelf unit (x 1..15) and left-wall shelf unit: frames only, products are live nodes.
-	_shelf_unit(Vector3i(o.x + 2, 0, o.z + 1), Vector3i(15, 10, 2), true)
-	_shelf_unit(Vector3i(o.x + 1, 0, o.z + 6), Vector3i(2, 10, 11), false)
-	# Bodega corner (back right, near the side door): pallet under where crates go.
-	_box(Vector3i(o.x + 17, 0, o.z + 1), Vector3i(6, 1, 8), DARK_WOOD.lightened(0.1))
-	# Sign board.
+	# Counter under the window (inside), top at 1.0 m.
+	_box(Vector3i(o.x + 12, 0, wz - 2), Vector3i(16, 3, 2), WOOD)
+	_box(Vector3i(o.x + 12, 3, wz - 2), Vector3i(16, 1, 2), WOOD_LIGHT)
+	# Wall shelving: left wall (x -19..-18) and back wall (z -47..-46).
+	_shelf_unit(Vector3i(o.x + 1, 0, o.z + 4), Vector3i(2, 10, 20), false)
+	_shelf_unit(Vector3i(o.x + 3, 0, o.z + 1), Vector3i(15, 10, 2), true)
+	# Center gondola (double-sided), x -5..-1, z -40..-27, boards at 0.75 m and 1.5 m.
+	_gondola(Vector3i(o.x + 15, 0, o.z + 8), 14)
+	# Softdrinks refrigerator shell on the back wall (door is a live node), x 0..6, z -47..-44.
+	_fridge(Vector3i(o.x + 20, 0, o.z + 1))
+	# Glass cabinet (estante) on the right wall, x 16..18, z -36..-27.
+	_cabinet(Vector3i(o.x + 36, 0, o.z + 12))
+	# Bodega room in the back-right corner behind a partition with a curtained doorway.
+	for x in range(o.x + 29, o.x + size.x - 1):
+		for y in range(0, 10):
+			var doorway := x >= o.x + 32 and x <= o.x + 34 and y <= 7
+			if not doorway:
+				_put(Vector3i(x, y, o.z + 10), WOOD.darkened(0.15), 0.04)
+			elif y >= 5:
+				_put(Vector3i(x, y, o.z + 10), Color("c7362f") if posmod(x, 2) == 0 else Color("f2c14e"), 0.02)  # curtain
+	_box(Vector3i(o.x + 29, -1, o.z + 1), Vector3i(10, 1, 9), DARK_WOOD.lightened(0.15))
+	# Posters / calendar on the walls.
+	_box(Vector3i(o.x + 6, 5, wz - 1), Vector3i(4, 4, 1), Color("f4efe4"))
+	_box(Vector3i(o.x + 7, 6, wz - 1), Vector3i(2, 2, 1), Color("d8352f"))
+	_box(Vector3i(o.x + 30, 5, wz - 1), Vector3i(3, 3, 1), Color("ffd166"))
+	# Sign board above the window (outside).
 	_box(Vector3i(o.x + 2, size.y - 4, wz + 1), Vector3i(size.x - 4, 3, 1), Color("c7362f"), 0.02)
 	_roof(o, size, Color("b8562e"))
-	# Solid walls (with the side-door gap), counters and shelves; the interior stays walkable.
+	# Solid walls (door gap), counter, shelving, gondola, fridge, cabinet, partition.
 	_solid(o, Vector3i(size.x, size.y, 1))
 	_solid(Vector3i(o.x, 0, wz), Vector3i(size.x, size.y, 1))
-	_solid(Vector3i(o.x, 0, wz + 1), Vector3i(size.x, 4, 2))
+	_solid(Vector3i(o.x + 13, 0, wz + 1), Vector3i(14, 4, 2))
 	_solid(o, Vector3i(1, size.y, size.z))
-	_solid(Vector3i(o.x + size.x - 1, 0, o.z), Vector3i(1, size.y, 6))
-	_solid(Vector3i(o.x + size.x - 1, 0, o.z + 9), Vector3i(1, size.y, size.z - 9))
-	_solid(Vector3i(o.x + size.x - 1, 8, o.z + 6), Vector3i(1, size.y - 8, 3))
-	_solid(Vector3i(o.x + 4, 0, wz - 2), Vector3i(size.x - 8, 4, 2))
-	_solid(Vector3i(o.x + 2, 0, o.z + 1), Vector3i(15, 10, 2))
-	_solid(Vector3i(o.x + 1, 0, o.z + 6), Vector3i(2, 10, 11))
+	_solid(Vector3i(o.x + size.x - 1, 0, o.z), Vector3i(1, size.y, 24))
+	_solid(Vector3i(o.x + size.x - 1, 0, o.z + 28), Vector3i(1, size.y, size.z - 28))
+	_solid(Vector3i(o.x + size.x - 1, 9, o.z + 24), Vector3i(1, size.y - 9, 4))
+	_solid(Vector3i(o.x + 12, 0, wz - 2), Vector3i(16, 4, 2))
+	_solid(Vector3i(o.x + 1, 0, o.z + 4), Vector3i(2, 10, 20))
+	_solid(Vector3i(o.x + 3, 0, o.z + 1), Vector3i(15, 10, 2))
+	_solid(Vector3i(o.x + 15, 0, o.z + 8), Vector3i(5, 8, 14))
+	_solid(Vector3i(o.x + 20, 0, o.z + 1), Vector3i(7, 10, 4))
+	_solid(Vector3i(o.x + 36, 0, o.z + 12), Vector3i(3, 6, 10))
+	_solid(Vector3i(o.x + 29, 0, o.z + 10), Vector3i(3, 10, 1))
+	_solid(Vector3i(o.x + 35, 0, o.z + 10), Vector3i(4, 10, 1))
 	for x in range(o.x - 2, o.x + size.x + 2):
 		for z in range(o.z - 2, wz + 4):
 			_no_grass[Vector2i(x, z)] = true
+
+
+## Double-sided aisle shelf: spine down the middle, boards on both faces.
+func _gondola(o: Vector3i, length: int) -> void:
+	for z in range(length):
+		for y in range(0, 8):
+			_put(Vector3i(o.x + 2, y, o.z + z), WOOD.darkened(0.2), 0.03)
+		for x in range(5):
+			_put(Vector3i(o.x + x, 0, o.z + z), DARK_WOOD.lightened(0.1))
+			for by in [2, 5]:
+				_put(Vector3i(o.x + x, by, o.z + z), WOOD_LIGHT, 0.04)
+	for z in [0, length - 1]:
+		for x in range(5):
+			for y in range(0, 8):
+				_put(Vector3i(o.x + x, y, o.z + z), DARK_WOOD.lightened(0.1))
+	for x in range(5):
+		_put(Vector3i(o.x + x, 8, o.z + length / 2), Color("ffd166"))  # aisle tag
+
+
+## Refrigerator body: white shell, red header, two inner shelves, open front (the door is live).
+func _fridge(o: Vector3i) -> void:
+	for x in range(7):
+		for y in range(10):
+			for z in range(4):
+				var shell := x == 0 or x == 6 or y == 0 or y == 9 or z == 0
+				if shell:
+					_put(Vector3i(o.x + x, y, o.z + z), Color("f3f4f6") if y < 8 else Color("d8352f"), 0.02)
+		for z in range(1, 4):
+			_put(Vector3i(o.x + x, 2, o.z + z), Color("cfd6de"), 0.0)
+			_put(Vector3i(o.x + x, 5, o.z + z), Color("cfd6de"), 0.0)
+
+
+## Glass-front cabinet with candies (decor), against the right wall.
+func _cabinet(o: Vector3i) -> void:
+	for z in range(10):
+		for y in range(6):
+			for x in range(3):
+				var frame := y == 0 or y == 5 or z == 0 or z == 9 or x == 2
+				if frame:
+					_put(Vector3i(o.x + x, y, o.z + z), WOOD, 0.04)
+		for x in range(2):
+			if posmod(z, 2) == 1:
+				_put(Vector3i(o.x + x, 1, o.z + z), [Color("ff7aa8"), Color("ffd166"), Color("7ee081"), Color("9fc3ff")][posmod(z, 4)], 0.05)
+				_put(Vector3i(o.x + x, 3, o.z + z), [Color("f29b20"), Color("e85d75"), Color("f4efe4")][posmod(z, 3)], 0.05)
+		_put(Vector3i(o.x, 2, o.z + z), WOOD_LIGHT)
 
 
 ## Wooden shelf frame: side posts and three boards (tops at 0.75 m, 1.5 m, 2.25 m).
@@ -419,7 +487,7 @@ func _sign(root: Node3D) -> void:
 	sign.outline_size = 12
 	sign.pixel_size = 0.0075
 	sign.modulate = Color("fff4d6")
-	sign.position = Vector3(0.0, 2.38, -4.72)
+	sign.position = Vector3(0.0, 2.88, -3.72)
 	root.add_child(sign)
 
 

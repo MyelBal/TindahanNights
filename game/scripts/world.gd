@@ -116,6 +116,14 @@ func _process(_delta: float) -> void:
 			_store_ui.my_id = Net.my_id()
 			_store_ui.player = _me
 			_apply_phase(true)
+			if _args.has("tp"):
+				var xz: PackedStringArray = _args["tp"].split(",")
+				_me.teleport(Vector3(float(xz[0]), 0, float(xz[1])))
+			if _args.has("look-yaw"):
+				_me._look_yaw = deg_to_rad(float(_args["look-yaw"]))
+				_me._look_pitch = deg_to_rad(float(_args.get("look-pitch", "-8")))
+			if _args.has("open-fridge"):
+				_store.toggle_fridge()
 	var pp := PackedVector3Array()
 	for p: Node3D in _players.get_children():
 		if p.is_inside_tree() and not p.is_queued_for_deletion():
@@ -265,6 +273,8 @@ func store_interact(kind: String, pid: String) -> void:
 				GameState.request("return", [s.tray.keys().back()])
 		"window":
 			GameState.request("handover")
+		"fridge":
+			_store.toggle_fridge()
 
 
 ## Tell the voxel shader where players are on screen so trees/roofs that actually hide them fade away.

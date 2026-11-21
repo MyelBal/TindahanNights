@@ -5,23 +5,36 @@ extends Node3D
 ## interaction target (collision layer INTERACT); the rules live in StoreRules via GameState.
 
 const INTERACT_LAYER := 256
-const SPAWNS := [Vector3(-0.8, 0, -7.3), Vector3(0.8, 0, -7.3)]
-const NIGHT_EXIT := Vector3(3.7, 0, -8.1)
-const QUEUE_POS := [Vector3(0.0, 0, -4.35), Vector3(0.35, 0, -3.35), Vector3(-0.3, 0, -2.45)]
+const SPAWNS := [Vector3(0.8, 0, -5.5), Vector3(2.0, 0, -5.5)]
+const NIGHT_EXIT := Vector3(5.9, 0, -5.6)
+const QUEUE_POS := [Vector3(0.0, 0, -3.35), Vector3(0.4, 0, -2.45), Vector3(-0.35, 0, -1.6)]
 const ROAD_IN := Vector3(-12.0, 0, 3.0)
 const ROAD_OUT := Vector3(12.0, 0, 3.0)
 
-## pid -> {pos: Vector3 (left end of the row), dir: Vector3 (row direction), face: float (yaw)}
+## pid -> {pos: Vector3 (start of the row), dir: Vector3 (row direction), face: float (yaw)}.
+## Matches TownBuilder._store: left wall shelf, back wall shelf, center gondola, refrigerator.
 const SLOTS := {
-	"sardinas": {"pos": Vector3(-2.15, 0.75, -9.37), "dir": Vector3(1, 0, 0), "face": 0.0},
-	"canton": {"pos": Vector3(-0.4, 0.75, -9.37), "dir": Vector3(1, 0, 0), "face": 0.0},
-	"kape": {"pos": Vector3(-2.15, 1.5, -9.37), "dir": Vector3(1, 0, 0), "face": 0.0},
-	"softdrinks": {"pos": Vector3(-0.4, 1.5, -9.37), "dir": Vector3(1, 0, 0), "face": 0.0},
-	"pandesal": {"pos": Vector3(-2.15, 2.25, -9.37), "dir": Vector3(1, 0, 0), "face": 0.0},
-	"itlog": {"pos": Vector3(-0.4, 2.25, -9.37), "dir": Vector3(1, 0, 0), "face": 0.0},
-	"sabon": {"pos": Vector3(-2.38, 1.5, -8.15), "dir": Vector3(0, 0, 1), "face": PI * 0.5},
-	"bigas": {"pos": Vector3(-2.38, 0.75, -8.15), "dir": Vector3(0, 0, 1), "face": PI * 0.5},
+	"sardinas": {"pos": Vector3(-4.38, 0.75, -10.6), "dir": Vector3(0, 0, 1), "face": PI * 0.5},
+	"canton": {"pos": Vector3(-4.38, 1.5, -10.6), "dir": Vector3(0, 0, 1), "face": PI * 0.5},
+	"pandesal": {"pos": Vector3(-4.0, 0.75, -11.38), "dir": Vector3(1, 0, 0), "face": 0.0},
+	"kape": {"pos": Vector3(-4.0, 1.5, -11.38), "dir": Vector3(1, 0, 0), "face": 0.0},
+	"bigas": {"pos": Vector3(-2.35, 0.75, -11.38), "dir": Vector3(1, 0, 0), "face": 0.0},
+	"itlog": {"pos": Vector3(-0.13, 0.75, -9.6), "dir": Vector3(0, 0, 1), "face": PI * 0.5},
+	"sabon": {"pos": Vector3(-0.13, 1.5, -9.6), "dir": Vector3(0, 0, 1), "face": PI * 0.5},
+	"softdrinks": {"pos": Vector3(0.3, 0.75, -11.35), "dir": Vector3(1, 0, 0), "face": 0.0},
 }
+const FRIDGE_HINGE := Vector3(0.27, 0.27, -10.72)
+## Display-only goods so no board looks bare: [start, dir, face, count].
+const DECOR := [
+	[Vector3(-1.1, 0.75, -9.6), Vector3(0, 0, 1), -PI * 0.5, 8],
+	[Vector3(-1.1, 1.5, -9.6), Vector3(0, 0, 1), -PI * 0.5, 8],
+	[Vector3(-4.38, 2.25, -10.6), Vector3(0, 0, 1), PI * 0.5, 8],
+	[Vector3(-4.38, 0.75, -8.3), Vector3(0, 0, 1), PI * 0.5, 6],
+	[Vector3(-4.38, 1.5, -8.3), Vector3(0, 0, 1), PI * 0.5, 6],
+	[Vector3(-4.0, 2.25, -11.38), Vector3(1, 0, 0), 0.0, 9],
+	[Vector3(-2.35, 1.5, -11.38), Vector3(1, 0, 0), 0.0, 4],
+	[Vector3(0.3, 1.5, -11.35), Vector3(1, 0, 0), 0.0, 4],
+]
 
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
@@ -31,6 +44,10 @@ var _tray_sig := ""
 var _customers := {}     # id -> Node3D
 var _leaving: Array[Node3D] = []
 var _bulb: OmniLight3D
+var _fridge_hinge: Node3D
+var _fridge_target: StaticBody3D
+var _fridge_open := false
+var _fridge_close_t := 0.0
 var _t := 0.0
 
 
@@ -40,11 +57,14 @@ func _ready() -> void:
 	for pid in Catalog.ORDER:
 		_build_slot(pid)
 	_build_crates()
+	_build_decor()
 	_tray_node = Node3D.new()
-	_tray_node.position = Vector3(-0.35, 1.0, -5.5)
+	_tray_node.position = Vector3(-0.35, 1.0, -4.5)
 	add_child(_tray_node)
-	_target(Vector3(-0.15, 1.05, -5.5), Vector3(1.6, 0.25, 0.45), "tray", "")
-	_target(Vector3(0.0, 1.5, -5.05), Vector3(1.3, 1.0, 0.3), "window", "")
+	_target(Vector3(-0.15, 1.05, -4.5), Vector3(1.6, 0.25, 0.45), "tray", "")
+	_target(Vector3(0.0, 1.6, -4.12), Vector3(2.8, 1.1, 0.25), "window", "")
+	_build_fridge()
+	_build_cabinet_glass()
 	_build_register()
 	GameState.changed.connect(_refresh)
 	_refresh()
@@ -53,6 +73,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_bulb.light_energy = 1.25 + sin(_t * 3.1) * 0.03
+	if _fridge_open:
+		_fridge_close_t -= delta
+		if _fridge_close_t <= 0.0 and multiplayer.is_server():
+			set_fridge.rpc(false)
 	_update_customers(delta)
 
 
@@ -75,8 +99,15 @@ func _target(pos: Vector3, size: Vector3, kind: String, pid: String) -> StaticBo
 
 
 func _build_light() -> void:
+	var bulb2 := OmniLight3D.new()
+	bulb2.position = Vector3(-2.4, 3.0, -9.2)
+	bulb2.light_color = Color("ffcf8a")
+	bulb2.omni_range = 6.0
+	bulb2.light_energy = 1.0
+	bulb2.shadow_enabled = true
+	add_child(bulb2)
 	_bulb = OmniLight3D.new()
-	_bulb.position = Vector3(-0.2, 2.55, -7.4)
+	_bulb.position = Vector3(1.4, 3.0, -6.4)
 	_bulb.light_color = Color("ffcf8a")
 	_bulb.omni_range = 7.0
 	_bulb.light_energy = 1.25
@@ -114,6 +145,7 @@ func _build_slot(pid: String) -> void:
 	var size := Vector3(1.4, 0.45, 0.4) if slot.dir.x != 0.0 else Vector3(0.4, 0.45, 1.4)
 	_target(center, size, "shelf", pid)
 	var tag := Label3D.new()
+	tag.name = "Tag_" + pid
 	tag.text = "%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]
 	tag.font_size = 22
 	tag.outline_size = 6
@@ -124,10 +156,24 @@ func _build_slot(pid: String) -> void:
 	add_child(tag)
 
 
+func _build_decor() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 99
+	for d in DECOR:
+		for i in int(d[3]):
+			var pid: String = Catalog.ORDER[r.randi() % Catalog.ORDER.size()]
+			if d[0].z < -11.0 and d[0].x > 0.0:
+				pid = "softdrinks"
+			var m := Catalog.build_model(pid)
+			m.position = d[0] + d[1] * (0.08 + i * 0.17) + Vector3(0, 0, 0)
+			m.rotation.y = d[2]
+			add_child(m)
+
+
 func _build_crates() -> void:
 	var i := 0
 	for pid in Catalog.ORDER:
-		var pos := Vector3(1.5 + (i % 3) * 0.5, 0.25, -9.45 + (i / 3) * 0.58)
+		var pos := Vector3(2.6 + (i % 4) * 0.55, 0.0, -11.35 + (i / 4) * 0.7)
 		var crate := CharacterBuilder.crate_model(Catalog.info(pid).colors[0])
 		crate.position = pos
 		add_child(crate)
@@ -146,17 +192,81 @@ func _build_crates() -> void:
 	sign.font_size = 40
 	sign.outline_size = 8
 	sign.pixel_size = 0.005
-	sign.position = Vector3(2.0, 2.1, -9.7)
+	sign.position = Vector3(3.5, 2.75, -9.15)
 	sign.modulate = Color("ffd166")
 	add_child(sign)
 
 
 func _build_register() -> void:
 	var reg := CharacterBuilder.register_model()
-	reg.position = Vector3(1.45, 1.0, -5.5)
+	reg.position = Vector3(1.45, 1.0, -4.5)
 	reg.rotation.y = PI
 	add_child(reg)
-	_target(Vector3(1.45, 1.15, -5.5), Vector3(0.45, 0.35, 0.4), "register", "")
+	_target(Vector3(1.45, 1.15, -4.5), Vector3(0.45, 0.35, 0.4), "register", "")
+
+
+func _build_fridge() -> void:
+	var cold := OmniLight3D.new()
+	cold.position = Vector3(0.9, 1.9, -11.2)
+	cold.light_color = Color("cfe8ff")
+	cold.omni_range = 1.6
+	cold.light_energy = 0.9
+	add_child(cold)
+	_fridge_hinge = Node3D.new()
+	_fridge_hinge.position = FRIDGE_HINGE
+	add_child(_fridge_hinge)
+	var glass := MeshInstance3D.new()
+	var gm := BoxMesh.new()
+	gm.size = Vector3(1.22, 1.96, 0.04)
+	var gmat := StandardMaterial3D.new()
+	gmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	gmat.albedo_color = Color(0.75, 0.9, 1.0, 0.22)
+	gmat.roughness = 0.05
+	gm.material = gmat
+	glass.mesh = gm
+	glass.position = Vector3(0.61, 0.98, 0)
+	_fridge_hinge.add_child(glass)
+	for f in [[Vector3(0.61, 1.97, 0), Vector3(1.26, 0.06, 0.06)], [Vector3(0.61, -0.01, 0), Vector3(1.26, 0.06, 0.06)],
+			[Vector3(0.0, 0.98, 0), Vector3(0.06, 2.0, 0.06)], [Vector3(1.22, 0.98, 0), Vector3(0.06, 2.0, 0.06)],
+			[Vector3(1.1, 1.0, 0.06), Vector3(0.04, 0.5, 0.05)]]:
+		var fr := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = f[1]
+		var fmat := StandardMaterial3D.new()
+		fmat.albedo_color = Color("e9ecef")
+		fm.material = fmat
+		fr.mesh = fm
+		fr.position = f[0]
+		_fridge_hinge.add_child(fr)
+	_fridge_target = _target(FRIDGE_HINGE + Vector3(0.61, 0.98, 0.02), Vector3(1.25, 2.0, 0.1), "fridge", "")
+
+
+func _build_cabinet_glass() -> void:
+	var g := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.03, 1.0, 2.2)
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.8, 0.92, 1.0, 0.18)
+	mat.roughness = 0.05
+	bm.material = mat
+	g.mesh = bm
+	g.position = Vector3(3.99, 0.75, -7.75)
+	add_child(g)
+
+
+## Fridge door swings open toward the room; the softdrinks shelf behind it becomes reachable.
+@rpc("any_peer", "call_local", "reliable")
+func set_fridge(open: bool) -> void:
+	_fridge_open = open
+	_fridge_close_t = 8.0
+	_fridge_target.get_child(0).disabled = open
+	var tw := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_fridge_hinge, "rotation:y", -1.9 if open else 0.0, 0.45)
+
+
+func toggle_fridge() -> void:
+	set_fridge.rpc(not _fridge_open)
 
 
 # ------------------------------------------------------------------ syncing visuals
@@ -168,8 +278,12 @@ func _refresh() -> void:
 		if n != _slot_counts[pid]:
 			_fill_slot(pid, n)
 		var unlocked: bool = Catalog.info(pid).unlock_day <= int(s.day)
-		_crate_labels[pid].text = ("%s\n%d" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0)) / Catalog.CRATE_UNITS]) + (" kahon" if unlocked else "")
+		_crate_labels[pid].text = ("%s\n%d" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0)) / Catalog.CRATE_UNITS]) + (" boxes" if unlocked else "")
 		_crate_labels[pid].modulate = Color("fff4d6") if unlocked else Color(1, 1, 1, 0.35)
+		var tag := get_node_or_null("Tag_" + pid) as Label3D
+		if tag:
+			tag.text = ("%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]) if unlocked else ("%s — unlocks Day %d" % [Catalog.info(pid).name, Catalog.info(pid).unlock_day])
+			tag.modulate = Color("fff4d6") if unlocked else Color("ffd166", 0.7)
 	var sig := str(s.tray)
 	if sig != _tray_sig:
 		_tray_sig = sig
@@ -218,7 +332,7 @@ func _sync_customers(s: Dictionary) -> void:
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
 		if i == 0:
-			bubble.text = "Pabili po!" if c.state == "waiting" else ("Bayad po" if c.pay != "utang" else "Palista muna po...")
+			bubble.text = "I'd like to buy!" if c.state == "waiting" else ("Here's my payment" if c.pay != "utang" else "Can I owe you? (utang)")
 		else:
 			bubble.text = ""
 		var bar := node.get_node("Patience") as Label3D

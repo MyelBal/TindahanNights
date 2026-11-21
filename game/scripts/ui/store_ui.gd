@@ -96,14 +96,14 @@ func _process(_d: float) -> void:
 	if night and is_instance_valid(player):
 		var hpv: int = player.hp
 		var bars := int(round(hpv / 10.0))
-		_hp_label.text = "Buhay  %s  %d" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv]
+		_hp_label.text = "HP  %s  %d" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv]
 		_hp_label.add_theme_color_override("font_color", GREEN.lerp(RED, 1.0 - hpv / 100.0))
 		if player.downed:
-			_center.text = "Natumba ka! Hintayin si partner (o ilang saglit)..."
+			_center.text = "You're down! Wait for your partner (or a few seconds)..."
 		elif player.revive_progress > 0.0:
-			_center.text = "Binubuhay si partner... %d%%" % int(player.revive_progress * 100)
+			_center.text = "Reviving partner... %d%%" % int(player.revive_progress * 100)
 		elif player._partner_downed_near():
-			_center.text = "Hawakan ang F para buhayin si partner!"
+			_center.text = "Hold F to revive your partner!"
 
 
 func show_store(on: bool) -> void:
@@ -118,22 +118,24 @@ func set_hover(kind: String, pid: String) -> void:
 		"shelf":
 			var n := int(s.shelf.get(pid, 0))
 			if carrying == pid:
-				_prompt.text = "[Click] Ilagay ang kahon ng %s" % Catalog.info(pid).name
+				_prompt.text = "[Click] Restock %s" % Catalog.info(pid).name
 			elif carrying != "":
-				_prompt.text = "Bitbit mo ang %s — ibang istante 'yan" % Catalog.info(carrying).name
+				_prompt.text = "You're carrying %s — wrong shelf" % Catalog.info(carrying).name
 			else:
-				_prompt.text = "[Click] Kunin: %s (%d natitira)" % [Catalog.info(pid).name, n] if n > 0 else "Ubos na ang %s! Kumuha sa bodega" % Catalog.info(pid).name
+				_prompt.text = "[Click] Take: %s (%d left)" % [Catalog.info(pid).name, n] if n > 0 else "Out of %s! Grab a box from the bodega" % Catalog.info(pid).name
 		"crate":
 			if Catalog.info(pid).unlock_day > int(s.day):
-				_prompt.text = "%s — mabibili sa susunod na araw" % Catalog.info(pid).name
+				_prompt.text = "%s — available on a later day" % Catalog.info(pid).name
 			else:
-				_prompt.text = "[Click] Buhatin ang kahon ng %s (%d piraso)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))]
+				_prompt.text = "[Click] Pick up a box of %s (%d units)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))]
 		"tray":
-			_prompt.text = "[Click] Ibalik ang huling kinuha" if not s.tray.is_empty() else "Dito ilalagay ang mga kinuha"
+			_prompt.text = "[Click] Put back the last item" if not s.tray.is_empty() else "Picked items go here"
 		"window":
-			_prompt.text = "[Click] Iabot ang order" if not StoreRules.front(s).is_empty() else "Walang customer sa bintana"
+			_prompt.text = "[Click] Hand over the order" if not StoreRules.front(s).is_empty() else "No customer at the window"
 		"register":
-			_prompt.text = "Kaha (cash register)"
+			_prompt.text = "Cash register"
+		"fridge":
+			_prompt.text = "[Click] Open the fridge (cold drinks)"
 		_:
 			_prompt.text = ""
 
@@ -146,9 +148,9 @@ func _refresh() -> void:
 		return
 	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
 	var carrying: String = s.carrying.get(str(my_id), "")
-	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else "Gabi"
-	_top.text = "Araw %d   %s   ₱%d   %s   [Esc] alis%s" % [s.day, when, s.money, stars,
-		("\nBitbit: kahon ng " + Catalog.info(carrying).name) if carrying != "" else ""]
+	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else "Night"
+	_top.text = "Day %d   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, when, s.money, stars,
+		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	var c := StoreRules.front(s)
 	_order.visible = s.phase == "day" and not c.is_empty()
 	if not c.is_empty():
@@ -160,11 +162,11 @@ func _refresh() -> void:
 			t += "[color=%s]%d× %s  (%d/%d)[/color]\n" % [col, want, Catalog.info(pid).name, have, want]
 		for pid in s.tray:
 			if not c.order.has(pid):
-				t += "[color=#ff6b6b]✗ %d× %s (hindi kasama)[/color]\n" % [int(s.tray[pid]), Catalog.info(pid).name]
-		t += "[b]Kabuuan: ₱%d[/b]   " % int(c.total)
-		t += {"cash": "💵 Cash", "ewallet": "📱 E-wallet", "utang": "📒 Palista?"}[c.pay]
+				t += "[color=#ff6b6b]✗ %d× %s (not in the order)[/color]\n" % [int(s.tray[pid]), Catalog.info(pid).name]
+		t += "[b]Total: ₱%d[/b]   " % int(c.total)
+		t += {"cash": "Cash", "ewallet": "E-wallet", "utang": "Utang?"}[c.pay]
 		if StoreRules.tray_matches(s.tray, c.order) and c.state == "waiting":
-			t += "\n[color=#7ee081]Kumpleto! I-click ang bintana para iabot.[/color]"
+			t += "\n[color=#7ee081]Complete! Click the window to hand it over.[/color]"
 		_order_text.text = t
 	# Payment modal for whoever handed the order over.
 	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(s.cashier) == my_id:
@@ -182,7 +184,7 @@ func _refresh() -> void:
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX))
-		_night_hud.text = "🌙 Gabi %d   Alon %d/%d   Tindahan %s %d   Napatay %d   +₱%d" % [s.day, n.wave, n.waves,
+		_night_hud.text = "Night %d   Wave %d/%d   Store %s %d   Defeated %d   +₱%d" % [s.day, n.wave, n.waves,
 			"♥".repeat(hearts) + "♡".repeat(10 - hearts), s.store_hp, n.kills, n.bounty]
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
@@ -191,56 +193,56 @@ func _refresh() -> void:
 func _on_event(name: String, data: Dictionary) -> void:
 	match name:
 		"arrive":
-			toast("May customer! 🛎", CREAM)
+			toast("Customer!", CREAM)
 		"angry":
-			toast("Nainip ang customer at umalis... (-reputasyon)", RED)
+			toast("A customer got tired of waiting and left... (-reputation)", RED)
 		"day_start":
-			toast("Araw %d — Bukas na ang tindahan!" % data.day, GOLD)
+			toast("Day %d — The sari-sari store is open!" % data.day, GOLD)
 		"closed":
-			toast("Sarado na ang tindahan. Magbilang tayo!", GOLD)
+			toast("Closing time. Let's count the day!", GOLD)
 		"night_start":
-			toast("Gumagabi na... ipagtanggol ang tindahan!", Color("c9bfff"))
+			toast("Night falls... defend the store!", Color("c9bfff"))
 		"wave":
-			toast("Alon %d sa %d — paparating sila!" % [data.wave, data.waves], Color("c9bfff"))
+			toast("Wave %d of %d — here they come!" % [data.wave, data.waves], Color("c9bfff"))
 		"kill":
 			if int(data.by) == my_id:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
 		"store_fell":
-			toast("Nasira ang tindahan! Aayusin bukas...", RED)
+			toast("The store was wrecked! Repairs at dawn...", RED)
 		"result":
 			if int(data.peer) != my_id:
 				return
 			match data.action:
 				"take":
 					if data.result == "empty":
-						toast("Ubos na! Kumuha ng kahon sa bodega.", RED)
+						toast("Sold out! Grab a box from the bodega.", RED)
 				"handover":
 					if data.result == "wrong":
-						toast("\"Mali po ang order ko!\"", RED)
+						toast("\"That's not my order!\"", RED)
 					elif data.result == "no_customer":
-						toast("Walang customer.", CREAM)
+						toast("No customer.", CREAM)
 				"cash":
 					match data.result:
-						"short": toast("\"Kulang po ang sukli!\" (kulang ₱%d)" % data.diff, RED)
-						"over": toast("Sobra ang sukli mo ng ₱%d — lugi!" % data.diff, RED)
-						"ok": toast("Ka-ching! Tamang sukli." + (" Tip ₱%d 💛" % data.tip if int(data.tip) > 0 else ""), GREEN)
+						"short": toast("\"That's not enough change!\" (kulang ₱%d)" % data.diff, RED)
+						"over": toast("You gave ₱%d too much change — a loss!" % data.diff, RED)
+						"ok": toast("Ka-ching! Correct change." + (" Tip ₱%d" % data.tip if int(data.tip) > 0 else ""), GREEN)
 				"ewallet":
 					match data.result:
-						"ok": toast("Bayad na! Legit ang resibo." + (" Tip ₱%d 💛" % data.tip if int(data.get("tip", 0)) > 0 else ""), GREEN)
-						"scammed": toast("Naloko ka! Peke pala ang resibo. -₱%d" % data.diff, RED)
-						"caught": toast("Nahuli mo ang peke! Umalis ang manloloko. +reputasyon", GREEN)
-						"wrongly_refused": toast("Totoo pala ang bayad... nagalit ang suki. -reputasyon", RED)
+						"ok": toast("Paid! The receipt is legit." + (" Tip ₱%d" % data.tip if int(data.get("tip", 0)) > 0 else ""), GREEN)
+						"scammed": toast("Scammed! The receipt was fake. -₱%d" % data.diff, RED)
+						"caught": toast("You caught a fake! The scammer ran off. +reputation", GREEN)
+						"wrongly_refused": toast("That payment was real... your regular is upset. -reputation", RED)
 				"utang":
 					if data.result == "listed":
-						toast("Naisulat sa listahan. (lugi muna ngayon)", GOLD)
+						toast("Written in the listahan. (a loss for today)", GOLD)
 					else:
-						toast("\"Sige po, sa susunod na lang...\"", CREAM)
+						toast("\"Okay, maybe next time...\"", CREAM)
 				"stock":
 					if int(data.moved) > 0:
 						toast("+%d %s sa istante" % [data.moved, Catalog.info(data.pid).name], GREEN)
 				"buy":
 					if not data.result:
-						toast("Kulang ang pera!", RED)
+						toast("Not enough money!", RED)
 
 
 func toast(text: String, color: Color) -> void:
@@ -287,10 +289,10 @@ func _cash_panel(c: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	p.add_child(col)
-	col.add_child(_label("🧾 KAHA — %s" % c.name, 28, GOLD))
-	col.add_child(_label("Kabuuan: ₱%d      Bayad: ₱%d" % [c.total, c.paid], 26))
-	col.add_child(_label("Bilangin ang sukli. Ilan ang ibabalik mo?", 18, CREAM.darkened(0.2)))
-	_given_label = _label("Sukli na binilang: ₱0", 30, GREEN)
+	col.add_child(_label("CASH REGISTER — %s" % c.name, 28, GOLD))
+	col.add_child(_label("Total: ₱%d      Paid: ₱%d" % [c.total, c.paid], 26))
+	col.add_child(_label("Count the change. How much do you give back?", 18, CREAM.darkened(0.2)))
+	_given_label = _label("Change counted: ₱0", 30, GREEN)
 	col.add_child(_given_label)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -300,18 +302,18 @@ func _cash_panel(c: Dictionary) -> Control:
 		b.pressed.connect(func() -> void:
 			_given += u
 			_given_stack.append(u)
-			_given_label.text = "Sukli na binilang: ₱%d" % _given)
+			_given_label.text = "Change counted: ₱%d" % _given)
 		row.add_child(b)
 	col.add_child(row)
 	var act := HBoxContainer.new()
 	act.add_theme_constant_override("separation", 12)
-	var undo := _button("↶ Bawas", Color("cfc4b5"))
+	var undo := _button("↶ Undo", Color("cfc4b5"))
 	undo.pressed.connect(func() -> void:
 		if not _given_stack.is_empty():
 			_given -= _given_stack.pop_back()
-			_given_label.text = "Sukli na binilang: ₱%d" % _given)
+			_given_label.text = "Change counted: ₱%d" % _given)
 	act.add_child(undo)
-	var give := _button("Iabot ang sukli ✓", GOLD)
+	var give := _button("Give change ✓", GOLD)
 	give.pressed.connect(func() -> void: GameState.request("cash", [_given]))
 	act.add_child(give)
 	col.add_child(act)
@@ -330,18 +332,18 @@ func _ewallet_panel(c: Dictionary) -> Control:
 	var ic := VBoxContainer.new()
 	ic.add_theme_constant_override("separation", 10)
 	info.add_child(ic)
-	ic.add_child(_label("📱 E-wallet na bayad", 26, GOLD))
-	ic.add_child(_label("%s: \"Bayad na po!\"" % c.name, 20))
-	ic.add_child(_label("Dapat makita sa resibo:", 18, CREAM.darkened(0.2)))
-	ic.add_child(_label("• Halaga: ₱%d.00" % c.total, 20))
-	ic.add_child(_label("• Para kay: %s" % Receipts.STORE_NAME, 20))
-	ic.add_child(_label("• Numero: %s" % Receipts.STORE_NUMBER, 20))
-	ic.add_child(_label("• Petsa: %s (ngayon)" % Receipts._date_str(GameState.s.date.y, GameState.s.date.m, GameState.s.date.d), 20))
+	ic.add_child(_label("E-wallet payment", 26, GOLD))
+	ic.add_child(_label("%s: \"Here's my payment!\"" % c.name, 20))
+	ic.add_child(_label("The receipt should show:", 18, CREAM.darkened(0.2)))
+	ic.add_child(_label("• Amount: ₱%d.00" % c.total, 20))
+	ic.add_child(_label("• To: %s" % Receipts.STORE_NAME, 20))
+	ic.add_child(_label("• Number: %s" % Receipts.STORE_NUMBER, 20))
+	ic.add_child(_label("• Date: %s (today)" % Receipts._date_str(GameState.s.date.y, GameState.s.date.m, GameState.s.date.d), 20))
 	ic.add_child(_label("• Ref No: 13 digits", 20))
-	var acc := _button("Tanggapin ✓", GREEN)
+	var acc := _button("Accept ✓", GREEN)
 	acc.pressed.connect(func() -> void: GameState.request("ewallet", [true]))
 	ic.add_child(acc)
-	var rej := _button("Peke 'to! ✗", RED)
+	var rej := _button("It's fake! ✗", RED)
 	rej.pressed.connect(func() -> void: GameState.request("ewallet", [false]))
 	ic.add_child(rej)
 	root.add_child(info)
@@ -413,19 +415,19 @@ func _utang_panel(c: Dictionary) -> Control:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 12)
 	p.add_child(col)
-	col.add_child(_label("📒 LISTAHAN", 28, GOLD))
-	col.add_child(_label("%s: \"Palista muna po, babayaran ko sa Biyernes...\"" % c.name, 20))
-	col.add_child(_label("Halaga: ₱%d   (lugi ngayong araw kapag inilista)" % c.total, 20, CREAM.darkened(0.15)))
+	col.add_child(_label("LISTAHAN (credit book)", 28, GOLD))
+	col.add_child(_label("%s: \"Can I pay you Friday? Please write it in the listahan...\"" % c.name, 20))
+	col.add_child(_label("Amount: ₱%d   (counts as a loss today if written down)" % c.total, 20, CREAM.darkened(0.15)))
 	var owed := 0
 	for e in GameState.s.listahan:
 		owed += int(e.amount)
-	col.add_child(_label("Nakalista na: %d tao, ₱%d" % [GameState.s.listahan.size(), owed], 18, CREAM.darkened(0.3)))
+	col.add_child(_label("Already owed: %d people, ₱%d" % [GameState.s.listahan.size(), owed], 18, CREAM.darkened(0.3)))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	var yes := _button("Sige, ilista", GOLD)
+	var yes := _button("Write it down", GOLD)
 	yes.pressed.connect(func() -> void: GameState.request("utang", [true]))
 	row.add_child(yes)
-	var no := _button("Pasensya na po", Color("cfc4b5"))
+	var no := _button("Sorry, no credit", Color("cfc4b5"))
 	no.pressed.connect(func() -> void: GameState.request("utang", [false]))
 	row.add_child(no)
 	col.add_child(row)
@@ -454,10 +456,10 @@ func _open_summary() -> void:
 	left.add_theme_constant_override("separation", 8)
 	left.custom_minimum_size = Vector2(420, 0)
 	h.add_child(left)
-	left.add_child(_label("Araw %d — Kuwenta" % s.day, 30, GOLD))
+	left.add_child(_label("Day %d — Results" % s.day, 30, GOLD))
 	var lines := [
-		["Benta", int(lg.sales), GREEN], ["Tip", int(lg.tips), GREEN],
-		["Sobrang sukli", -int(lg.lost_change), RED], ["Pekeng resibo", -int(lg.lost_fake), RED],
+		["Sales", int(lg.sales), GREEN], ["Tip", int(lg.tips), GREEN],
+		["Extra change given", -int(lg.lost_change), RED], ["Fake receipts", -int(lg.lost_fake), RED],
 		["Utang (listahan)", -int(lg.utang), GOLD],
 	]
 	var delay := 0.0
@@ -468,23 +470,23 @@ func _open_summary() -> void:
 		l.create_tween().tween_property(l, "modulate:a", 1.0, 0.3).set_delay(delay)
 		delay += 0.35
 	var net := int(lg.sales) + int(lg.tips) - int(lg.lost_change)
-	var nl := _label("Kita ngayon:  ₱%d" % net, 28, CREAM)
+	var nl := _label("Today's earnings:  ₱%d" % net, 28, CREAM)
 	nl.modulate.a = 0.0
 	left.add_child(nl)
 	nl.create_tween().tween_property(nl, "modulate:a", 1.0, 0.4).set_delay(delay)
 	var rep_d := int(s.rep) - int(lg.rep_start)
-	left.add_child(_label("Napagsilbihan: %d   Nainip: %d   Nahuling peke: %d" % [lg.served, lg.angry, lg.caught], 18, CREAM.darkened(0.2)))
-	left.add_child(_label("Reputasyon: %d (%s%d)" % [s.rep, "+" if rep_d >= 0 else "", rep_d], 18, GREEN if rep_d >= 0 else RED))
+	left.add_child(_label("Served: %d   Left angry: %d   Fakes caught: %d" % [lg.served, lg.angry, lg.caught], 18, CREAM.darkened(0.2)))
+	left.add_child(_label("Reputation: %d (%s%d)" % [s.rep, "+" if rep_d >= 0 else "", rep_d], 18, GREEN if rep_d >= 0 else RED))
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	right.custom_minimum_size = Vector2(420, 0)
 	h.add_child(right)
-	right.add_child(_label("Bili sa supplier (bodega)", 24, GOLD))
+	right.add_child(_label("Restock from supplier (bodega)", 24, GOLD))
 	_money_label = _label("", 22, CREAM)
 	right.add_child(_money_label)
 	_shop_box = VBoxContainer.new()
 	right.add_child(_shop_box)
-	var go := _button("Isara ang tindahan → Gabi" if GameState.is_host() else "Hinihintay ang host...", GOLD)
+	var go := _button("Close the store → Night" if GameState.is_host() else "Waiting for host...", GOLD)
 	go.disabled = not GameState.is_host()
 	go.pressed.connect(func() -> void: GameState.request("continue"))
 	right.add_child(go)
@@ -498,7 +500,7 @@ func _update_summary_shop() -> void:
 	if _shop_box == null or not is_instance_valid(_shop_box):
 		return
 	var s := GameState.s
-	_money_label.text = "Pera: ₱%d" % s.money
+	_money_label.text = "Money: ₱%d" % s.money
 	for c in _shop_box.get_children():
 		c.queue_free()
 	for pid in Catalog.ORDER:
@@ -511,7 +513,7 @@ func _update_summary_shop() -> void:
 			CREAM if Catalog.info(pid).unlock_day <= int(s.day) else GOLD)
 		l.custom_minimum_size = Vector2(250, 0)
 		row.add_child(l)
-		var b := _button("+1 kahon ₱%d" % cost, Color("a8d5a2"))
+		var b := _button("+1 box ₱%d" % cost, Color("a8d5a2"))
 		b.custom_minimum_size = Vector2(150, 40)
 		b.add_theme_font_size_override("font_size", 17)
 		b.pressed.connect(func() -> void: GameState.request("buy", [pid, 1]))
@@ -531,16 +533,16 @@ func _open_dawn() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 10)
 	p.add_child(col)
-	col.add_child(_label("☀ Umaga na! " + ("Nasira ang tindahan..." if n.get("destroyed", false) else "Nakaligtas ang tindahan!"), 32, GOLD))
+	col.add_child(_label("Dawn! " + ("The store was wrecked..." if n.get("destroyed", false) else "The store survived!"), 32, GOLD))
 	var line := ""
 	for t in ["runner", "walker", "brute", "boss"]:
 		if int(n.by_type.get(t, 0)) > 0:
 			line += "%s ×%d   " % [FolkloreModels.display_name(t), n.by_type[t]]
-	col.add_child(_label("Napatay: %d   %s" % [n.kills, line], 20))
-	col.add_child(_label("Gantimpala: +₱%d" % n.bounty, 24, GREEN))
-	col.add_child(_label("Pag-ayos ng tindahan: -₱%d" % n.repair, 24, RED if int(n.repair) > 0 else CREAM))
-	col.add_child(_label("Pera ngayon: ₱%d" % s.money, 22))
-	var go := _button("Buksan ang tindahan ☀" if GameState.is_host() else "Hinihintay ang host...", GOLD)
+	col.add_child(_label("Defeated: %d   %s" % [n.kills, line], 20))
+	col.add_child(_label("Bounty: +₱%d" % n.bounty, 24, GREEN))
+	col.add_child(_label("Store repairs: -₱%d" % n.repair, 24, RED if int(n.repair) > 0 else CREAM))
+	col.add_child(_label("Money now: ₱%d" % s.money, 22))
+	var go := _button("Open the store" if GameState.is_host() else "Waiting for host...", GOLD)
 	go.disabled = not GameState.is_host()
 	go.pressed.connect(func() -> void: GameState.request("continue"))
 	col.add_child(go)
@@ -559,9 +561,9 @@ func _open_night() -> void:
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	p.add_child(col)
-	col.add_child(_label("🌙 Gabi %d" % GameState.s.day, 34, Color("b9a7ff")))
-	col.add_child(_label("Tahimik ang baryo... ngayon. Malapit nang dumating ang mga aswang.\n(Night defense: next build)", 20))
-	var go := _button("Salubungin ang umaga ☀" if GameState.is_host() else "Hinihintay ang host...", GOLD)
+	col.add_child(_label("Night %d" % GameState.s.day, 34, Color("b9a7ff")))
+	col.add_child(_label("The barangay is quiet... for now.", 20))
+	var go := _button("Greet the morning" if GameState.is_host() else "Waiting for host...", GOLD)
 	go.disabled = not GameState.is_host()
 	go.pressed.connect(func() -> void: GameState.request("continue"))
 	col.add_child(go)

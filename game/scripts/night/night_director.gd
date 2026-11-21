@@ -6,9 +6,9 @@ extends Node
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 ## Lane spawn points at the map edge and the store wall each lane attacks.
 const LANES := {
-	"north": {"spawn": Vector3(0, 0, -20.5), "attack": Vector3(0, 0, -10.7)},
-	"east": {"spawn": Vector3(20.5, 0, -6.0), "attack": Vector3(3.6, 0, -7.5)},
-	"west": {"spawn": Vector3(-20.5, 0, -6.0), "attack": Vector3(-3.6, 0, -7.5)},
+	"north": {"spawn": Vector3(0, 0, -20.5), "attack": Vector3(0, 0, -12.6)},
+	"east": {"spawn": Vector3(20.5, 0, -6.0), "attack": Vector3(5.6, 0, -8.5)},
+	"west": {"spawn": Vector3(-20.5, 0, -6.0), "attack": Vector3(-5.6, 0, -8.5)},
 }
 
 var enemies: Node3D
