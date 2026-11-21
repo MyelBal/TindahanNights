@@ -15,6 +15,9 @@ const MODEL_SCALE := 1.25
 @export var moving := false
 @export var hp := 100
 @export var downed := false
+@export var gun := "pistol"
+var ammo := -1
+var reload_t := 0.0
 ## "him" or "her". Set by the owning peer from its menu choice; synced so both see the same look.
 @export var look_id := "":
 	set(v):
@@ -269,12 +272,43 @@ func _local_control(delta: float) -> void:
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
 	_cooldown -= delta
+	var st := _gun_stats()
+	if ammo < 0:
+		ammo = int(st.mag)
+	if reload_t > 0.0:
+		reload_t -= delta
+		if reload_t <= 0.0:
+			ammo = int(st.mag)
+	if Input.is_action_just_pressed("reload") and reload_t <= 0.0 and ammo < int(st.mag):
+		reload_t = float(st.reload)
+	for i in GunRules.ORDER.size():
+		if Input.is_key_pressed(KEY_1 + i) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
+			gun = GunRules.ORDER[i]
+			ammo = int(_gun_stats().mag)
+			reload_t = 0.0
 	var wants_shoot := (Input.is_action_pressed("shoot") or bot) and not locked and not build_mode
-	if wants_shoot and _cooldown <= 0.0:
-		_cooldown = SHOOT_COOLDOWN
-		var origin := global_position + Vector3(0, 1.0, 0) + _aim * 0.7
-		var world := get_tree().current_scene
-		world.request_shoot.rpc_id(1, origin, _aim)
+	if wants_shoot and _cooldown <= 0.0 and reload_t <= 0.0:
+		if ammo <= 0:
+			reload_t = float(st.reload)
+			Snd.play(self, "click", null, -4.0)
+		else:
+			ammo -= 1
+			_cooldown = 1.0 / float(st.rate)
+			var origin := global_position + Vector3(0, 1.0, 0) + _aim * 0.7
+			var world := get_tree().current_scene
+			world.request_shoot.rpc_id(1, origin, _aim, gun)
+
+
+func _owned() -> Dictionary:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	return gs.s.get("guns", {"pistol": {"level": 1}}) if gs else {"pistol": {"level": 1}}
+
+
+func _gun_stats() -> Dictionary:
+	var owned := _owned()
+	if not owned.has(gun):
+		gun = "pistol"
+	return GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level))
 
 
 func _rig() -> CameraRig:

@@ -10,6 +10,7 @@ const KEYS := {
 	"cam_left": [KEY_Q],
 	"cam_right": [KEY_E],
 	"jump": [KEY_SPACE],
+	"reload": [KEY_R],
 }
 
 

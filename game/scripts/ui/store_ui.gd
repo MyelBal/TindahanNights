@@ -71,7 +71,7 @@ func _ready() -> void:
 	add_child(_night_hud)
 	_hp_label = _label("", 24, GREEN)
 	_hp_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_hp_label.position = Vector2(24, -60)
+	_hp_label.position = Vector2(24, -110)
 	add_child(_hp_label)
 	_center = _label("", 30, GOLD)
 	_center.set_anchors_preset(Control.PRESET_CENTER)
@@ -96,7 +96,14 @@ func _process(_d: float) -> void:
 	if night and is_instance_valid(player):
 		var hpv: int = player.hp
 		var bars := int(round(hpv / 10.0))
-		_hp_label.text = "HP  %s  %d" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv]
+		var st := player._gun_stats()
+		var ammo_txt := ("RELOADING..." if player.reload_t > 0.0 else "%d / %d" % [maxi(player.ammo, 0), int(st.mag)])
+		var guns := ""
+		for i in GunRules.ORDER.size():
+			var g: String = GunRules.ORDER[i]
+			if GameState.s.guns.has(g):
+				guns += ("[%d] %s   " % [i + 1, GunRules.GUNS[g].name]) if g != player.gun else ("[%d] >%s<   " % [i + 1, GunRules.GUNS[g].name])
+		_hp_label.text = "HP  %s  %d\n%s   %s   [R] reload\n%s" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv, GunRules.GUNS[player.gun].name, ammo_txt, guns]
 		_hp_label.add_theme_color_override("font_color", GREEN.lerp(RED, 1.0 - hpv / 100.0))
 		if player.downed:
 			_center.text = "You're down! Wait for your partner (or a few seconds)..."
@@ -493,6 +500,7 @@ func _utang_panel(c: Dictionary) -> Control:
 # ------------------------------------------------------------------ summary & night
 
 var _shop_box: VBoxContainer
+var _armory_box: VBoxContainer
 var _money_label: Label
 
 
@@ -503,8 +511,8 @@ func _open_summary() -> void:
 	var lg: Dictionary = s.log
 	var p := _panel(Color(PLUM, 0.96))
 	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.position = Vector2(-460, -330)
-	p.custom_minimum_size = Vector2(920, 0)
+	p.position = Vector2(-470, -400)
+	p.custom_minimum_size = Vector2(940, 0)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 30)
 	p.add_child(h)
@@ -542,6 +550,9 @@ func _open_summary() -> void:
 	right.add_child(_money_label)
 	_shop_box = VBoxContainer.new()
 	right.add_child(_shop_box)
+	right.add_child(_label("Armory (guns, shared)", 22, GOLD))
+	_armory_box = VBoxContainer.new()
+	right.add_child(_armory_box)
 	var go := _button("Close the store → Night" if GameState.is_host() else "Waiting for host...", GOLD)
 	go.disabled = not GameState.is_host()
 	go.pressed.connect(func() -> void: GameState.request("continue"))
@@ -575,6 +586,31 @@ func _update_summary_shop() -> void:
 		b.pressed.connect(func() -> void: GameState.request("buy", [pid, 1]))
 		row.add_child(b)
 		_shop_box.add_child(row)
+	if _armory_box and is_instance_valid(_armory_box):
+		for c in _armory_box.get_children():
+			c.queue_free()
+		for g in GunRules.ORDER:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			var owned: bool = s.guns.has(g)
+			var lv: int = int(s.guns[g].level) if owned else 0
+			var l := _label("%s%s  DPS %d" % [GunRules.GUNS[g].name, ("  Lv%d" % lv) if owned else "", int(GunRules.dps(g, maxi(lv, 1)))], 17, CREAM if owned else GOLD)
+			l.custom_minimum_size = Vector2(250, 0)
+			row.add_child(l)
+			var b: Button
+			if not owned:
+				b = _button("Buy ₱%d" % GunRules.GUNS[g].cost, Color("e9d8a6"))
+				b.pressed.connect(func() -> void: GameState.request("gun_buy", [g]))
+			elif GunRules.upgrade_cost(g, lv) > 0:
+				b = _button("Upgrade ₱%d" % GunRules.upgrade_cost(g, lv), Color("a8d5a2"))
+				b.pressed.connect(func() -> void: GameState.request("gun_up", [g]))
+			else:
+				b = _button("Max", Color("cfc4b5"))
+				b.disabled = true
+			b.custom_minimum_size = Vector2(150, 38)
+			b.add_theme_font_size_override("font_size", 16)
+			row.add_child(b)
+			_armory_box.add_child(row)
 
 
 func _open_dawn() -> void:

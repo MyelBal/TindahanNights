@@ -1,0 +1,77 @@
+class_name GunRules
+extends RefCounted
+## Player guns: magazine, reload, fire rate, damage, spread, pellets, pierce. Owned guns and their levels are
+## shared by the couple (s.guns). Levels 1-3: +30% damage, +25% magazine, -10% reload per level.
+
+const ORDER := ["pistol", "smg", "shotgun", "rifle"]
+const MAX_LEVEL := 3
+
+const GUNS := {
+	"pistol": {"name": "Pistol", "cost": 0, "up": 150, "dmg": 12, "rate": 4.0, "mag": 12, "reload": 1.1, "spread": 2.0, "pellets": 1, "pierce": 0},
+	"smg": {"name": "SMG", "cost": 350, "up": 220, "dmg": 7, "rate": 11.0, "mag": 32, "reload": 1.6, "spread": 6.0, "pellets": 1, "pierce": 0},
+	"shotgun": {"name": "Shotgun", "cost": 450, "up": 260, "dmg": 9, "rate": 1.3, "mag": 6, "reload": 2.0, "spread": 18.0, "pellets": 7, "pierce": 0},
+	"rifle": {"name": "Rifle", "cost": 600, "up": 300, "dmg": 40, "rate": 1.6, "mag": 8, "reload": 1.8, "spread": 0.5, "pellets": 1, "pierce": 2},
+}
+
+
+static func default_guns() -> Dictionary:
+	return {"pistol": {"level": 1}}
+
+
+## Stats for a gun at a level (damage, magazine and reload scale with level).
+static func stats(gun: String, level: int) -> Dictionary:
+	var g: Dictionary = GUNS.get(gun, GUNS["pistol"]).duplicate()
+	var lv := clampi(level, 1, MAX_LEVEL) - 1
+	g.dmg = int(round(float(g.dmg) * (1.0 + 0.3 * lv)))
+	g.mag = int(round(float(g.mag) * (1.0 + 0.25 * lv)))
+	g.reload = float(g.reload) * pow(0.9, lv)
+	return g
+
+
+static func dps(gun: String, level: int) -> float:
+	var st := stats(gun, level)
+	return float(st.dmg) * float(st.pellets) * float(st.rate)
+
+
+static func upgrade_cost(gun: String, level: int) -> int:
+	return -1 if level >= MAX_LEVEL else int(GUNS[gun].up) * level
+
+
+static func buy(s: Dictionary, gun: String) -> String:
+	if not GUNS.has(gun):
+		return "bad"
+	if s.guns.has(gun):
+		return "owned"
+	var cost := int(GUNS[gun].cost)
+	if int(s.money) < cost:
+		return "money"
+	s.money -= cost
+	s.guns[gun] = {"level": 1}
+	return "ok"
+
+
+static func upgrade(s: Dictionary, gun: String) -> String:
+	if not s.guns.has(gun):
+		return "none"
+	var lv := int(s.guns[gun].level)
+	var cost := upgrade_cost(gun, lv)
+	if cost < 0:
+		return "max"
+	if int(s.money) < cost:
+		return "money"
+	s.money -= cost
+	s.guns[gun].level = lv + 1
+	return "ok"
+
+
+## Pellet directions: fanned evenly across the spread (deterministic), flattened to the ground plane.
+static func spread_dirs(dir: Vector3, pellets: int, spread_deg: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	var flat := Vector3(dir.x, 0, dir.z).normalized()
+	if pellets <= 1:
+		out.append(flat)
+		return out
+	for i in pellets:
+		var t := float(i) / float(pellets - 1) - 0.5
+		out.append(flat.rotated(Vector3.UP, deg_to_rad(spread_deg) * t))
+	return out

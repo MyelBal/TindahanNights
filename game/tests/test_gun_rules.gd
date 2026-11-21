@@ -1,0 +1,35 @@
+extends TestCase
+
+
+func test_levels_scale_damage_mag_and_reload() -> void:
+	var a := GunRules.stats("pistol", 1)
+	var c := GunRules.stats("pistol", 3)
+	assert_eq(a.dmg, 12)
+	assert_eq(c.dmg, 19)
+	assert_eq(c.mag, 18)
+	assert_almost(c.reload, 1.1 * 0.81)
+
+
+func test_buy_and_upgrade_spend_money() -> void:
+	var s := {"money": 1000, "guns": GunRules.default_guns()}
+	assert_eq(GunRules.buy(s, "pistol"), "owned")
+	assert_eq(GunRules.buy(s, "shotgun"), "ok")
+	assert_eq(s.money, 550)
+	assert_eq(GunRules.upgrade(s, "shotgun"), "ok")
+	assert_eq(s.money, 290)
+	assert_eq(GunRules.upgrade(s, "shotgun"), "money")
+	assert_eq(GunRules.upgrade(s, "rifle"), "none")
+
+
+func test_shotgun_fans_pellets_across_spread() -> void:
+	var dirs := GunRules.spread_dirs(Vector3(0, 0, 1), 7, 18.0)
+	assert_eq(dirs.size(), 7)
+	assert_vec_almost(dirs[3], Vector3(0, 0, 1))
+	var a := rad_to_deg(dirs[0].angle_to(dirs[6]))
+	assert_almost(a, 18.0, 0.01)
+
+
+func test_every_gun_has_a_purpose() -> void:
+	assert_true(GunRules.dps("smg", 1) > GunRules.dps("pistol", 1))
+	assert_true(GunRules.stats("rifle", 1).pierce > 0)
+	assert_true(GunRules.stats("shotgun", 1).pellets > 1)

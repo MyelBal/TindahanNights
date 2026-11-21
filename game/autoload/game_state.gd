@@ -39,6 +39,8 @@ func begin(continue_save := false) -> void:
 		s = StoreRules.new_game()
 	if not s.has("towers"):
 		s.towers = {}
+	if not s.has("guns"):
+		s.guns = GunRules.default_guns()
 	StoreRules.start_day(s)
 	_dirty = true
 	save_game()
@@ -132,6 +134,10 @@ func _request(action: String, args: Array) -> void:
 				r["name"] = TowerRules.display_name(tw.type, int(tw.level))
 		"sell":
 			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
+		"gun_buy":
+			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
+		"gun_up":
+			r = {"result": GunRules.upgrade(s, args[0]), "gun": args[0]}
 		"skip_prep":
 			var w := get_tree().current_scene
 			if w and w.has_method("skip_prep"):

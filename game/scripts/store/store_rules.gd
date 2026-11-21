@@ -18,7 +18,7 @@ static func new_game() -> Dictionary:
 		"day": 1, "phase": "menu", "clock": 0.0, "money": START_MONEY, "rep": 50,
 		"shelf": {}, "bodega": {}, "queue": [], "next_id": 1, "tray": {}, "carrying": {},
 		"listahan": [], "cashier": 0, "spawn_timer": 3.0, "log": {}, "date": {"y": 2026, "m": 12, "d": 1},
-		"store_hp": 250, "store_tier": 1, "night": {}, "towers": {},
+		"store_hp": 250, "store_tier": 1, "night": {}, "towers": {}, "guns": {"pistol": {"level": 1}},
 	}
 	for pid in Catalog.ORDER:
 		s.shelf[pid] = 0

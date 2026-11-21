@@ -10,11 +10,16 @@ const HIT_MASK := 1 | 4
 
 var dir := Vector3.FORWARD
 var shooter := 1
+var damage := DAMAGE
+var pierce := 0
+var _exclude: Array[RID] = []
 var _age := 0.0
 
 
-static func create(origin: Vector3, direction: Vector3, shooter_id: int) -> Bullet:
+static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := DAMAGE, pierce_count := 0) -> Bullet:
 	var b := Bullet.new()
+	b.damage = dmg
+	b.pierce = pierce_count
 	b.position = origin
 	b.dir = direction.normalized()
 	b.shooter = shooter_id
@@ -47,11 +52,17 @@ func _physics_process(delta: float) -> void:
 	var step := dir * SPEED * delta
 	if multiplayer.is_server():
 		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + step, HIT_MASK)
+		q.exclude = _exclude
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			var c: Object = hit.collider
 			if c.has_method("apply_hit"):
-				c.apply_hit(DAMAGE, shooter, hit.position)
+				c.apply_hit(damage, shooter, hit.position)
+				if pierce > 0:
+					pierce -= 1
+					_exclude.append(hit.rid)
+					global_position += step
+					return
 			queue_free()
 			return
 		if _age >= LIFETIME:

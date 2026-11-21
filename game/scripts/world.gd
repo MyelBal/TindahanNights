@@ -525,11 +525,11 @@ func rig() -> CameraRig:
 
 
 func _make_bullet(data: Variant) -> Node:
-	return Bullet.create(data[0], data[1], data[2])
+	return Bullet.create(data[0], data[1], data[2], data[3] if data.size() > 3 else Bullet.DAMAGE, data[4] if data.size() > 4 else 0)
 
 
 @rpc("any_peer", "call_local", "reliable")
-func request_shoot(origin: Vector3, dir: Vector3) -> void:
+func request_shoot(origin: Vector3, dir: Vector3, gun := "pistol") -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
@@ -538,7 +538,12 @@ func request_shoot(origin: Vector3, dir: Vector3) -> void:
 	var p := _players.get_node_or_null(str(sender)) as Node3D
 	if p == null or dir.length() < 0.5 or origin.distance_to(p.global_position) > 3.0:
 		return
-	_bullet_spawner.spawn([origin, dir.normalized(), sender])
+	var owned: Dictionary = GameState.s.get("guns", {})
+	if not owned.has(gun):
+		gun = "pistol"
+	var st := GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level))
+	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread)):
+		_bullet_spawner.spawn([origin, d, sender, int(st.dmg), int(st.pierce)])
 
 
 func _start_solo(continue_save := false) -> void:
