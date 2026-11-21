@@ -69,7 +69,10 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Click a tower: show its range circle, stats, upgrade/evolve/sell panel, and live damage numbers for that tower only. Unselected towers show no damage numbers.
   - Enemy health bars over every creature.
   - Pure rules in a `TowerRules` static class with tests: cost, upgrade cost, sell refund, targeting (first / strongest / nearest), DPS table.
-- [ ] **U1. Polished game shell (user request 2026-11-22).**
+- [x] **U1. Polished game shell.** Done 2026-11-22: minimap and full map (M), pause menu with saved settings, Fredoka font, app icon (.png/.ico), title intro.
+- [ ] **U1b. UI kit pass.** One shared `UiKit` for buttons and panels (stamped borders, signage colors) used by every panel (store_ui, tower_ui, hud, pause). Sound on hover and click.
+- [ ] **ORDER NOTE (2026-11-22, gift priority):** after T1b and U1b do J (audio and juice), then Save/load, T2 guns + shop, L memory chapter, K pets, T3 enemy tiers, S2 store tiers, C1 campaign/big world, S3 staff, A1 portals.
+- [ ] ~~U1 original spec below~~
   - Circular minimap in a corner. It must not block play.
     - Marks: red for enemies, gold for the main store, pins for other stores and branches, players as arrows, tower pads.
     - Click it to open a full map.
@@ -151,6 +154,10 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~3-4am: U1:
+  - Pause menu (resume, settings saved to user://settings.cfg, controls, quit).
+  - Circular minimap plus full map (M or click).
+  - Fredoka font from Google Fonts (OFL), pixel-art icon, title intro.
 - 2026-11-22 ~2-3am: S1 bigger 10x8 m walk-in store (checkered floor, shelves, gondola, fridge with opening door, cabinet, bodega room, display goods).
   - English-first UI, no emoji.
   - T1 tower defense:
@@ -189,4 +196,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Export fails with "Failed to rename temporary file" when a TindahanNights.exe test instance is still running. Kill it first: `Get-Process TindahanNights* | Stop-Process -Force`.
 - Bash heredocs with GDScript or apostrophes break randomly. Write edit scripts to the scratchpad with the Write tool, then run `PYTHONUTF8=1 python script.py "$(pwd -W)"`.
 - Test bot `--storebot --autopay` also builds and upgrades towers during the build phase, then skips it. `--select=PAD` selects a tower for screenshots.
+- Fonts and other new assets need `--headless --path game --import` before running, or the custom font fails to load.
+- Intro plays only when no test flags are given; `--intro` forces it.
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
