@@ -23,3 +23,13 @@ func test_aim_direction_basic() -> void:
 func test_aim_direction_degenerate() -> void:
 	var d := PlayerMotion.aim_direction(Vector3(1, 0, 1), Vector3(1, 5, 1), Vector3(0, 0, -1))
 	assert_vec_almost(d, Vector3(0, 0, -1))
+
+
+func test_camera_relative_input() -> void:
+	var rig := CameraRig.new()
+	rig.yaw = 90.0
+	# Camera turned 90 deg left: pressing "up" (screen -y) should move along world -x.
+	var w := rig.to_world(Vector2(0, -1))
+	assert_almost(w.x, -1.0)
+	assert_almost(w.y, 0.0)
+	rig.free()

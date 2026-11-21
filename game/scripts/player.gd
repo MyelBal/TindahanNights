@@ -73,6 +73,8 @@ func _local_control(delta: float) -> void:
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if bot:
 		input = Vector2(cos(_t * 0.8), sin(_t * 0.8)) * 0.7
+	else:
+		input = _rig().to_world(input)
 	var v := PlayerMotion.compute_velocity(input, SPEED)
 	velocity.x = v.x
 	velocity.z = v.z
@@ -88,6 +90,10 @@ func _local_control(delta: float) -> void:
 		var origin := global_position + Vector3(0, 1.0, 0) + _aim * 0.7
 		var world := get_tree().current_scene
 		world.request_shoot.rpc_id(1, origin, _aim)
+
+
+func _rig() -> CameraRig:
+	return get_tree().current_scene.rig()
 
 
 ## Called on every peer when a bullet from this player appears.
@@ -139,7 +145,8 @@ func _update_aim() -> void:
 		return
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:
-		_aim = Vector3(stick.x, 0, stick.y).normalized()
+		var w := _rig().to_world(stick)
+		_aim = Vector3(w.x, 0, w.y).normalized()
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:

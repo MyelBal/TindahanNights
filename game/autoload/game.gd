@@ -6,7 +6,10 @@ const KEYS := {
 	"move_right": [KEY_D, KEY_RIGHT],
 	"move_up": [KEY_W, KEY_UP],
 	"move_down": [KEY_S, KEY_DOWN],
-	"interact": [KEY_E],
+	"interact": [KEY_F],
+	"cam_left": [KEY_Q],
+	"cam_right": [KEY_E],
+	"jump": [KEY_SPACE],
 }
 
 
@@ -53,6 +56,10 @@ func _ready() -> void:
 	var jb := InputEventJoypadButton.new()
 	jb.button_index = JOY_BUTTON_A
 	InputMap.action_add_event("interact", jb)
+	for pair in [["cam_left", JOY_BUTTON_LEFT_SHOULDER], ["cam_right", JOY_BUTTON_RIGHT_SHOULDER]]:
+		var b := InputEventJoypadButton.new()
+		b.button_index = pair[1]
+		InputMap.action_add_event(pair[0], b)
 
 
 func _ensure(action: String) -> void:

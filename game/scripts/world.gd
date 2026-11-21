@@ -239,6 +239,11 @@ func set_quality(high: bool) -> void:
 	sun.shadow_blur = 1.4 if high else 0.6
 
 
+## The local third-person camera (players use it for camera-relative controls).
+func rig() -> CameraRig:
+	return _rig
+
+
 func _make_bullet(data: Variant) -> Node:
 	return Bullet.create(data[0], data[1], data[2])
 
@@ -334,11 +339,8 @@ func _parse_args() -> void:
 
 
 func _run_test_flags() -> void:
-	if _args.has("zoom"):
-		_rig.DISTANCE = float(_args["zoom"])
-		_rig.camera.position = Vector3(0, sin(deg_to_rad(52.0)) * _rig.DISTANCE, cos(deg_to_rad(52.0)) * _rig.DISTANCE)
-		(_rig.camera.attributes as CameraAttributesPractical).dof_blur_near_distance = _rig.DISTANCE - 4.0
-		(_rig.camera.attributes as CameraAttributesPractical).dof_blur_far_distance = _rig.DISTANCE + 3.0
+	if _args.has("zoom") or _args.has("yaw") or _args.has("pitch"):
+		_rig.set_view(float(_args.get("yaw", "0")), float(_args.get("pitch", "52")), float(_args.get("zoom", "23")))
 	if _args.has("look"):
 		Game.my_look = _args["look"]
 	if _args.has("solo"):
