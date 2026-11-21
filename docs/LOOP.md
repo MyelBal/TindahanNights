@@ -46,7 +46,14 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
-- [ ] **T1. Real tower defense (user request 2026-11-22, TOP PRIORITY).** Famous-TD feel.
+- [x] **T1. Real tower defense.** Done 2026-11-22 (follow-ups in T1b).
+- [ ] **T1b. TD follow-ups.**
+  - Evolve branch choice (2 options at level 3).
+  - Targeting mode toggle (first / strongest / nearest).
+  - Tower sound effects.
+  - Wave preview card (which lanes and creatures).
+  - Pad marker icons on the minimap.
+- [ ] ~~T1 original spec~~ (kept below for reference). Famous-TD feel.
   - TD-friendly terrain: clear winding enemy paths (lanes) from the map edges to the store, with no blockades. Creatures follow path waypoints, not straight lines.
   - Placeable **build pads** only, beside the paths.
   - Towers:
@@ -144,6 +151,15 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~2-3am: S1 bigger 10x8 m walk-in store (checkered floor, shelves, gondola, fridge with opening door, cabinet, bodega room, display goods).
+  - English-first UI, no emoji.
+  - T1 tower defense:
+    - LaneMap lanes carved into the terrain, stone build pads.
+    - 4 tower lines with level-3 EVOLVE forms; build mode (B), select shows range ring, stats and damage numbers.
+    - Effects: tracers, orbs, cannon arcs, chain lightning, freeze pulses.
+    - Status effects (slow, freeze, burn), enemy HP bars, 25 s build phase (N skips).
+    - Bigger bounties, leaner start stock.
+  - With bot-built towers, night 1 ends with zero store damage.
 - 2026-11-22 ~1-2am (loop iteration 1): H night defense.
   - Folklore voxel creatures: tiyanak, aswang, kapre with glowing cigar, tikbalang.
   - NightDirector on 3 lanes, bounties, store HP 250 (creatures deal half damage to it).
@@ -170,4 +186,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Town generation must use only `_rng` (never `pick_random`) so peers build identical towns.
 - Per-mesh hit flash: `instance uniform float flash` in voxel.gdshader plus `set_instance_shader_parameter`.
 - Full-cycle test: `--solo --bot --storebot --autopay --fastday=12 --burst=N --shot-at=50`. It prints EVENT lines (day_start, closed, night_start, wave, dawn).
+- Export fails with "Failed to rename temporary file" when a TindahanNights.exe test instance is still running. Kill it first: `Get-Process TindahanNights* | Stop-Process -Force`.
+- Bash heredocs with GDScript or apostrophes break randomly. Write edit scripts to the scratchpad with the Write tool, then run `PYTHONUTF8=1 python script.py "$(pwd -W)"`.
+- Test bot `--storebot --autopay` also builds and upgrades towers during the build phase, then skips it. `--select=PAD` selects a tower for screenshots.
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
