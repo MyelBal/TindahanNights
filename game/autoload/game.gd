@@ -25,10 +25,42 @@ var my_look := "him":
 		cfg.save(SETTINGS_PATH)
 
 
+var volume := 0.8:
+	set(v):
+		volume = v
+		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
+		_save("audio", "volume", v)
+var mouse_sens := 1.0:
+	set(v):
+		mouse_sens = v
+		_save("input", "mouse_sens", v)
+var high_quality := true:
+	set(v):
+		high_quality = v
+		_save("video", "high_quality", v)
+var fullscreen := false:
+	set(v):
+		fullscreen = v
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED)
+		_save("video", "fullscreen", v)
+
+
+func _save(section: String, key: String, value: Variant) -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value(section, key, value)
+	cfg.save(SETTINGS_PATH)
+
+
 func _ready() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		my_look = cfg.get_value("player", "look", "him")
+		volume = cfg.get_value("audio", "volume", 0.8)
+		mouse_sens = cfg.get_value("input", "mouse_sens", 1.0)
+		high_quality = cfg.get_value("video", "high_quality", true)
+		if cfg.get_value("video", "fullscreen", false):
+			fullscreen = true
 	for action in KEYS:
 		_ensure(action)
 		for k in KEYS[action]:

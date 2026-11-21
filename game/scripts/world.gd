@@ -31,6 +31,9 @@ var _night: NightDirector
 var _towers: TowerManager
 var _tower_ui: TowerUI
 var _build_mode := false
+var _pause: PauseMenu
+var _minimap: MapView
+var _fullmap: MapView
 var _sky_mat: ProceduralSkyMaterial
 var _lamps: Array[OmniLight3D] = []
 var _night_amount := 0.0
@@ -99,6 +102,30 @@ func _ready() -> void:
 	_hud.host_pressed.connect(_start_host)
 	_hud.join_pressed.connect(_start_join)
 	_hud.leave_pressed.connect(_leave.bind(""))
+	_pause = PauseMenu.new()
+	add_child(_pause)
+	_pause.quit_to_menu.connect(_leave.bind(""))
+	_hud.pause_pressed.connect(func() -> void:
+		if not _pause.is_open():
+			_pause.open())
+	var map_layer := CanvasLayer.new()
+	map_layer.layer = 6
+	add_child(map_layer)
+	_minimap = MapView.new()
+	_minimap.world = self
+	_minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_minimap.size = Vector2(230, 230)
+	_minimap.position = Vector2(-250, -250)
+	_minimap.visible = false
+	map_layer.add_child(_minimap)
+	_fullmap = MapView.new()
+	_fullmap.world = self
+	_fullmap.mode = "full"
+	_fullmap.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fullmap.visible = false
+	map_layer.add_child(_fullmap)
+	_minimap.clicked.connect(_toggle_full_map)
+	_fullmap.clicked.connect(_toggle_full_map)
 	Net.peer_joined.connect(_on_peer_joined)
 	Net.peer_left.connect(_on_peer_left)
 	Net.connected.connect(_on_connected)
@@ -112,7 +139,9 @@ func _ready() -> void:
 	_fps_label.visible = _args.has("fps")
 	fps_layer.add_child(_fps_label)
 	add_child(fps_layer)
-	set_quality(not _args.has("low"))
+	set_quality(not _args.has("low") and bool(get_tree().root.get_node("Game").high_quality))
+	if _args.has("fullmap"):
+		get_tree().create_timer(float(_args.get("shot-at", "4")) - 0.5).timeout.connect(_toggle_full_map)
 	_hud.show_menu()
 	_run_test_flags()
 
@@ -320,6 +349,14 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 	_voxel_mat.set_shader_parameter("targets", t)
 
 
+func _toggle_full_map() -> void:
+	_fullmap.visible = not _fullmap.visible
+	if _fullmap.visible:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif _fps_on:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
 func skip_prep() -> void:
 	_night.skip_prep()
 
@@ -347,6 +384,11 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.is_host() and GameState.s.phase == "night":
 			GameState.request("skip_prep")
+		elif event.keycode == KEY_M:
+			_toggle_full_map()
+		elif event.keycode == KEY_ESCAPE and _fullmap.visible:
+			_toggle_full_map()
+			get_viewport().set_input_as_handled()
 	elif _build_mode and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var hit := _towers.pick(_rig.camera, event.position)
@@ -525,6 +567,7 @@ func _on_connected() -> void:
 
 func _enter_game(status: String) -> void:
 	_in_game = true
+	_minimap.visible = true
 	_hud.show_game(status)
 
 
@@ -558,6 +601,8 @@ func _leave(message: String) -> void:
 	_night.stop()
 	_apply_night(0.0)
 	_store_ui.show_store(false)
+	_minimap.visible = false
+	_fullmap.visible = false
 	_me = null
 	_fps_on = false
 	_in_game = false

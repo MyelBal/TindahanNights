@@ -6,6 +6,7 @@ signal solo_pressed
 signal host_pressed
 signal join_pressed(address: String)
 signal leave_pressed
+signal pause_pressed
 
 const CREAM := Color("fff4d6")
 const PLUM := Color("2b1d2e")
@@ -62,7 +63,7 @@ func set_menu_status(text: String) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE and not _menu.visible:
-		leave_pressed.emit()
+		pause_pressed.emit()
 
 
 func _label(text: String, size: int, color := CREAM) -> Label:

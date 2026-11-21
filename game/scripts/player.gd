@@ -142,8 +142,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not fps or locked:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_look_yaw -= event.relative.x * LOOK_SENS
-		_look_pitch = clampf(_look_pitch - event.relative.y * LOOK_SENS, -1.35, 1.35)
+		var sens: float = LOOK_SENS * float(get_tree().root.get_node("Game").mouse_sens)
+		_look_yaw -= event.relative.x * sens
+		_look_pitch = clampf(_look_pitch - event.relative.y * sens, -1.35, 1.35)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED

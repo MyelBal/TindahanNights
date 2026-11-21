@@ -1,0 +1,174 @@
+class_name MapView
+extends Control
+## Map drawn from live game data. "mini": circular, north-up, centered on you, bottom-right corner.
+## "full": the whole barangay with a legend. Click the minimap to open the full map.
+## Marks: store (gold), lanes (brown), tower pads (grey) and towers (by type), enemies (red),
+## players (arrows: you = cream, partner = pink).
+
+signal clicked
+
+const PLUM := Color("2b1d2e")
+const GOLD := Color("ffd166")
+const CREAM := Color("fff4d6")
+const ROSE := Color("ff7aa8")
+const ENEMY := Color("ff4d4d")
+const LANE := Color("8a6b4a")
+const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff")}
+const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
+const STORE := Rect2(-5, -12, 10, 8)
+const WORLD_HALF := 22.0
+
+var mode := "mini"
+var world: Node
+var radius_px := 104.0
+var meters := 15.0  # minimap shows this many meters from center to edge
+
+
+func _ready() -> void:
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+func _process(_d: float) -> void:
+	if visible:
+		queue_redraw()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		clicked.emit()
+		accept_event()
+
+
+func _center() -> Vector2:
+	return size * 0.5
+
+
+func _me() -> Node3D:
+	if world == null:
+		return null
+	var players := world.get_node_or_null("Players")
+	return players.get_node_or_null(str(multiplayer.get_unique_id())) if players else null
+
+
+## World XZ -> screen point.
+func _to_px(p: Vector3, origin: Vector3, scale: float) -> Vector2:
+	return _center() + Vector2(p.x - origin.x, p.z - origin.z) * scale
+
+
+func _draw() -> void:
+	if world == null:
+		return
+	var mini := mode == "mini"
+	var origin := Vector3.ZERO
+	var scale := 0.0
+	if mini:
+		var me := _me()
+		if me:
+			origin = me.global_position
+		scale = radius_px / meters
+		draw_circle(_center(), radius_px + 6.0, Color(PLUM, 0.9))
+		draw_circle(_center(), radius_px, Color("1f2b1f", 0.92))
+	else:
+		scale = minf(size.x, size.y) * 0.46 / WORLD_HALF
+		draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM, 0.95))
+		var side := WORLD_HALF * 2.0 * scale
+		draw_rect(Rect2(_center() - Vector2(side, side) * 0.5, Vector2(side, side)), Color("1f2b1f"))
+	var lim := radius_px - 4.0
+	var inside := func(pt: Vector2) -> bool:
+		return not mini or pt.distance_to(_center()) <= lim
+	# Lanes
+	for lane in LaneMap.LANES:
+		var pts := PackedVector2Array()
+		for p in LaneMap.LANES[lane]:
+			pts.append(_to_px(p, origin, scale))
+		for i in range(1, pts.size()):
+			if inside.call(pts[i - 1]) or inside.call(pts[i]):
+				var a := pts[i - 1]
+				var b := pts[i]
+				if mini:
+					a = _clip(a, lim)
+					b = _clip(b, lim)
+				draw_line(a, b, LANE, maxf(2.0, LaneMap.WIDTH * scale * 0.8))
+	# Houses and the store
+	for h in HOUSES:
+		_rect(h, origin, scale, Color("6b6f78"), mini, lim)
+	_rect(STORE, origin, scale, GOLD, mini, lim)
+	var sc := _to_px(Vector3(0, 0, -8), origin, scale)
+	if inside.call(sc):
+		draw_string(get_theme_default_font(), sc + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
+	# Pads and towers
+	var towers: Dictionary = GameState.s.get("towers", {})
+	var tm := world.get_node_or_null("Towers")
+	if tm:
+		var pads: PackedVector3Array = tm.pads
+		for i in pads.size():
+			var pt := _to_px(pads[i], origin, scale)
+			if not inside.call(pt):
+				continue
+			if towers.has(str(i)):
+				var t: Dictionary = towers[str(i)]
+				draw_circle(pt, 5.0 if int(t.level) < 3 else 7.0, TOWER_COLORS.get(t.type, CREAM))
+			else:
+				draw_arc(pt, 3.5, 0, TAU, 12, Color(CREAM, 0.35), 1.5)
+	# Enemies
+	var enemies := world.get_node_or_null("Enemies")
+	if enemies:
+		for e: Node3D in enemies.get_children():
+			if not e.visible:
+				continue
+			var pt := _to_px(e.global_position, origin, scale)
+			if inside.call(pt):
+				var boss: bool = e.get("type") == "boss"
+				draw_circle(pt, 6.5 if boss else 3.2, ENEMY)
+				if boss:
+					draw_arc(pt, 9.0, 0, TAU, 16, ENEMY, 2.0)
+	# Players
+	var players := world.get_node_or_null("Players")
+	if players:
+		for p: Node3D in players.get_children():
+			var pt := _to_px(p.global_position, origin, scale)
+			if not inside.call(pt):
+				continue
+			var yaw: float = p.get("aim_yaw") if p.get("aim_yaw") != null else 0.0
+			var dir := Vector2(sin(yaw), cos(yaw))
+			var c := CREAM if p.name == str(multiplayer.get_unique_id()) else ROSE
+			var tip := pt + dir * 9.0
+			var left := pt + dir.rotated(2.5) * 6.0
+			var right := pt + dir.rotated(-2.5) * 6.0
+			draw_colored_polygon(PackedVector2Array([tip, left, pt - dir * 2.0, right]), c)
+	if mini:
+		draw_arc(_center(), radius_px, 0, TAU, 64, GOLD, 3.0)
+		draw_string(get_theme_default_font(), _center() + Vector2(-5, -radius_px + 16), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+	else:
+		_legend()
+
+
+func _clip(p: Vector2, lim: float) -> Vector2:
+	var d := p - _center()
+	return _center() + d.limit_length(lim)
+
+
+func _rect(r: Rect2, origin: Vector3, scale: float, c: Color, mini: bool, lim: float) -> void:
+	var a := _to_px(Vector3(r.position.x, 0, r.position.y), origin, scale)
+	var b := _to_px(Vector3(r.end.x, 0, r.end.y), origin, scale)
+	var rect := Rect2(a, b - a)
+	if mini and rect.get_center().distance_to(_center()) > lim:
+		return
+	draw_rect(rect, c)
+
+
+func _legend() -> void:
+	var f := get_theme_default_font()
+	var y := 40.0
+	draw_string(f, Vector2(24, y), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
+	var rows := [["Sari-sari store", GOLD, "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
+		["Tower", TOWER_COLORS.turret, "dot"], ["Empty pad", Color(CREAM, 0.5), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
+	for row in rows:
+		y += 30.0
+		match row[2]:
+			"rect": draw_rect(Rect2(28, y - 12, 14, 12), row[1])
+			"line": draw_line(Vector2(26, y - 6), Vector2(44, y - 6), row[1], 4.0)
+			"ring": draw_arc(Vector2(35, y - 6), 5, 0, TAU, 12, row[1], 1.5)
+			_: draw_circle(Vector2(35, y - 6), 5, row[1])
+		draw_string(f, Vector2(56, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, CREAM)
+	draw_string(f, Vector2(24, size.y - 24), "[M] or click to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(CREAM, 0.6))
