@@ -24,6 +24,9 @@ var _env: Environment
 var _high_quality := true
 var _fps_label: Label
 var _grass: GrassField
+var _store: StoreInterior
+var _store_ui: StoreUI
+var _me: Player
 var _voxel_mat: ShaderMaterial
 var _hide_strength := [0.0, 0.0]
 
@@ -56,6 +59,14 @@ func _ready() -> void:
 	add_child(_bullet_spawner)
 	_bullet_spawner.spawn_path = _bullet_spawner.get_path_to(_bullets)
 	_bullet_spawner.spawn_function = _make_bullet
+	_store = StoreInterior.new()
+	add_child(_store)
+	_store_ui = StoreUI.new()
+	add_child(_store_ui)
+	_store_ui.modal_changed.connect(func(open: bool) -> void:
+		if is_instance_valid(_me):
+			_me.set_locked(open))
+	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()
 	_dummy.name = "Dummy"
 	_dummy.position = Vector3(6, 0, 0)
@@ -88,16 +99,92 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _in_game and not is_instance_valid(_rig.target):
-		_rig.target = _players.get_node_or_null(str(Net.my_id()))
+	if _in_game and not is_instance_valid(_me):
+		_me = _players.get_node_or_null(str(Net.my_id())) as Player
+		if _me:
+			_rig.target = _me
+			_me.hovered_changed.connect(_store_ui.set_hover)
+			_store_ui.my_id = Net.my_id()
+			_apply_phase(true)
 	var pp := PackedVector3Array()
 	for p: Node3D in _players.get_children():
 		if p.is_inside_tree() and not p.is_queued_for_deletion():
 			pp.append(p.get_global_transform_interpolated().origin)
 	_grass.set_player_positions(pp)
 	_update_see_through(pp)
+	if _args.has("storebot") and _in_game:
+		_storebot(_delta)
 	if _fps_label.visible:
 		_fps_label.text = "%d fps  [%s]" % [Engine.get_frames_per_second(), "High" if _high_quality else "Low"]
+
+
+var _fps_on := false
+var _blend_cam: Camera3D
+
+
+func _on_game_event(name: String, _data: Dictionary) -> void:
+	if _args.has("storebot"):
+		print("EVENT ", name, " ", _data if name != "result" else "", " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
+	if name == "day_start" or name == "night_start":
+		_apply_phase(true)
+
+
+## Day = first person inside the store; night = third person outside. `move` teleports the local player.
+func _apply_phase(move: bool) -> void:
+	if not is_instance_valid(_me):
+		return
+	var day: bool = GameState.s.phase in ["day", "summary"]
+	var idx := 0 if multiplayer.is_server() else 1
+	if move:
+		_me.teleport(StoreInterior.SPAWNS[idx] if day else StoreInterior.NIGHT_EXIT + Vector3(idx * 0.8, 0, 0))
+	_store_ui.show_store(true)
+	_hud.set_reticle(not day)
+	if day != _fps_on:
+		_fps_on = day
+		_me.set_fps(day)
+		_rig.input_enabled = not day
+		_blend_to(_me.fps_cam if day else _rig.camera)
+
+
+## Smoothly fly a temporary camera from the current view to `cam`, then hand over.
+func _blend_to(cam: Camera3D) -> void:
+	var from := get_viewport().get_camera_3d()
+	if from == null or from == cam:
+		cam.make_current()
+		return
+	if _blend_cam == null:
+		_blend_cam = Camera3D.new()
+		_blend_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(_blend_cam)
+	_blend_cam.global_transform = from.global_transform
+	_blend_cam.fov = from.fov
+	_blend_cam.attributes = null
+	_blend_cam.make_current()
+	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_method(func(t: float) -> void:
+		_blend_cam.global_transform = from.global_transform.interpolate_with(cam.global_transform, t)
+		_blend_cam.fov = lerpf(from.fov, cam.fov, t), 0.0, 1.0, 0.9)
+	tw.tween_callback(cam.make_current)
+
+
+## Called by the local player when clicking something in the store.
+func store_interact(kind: String, pid: String) -> void:
+	var s := GameState.s
+	var carrying: String = s.carrying.get(str(Net.my_id()), "")
+	match kind:
+		"shelf":
+			if carrying == pid:
+				GameState.request("stock", [pid])
+			elif carrying == "":
+				GameState.request("take", [pid])
+		"crate":
+			if Catalog.info(pid).unlock_day <= int(s.day):
+				GameState.request("grab", [pid])
+		"tray":
+			if not s.tray.is_empty():
+				GameState.request("return", [s.tray.keys().back()])
+		"window":
+			GameState.request("handover")
 
 
 ## Tell the voxel shader where players are on screen so trees/roofs that actually hide them fade away.
@@ -112,13 +199,15 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 	var dt := get_process_delta_time()
 	var t: Array[Vector4] = []
 	for k in 2:
+		if _fps_on:
+			_hide_strength[k] = 0.0
 		var w := 0.0
 		var uv := Vector2.ZERO
 		var depth := 0.0
 		if k < positions.size():
 			var p := positions[k] + Vector3(0, 1.0, 0)
 			var q := PhysicsRayQueryParameters3D.create(cam.global_position, p, TownBuilder.OCCLUDER_LAYER)
-			var hidden := not space.intersect_ray(q).is_empty()
+			var hidden := not _fps_on and not space.intersect_ray(q).is_empty()
 			_hide_strength[k] = move_toward(_hide_strength[k], 1.0 if hidden else 0.0, dt * 4.0)
 			w = _hide_strength[k]
 			uv = cam.unproject_position(p) / vp
@@ -263,8 +352,9 @@ func request_shoot(origin: Vector3, dir: Vector3) -> void:
 
 func _start_solo() -> void:
 	Net.solo()
-	_enter_game("Solo practice")
+	_enter_game("Solo")
 	_add_player(1)
+	GameState.begin()
 
 
 func _start_host() -> void:
@@ -275,6 +365,7 @@ func _start_host() -> void:
 	var ips := Net.local_addresses()
 	_enter_game("Hosting. Partner joins with: %s" % (", ".join(ips) if ips.size() > 0 else "?"))
 	_add_player(1)
+	GameState.begin()
 
 
 func _start_join(text: String) -> void:
@@ -323,6 +414,10 @@ func _on_peer_left(id: int) -> void:
 
 func _leave(message: String) -> void:
 	Net.leave()
+	GameState.s = StoreRules.new_game()
+	_store_ui.show_store(false)
+	_me = null
+	_fps_on = false
 	_in_game = false
 	for c in _players.get_children():
 		c.queue_free()
@@ -341,6 +436,8 @@ func _parse_args() -> void:
 func _run_test_flags() -> void:
 	if _args.has("zoom") or _args.has("yaw") or _args.has("pitch"):
 		_rig.set_view(float(_args.get("yaw", "0")), float(_args.get("pitch", "52")), float(_args.get("zoom", "23")))
+	if _args.has("fastday"):
+		GameState.speed = float(_args["fastday"])
 	if _args.has("look"):
 		Game.my_look = _args["look"]
 	if _args.has("solo"):
@@ -371,6 +468,42 @@ func _run_test_flags() -> void:
 		_rig.camera.attributes = null
 	if _args.has("quit-at"):
 		get_tree().create_timer(float(_args["quit-at"])).timeout.connect(get_tree().quit)
+
+
+var _storebot_t := 0.0
+
+
+## Test helper (--storebot): serves the front customer's order through the normal request path.
+## With --autopay it also pays correctly, so whole days can run unattended.
+func _storebot(delta: float) -> void:
+	_storebot_t -= delta
+	if _storebot_t > 0.0:
+		return
+	_storebot_t = 0.7 / maxf(1.0, GameState.speed * 0.5)
+	var s := GameState.s
+	if s.phase == "summary" and _args.has("autopay"):
+		GameState.request("continue")
+		return
+	if s.phase == "night" and _args.has("autopay"):
+		GameState.request("continue")
+		return
+	var c := StoreRules.front(s)
+	if c.is_empty():
+		return
+	if c.state == "waiting":
+		for pid in c.order:
+			if int(s.tray.get(pid, 0)) < int(c.order[pid]):
+				if int(s.shelf.get(pid, 0)) == 0:
+					GameState.request("grab", [pid])
+					GameState.request("stock", [pid])
+				GameState.request("take", [pid])
+				return
+		GameState.request("handover")
+	elif c.state == "paying" and _args.has("autopay") and int(s.cashier) == Net.my_id():
+		match c.pay:
+			"cash": GameState.request("cash", [int(c.paid) - int(c.total)])
+			"ewallet": GameState.request("ewallet", [Receipts.is_legit(c.receipt, int(c.total), s.date)])
+			"utang": GameState.request("utang", [true])
 
 
 func _bot_client_wait() -> void:

@@ -23,7 +23,29 @@ const LOOKS := {
 
 
 static func build(look_id: String) -> Node3D:
-	var look: Dictionary = LOOKS.get(look_id, LOOKS["him"])
+	return build_look(LOOKS.get(look_id, LOOKS["him"]))
+
+
+## Random townsfolk look for customers, deterministic per seed.
+static func random_look(seed_value: int) -> Dictionary:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed_value
+	var skins := [Color("f0c4a4"), Color("e2a982"), Color("c98e66"), Color("a8714d"), Color("8a5a3c")]
+	var hairs := [Color("1d1712"), Color("2c1b14"), Color("4a3326"), Color("8c8c8c"), Color("d9d4cc")]
+	var shirts := [Color("e85d75"), Color("4a90d9"), Color("f5d76e"), Color("6cbf84"), Color("f29b5b"), Color("9b7fd4"), Color("f4f4f4"), Color("c7362f")]
+	var pants := [Color("2d3a55"), Color("4b3b2f"), Color("6b6f78"), Color("1f1f24"), Color("8b6f4e")]
+	var female := r.randf() < 0.5
+	var shirt: Color = shirts[r.randi() % shirts.size()]
+	return {
+		"skin": skins[r.randi() % skins.size()], "shirt": shirt, "trim": shirt.lightened(0.35),
+		"pants": pants[r.randi() % pants.size()], "shoes": Color("2b2b30"), "sole": Color("d8d2c6"),
+		"hair": hairs[r.randi() % hairs.size()], "eyes": Color("2a1d17"), "blush": Color("e89a86"),
+		"gun": Color("3a3f4b"), "accent": shirt, "long_hair": female and r.randf() < 0.7, "bow": false,
+		"skirt": female and r.randf() < 0.5, "no_gun": true,
+	}
+
+
+static func build_look(look: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Model"
 	var leg_l := _pivot(root, "LegL", Vector3(-2.5, 7, 0) * V)
@@ -37,7 +59,8 @@ static func build(look_id: String) -> Node3D:
 	var arm_r := _pivot(torso, "ArmR", Vector3(6.5, 8, 0) * V)
 	_mesh(arm_r, _arm(look))
 	var gun := _pivot(arm_r, "Gun", Vector3(0, -8, 0) * V)
-	_mesh(gun, _gun(look))
+	if not look.get("no_gun", false):
+		_mesh(gun, _gun(look))
 	var head := _pivot(torso, "Head", Vector3(0, 9, 0) * V)
 	_mesh(head, _head(look))
 	return root
@@ -194,4 +217,38 @@ static func scarecrow() -> Node3D:
 			var ring := Color("f4efe4") if r % 2 == 1 else Color("d43f3f")
 			m.add(Vector3i(roundi(v.x), 17 + roundi(v.y), 3), ring)
 	_mesh(root, m)
+	return root
+
+
+## Wholesale box (0.45 m) with a colored label band.
+static func crate_model(label: Color) -> Node3D:
+	var root := Node3D.new()
+	var m := VoxelMesher.new()
+	var w := Color("b07a46")
+	for x in range(-3, 4):
+		for y in range(0, 6):
+			for z in range(-3, 4):
+				var edge := int(absi(x) == 3) + int(y == 0 or y == 5) + int(absi(z) == 3) >= 2
+				m.add(Vector3i(x, y, z), Color("7a5134") if edge else w)
+	for x in range(-2, 3):
+		for y in range(2, 4):
+			m.add(Vector3i(x, y, 3), label)
+			m.add(Vector3i(x, y, -3), label)
+	_mesh(root, m)
+	return root
+
+
+## Cash register on the counter, front toward +Z.
+static func register_model() -> Node3D:
+	var root := Node3D.new()
+	var m := VoxelMesher.new()
+	_fill(m, Vector3i(-3, 0, -3), Vector3i(2, 1, 2), Color("3a3f4b"))       # cash drawer
+	_fill(m, Vector3i(-3, 2, -3), Vector3i(2, 3, 0), Color("4a505e"))       # body
+	_fill(m, Vector3i(-2, 4, -3), Vector3i(1, 5, -2), Color("4a505e"))      # display post
+	_fill(m, Vector3i(-2, 6, -3), Vector3i(1, 6, -3), Color("7ee081"))      # green display
+	for x in range(-2, 2):
+		for z in range(1, 3):
+			m.add(Vector3i(x, 2, z), Color("d8d2c6") if (x + z) % 2 == 0 else Color("b9b2a5"))  # keys
+	_mesh(root, m)
+	root.scale = Vector3.ONE * 0.6
 	return root

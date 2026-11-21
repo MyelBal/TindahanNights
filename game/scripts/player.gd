@@ -22,7 +22,24 @@ const MODEL_SCALE := 1.25
 		if is_inside_tree():
 			_rebuild_model.call_deferred()
 
+const FPS_SPEED := 3.6
+const EYE_HEIGHT := 1.62
+const INTERACT_RANGE := 3.2
+const LOOK_SENS := 0.0025
+const INTERACT_LAYER := 256  # same as StoreInterior.INTERACT_LAYER
+
+signal hovered_changed(kind: String, pid: String)
+
 var bot := false  # automated input for tests
+## First-person (store) vs third-person (night). Set by the world on phase changes.
+var fps := false
+## True while a store panel (payment, summary) is open: no look/move.
+var locked := false
+var fps_cam: Camera3D
+var hovered_kind := ""
+var hovered_pid := ""
+var _look_yaw := 0.0
+var _look_pitch := 0.0
 var _cooldown := 0.0
 var _aim := Vector3(0, 0, 1)
 var _model: Node3D
@@ -44,7 +61,14 @@ func _ready() -> void:
 		look_id = get_tree().root.get_node("Game").my_look
 	if _model == null:
 		_rebuild_model()
+	fps_cam = Camera3D.new()
+	fps_cam.name = "FPSCam"
+	fps_cam.fov = 70.0
+	fps_cam.near = 0.05
+	fps_cam.position = Vector3(0, EYE_HEIGHT, 0)
+	add_child(fps_cam)
 	var tag := Label3D.new()
+	tag.name = "Tag"
 	tag.text = "You" if is_multiplayer_authority() else "Partner"
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
@@ -69,7 +93,93 @@ func _physics_process(delta: float) -> void:
 	_animate(delta)
 
 
+## Switch view mode. `face_yaw` = where to look when entering first person.
+func set_fps(on: bool, face_yaw := PI) -> void:
+	fps = on
+	if on:
+		_look_yaw = face_yaw
+		_look_pitch = -0.1
+	if is_multiplayer_authority():
+		_model.visible = not on
+		get_node("Tag").visible = not on
+		if on:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if locked else Input.MOUSE_MODE_CAPTURED
+		else:
+			Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
+func set_locked(on: bool) -> void:
+	locked = on
+	if is_multiplayer_authority() and fps:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if on else Input.MOUSE_MODE_CAPTURED
+
+
+func teleport(pos: Vector3) -> void:
+	global_position = pos
+	net_pos = pos
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_multiplayer_authority() or not fps or locked:
+		return
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_look_yaw -= event.relative.x * LOOK_SENS
+		_look_pitch = clampf(_look_pitch - event.relative.y * LOOK_SENS, -1.35, 1.35)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		else:
+			_use()
+	elif event.is_action_pressed("interact"):
+		_use()
+
+
+func _use() -> void:
+	if hovered_kind != "":
+		get_tree().current_scene.store_interact(hovered_kind, hovered_pid)
+
+
+func _fps_control(delta: float) -> void:
+	var input := Vector2.ZERO
+	if not locked:
+		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		var look := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
+		_look_yaw -= look.x * 2.6 * delta
+		_look_pitch = clampf(_look_pitch - look.y * 2.0 * delta, -1.35, 1.35)
+	var w := input.rotated(-_look_yaw)
+	velocity.x = w.x * FPS_SPEED
+	velocity.z = w.y * FPS_SPEED
+	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+	move_and_slide()
+	moving = input.length() > 0.1
+	aim_yaw = _look_yaw + PI
+	fps_cam.rotation = Vector3(_look_pitch, _look_yaw, 0)
+	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving)
+	_update_hover()
+
+
+func _update_hover() -> void:
+	var from := fps_cam.global_position
+	var to := from - fps_cam.global_transform.basis.z * INTERACT_RANGE
+	var q := PhysicsRayQueryParameters3D.create(from, to, INTERACT_LAYER)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var kind := ""
+	var pid := ""
+	if not hit.is_empty():
+		kind = hit.collider.get_meta("kind", "")
+		pid = hit.collider.get_meta("pid", "")
+	if kind != hovered_kind or pid != hovered_pid:
+		hovered_kind = kind
+		hovered_pid = pid
+		hovered_changed.emit(kind, pid)
+
+
 func _local_control(delta: float) -> void:
+	if fps:
+		_fps_control(delta)
+		return
 	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if bot:
 		input = Vector2(cos(_t * 0.8), sin(_t * 0.8)) * 0.7

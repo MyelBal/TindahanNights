@@ -1,0 +1,529 @@
+class_name StoreUI
+extends CanvasLayer
+## Everything the player reads during the store day: top bar, look prompt, order card, cash register,
+## e-wallet phone, utang listahan, toasts, the end-of-day summary with wholesale buying, and the night screen.
+
+signal modal_changed(open: bool)
+
+const CREAM := Color("fff4d6")
+const PLUM := Color("2b1d2e")
+const GOLD := Color("ffd166")
+const ROSE := Color("ff7aa8")
+const GREEN := Color("7ee081")
+const RED := Color("ff6b6b")
+
+var my_id := 1
+var _top: Label
+var _prompt: Label
+var _crosshair: Label
+var _order: PanelContainer
+var _order_text: RichTextLabel
+var _toasts: VBoxContainer
+var _modal: Control
+var _modal_kind := ""
+var _given := 0
+var _given_stack: Array[int] = []
+var _given_label: Label
+var _summary_shown_for := -1
+
+
+func _ready() -> void:
+	layer = 3
+	_top = _label("", 22)
+	_top.position = Vector2(24, 16)
+	add_child(_top)
+	_crosshair = _label("·", 34)
+	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
+	_crosshair.position = Vector2(-6, -26)
+	add_child(_crosshair)
+	_prompt = _label("", 22, GOLD)
+	_prompt.set_anchors_preset(Control.PRESET_CENTER)
+	_prompt.position = Vector2(-200, 30)
+	_prompt.custom_minimum_size = Vector2(400, 0)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_prompt)
+	_order = _panel(Color(PLUM, 0.86))
+	_order.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_order.position = Vector2(-380, 16)
+	_order.custom_minimum_size = Vector2(360, 0)
+	_order_text = RichTextLabel.new()
+	_order_text.bbcode_enabled = true
+	_order_text.fit_content = true
+	_order_text.custom_minimum_size = Vector2(330, 0)
+	_order_text.add_theme_font_size_override("normal_font_size", 19)
+	_order_text.add_theme_font_size_override("bold_font_size", 21)
+	_order.add_child(_order_text)
+	add_child(_order)
+	_toasts = VBoxContainer.new()
+	_toasts.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toasts.position = Vector2(-220, 90)
+	_toasts.custom_minimum_size = Vector2(440, 0)
+	add_child(_toasts)
+	GameState.changed.connect(_refresh)
+	GameState.event.connect(_on_event)
+	visible = false
+
+
+func show_store(on: bool) -> void:
+	visible = on
+	_refresh()
+
+
+func set_hover(kind: String, pid: String) -> void:
+	var s := GameState.s
+	var carrying: String = s.carrying.get(str(my_id), "")
+	match kind:
+		"shelf":
+			var n := int(s.shelf.get(pid, 0))
+			if carrying == pid:
+				_prompt.text = "[Click] Ilagay ang kahon ng %s" % Catalog.info(pid).name
+			elif carrying != "":
+				_prompt.text = "Bitbit mo ang %s — ibang istante 'yan" % Catalog.info(carrying).name
+			else:
+				_prompt.text = "[Click] Kunin: %s (%d natitira)" % [Catalog.info(pid).name, n] if n > 0 else "Ubos na ang %s! Kumuha sa bodega" % Catalog.info(pid).name
+		"crate":
+			if Catalog.info(pid).unlock_day > int(s.day):
+				_prompt.text = "%s — mabibili sa susunod na araw" % Catalog.info(pid).name
+			else:
+				_prompt.text = "[Click] Buhatin ang kahon ng %s (%d piraso)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))]
+		"tray":
+			_prompt.text = "[Click] Ibalik ang huling kinuha" if not s.tray.is_empty() else "Dito ilalagay ang mga kinuha"
+		"window":
+			_prompt.text = "[Click] Iabot ang order" if not StoreRules.front(s).is_empty() else "Walang customer sa bintana"
+		"register":
+			_prompt.text = "Kaha (cash register)"
+		_:
+			_prompt.text = ""
+
+
+# ------------------------------------------------------------------ refresh
+
+func _refresh() -> void:
+	var s := GameState.s
+	if s.phase == "menu":
+		return
+	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
+	var carrying: String = s.carrying.get(str(my_id), "")
+	_top.text = "Araw %d   %s   ₱%d   %s%s" % [s.day, GameState.clock_text(), s.money, stars,
+		("\nBitbit: kahon ng " + Catalog.info(carrying).name) if carrying != "" else ""]
+	var c := StoreRules.front(s)
+	_order.visible = s.phase == "day" and not c.is_empty()
+	if not c.is_empty():
+		var t := "[b][color=#ffd166]%s[/color][/b]\n" % c.name
+		for pid in c.order:
+			var want := int(c.order[pid])
+			var have := int(s.tray.get(pid, 0))
+			var col := "#7ee081" if have == want else ("#ff6b6b" if have > want else "#fff4d6")
+			t += "[color=%s]%d× %s  (%d/%d)[/color]\n" % [col, want, Catalog.info(pid).name, have, want]
+		for pid in s.tray:
+			if not c.order.has(pid):
+				t += "[color=#ff6b6b]✗ %d× %s (hindi kasama)[/color]\n" % [int(s.tray[pid]), Catalog.info(pid).name]
+		t += "[b]Kabuuan: ₱%d[/b]   " % int(c.total)
+		t += {"cash": "💵 Cash", "ewallet": "📱 E-wallet", "utang": "📒 Palista?"}[c.pay]
+		if StoreRules.tray_matches(s.tray, c.order) and c.state == "waiting":
+			t += "\n[color=#7ee081]Kumpleto! I-click ang bintana para iabot.[/color]"
+		_order_text.text = t
+	# Payment modal for whoever handed the order over.
+	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(s.cashier) == my_id:
+		if _modal_kind != c.pay + str(c.id):
+			_open_payment(c)
+	elif _modal_kind != "" and not _modal_kind.begins_with("summary") and not _modal_kind.begins_with("night"):
+		_close_modal()
+	if s.phase == "summary" and _summary_shown_for != int(s.day):
+		_summary_shown_for = int(s.day)
+		_open_summary()
+	elif s.phase == "night" and not _modal_kind.begins_with("night"):
+		_open_night()
+	elif s.phase == "day" and (_modal_kind.begins_with("summary") or _modal_kind.begins_with("night")):
+		_close_modal()
+	elif _modal_kind.begins_with("summary"):
+		_update_summary_shop()
+
+
+func _on_event(name: String, data: Dictionary) -> void:
+	match name:
+		"arrive":
+			toast("May customer! 🛎", CREAM)
+		"angry":
+			toast("Nainip ang customer at umalis... (-reputasyon)", RED)
+		"day_start":
+			toast("Araw %d — Bukas na ang tindahan!" % data.day, GOLD)
+		"closed":
+			toast("Sarado na ang tindahan. Magbilang tayo!", GOLD)
+		"result":
+			if int(data.peer) != my_id:
+				return
+			match data.action:
+				"take":
+					if data.result == "empty":
+						toast("Ubos na! Kumuha ng kahon sa bodega.", RED)
+				"handover":
+					if data.result == "wrong":
+						toast("\"Mali po ang order ko!\"", RED)
+					elif data.result == "no_customer":
+						toast("Walang customer.", CREAM)
+				"cash":
+					match data.result:
+						"short": toast("\"Kulang po ang sukli!\" (kulang ₱%d)" % data.diff, RED)
+						"over": toast("Sobra ang sukli mo ng ₱%d — lugi!" % data.diff, RED)
+						"ok": toast("Ka-ching! Tamang sukli." + (" Tip ₱%d 💛" % data.tip if int(data.tip) > 0 else ""), GREEN)
+				"ewallet":
+					match data.result:
+						"ok": toast("Bayad na! Legit ang resibo." + (" Tip ₱%d 💛" % data.tip if int(data.get("tip", 0)) > 0 else ""), GREEN)
+						"scammed": toast("Naloko ka! Peke pala ang resibo. -₱%d" % data.diff, RED)
+						"caught": toast("Nahuli mo ang peke! Umalis ang manloloko. +reputasyon", GREEN)
+						"wrongly_refused": toast("Totoo pala ang bayad... nagalit ang suki. -reputasyon", RED)
+				"utang":
+					if data.result == "listed":
+						toast("Naisulat sa listahan. (lugi muna ngayon)", GOLD)
+					else:
+						toast("\"Sige po, sa susunod na lang...\"", CREAM)
+				"stock":
+					if int(data.moved) > 0:
+						toast("+%d %s sa istante" % [data.moved, Catalog.info(data.pid).name], GREEN)
+				"buy":
+					if not data.result:
+						toast("Kulang ang pera!", RED)
+
+
+func toast(text: String, color: Color) -> void:
+	var l := _label(text, 22, color)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toasts.add_child(l)
+	if _toasts.get_child_count() > 4:
+		_toasts.get_child(0).queue_free()
+	var tw := l.create_tween()
+	tw.tween_interval(2.4)
+	tw.tween_property(l, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(l.queue_free)
+
+
+# ------------------------------------------------------------------ payment modals
+
+func _open_payment(c: Dictionary) -> void:
+	_close_modal()
+	_modal_kind = c.pay + str(c.id)
+	match c.pay:
+		"cash": _modal = _cash_panel(c)
+		"ewallet": _modal = _ewallet_panel(c)
+		"utang": _modal = _utang_panel(c)
+	add_child(_modal)
+	modal_changed.emit(true)
+
+
+func _close_modal() -> void:
+	if _modal:
+		_modal.queue_free()
+		_modal = null
+	if _modal_kind != "":
+		_modal_kind = ""
+		modal_changed.emit(false)
+
+
+func _cash_panel(c: Dictionary) -> Control:
+	_given = 0
+	_given_stack.clear()
+	var p := _panel(Color(PLUM, 0.95))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.position = Vector2(-330, -220)
+	p.custom_minimum_size = Vector2(660, 0)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	p.add_child(col)
+	col.add_child(_label("🧾 KAHA — %s" % c.name, 28, GOLD))
+	col.add_child(_label("Kabuuan: ₱%d      Bayad: ₱%d" % [c.total, c.paid], 26))
+	col.add_child(_label("Bilangin ang sukli. Ilan ang ibabalik mo?", 18, CREAM.darkened(0.2)))
+	_given_label = _label("Sukli na binilang: ₱0", 30, GREEN)
+	col.add_child(_given_label)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	for u in StoreRules.CHANGE_UNITS:
+		var b := _button(("₱%d" % u), Color("e9d8a6") if u < 20 else Color("a8d5a2"))
+		b.custom_minimum_size = Vector2(80, 64)
+		b.pressed.connect(func() -> void:
+			_given += u
+			_given_stack.append(u)
+			_given_label.text = "Sukli na binilang: ₱%d" % _given)
+		row.add_child(b)
+	col.add_child(row)
+	var act := HBoxContainer.new()
+	act.add_theme_constant_override("separation", 12)
+	var undo := _button("↶ Bawas", Color("cfc4b5"))
+	undo.pressed.connect(func() -> void:
+		if not _given_stack.is_empty():
+			_given -= _given_stack.pop_back()
+			_given_label.text = "Sukli na binilang: ₱%d" % _given)
+	act.add_child(undo)
+	var give := _button("Iabot ang sukli ✓", GOLD)
+	give.pressed.connect(func() -> void: GameState.request("cash", [_given]))
+	act.add_child(give)
+	col.add_child(act)
+	return p
+
+
+func _ewallet_panel(c: Dictionary) -> Control:
+	var r: Dictionary = c.receipt
+	var root := HBoxContainer.new()
+	root.set_anchors_preset(Control.PRESET_CENTER)
+	root.position = Vector2(-430, -300)
+	root.add_theme_constant_override("separation", 24)
+	# Left: what the store expects.
+	var info := _panel(Color(PLUM, 0.95))
+	info.custom_minimum_size = Vector2(380, 0)
+	var ic := VBoxContainer.new()
+	ic.add_theme_constant_override("separation", 10)
+	info.add_child(ic)
+	ic.add_child(_label("📱 E-wallet na bayad", 26, GOLD))
+	ic.add_child(_label("%s: \"Bayad na po!\"" % c.name, 20))
+	ic.add_child(_label("Dapat makita sa resibo:", 18, CREAM.darkened(0.2)))
+	ic.add_child(_label("• Halaga: ₱%d.00" % c.total, 20))
+	ic.add_child(_label("• Para kay: %s" % Receipts.STORE_NAME, 20))
+	ic.add_child(_label("• Numero: %s" % Receipts.STORE_NUMBER, 20))
+	ic.add_child(_label("• Petsa: %s (ngayon)" % Receipts._date_str(GameState.s.date.y, GameState.s.date.m, GameState.s.date.d), 20))
+	ic.add_child(_label("• Ref No: 13 digits", 20))
+	var acc := _button("Tanggapin ✓", GREEN)
+	acc.pressed.connect(func() -> void: GameState.request("ewallet", [true]))
+	ic.add_child(acc)
+	var rej := _button("Peke 'to! ✗", RED)
+	rej.pressed.connect(func() -> void: GameState.request("ewallet", [false]))
+	ic.add_child(rej)
+	root.add_child(info)
+	# Right: the phone screenshot.
+	var phone := PanelContainer.new()
+	var ps := StyleBoxFlat.new()
+	ps.bg_color = Color("111318")
+	ps.set_corner_radius_all(36)
+	ps.set_content_margin_all(14)
+	phone.add_theme_stylebox_override("panel", ps)
+	phone.custom_minimum_size = Vector2(330, 600)
+	var screen := PanelContainer.new()
+	var ss := StyleBoxFlat.new()
+	ss.bg_color = Color("f6f7fb")
+	ss.set_corner_radius_all(24)
+	ss.set_content_margin_all(0)
+	screen.add_theme_stylebox_override("panel", ss)
+	phone.add_child(screen)
+	var sc := VBoxContainer.new()
+	sc.add_theme_constant_override("separation", 6)
+	screen.add_child(sc)
+	var brand_col := Color("1a6fe0") if r.wallet == "GPera" else Color("0fa968")
+	if not r.logo_ok:
+		brand_col = brand_col.lerp(Color("8a3fd1"), 0.45)
+	var header := PanelContainer.new()
+	var hs := StyleBoxFlat.new()
+	hs.bg_color = brand_col
+	hs.corner_radius_top_left = 24
+	hs.corner_radius_top_right = 24
+	hs.set_content_margin_all(16)
+	header.add_theme_stylebox_override("panel", hs)
+	var hl := _label(r.wallet, 30, Color.WHITE)
+	hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	header.add_child(hl)
+	sc.add_child(header)
+	var dark := Color("1f2430")
+	var soft := Color("6b7280")
+	for line in [["Sent via " + r.wallet, 16, soft]]:
+		var l := _label(line[0], line[1], line[2], false)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sc.add_child(l)
+	var amt := _label("₱ %d.00" % r.amount, 44 if r.font_ok else 40, dark if r.font_ok else Color("2b2b2b"), false)
+	amt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if not r.font_ok:
+		amt.add_theme_constant_override("outline_size", 2)
+		amt.add_theme_color_override("font_outline_color", Color("2b2b2b"))
+		amt.position.x += 3
+	sc.add_child(amt)
+	for row in [["To", r.recipient_name], ["Number", r.recipient_number], ["From", r.sender],
+			["Ref No.", r.ref], ["Date", r.date + "  " + r.time]]:
+		var h := HBoxContainer.new()
+		var k := _label("   " + row[0], 15, soft, false)
+		k.custom_minimum_size = Vector2(100, 0)
+		h.add_child(k)
+		h.add_child(_label(row[1], 15, dark, false))
+		sc.add_child(h)
+	var ok := _label("✔ Transaction successful", 15, brand_col, false)
+	ok.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sc.add_child(ok)
+	root.add_child(phone)
+	return root
+
+
+func _utang_panel(c: Dictionary) -> Control:
+	var p := _panel(Color(PLUM, 0.95))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.position = Vector2(-300, -200)
+	p.custom_minimum_size = Vector2(600, 0)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	p.add_child(col)
+	col.add_child(_label("📒 LISTAHAN", 28, GOLD))
+	col.add_child(_label("%s: \"Palista muna po, babayaran ko sa Biyernes...\"" % c.name, 20))
+	col.add_child(_label("Halaga: ₱%d   (lugi ngayong araw kapag inilista)" % c.total, 20, CREAM.darkened(0.15)))
+	var owed := 0
+	for e in GameState.s.listahan:
+		owed += int(e.amount)
+	col.add_child(_label("Nakalista na: %d tao, ₱%d" % [GameState.s.listahan.size(), owed], 18, CREAM.darkened(0.3)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var yes := _button("Sige, ilista", GOLD)
+	yes.pressed.connect(func() -> void: GameState.request("utang", [true]))
+	row.add_child(yes)
+	var no := _button("Pasensya na po", Color("cfc4b5"))
+	no.pressed.connect(func() -> void: GameState.request("utang", [false]))
+	row.add_child(no)
+	col.add_child(row)
+	return p
+
+
+# ------------------------------------------------------------------ summary & night
+
+var _shop_box: VBoxContainer
+var _money_label: Label
+
+
+func _open_summary() -> void:
+	_close_modal()
+	_modal_kind = "summary"
+	var s := GameState.s
+	var lg: Dictionary = s.log
+	var p := _panel(Color(PLUM, 0.96))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.position = Vector2(-460, -330)
+	p.custom_minimum_size = Vector2(920, 0)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 30)
+	p.add_child(h)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 8)
+	left.custom_minimum_size = Vector2(420, 0)
+	h.add_child(left)
+	left.add_child(_label("Araw %d — Kuwenta" % s.day, 30, GOLD))
+	var lines := [
+		["Benta", int(lg.sales), GREEN], ["Tip", int(lg.tips), GREEN],
+		["Sobrang sukli", -int(lg.lost_change), RED], ["Pekeng resibo", -int(lg.lost_fake), RED],
+		["Utang (listahan)", -int(lg.utang), GOLD],
+	]
+	var delay := 0.0
+	for ln in lines:
+		var l := _label("%s:  %s₱%d" % [ln[0], "+" if ln[1] >= 0 else "-", absi(ln[1])], 22, ln[2])
+		l.modulate.a = 0.0
+		left.add_child(l)
+		l.create_tween().tween_property(l, "modulate:a", 1.0, 0.3).set_delay(delay)
+		delay += 0.35
+	var net := int(lg.sales) + int(lg.tips) - int(lg.lost_change)
+	var nl := _label("Kita ngayon:  ₱%d" % net, 28, CREAM)
+	nl.modulate.a = 0.0
+	left.add_child(nl)
+	nl.create_tween().tween_property(nl, "modulate:a", 1.0, 0.4).set_delay(delay)
+	var rep_d := int(s.rep) - int(lg.rep_start)
+	left.add_child(_label("Napagsilbihan: %d   Nainip: %d   Nahuling peke: %d" % [lg.served, lg.angry, lg.caught], 18, CREAM.darkened(0.2)))
+	left.add_child(_label("Reputasyon: %d (%s%d)" % [s.rep, "+" if rep_d >= 0 else "", rep_d], 18, GREEN if rep_d >= 0 else RED))
+	var right := VBoxContainer.new()
+	right.add_theme_constant_override("separation", 8)
+	right.custom_minimum_size = Vector2(420, 0)
+	h.add_child(right)
+	right.add_child(_label("Bili sa supplier (bodega)", 24, GOLD))
+	_money_label = _label("", 22, CREAM)
+	right.add_child(_money_label)
+	_shop_box = VBoxContainer.new()
+	right.add_child(_shop_box)
+	var go := _button("Isara ang tindahan → Gabi" if GameState.is_host() else "Hinihintay ang host...", GOLD)
+	go.disabled = not GameState.is_host()
+	go.pressed.connect(func() -> void: GameState.request("continue"))
+	right.add_child(go)
+	_modal = p
+	add_child(p)
+	_update_summary_shop()
+	modal_changed.emit(true)
+
+
+func _update_summary_shop() -> void:
+	if _shop_box == null or not is_instance_valid(_shop_box):
+		return
+	var s := GameState.s
+	_money_label.text = "Pera: ₱%d" % s.money
+	for c in _shop_box.get_children():
+		c.queue_free()
+	for pid in Catalog.ORDER:
+		if Catalog.info(pid).unlock_day > int(s.day) + 1:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 10)
+		var cost: int = Catalog.info(pid).cost * Catalog.CRATE_UNITS
+		var l := _label("%s  (bodega %d)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))], 18,
+			CREAM if Catalog.info(pid).unlock_day <= int(s.day) else GOLD)
+		l.custom_minimum_size = Vector2(250, 0)
+		row.add_child(l)
+		var b := _button("+1 kahon ₱%d" % cost, Color("a8d5a2"))
+		b.custom_minimum_size = Vector2(150, 40)
+		b.add_theme_font_size_override("font_size", 17)
+		b.pressed.connect(func() -> void: GameState.request("buy", [pid, 1]))
+		row.add_child(b)
+		_shop_box.add_child(row)
+
+
+func _open_night() -> void:
+	_close_modal()
+	_modal_kind = "night"
+	var p := _panel(Color("0d0b1a", 0.92))
+	p.set_anchors_preset(Control.PRESET_CENTER)
+	p.position = Vector2(-360, -150)
+	p.custom_minimum_size = Vector2(720, 0)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 14)
+	p.add_child(col)
+	col.add_child(_label("🌙 Gabi %d" % GameState.s.day, 34, Color("b9a7ff")))
+	col.add_child(_label("Tahimik ang baryo... ngayon. Malapit nang dumating ang mga aswang.\n(Night defense: next build)", 20))
+	var go := _button("Salubungin ang umaga ☀" if GameState.is_host() else "Hinihintay ang host...", GOLD)
+	go.disabled = not GameState.is_host()
+	go.pressed.connect(func() -> void: GameState.request("continue"))
+	col.add_child(go)
+	_modal = p
+	add_child(p)
+	modal_changed.emit(true)
+
+
+# ------------------------------------------------------------------ widgets
+
+func _label(text: String, size: int, color := CREAM, outline := true) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", color)
+	if outline:
+		l.add_theme_color_override("font_outline_color", PLUM)
+		l.add_theme_constant_override("outline_size", 6)
+	return l
+
+
+func _panel(bg: Color) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(16)
+	sb.set_content_margin_all(22)
+	sb.border_color = Color(GOLD, 0.5)
+	sb.set_border_width_all(2)
+	p.add_theme_stylebox_override("panel", sb)
+	return p
+
+
+func _button(text: String, color: Color) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(0, 50)
+	b.add_theme_font_size_override("font_size", 21)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = color
+	sb.set_corner_radius_all(10)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 14
+	b.add_theme_stylebox_override("normal", sb)
+	var hv := sb.duplicate()
+	hv.bg_color = color.lightened(0.15)
+	b.add_theme_stylebox_override("hover", hv)
+	b.add_theme_stylebox_override("pressed", hv)
+	b.add_theme_color_override("font_color", PLUM)
+	b.add_theme_color_override("font_hover_color", PLUM)
+	b.add_theme_color_override("font_disabled_color", Color(PLUM, 0.6))
+	return b

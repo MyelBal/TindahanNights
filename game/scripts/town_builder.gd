@@ -203,30 +203,69 @@ func _store(o: Vector3i, size: Vector3i) -> void:
 		return false
 	_plank_wall(o, size, Color("6fb3a8"), hole)
 	var wz := o.z + fz
-	# Shelves with products seen through the window.
-	_box(Vector3i(o.x + 1, 1, wz - 4), Vector3i(size.x - 2, size.y - 2, 1), WOOD.darkened(0.25))
-	for shelf_y in [4, 6]:
-		_box(Vector3i(o.x + 4, shelf_y - 1, wz - 3), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
-		for x in range(o.x + 4, o.x + size.x - 4):
-			if _rng.randf() < 0.8:
-				var col := _pick(PRODUCTS)
-				var h := _rng.randi_range(1, 2)
-				for yy in h:
-					_put(Vector3i(x, shelf_y + yy, wz - 3), col, 0.06)
-	# Grille, counter, jars.
+	# Floor: warm wooden planks inside (placed before the ground so grass never grows indoors).
+	for x in range(o.x + 1, o.x + size.x - 1):
+		for z in range(o.z + 1, wz):
+			_put(Vector3i(x, -1, z), WOOD_LIGHT.darkened(0.08 if posmod(z, 3) == 0 else 0.0), 0.04)
+			_no_grass[Vector2i(x, z)] = true
+	# Grille with a wide serving gap in the middle.
 	for x in range(o.x + 5, o.x + size.x - 5):
-		if posmod(x - o.x, 3) == 2:
+		var gap := absi(x - (o.x + size.x / 2)) <= 2
+		if posmod(x - o.x, 3) == 2 and not gap:
 			for y in range(4, 8):
 				_put(Vector3i(x, y, wz), Color("2e2e33"), 0.0)
+	# Outside ledge where customers stand, with a few jars.
 	_box(Vector3i(o.x + 4, 3, wz + 1), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
 	_box(Vector3i(o.x + 5, 1, wz + 1), Vector3i(size.x - 10, 2, 1), WOOD)
-	for x in [o.x + 6, o.x + 8, o.x + 16]:
+	for x in [o.x + 6, o.x + 8, o.x + 17]:
 		_put(Vector3i(x, 4, wz + 1), Color("bfe3ef"), 0.0)
 		_put(Vector3i(x, 5, wz + 1), _pick(PRODUCTS), 0.0)
-	# Sign board and awning.
+	# Inside counter under the window.
+	_box(Vector3i(o.x + 4, 0, wz - 2), Vector3i(size.x - 8, 3, 2), WOOD)
+	_box(Vector3i(o.x + 4, 3, wz - 2), Vector3i(size.x - 8, 1, 2), WOOD_LIGHT)
+	# Back-wall shelf unit (x 1..15) and left-wall shelf unit: frames only, products are live nodes.
+	_shelf_unit(Vector3i(o.x + 2, 0, o.z + 1), Vector3i(15, 10, 2), true)
+	_shelf_unit(Vector3i(o.x + 1, 0, o.z + 6), Vector3i(2, 10, 11), false)
+	# Bodega corner (back right, near the side door): pallet under where crates go.
+	_box(Vector3i(o.x + 17, 0, o.z + 1), Vector3i(6, 1, 8), DARK_WOOD.lightened(0.1))
+	# Sign board.
 	_box(Vector3i(o.x + 2, size.y - 4, wz + 1), Vector3i(size.x - 4, 3, 1), Color("c7362f"), 0.02)
 	_roof(o, size, Color("b8562e"))
-	_block(o, Vector3i(size.x, size.y, size.z + 3))
+	# Solid walls (with the side-door gap), counters and shelves; the interior stays walkable.
+	_solid(o, Vector3i(size.x, size.y, 1))
+	_solid(Vector3i(o.x, 0, wz), Vector3i(size.x, size.y, 1))
+	_solid(Vector3i(o.x, 0, wz + 1), Vector3i(size.x, 4, 2))
+	_solid(o, Vector3i(1, size.y, size.z))
+	_solid(Vector3i(o.x + size.x - 1, 0, o.z), Vector3i(1, size.y, 6))
+	_solid(Vector3i(o.x + size.x - 1, 0, o.z + 9), Vector3i(1, size.y, size.z - 9))
+	_solid(Vector3i(o.x + size.x - 1, 8, o.z + 6), Vector3i(1, size.y - 8, 3))
+	_solid(Vector3i(o.x + 4, 0, wz - 2), Vector3i(size.x - 8, 4, 2))
+	_solid(Vector3i(o.x + 2, 0, o.z + 1), Vector3i(15, 10, 2))
+	_solid(Vector3i(o.x + 1, 0, o.z + 6), Vector3i(2, 10, 11))
+	for x in range(o.x - 2, o.x + size.x + 2):
+		for z in range(o.z - 2, wz + 4):
+			_no_grass[Vector2i(x, z)] = true
+
+
+## Wooden shelf frame: side posts and three boards (tops at 0.75 m, 1.5 m, 2.25 m).
+func _shelf_unit(o: Vector3i, size: Vector3i, along_x: bool) -> void:
+	for y in range(size.y):
+		for k in [0, (size.x if along_x else size.z) - 1, (size.x if along_x else size.z) / 2]:
+			var p := Vector3i(o.x + k, y, o.z) if along_x else Vector3i(o.x, y, o.z + k)
+			for d in range(size.z if along_x else size.x):
+				_put(p + (Vector3i(0, 0, d) if along_x else Vector3i(d, 0, 0)), DARK_WOOD.lightened(0.1))
+	for board_y in [2, 5, 8]:
+		for a in range(size.x):
+			for b in range(size.z):
+				_put(Vector3i(o.x + a, board_y, o.z + b), WOOD_LIGHT, 0.04)
+	# Back panel against the wall.
+	for y in range(size.y):
+		for k in range(size.x if along_x else size.z):
+			_put(Vector3i(o.x + k, y, o.z) if along_x else Vector3i(o.x, y, o.z + k), WOOD.darkened(0.2), 0.03)
+
+
+func _solid(min_c: Vector3i, size: Vector3i) -> void:
+	_blockers.append(AABB(Vector3(min_c) * S, Vector3(size) * S))
 
 
 func _house(o: Vector3i, size: Vector3i, wall: Color, roof: Color, porch: bool) -> void:

@@ -165,3 +165,25 @@ func test_buy_crates_spends_money() -> void:
 	assert_true(StoreRules.buy_crates(s, "kape", 2))
 	assert_eq(s.money, 500 - 7 * 8 * 2)
 	assert_true(not StoreRules.buy_crates(s, "bigas", 1))  # not unlocked yet on day 1
+
+
+func test_customers_only_order_stocked_products() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	for pid in Catalog.ORDER:
+		s.shelf[pid] = 0
+		s.bodega[pid] = 0
+	s.shelf.kape = 3
+	var r := _rng()
+	for i in 30:
+		var c := StoreRules.make_customer(s, r)
+		assert_eq(c.order.keys(), ["kape"])
+
+
+func test_new_product_line_gets_starter_crate() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	StoreRules.next_day(s)
+	assert_eq(s.bodega.itlog, Catalog.CRATE_UNITS)
+	assert_eq(s.shelf.itlog, 4)
+	assert_eq(s.log.unlocked, ["itlog"])

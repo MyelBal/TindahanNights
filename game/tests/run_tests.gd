@@ -18,6 +18,14 @@ func _init() -> void:
 			failed += 1
 			print("FAIL ", f, " -> script failed to load")
 			continue
+		var found := 0
+		for m in script.get_script_method_list():
+			if String(m["name"]).begins_with("test_"):
+				found += 1
+		if found == 0:
+			failed += 1
+			print("FAIL ", f, " -> no tests found (compile error in a dependency?)")
+			continue
 		for m in script.get_script_method_list():
 			var name: String = m["name"]
 			if not name.begins_with("test_"):

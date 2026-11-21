@@ -49,6 +49,14 @@ func show_game(status: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
+func set_reticle(on: bool) -> void:
+	_reticle.visible = on and not _menu.visible
+	_ingame.visible = on and not _menu.visible
+	if not on:
+		return
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+
+
 func set_menu_status(text: String) -> void:
 	_menu_status.text = text
 

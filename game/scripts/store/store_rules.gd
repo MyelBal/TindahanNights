@@ -39,9 +39,15 @@ static func start_day(s: Dictionary) -> void:
 	s.spawn_timer = 3.0
 	s.log = {"sales": 0, "tips": 0, "lost_fake": 0, "lost_change": 0, "utang": 0, "served": 0,
 		"angry": 0, "caught": 0, "rep_start": s.rep}
+	s.log.unlocked = []
 	for pid in Catalog.unlocked(s.day):
 		if not s.shelf.has(pid):
 			s.shelf[pid] = 0
+		if Catalog.info(pid).unlock_day == s.day and s.day > 1:
+			# New product line: the supplier sends a free starter crate.
+			s.bodega[pid] = int(s.bodega.get(pid, 0)) + Catalog.CRATE_UNITS
+			s.shelf[pid] = int(s.shelf.get(pid, 0)) + 4
+			s.log.unlocked.append(pid)
 
 
 ## Seconds between customers: busier with reputation and later days.
@@ -58,9 +64,11 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 	s.clock = minf(1.0, s.clock + dt / DAY_SECONDS)
 	s.spawn_timer -= dt
 	if s.spawn_timer <= 0.0 and s.clock < LAST_CALL and s.queue.size() < QUEUE_MAX:
-		s.queue.append(make_customer(s, rng))
 		s.spawn_timer = spawn_interval(s, rng)
-		events.append("arrive")
+		var c := make_customer(s, rng)
+		if not c.is_empty():
+			s.queue.append(c)
+			events.append("arrive")
 	for i in range(s.queue.size() - 1, -1, -1):
 		var c: Dictionary = s.queue[i]
 		if c.state == "paying":
@@ -77,8 +85,19 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 	return events
 
 
+## Products a customer can ask for: unlocked and physically in the store (shelf or bodega).
+static func in_stock(s: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for pid in Catalog.unlocked(s.day):
+		if int(s.shelf.get(pid, 0)) + int(s.bodega.get(pid, 0)) > 0:
+			out.append(pid)
+	return out
+
+
 static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
-	var avail := Catalog.unlocked(s.day)
+	var avail := in_stock(s)
+	if avail.is_empty():
+		return {}
 	var order := {}
 	var lines := rng.randi_range(1, mini(3, avail.size()))
 	for i in lines:
