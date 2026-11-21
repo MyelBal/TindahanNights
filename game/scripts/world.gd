@@ -143,6 +143,11 @@ func _ready() -> void:
 	if _args.has("fullmap"):
 		get_tree().create_timer(float(_args.get("shot-at", "4")) - 0.5).timeout.connect(_toggle_full_map)
 	_hud.show_menu()
+	var testing := false
+	for k in ["solo", "host", "join", "shot", "storebot"]:
+		testing = testing or _args.has(k)
+	if not testing or _args.has("intro"):
+		_hud.play_intro(_rig)
 	_run_test_flags()
 
 

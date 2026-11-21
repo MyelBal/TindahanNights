@@ -19,9 +19,15 @@ var _menu_status: Label
 var _address: LineEdit
 var _ingame: Label
 var _reticle: Control
+var _logo: Control
+var _press: Label
+var _fade: ColorRect
+var _intro_waiting := false
+var _panel_box: Control
 
 
 func _ready() -> void:
+	_build_logo()
 	_build_menu()
 	_ingame = _label("", 22)
 	_ingame.position = Vector2(24, 18)
@@ -34,8 +40,89 @@ func _ready() -> void:
 	add_child(_reticle)
 
 
+## Title intro: fade from black while the camera sweeps in, the logo stamps down, "Press any key".
+func play_intro(rig: CameraRig) -> void:
+	_menu.visible = true
+	_panel_box.visible = false
+	_logo.visible = false
+	_fade.visible = true
+	_fade.color.a = 1.0
+	rig.distance = 60.0
+	rig.pitch = 70.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_fade, "color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
+	tw.tween_property(rig, "distance", 26.0, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(rig, "pitch", 44.0, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(_stamp_logo)
+
+
+func _stamp_logo() -> void:
+	_fade.visible = false
+	_logo.visible = true
+	_logo.scale = Vector2(2.2, 2.2)
+	_logo.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_logo, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_logo, "modulate:a", 1.0, 0.2)
+	tw.chain().tween_callback(func() -> void:
+		_press.visible = true
+		_intro_waiting = true)
+
+
+func _end_intro() -> void:
+	_intro_waiting = false
+	_press.visible = false
+	_panel_box.visible = true
+	_panel_box.modulate.a = 0.0
+	_panel_box.position.x -= 40
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_panel_box, "modulate:a", 1.0, 0.3)
+	tw.tween_property(_panel_box, "position:x", _panel_box.position.x + 40, 0.3).set_ease(Tween.EASE_OUT)
+
+
+func _process(_d: float) -> void:
+	if _press and _press.visible:
+		_press.modulate.a = 0.55 + sin(Time.get_ticks_msec() * 0.005) * 0.45
+
+
+func _build_logo() -> void:
+	_fade = ColorRect.new()
+	_fade.color = Color(0.03, 0.02, 0.05, 1.0)
+	_fade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.visible = false
+	_logo = Control.new()
+	_logo.position = Vector2(64, 40)
+	_logo.pivot_offset = Vector2(260, 90)
+	var top := _label("TINDAHAN", 96, GOLD)
+	top.add_theme_constant_override("outline_size", 22)
+	top.rotation = -0.04
+	_logo.add_child(top)
+	var bottom := _label("NIGHTS", 70, CREAM)
+	bottom.add_theme_constant_override("outline_size", 20)
+	bottom.position = Vector2(150, 96)
+	bottom.rotation = -0.04
+	_logo.add_child(bottom)
+	var heart := _label("♥", 64, ROSE)
+	heart.position = Vector2(430, 92)
+	_logo.add_child(heart)
+	_press = _label("Press any key", 26, CREAM)
+	_press.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_press.position = Vector2(-90, -90)
+	_press.visible = false
+
+
+func _input(event: InputEvent) -> void:
+	if _intro_waiting and (event is InputEventKey or event is InputEventMouseButton) and event.pressed:
+		_end_intro()
+		get_viewport().set_input_as_handled()
+
+
 func show_menu(message := "") -> void:
 	_menu.visible = true
+	_logo.visible = true
+	if not _intro_waiting and not _fade.visible:
+		_panel_box.visible = true
 	_ingame.visible = false
 	_reticle.visible = false
 	_menu_status.text = message
@@ -44,6 +131,7 @@ func show_menu(message := "") -> void:
 
 func show_game(status: String) -> void:
 	_menu.visible = false
+	_logo.visible = false
 	_ingame.visible = false
 	_reticle.visible = true
 	_ingame.text = status + "\n[Esc] leave"
@@ -117,11 +205,15 @@ func _build_menu() -> void:
 	var row := HBoxContainer.new()
 	center.add_child(row)
 	row.add_child(panel)
+	_panel_box = margin
+	margin.add_theme_constant_override("margin_top", 170)
+	_menu.add_child(_logo)
+	_menu.add_child(_press)
+	add_child(_fade)
 	var col := VBoxContainer.new()
 	col.add_theme_constant_override("separation", 14)
 	panel.add_child(col)
-	col.add_child(_label("Tindahan Nights", 46, GOLD))
-	col.add_child(_label("a little store, two of us, and the long nights", 18))
+	col.add_child(_label("a little store, two of us, and the long nights", 18, CREAM.darkened(0.1)))
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 10)
 	pick.add_child(_label("I'm playing as", 18))
