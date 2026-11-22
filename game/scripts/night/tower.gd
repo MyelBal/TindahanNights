@@ -59,8 +59,44 @@ func set_level(lv: int, br := "a") -> void:
 		_set_level(lv, true)
 
 
+var _aim_t := 0.0
+var _aim_at := Vector3.INF
+
+
+## Every peer: turn the head toward the creature this tower would shoot (cosmetic, smoothed), so towers
+## visibly track their target between shots.
+func _track(delta: float) -> void:
+	if _head == null or type == "salt":
+		return
+	_aim_t -= delta
+	if _aim_t <= 0.0:
+		_aim_t = 0.2
+		_aim_at = Vector3.INF
+		var enemies := _enemies()
+		var list := []
+		for e in enemies:
+			list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
+		var gs := get_tree().root.get_node_or_null("GameState")
+		var mode: String = gs.s.towers.get(str(pad), {}).get("mode", "first") if gs else "first"
+		var i := TowerRules.pick_target(global_position, float(_st.range), list, mode, TowerRules.hits_air(type))
+		if i >= 0:
+			_aim_at = (enemies[i] as Node3D).global_position
+	if _aim_at == Vector3.INF:
+		return
+	var to := _aim_at - _head.global_position
+	to.y = 0.0
+	if to.length() < 0.1:
+		return
+	# The head looks along -Z after look_at(..., true) in fx(); match that convention.
+	var want := atan2(to.x, to.z)
+	var cur := _head.global_rotation.y
+	var ny := lerp_angle(cur, want, 1.0 - exp(-8.0 * delta))
+	_head.global_rotation.y = ny
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_track(delta)
 	for i in _spin.size():
 		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
 

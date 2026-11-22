@@ -7,7 +7,45 @@ extends RefCounted
 const V := 0.0625
 
 
+## Signature color of each tower line (trims, runes, studs) before it evolves.
+const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff")}
+
+
 static func build(type: String, level: int, branch := "a") -> Dictionary:
+	var r := _build_body(type, level, branch)
+	_plinth(r, type, level, branch)
+	return r
+
+
+## Every tower stands on the same designed base: an octagonal stone plinth with a trim ring in the line's
+## color, a rune plate facing out, and gold level studs (one per level). Evolved forms glow brighter.
+static func _plinth(r: Dictionary, type: String, level: int, branch: String) -> void:
+	var accent: Color = evolve_color(type, branch) if level >= 3 else ACCENT.get(type, Color("ffd166"))
+	var m := VoxelMesher.new()
+	var stone := Color("6f6a73")
+	for x in range(-11, 11):
+		for z in range(-11, 11):
+			var d := Vector2(x + 0.5, z + 0.5)
+			var rr := d.length()
+			if rr < 8.2 or rr > 11.0 or absf(d.x) + absf(d.y) > 14.5:
+				continue
+			for y in (2 if rr < 10.0 else 1):
+				m.add(Vector3i(x, y, z), stone.lightened(0.08 if y == 1 else 0.0).darkened(0.12 if (x + z) % 3 == 0 else 0.0))
+	_mesh(r.root, m)
+	# Trim ring in the line color (glows from level 2).
+	var ring := _ring(r.root, 0.6, 0.14, accent)
+	if level < 2:
+		for c in ring.get_children():
+			var mat := ((c as MeshInstance3D).mesh as BoxMesh).material as StandardMaterial3D
+			mat.emission_energy_multiplier = 0.4
+	r.spin.append(ring)
+	# Rune plate and level studs on the front (+Z).
+	_glow(r.root, Vector3(0, 1.0, 10.15), Vector3(3.0, 1.2, 0.4), accent, 1.5 + level)
+	for i in level:
+		_glow(r.root, Vector3((i - (level - 1) * 0.5) * 2.2, 0.5, 11.1), Vector3(1.1, 0.8, 0.4), Color("ffd166"), 3.0)
+
+
+static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 	var r := {"root": Node3D.new(), "head": null, "muzzle": null, "spin": []}
 	if level >= 3 and branch == "b":
 		match type:
