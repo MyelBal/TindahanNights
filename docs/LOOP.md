@@ -12,6 +12,7 @@ A Christmas 2026 gift (deadline **Dec 25**, feature-complete **Dec 18**). A co-o
 It should feel like home, battlefield and keepsake, with reward and challenge at every step. Full spec: `docs/design.md` (read the "v2 scope" section). Phase plan: `docs/superpowers/plans/2026-11-22-master-plan.md`.
 
 ## User rules (must follow)
+- **Never trigger permission prompts and never run destructive commands.** Do not delete files outside the repo or %APPDATA%, do not touch system settings. The user is away and cannot click Allow.
 - **English-first game.** All UI and common game terms in English (Day 1, Wave 1, Exit, Shop...). Filipino only for names of things: sari-sari store, tindahan, bodega, utang/listahan, creature names, customer names, store tiers. The game font has no emoji, so use none.
 - Free tools and libraries only. Prefer proven free libraries over building from scratch when they fit Godot 4.7.
 - **No subagents.** Do all work in this session yourself.
@@ -146,7 +147,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Rescue a cat on day 2, a dog on night 2, a chick on day 4.
   - Feed and pet in the store with clear heart feedback.
   - Bond levels: a store perk (faster restock, coin magnet, tip luck) and a night assist (pounce, bark stun, peck).
-- [ ] **L. Memory chapter 1 "Paano nagsimula".**
+- [x] **L. Memory chapter 1 "How it started".** Done 2026-11-22: MemoryRules (tested, AI plays both roles), MemoryStage (classroom and plaza sets, puppets, cinematic camera), MemoryUI (letterbox, captions, meters). Lines are in data/memory_chapter1.json. Debug with `--solo --memory`.
+- [ ] **L2. More memory chapters.** Ask the user for the next memories; build them on the same framework, unlocking at later milestones (night 3, store tier 2...). Hook up his recorded voice per line (voice/<chapter>_<n>.ogg).
+- [ ] ~~L original~~
   - Unlocks after night 1.
   - Classroom (window seat, pen-spin rhythm input for her, his "turuan mo ako" approach), then a montage, then a bike lesson co-op mini-game, ending with the title card "Good friends".
   - Use Dialogue Manager 3 (MIT, Godot 4.6+ build) or a small built-in dialog. Hook up `memories.gd` and `memory_dialog.gd`, which already exist.
@@ -166,6 +169,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~5-6am: L memory chapter 1 (classroom pen spin, approach, montage, bike lesson, Good friends).
+  - Test saves now go to user://save_test.dat via --testsave, or automatically with --storebot or --shot, so the real save is never touched.
+  - The user asked: no destructive commands, nothing that triggers permission prompts (no deleting outside the repo).
 - 2026-11-22 ~4:30am: T2 guns with Armory.
 - 2026-11-22 ~4am: J audio (procedural Sfx, music loops), save/load with Continue.
 - 2026-11-22 ~3-4am: U1:
