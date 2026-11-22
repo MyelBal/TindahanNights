@@ -38,7 +38,8 @@ Run `export/TindahanNights.exe`. New here? Click **How to play** on the title sc
 | 1-4 | Switch gun |
 | R | Reload |
 | V | Walis tingting sweep |
-| Shift | Dash |
+| Shift | Dash (tap), sprint (hold) |
+| Space | Jump (small steps are hopped automatically) |
 | H | Heal pulse (heals your partner too) |
 | B | Build mode (night) |
 | N | Start the night early (host) |
