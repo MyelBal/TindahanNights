@@ -302,7 +302,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Fonts and other new assets need `--headless --path game --import` before running, or the custom font fails to load.
 - Intro plays only when no test flags are given; `--intro` forces it.
 - **Always check exit codes** (`echo $?`). A segfault on exit (139) came from a WorkerThreadPool task outliving the game; Sfx now waits in `_exit_tree`. Quit through `safe_quit()`.
-- Online regression recipe: host `--host --look=him --bot --storebot --autopay --fastday=12 --quit-at=N` in the background, then client `--join=127.0.0.1 --look=her --testsave --log --quit-at=M`. Grep both logs for `SCRIPT ERROR|ERROR:`.
+- Online regression recipe: host `--host --look=him --bot --storebot --autopay --fastday=12 --quit-at=145` in the background, then client `--join=127.0.0.1 --look=her --testsave --log --quit-at=140` (nights wait for each wave to be cleared, so give them time). Grep both logs for `SCRIPT ERROR|ERROR:`.
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
 - Expedition playtest: `--solo --bot --expedition --exp-walk=30 --day=5 --log --zoom=14 --pitch=50`. Without `--exp-walk` the bot circles inside the 8 m safe zone around HOME and no ambush fires.
 - StoreRules.night_kill needs `s.night`; outside the night use ExpeditionRules.ambush_kill.
