@@ -146,8 +146,11 @@ func sync_opened(opened: Array) -> void:
 	for id in opened:
 		if _chests.has(id):
 			var lid: Node3D = _chests[id]
-			if lid.rotation.x > -1.0:
-				lid.create_tween().tween_property(lid, "rotation:x", -1.9, 0.4).set_trans(Tween.TRANS_BACK)
+			# Open once. Stay under 90 degrees: past that the euler angles read back flipped and
+			# re-checking the angle every frame made the lid spin.
+			if not lid.get_meta("open", false):
+				lid.set_meta("open", true)
+				lid.create_tween().tween_property(lid, "rotation:x", -1.3, 0.35).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 
 
 ## Nearest unopened chest within range of `pos`: Vector2i chunk, or (9999, 9999).

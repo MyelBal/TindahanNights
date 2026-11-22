@@ -66,8 +66,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled or not is_instance_valid(target):
 		return
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_MIDDLE:
-			_dragging = event.pressed
+		if event.button_index == MOUSE_BUTTON_MIDDLE or event.button_index == MOUSE_BUTTON_RIGHT:
+			_dragging = event.pressed  # hold right (or middle) and drag: rotate and tilt
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_dist_goal = clampf(_dist_goal - 1.5, DIST_MIN, DIST_MAX)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:

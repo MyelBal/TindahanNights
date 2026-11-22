@@ -36,11 +36,15 @@ func _ready() -> void:
 	_ingame.position = Vector2(24, 18)
 	_ingame.visible = false
 	add_child(_ingame)
+	# The aim crosshair is the mouse cursor outside, so it draws above every in-game panel.
+	var top := CanvasLayer.new()
+	top.layer = 15
+	add_child(top)
 	_reticle = Reticle.new()
 	_reticle.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_reticle.visible = false
-	add_child(_reticle)
+	top.add_child(_reticle)
 
 
 ## Title intro: fade from black while the camera sweeps in, the logo stamps down, "Press any key".
@@ -141,9 +145,12 @@ func show_game(status: String) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
+## Crosshair cursor on (third person aiming) or off (the normal mouse pointer comes back).
 func set_reticle(on: bool) -> void:
 	_reticle.visible = on and not _menu.visible
 	if not on:
+		if Input.mouse_mode == Input.MOUSE_MODE_HIDDEN:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 

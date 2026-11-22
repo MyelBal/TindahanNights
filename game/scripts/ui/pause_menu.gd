@@ -139,7 +139,7 @@ func _controls_page() -> void:
 	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
 			["R", "Reload"], ["1 - 4", "Switch gun"], ["V", "Walis sweep"], ["Shift", "Dash"], ["H", "Heal pulse"],
 			["B", "Build mode (night)"], ["N", "Start night early (host)"], ["Q / E", "Rotate camera"],
-			["Middle drag", "Tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
+			["Right drag", "Turn and tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
 		var key := PanelContainer.new()
 		var ks := StyleBoxFlat.new()
 		ks.bg_color = GOLD

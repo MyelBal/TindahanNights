@@ -122,7 +122,8 @@ func _ready() -> void:
 	add_child(_store_ui)
 	_store_ui.modal_changed.connect(func(open: bool) -> void:
 		if is_instance_valid(_me):
-			_me.set_locked(open))
+			_me.set_locked(open)
+		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()
 	_dummy.name = "Dummy"
@@ -146,9 +147,12 @@ func _ready() -> void:
 	add_child(_pause)
 	_pause.quit_to_menu.connect(_leave.bind(""))
 	_pause.tutorial_pressed.connect(_open_tutorial)
+	_pause.resume.connect(_refresh_cursor)
+	_tutorial.closed.connect(_refresh_cursor)
 	_hud.pause_pressed.connect(func() -> void:
 		if not _pause.is_open() and not _tutorial.visible:
-			_pause.open())
+			_pause.open()
+			_refresh_cursor())
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 6
 	add_child(map_layer)
@@ -361,6 +365,15 @@ var _tutorial: TutorialUI
 func _open_tutorial(at := 0) -> void:
 	Game.tutorial_seen = true
 	_tutorial.open(at)
+	_refresh_cursor()
+
+
+## Crosshair only while aiming outside with nothing on screen to click; otherwise the normal pointer.
+func _refresh_cursor() -> void:
+	if not _in_game:
+		return
+	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible
+	_hud.set_reticle(not busy and not _fps_on and not _build_mode and not _in_memory)
 
 
 ## The very first time a game is started, show "How to play" first; the game starts when it closes.
@@ -449,10 +462,10 @@ func _tp_to_lot() -> void:
 			for cx in range(-r, r + 1):
 				for cz in range(-r, r + 1):
 					var f := ExpeditionRules.feature(int(GameState.s.expedition.seed), cx, cz)
-					if f.kind == "lot" and best == Vector3.INF:
+					if f.kind == ("chest" if _args.has("exp-chest") else "lot") and best == Vector3.INF:
 						best = f.pos
 	if best != Vector3.INF:
-		_me.teleport(ExpeditionRules.ORIGIN + best + Vector3(0, 0, 2.6))
+		_me.teleport(ExpeditionRules.ORIGIN + best + Vector3(0, 0, 1.2 if _args.has("exp-chest") else 2.6))
 		_me.bot = false
 
 
@@ -1067,7 +1080,7 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "dawn"
 				GameState.request("expedition")
-				if _args.has("exp-lot"):
+				if _args.has("exp-lot") or _args.has("exp-chest"):
 					get_tree().create_timer(1.5).timeout.connect(_tp_to_lot)
 				if _args.has("exp-walk"):
 					get_tree().create_timer(1.5).timeout.connect(func() -> void:
@@ -1119,7 +1132,7 @@ func _storebot(delta: float) -> void:
 	if s.phase == "summary" and _args.has("autopay") and not _args.has("hold"):
 		GameState.request("continue")
 		return
-	if s.phase == "dawn" and _args.has("autopay"):
+	if s.phase == "dawn" and _args.has("autopay") and not _args.has("hold-dawn"):
 		GameState.request("continue")
 		return
 	if s.phase == "night" and _args.has("autopay") and int(s.night.get("prep", 0)) > 0:
@@ -1177,4 +1190,4 @@ func _save_shot(path: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	var en := get_node_or_null("Enemies")
-	print("SHOT saved ", path, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)
+	print("SHOT saved ", path, " mouse_mode=", Input.mouse_mode, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)

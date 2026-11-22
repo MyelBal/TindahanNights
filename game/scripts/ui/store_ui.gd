@@ -464,6 +464,10 @@ func _open_payment(c: Dictionary) -> void:
 	modal_changed.emit(true)
 
 
+func has_modal() -> bool:
+	return _modal_kind != ""
+
+
 func _close_modal() -> void:
 	if _modal:
 		_modal.queue_free()

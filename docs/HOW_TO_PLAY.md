@@ -42,7 +42,7 @@ Run `export/TindahanNights.exe`. New here? Click **How to play** on the title sc
 | H | Heal pulse (heals your partner too) |
 | B | Build mode (night) |
 | N | Start the night early (host) |
-| Q / E, middle drag, wheel | Rotate, tilt, zoom the camera |
+| Q / E, right-drag (or middle-drag), wheel | Rotate, tilt, zoom the camera |
 | M | Map (or click the minimap) |
 | Esc | Pause and settings |
 | F2 / F3 | FPS counter / quality |

@@ -21,7 +21,7 @@ const PAGES := [
 		"{W}{A}{S}{D} move.   [b]Mouse[/b] looks and aims.\n\n"
 		+ "[b]Outside (third person):[/b]\n"
 		+ "{Q} / {E} rotate the camera around you.\n"
-		+ "Hold the [b]middle mouse button and drag[/b] to tilt and turn the view.\n"
+		+ "Hold the [b]right mouse button[/b] (or the middle one) [b]and drag[/b] to turn and tilt the view.\n"
 		+ "[b]Mouse wheel[/b] zooms in and out.\n\n"
 		+ "{Esc} pauses (settings, campaign, this guide).   {F2} FPS counter.   {F3} graphics quality."],
 	["Serving customers", "serve",
