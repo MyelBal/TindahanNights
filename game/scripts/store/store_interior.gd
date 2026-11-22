@@ -615,13 +615,13 @@ func _sync_customers(s: Dictionary) -> void:
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
 		var suki: bool = c.get("suki", false)
+		bubble.text = ""  # speech shows as a subtitle with a babble voice (Subtitles, Sfx.babble)
 		if i == 0:
-			bubble.text = CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
-			if c.get("disguised", false):
-				bubble.text = CustomerTalk.line("aswang", int(c.seed) + int(_t / 4.0))
-				bubble.modulate = Color("ff9a9a")
-		else:
-			bubble.text = ""
+			var aswang: bool = c.get("disguised", false)
+			var line := CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
+			if aswang:
+				line = CustomerTalk.line("aswang", int(c.seed) + int(_t / 6.0))
+			_speak(node, str(c.name), line, int(c.seed), aswang, "")
 		var bar := node.get_node("Patience") as Label3D
 		var filled := int(round(mood * 6.0))
 		bar.text = "■".repeat(filled) + "□".repeat(6 - filled)
@@ -634,13 +634,23 @@ func _sync_customers(s: Dictionary) -> void:
 			node.set_meta("front", false)
 			var happy = s.get("gone", {}).get(int(id), null)
 			var b := node.get_node("Bubble") as Label3D
-			if happy == null:
-				b.text = ""
-			else:
-				b.text = CustomerTalk.line("thanks" if happy else "angry", int(node.get_meta("seed", 0)), node.get_meta("suki", false))
-				b.modulate = Color("7ee081") if happy else Color("ff8a8a")
+			b.text = ""
+			if happy != null:
+				var bye := CustomerTalk.line("thanks" if happy else "angry", int(node.get_meta("seed", 0)), node.get_meta("suki", false))
+				_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
 			(node.get_node("Patience") as Label3D).text = ""
 			_leaving.append(node)
+
+
+## A customer says `line` (once per new line): a subtitle plus their babble voice from where they stand.
+func _speak(node: Node3D, who: String, line: String, seed_value: int, aswang: bool, mood: String) -> void:
+	if line == "" or node.get_meta("said", "") == line:
+		return
+	node.set_meta("said", line)
+	get_tree().call_group("subtitles", "say", who, line, aswang, mood)
+	var sfx := get_tree().root.get_node_or_null("Sfx")
+	if sfx and node.is_inside_tree():
+		sfx.babble(line, seed_value, aswang, node.global_position + Vector3(0, 1.6, 0))
 
 
 func _make_customer(c: Dictionary) -> Node3D:
@@ -649,11 +659,13 @@ func _make_customer(c: Dictionary) -> Node3D:
 	var look := CharacterBuilder.random_look(int(c.seed))
 	var disguised: bool = c.get("disguised", false)
 	if disguised:
-		# Not quite human: ashen skin, red eyes, dark lips; it twitches and stands hunched.
-		look.skin = Color("b4bcab")
-		look.eyes = Color("ff1f1f")
-		look.blush = Color("7d8a77")
-		look.shirt = look.shirt.darkened(0.35)
+		# Looks like a normal neighbor at first glance, but something is off: a little too pale (still a human
+		# tone, never green), dark-red eyes with a faint glint, bruised shadows under the eyes, dusty dark
+		# clothes. It twitches, tilts its head and stands too still (see the customer animation).
+		look.skin = Color(look.skin).lerp(Color("efe3da"), 0.45)
+		look.eyes = Color("9e1b1b")
+		look.blush = Color("7a5566")
+		look.shirt = look.shirt.darkened(0.35).lerp(Color("3a3340"), 0.3)
 	look.no_gun = true
 	var model := CharacterBuilder.build_look(look)
 	model.name = "Model"
@@ -663,8 +675,8 @@ func _make_customer(c: Dictionary) -> Node3D:
 	if disguised:
 		var glow := OmniLight3D.new()
 		glow.light_color = Color("ff2a2a")
-		glow.light_energy = 0.6
-		glow.omni_range = 0.9
+		glow.light_energy = 0.25  # a glint in the eyes, not a lamp
+		glow.omni_range = 0.6
 		glow.position = Vector3(0, 1.95, 0.35)
 		root.add_child(glow)
 	var bubble := Label3D.new()
@@ -687,6 +699,7 @@ func _make_customer(c: Dictionary) -> Node3D:
 	bar.position = Vector3(0, 2.15, 0)
 	root.add_child(bar)
 	root.set_meta("seed", int(c.seed))
+	root.set_meta("cname", str(c.name))
 	root.set_meta("suki", c.get("suki", false))
 	var name_tag := Label3D.new()
 	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED

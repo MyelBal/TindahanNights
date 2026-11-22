@@ -173,6 +173,49 @@ func _build_sfx() -> void:
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
 
 
+var _babble_cache := {}
+
+
+## A customer's babble voice for `text` (Babble.plan), played at `at` (world position) or in 2D.
+## Cached per line and voice, so repeated lines cost nothing.
+func babble(text: String, seed_value: int, aswang := false, at: Variant = null) -> void:
+	var key := "%s|%d|%s" % [text, seed_value, aswang]
+	var st: AudioStreamWAV = _babble_cache.get(key)
+	if st == null:
+		st = _wav(_babble_samples(text, seed_value, aswang))
+		if _babble_cache.size() > 64:
+			_babble_cache.clear()
+		_babble_cache[key] = st
+	_streams["_babble"] = st
+	play("_babble", at, 2.0 if aswang else -1.0, 0.0)
+
+
+func _babble_samples(text: String, seed_value: int, aswang: bool) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int((Babble.duration(text, aswang) + 0.15) * RATE))
+	var f0 := Babble.base_hz(seed_value, aswang)
+	for syl in Babble.plan(text, seed_value, aswang):
+		var start := int(float(syl.t) * RATE)
+		var n := int(float(syl.len) * RATE)
+		var f := f0 * float(syl.pitch)
+		var phase := 0.0
+		for i in n:
+			if start + i >= out.size():
+				break
+			var t := float(i) / RATE
+			var k := float(i) / n
+			# A little pitch bend per syllable ("mwa", "blub") and a vowel-ish second harmonic.
+			var fi := f * (1.0 + 0.18 * sin(k * PI)) * (1.0 + (0.04 * sin(t * 38.0) if aswang else 0.0))
+			phase += fi / RATE
+			var tri := absf(fmod(phase, 1.0) * 4.0 - 2.0) - 1.0
+			var v := tri * 0.7 + sin(phase * TAU * 2.0) * 0.3
+			if aswang:
+				v = v * 0.6 + (fmod(phase, 1.0) * 2.0 - 1.0) * 0.4 + randf_range(-0.35, 0.35)  # rasp
+			var env := minf(1.0, k / 0.12) * minf(1.0, (1.0 - k) / 0.35)
+			out[start + i] += v * env * 0.32
+	return out
+
+
 func _tone(f0: float, f1: float, dur: float, wave: String, vol: float, attack := 0.004, release := -1.0) -> PackedFloat32Array:
 	var n := int(dur * RATE)
 	var out := PackedFloat32Array()

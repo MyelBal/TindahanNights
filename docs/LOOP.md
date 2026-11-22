@@ -48,6 +48,12 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-23 #6 (top priority):**
+  - [x] Customer speech as animated subtitles (in and out) with a babble voice timed to each line's length (no real voice-over); the aswang babbles low and raspy. Done 2026-11-23.
+  - [x] Aswang customers no longer look like green zombies: normal at first glance, but a little too pale, dark-red eyes with a glint, bruised under-eyes, dusty dark clothes, twitchy. Done 2026-11-23.
+  - [ ] Fake e-wallet screenshots look obviously fake: scribbled, hand-drawn and hand-written.
+  - [ ] Change-giving HUD (cash register): redesigned, bigger, animated, with an optional calculator beside it to type into; skipped entirely when the customer pays exact.
+  - [ ] Day-end (closing) summary: full-screen redesign with icons, few colors, clear layout, more useful details, the money highlighted and animated as it is spent (like the night HUD). Good HCI: what matters stands out.
 - [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
   - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
   - [x] (2026-11-23) Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
@@ -226,6 +232,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Customer subtitles (ui/subtitles.gd: speaker name, typewriter text, slide and fade, the aswang's line red and shivering) with a synthesized babble voice per customer (store/babble.gd plan and timing, tested; Sfx.babble, 3D at the customer). 3D speech bubbles retired. Aswang disguise: pale human tone, dark-red eyes, faint glint. 182 tests.
 - 2026-11-23: Neighbor houses under attack (HouseRules, tests/test_house_rules.gd): 4 named houses with 150 HP; from night 2 a share of creatures (12%, +4% a night, max 30%) leave their lane for the nearest standing house; a wrecked house costs 6 reputation and its raiders turn on the store; dawn pays ₱1 per missing HP. Toasts on first hit and on fall, floating HP labels over damaged houses, a dawn summary line. `--raid` test flag. Online regression clean. 179 tests.
 - 2026-11-23: South lane (LaneMap.lanes_for_night, SOUTH_FROM = 3; waves.json nights 3+, endless nights on 4 lanes; tests/test_lane_map.gd). Night text wraps (long creature lists ran off screen) and the Skip button follows its height. `--spawn-lane=` test flag. Online regression clean. 174 tests.
 - 2026-11-23: Biomes checked in 3D (bamboo grove, palms); --tp waits for the terrain; fall guard by terrain height; exported.

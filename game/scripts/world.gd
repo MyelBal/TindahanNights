@@ -126,6 +126,9 @@ func _ready() -> void:
 	_store_ui = StoreUI.new()
 	_store_ui.name = "StoreUI"
 	add_child(_store_ui)
+	var subs := Subtitles.new()
+	subs.name = "Subtitles"
+	_store_ui.add_child(subs)
 	_store_ui.mode_pressed.connect(func() -> void: set_build_mode(not _build_mode))
 	_store_ui.combat.slot_pressed.connect(_hotbar_slot)
 	_store_ui.modal_changed.connect(func(open: bool) -> void:
