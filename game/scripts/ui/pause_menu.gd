@@ -108,30 +108,14 @@ func _settings_page() -> void:
 	_page.add_child(_slider("Music", 0.0, 1.0, game.music_volume, func(v: float) -> void: game.music_volume = v, "note"))
 	_page.add_child(_slider("Sound effects", 0.0, 1.0, game.sfx_volume, func(v: float) -> void: game.sfx_volume = v, "speaker"))
 	_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v, "mouse"))
-	var q := CheckButton.new()
-	q.text = "High quality graphics (F3)"
-	q.button_pressed = game.high_quality
-	q.add_theme_font_size_override("font_size", 18)
-	q.add_theme_color_override("font_color", CREAM)
-	q.toggled.connect(func(on: bool) -> void:
+	_page.add_child(_toggle("High quality graphics (F3)", game.high_quality, func(on: bool) -> void:
 		game.high_quality = on
 		var w := get_tree().current_scene
 		if w and w.has_method("set_quality"):
-			w.set_quality(on))
-	_page.add_child(q)
-	var mm := CheckButton.new()
-	mm.text = "Minimap turns with you"
-	mm.button_pressed = game.minimap_rotate
-	mm.add_theme_font_size_override("font_size", 18)
-	mm.toggled.connect(func(on: bool) -> void: game.minimap_rotate = on)
-	_page.add_child(mm)
-	var fs := CheckButton.new()
-	fs.text = "Fullscreen"
-	fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-	fs.add_theme_font_size_override("font_size", 18)
-	fs.add_theme_color_override("font_color", CREAM)
-	fs.toggled.connect(func(on: bool) -> void: game.fullscreen = on)
-	_page.add_child(fs)
+			w.set_quality(on), "screen"))
+	_page.add_child(_toggle("Minimap turns with you", game.minimap_rotate, func(on: bool) -> void: game.minimap_rotate = on, "map"))
+	_page.add_child(_toggle("Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
+		func(on: bool) -> void: game.fullscreen = on, "screen"))
 	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
@@ -204,6 +188,30 @@ func _slider(label: String, lo: float, hi: float, value: float, on_change: Calla
 	s.value_changed.connect(on_change)
 	box.add_child(s)
 	return box
+
+
+## A settings on/off switch in the menu style, with a gold icon at the left.
+func _toggle(t: String, on: bool, cb: Callable, icon := "") -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	if icon != "":
+		var ic := UiKit.IconRect.new()
+		ic.kind = icon
+		ic.color = GOLD
+		ic.custom_minimum_size = Vector2(20, 20)
+		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		row.add_child(ic)
+	var c := CheckButton.new()
+	c.text = t
+	c.button_pressed = on
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	c.add_theme_font_size_override("font_size", 18)
+	c.add_theme_color_override("font_color", CREAM)
+	c.add_theme_color_override("font_hover_color", GOLD)
+	c.add_theme_color_override("font_pressed_color", CREAM)
+	c.toggled.connect(cb)
+	row.add_child(c)
+	return row
 
 
 func _btn(t: String, c: Color, cb: Callable, icon := "") -> Button:

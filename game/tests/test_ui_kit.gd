@@ -55,3 +55,23 @@ func test_icon_kinds_are_unique_and_cover_the_menus() -> void:
 		seen[k] = true
 	for k in ["play", "book", "flag", "gear", "keys", "door", "power", "back", "speaker", "note", "mouse"]:
 		assert_true(seen.has(k), k + " is drawn")
+
+
+func test_settings_toggle_has_icon_and_cream_text() -> void:
+	var pm := PauseMenu.new()
+	var hits := []
+	var row: Control = pm._toggle("Fullscreen", true, func(on: bool) -> void: hits.append(on), "screen")
+	var icon: UiKit.IconRect = null
+	var check: CheckButton = null
+	for c in row.get_children():
+		if c is UiKit.IconRect:
+			icon = c
+		elif c is CheckButton:
+			check = c
+	assert_true(icon != null and icon.kind == "screen", "icon at the left")
+	assert_true(check != null and check.button_pressed, "switch starts on")
+	assert_eq(check.get_theme_color("font_color"), PauseMenu.CREAM)
+	check.button_pressed = false
+	assert_eq(hits, [false], "callback gets the new state")
+	row.free()
+	pm.free()

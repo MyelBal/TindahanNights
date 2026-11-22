@@ -55,7 +55,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
   - [x] Creature attack animations (wind-up, lunge, swipe, recoil).
   - [x] (first pass) Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
-  - [ ] General gameplay polish pass.
+  - [ ] General gameplay polish pass. Done so far: settings toggles with icons. Next ideas: creatures stuck on houses (H2 navigation), day-1 economy too rich (Store polish).
 - [ ] **USER REQUEST 2026-11-22 #3:**
   - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
   - [x] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
@@ -222,6 +222,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-22: Polish: settings toggles (quality, minimap, fullscreen) use one PauseMenu._toggle helper with gold icons and cream text (the minimap toggle had the default color); 160 tests.
 - 2026-11-21: Week 1 foundation:
   - voxel town, tilt-shift look, online ENet co-op, tests
   - zombie and wave logic (not wired in)
