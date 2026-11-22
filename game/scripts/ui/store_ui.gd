@@ -894,38 +894,8 @@ func _update_summary_shop() -> void:
 func _open_dawn() -> void:
 	_close_modal()
 	_modal_kind = "dawn"
-	var s := GameState.s
-	var n: Dictionary = s.night
-	var p := _panel(Color("1b1530", 0.95))
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.position = Vector2(-380, -240)
-	p.custom_minimum_size = Vector2(760, 0)
-	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	p.add_child(col)
-	col.add_child(_label("Dawn! " + ("The store was wrecked..." if n.get("destroyed", false) else "The store survived!"), 32, GOLD))
-	var line := ""
-	for t in ["runner", "walker", "brute", "boss"]:
-		if int(n.by_type.get(t, 0)) > 0:
-			line += "%s ×%d   " % [FolkloreModels.display_name(t), n.by_type[t]]
-	col.add_child(_label("Defeated: %d   %s" % [n.kills, line], 20))
-	col.add_child(_label("Bounty: +₱%d" % n.bounty, 24, GREEN))
-	col.add_child(_label("Store repairs: -₱%d" % n.repair, 24, RED if int(n.repair) > 0 else CREAM))
-	if int(n.get("house_damage", 0)) > 0:
-		var lost := int(n.get("houses_lost", 0))
-		col.add_child(_label("Neighbors' houses patched up: -₱%d%s" % [int(n.get("house_repair", 0)),
-			("   (%d wrecked, reputation down)" % lost) if lost > 0 else ""], 20, RED if lost > 0 else Color("ffb36b")))
-	col.add_child(_label("Money now: ₱%d" % s.money, 22))
-	var ex := _button("Enter the portal (expedition)" if GameState.is_host() else "Waiting for host...", Color("ff9ad5"))
-	ex.disabled = not GameState.is_host()
-	ex.pressed.connect(func() -> void: GameState.request("expedition"))
-	col.add_child(ex)
-	var go := _button("Open the store" if GameState.is_host() else "Waiting for host...", GOLD)
-	go.disabled = not GameState.is_host()
-	go.pressed.connect(func() -> void: GameState.request("continue"))
-	col.add_child(go)
-	_modal = p
-	add_child(p)
+	_modal = DawnScreen.new()  # full-screen night report and the way on (portal or store)
+	add_child(_modal)
 	modal_changed.emit(true)
 
 

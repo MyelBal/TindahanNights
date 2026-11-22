@@ -54,7 +54,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Fake e-wallet screenshots look obviously fake: scribbled, hand-drawn and hand-written. Done 2026-11-23 (ui/scribble_receipt.gd).
   - [x] (2026-11-23) Change-giving HUD (cash register): redesigned, bigger, animated, with an optional calculator beside it to type into; skipped entirely when the customer pays exact.
   - [x] (2026-11-23) Day-end (closing) summary: full-screen redesign with icons, few colors, clear layout, more useful details, the money highlighted and animated as it is spent (like the night HUD). Good HCI: what matters stands out.
-- [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
+- [x] **USER REQUEST 2026-11-22 #5:** (all three done)
   - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
   - [x] (2026-11-23) Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
   - [x] (2026-11-23) More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store. Done 2026-11-23: a 4th lane (south, up from the rice fields to the store front) from night 3 and in endless nights. Neighbor houses done 2026-11-23 (HouseRules). Branches live in the forest, not the mainland, so they are not raided.
@@ -65,7 +65,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
   - [x] Creature attack animations (wind-up, lunge, swipe, recoil).
   - [x] (first pass) Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
-  - [ ] General gameplay polish pass. Done so far: settings toggles with icons. Next ideas: creatures stuck on houses (H2 navigation), day-1 economy too rich (Store polish).
+  - [ ] General gameplay polish pass. Done so far: settings toggles with icons; dawn report full-screen (DawnScreen); navigation checked (0 stuck events in a towerless night 3 with raids, STUCK log line under --log). Next ideas: creatures stuck on houses (H2 navigation), day-1 economy too rich (Store polish).
 - [ ] **USER REQUEST 2026-11-22 #3:**
   - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
   - [x] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
@@ -232,6 +232,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Dawn is a full-screen DawnScreen like the closing summary (survived/wrecked headline, wallet, the night as a receipt with creature chips, bounty, fines, store and house repairs, the night's total counting, two choice cards: portal or open the store). Fixed: the closing summary crashed from day 2 on (log.staff_left is an Array of names, not a count). Zombies print STUCK lines under --log; a towerless night 3 had none.
 - 2026-11-23: Tier interiors (StoreInterior._tier_interior): tiled floors per tier, wall brand stripe, Dale pallets and banner, Osev POS, aisle signs and baskets, Sebin Evelyn coolers. Summary test flags --summary-tab= and --summary-buy (Armory tab checked; a purchase updates the wallet).
 - 2026-11-23: Closing-time summary is a full-screen SummaryScreen: today's results as a receipt with icons (sales, tips, mistakes, fakes, utang, branch income), earnings counting up in gold, chips (served, angry, fakes caught), reputation stars; a big gold wallet top right that counts and drops "-₱" on every purchase; shop in tabs of cards (Restock, Store & staff, Armory, Garage) with disabled buttons saying what is missing; tonight's lanes and store HP; one main action bottom right. Minimap hidden while it is open.
 - 2026-11-23: Cash register redesign: centered pop-in panel with TOTAL / THEY PAID (bills shown) / YOUR CHANGE tiles (live, pops on each piece), a two-row drawer of bigger coins and bills, a counter where pieces land, Undo / Clear / big Give change; a Calculator beside it (CalcRules, tested; click or type, "Count it out" fills the drawer). Exact cash skips the register entirely (StoreRules.handover returns "exact"; staff and sims handle it). `--cash` test flag. 185 tests.
@@ -320,6 +321,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- Screens that use GameState (SummaryScreen, DawnScreen) cannot load in the headless test runner (no autoloads); cover them with a real launch on day 2+ (--day=N) instead.
 - First-person `--look-yaw`: about -120 faces the right side door (+x), 115 faces the front-left corner, -65 faces the back-right; yaw grows counter-clockwise seen from above.
 - A Control added under a CanvasLayer needs `set_anchors_and_offsets_preset(PRESET_FULL_RECT)`; `set_anchors_preset` alone left it at size 0 (no backdrop, content sized to fit). UiKit.paint resets content margins, so re-apply the icon margin after repainting an icon button.
 - A new `class_name` script needs `--headless --import` before a game launch, or world.gd fails to compile and the game hangs past --quit-at. Wrap test launches in `timeout 60`.

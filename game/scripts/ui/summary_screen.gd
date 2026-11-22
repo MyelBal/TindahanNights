@@ -130,6 +130,7 @@ func _today_card() -> Control:
 	var lg: Dictionary = s.log
 	var p := PanelContainer.new()
 	p.custom_minimum_size = Vector2(520, 0)
+	p.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	p.add_theme_stylebox_override("panel", _box(CARD, Color(CREAM, 0.08), 1, 18, 26))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -183,8 +184,9 @@ func _today_card() -> Control:
 	rr.add_child(_rep_label)
 	v.add_child(rr)
 	var notes: Array = []
-	if int(lg.get("staff_left", 0)) > 0:
-		notes.append("Staff wages could not be paid: someone quit.")
+	for who in lg.get("staff_left", []):  # StaffRules.pay_wages: staff who quit (unpaid)
+		var info: Dictionary = StaffRules.STAFF.get(str(who), {})
+		notes.append("%s quit: there was no money for wages this morning." % info.get("name", str(who)))
 	for n in lg.get("new_suki", []):
 		notes.append("%s is now your suki!" % n)
 	for n in notes:
@@ -420,6 +422,15 @@ func _bottom_bar() -> Control:
 # ------------------------------------------------------------------ helpers
 
 func _l(text: String, px: int, color: Color, wrap := false) -> Label:
+	return text_label(text, px, color, wrap)
+
+
+func _box(bg: Color, border: Color, bw: int, radius: int, margin: int) -> StyleBoxFlat:
+	return style_box(bg, border, bw, radius, margin)
+
+
+## Shared with DawnScreen: a plain label and a rounded box in the screens' style.
+static func text_label(text: String, px: int, color: Color, wrap := false) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", px)
@@ -429,7 +440,7 @@ func _l(text: String, px: int, color: Color, wrap := false) -> Label:
 	return l
 
 
-func _box(bg: Color, border: Color, bw: int, radius: int, margin: int) -> StyleBoxFlat:
+static func style_box(bg: Color, border: Color, bw: int, radius: int, margin: int) -> StyleBoxFlat:
 	var b := StyleBoxFlat.new()
 	b.bg_color = bg
 	b.border_color = border

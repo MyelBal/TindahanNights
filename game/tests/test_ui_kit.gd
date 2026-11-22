@@ -75,3 +75,4 @@ func test_settings_toggle_has_icon_and_cream_text() -> void:
 	assert_eq(hits, [false], "callback gets the new state")
 	row.free()
 	pm.free()
+

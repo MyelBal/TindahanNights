@@ -135,7 +135,7 @@ func _ready() -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(open)
 		if _minimap:  # the full-screen summary owns the screen; other panels leave the minimap be
-			_minimap.visible = not (open and _store_ui.has_modal() and str(_store_ui.get("_modal_kind")).begins_with("summary"))
+			_minimap.visible = not (open and _store_ui.has_modal() and str(_store_ui.get("_modal_kind")).begins_with("summary") or str(_store_ui.get("_modal_kind")) == "dawn")
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()

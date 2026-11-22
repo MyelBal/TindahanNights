@@ -268,6 +268,9 @@ func _steer_point(target: Vector3, delta: float) -> Vector3:
 			_unstick_t = 0.7
 			_unstick_side = -_unstick_side
 			_repath_t = 0.0
+			if OS.get_cmdline_user_args().has("--log"):
+				print("STUCK %s at (%.1f, %.1f) goal (%.1f, %.1f) leg=%s" % [type, global_position.x, global_position.z,
+					target.x, target.z, "store" if path.is_empty() or _wp >= path.size() else "lane"])
 	else:
 		_stuck_t = maxf(0.0, _stuck_t - delta)
 	if flyer:
