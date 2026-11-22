@@ -169,6 +169,8 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		c.pay = "cash"
 		c.paid = cash_tendered(total, rng)
 	c.suki = CustomerTalk.is_suki(s, c.name) and not c.get("disguised", false)
+	c.patience = float(c.patience) * PetRules.patience_mult(s)
+	c.max_patience = c.patience
 	if c.suki:
 		c.patience = float(c.patience) * CustomerTalk.SUKI_PATIENCE
 		c.max_patience = c.patience

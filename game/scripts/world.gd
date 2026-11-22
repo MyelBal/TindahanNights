@@ -843,6 +843,8 @@ func _input(event: InputEvent) -> void:
 		elif _build_mode and event.keycode >= KEY_1 and event.keycode <= KEY_4:
 			_hotbar_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_X and not _fps_on and VehicleRules.best(GameState.s) != "":
+			GameState.request("ride")
 		elif event.keycode == KEY_CTRL and not _build_mode and not _fps_on and is_instance_valid(_me):
 			_me.toggle_lock()
 		elif event.keycode == KEY_TAB and is_instance_valid(_me) and _me.lock_target != null:
@@ -1215,6 +1217,22 @@ func _run_test_flags() -> void:
 				var en := get_node_or_null("Enemies")
 				if en and en.get_child_count() > 0:
 					_me.lock_target = en.get_child(0))
+	get_tree().create_timer(1.5).timeout.connect(func() -> void:
+		if _args.has("all-bp"):
+			GameState.s.blueprints = {}
+			for id in LootRules.BLUEPRINTS:
+				GameState.s.blueprints[id] = true
+			GameState.s.materials = {"scrap": 20, "moonstone": 2, "diwata_tear": 2}
+			if not GameState.s.has("memories"):
+				GameState.s.memories = []
+			if not GameState.s.memories.has(1):
+				GameState.s.memories.append(1)
+			GameState.touch()
+		if _args.has("ride"):
+			GameState.s.vehicles = {str(_args["ride"]): true}
+			GameState.s.riding = {"1": true}
+			GameState.touch()
+		pass)
 	if _args.has("pat-at"):
 		get_tree().create_timer(float(_args["pat-at"])).timeout.connect(func() -> void:
 			for p2 in _players.get_children():

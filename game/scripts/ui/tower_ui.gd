@@ -136,7 +136,11 @@ func _tower_panel() -> void:
 				TowerModels.evolve_color(t.type, b_id).lerp(CREAM, 0.35) if ok else Color("7a6f68"))
 			b.custom_minimum_size = Vector2(0, 58)
 			b.tooltip_text = TowerRules.blurb(t.type, b_id)
-			b.disabled = not ok
+			var need_bp: bool = b_id == "b" and not LootRules.has_bp(GameState.s, LootRules.BRANCH_BP[t.type])
+			if need_bp:
+				b.text = "%s\nNeeds its blueprint (chests)" % nm
+				UiKit.paint(b, Color("5a4f63"), 16)
+			b.disabled = not ok or need_bp
 			b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad, b_id]))
 			col.add_child(b)
 			col.add_child(_text(TowerRules.blurb(t.type, b_id), 13, CREAM.darkened(0.15), true))

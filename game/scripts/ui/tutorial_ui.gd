@@ -71,7 +71,7 @@ const PAGES := [
 		+ "Cannons cannot hit flying creatures, so mix your towers."],
 	["Fighting the creatures", "creatures",
 		"[b]Left click[/b] shoots.   {R} reloads.   {1} - {4} switch guns.\n"
-		+ "{V} walis sweep (knocks back).   {Shift} dash.   {H} heal pulse (heals your partner too).\n\n"
+		+ "{Ctrl} locks on to the creature under your cursor ({Tab} for the next).   {V} walis sweep (knocks back).   {Shift} dash.   {H} heal pulse (heals your partner too).\n\n"
 		+ "[b]Aswang[/b] walk, [b]Tiyanak[/b] run, [b]Kapre[/b] hit hard, the [b]Manananggal[/b] flies straight over the houses. Bosses wear crowns and have a health bar at the top.\n\n"
 		+ "If you go down, your partner holds {F} next to you to revive you. Keep the store's hearts above zero until dawn!"],
 	["Dawn and the expedition", "expedition",

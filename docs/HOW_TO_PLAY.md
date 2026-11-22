@@ -11,7 +11,7 @@ Run `export/TindahanNights.exe`. New here? Click **How to play** on the title sc
    - **Suki:** a customer you serve happily on 3 different days becomes your suki (regular): they wait longer, tip more and get a heart tag.
    - **Utang:** write it in the listahan (counts as a loss today) or say no (reputation drops).
    - **Restock:** carry boxes from the BODEGA to the shelves. The fridge opens with a click.
-   - **Pets:** click Muning (cat), Bantay (dog) and Sisiw (chick) to pet them. Three pets a day grows their bond, and their perks grow with it.
+   - **Pets:** Queenchie and Queenie (her two shih tzus) arrive on day 2, then Muning (cat) and Sisiw (chick). Walk up close and click to pet them. Three pets a day grows their bond, and their perks grow with it.
 2. **Closing time: Results.**
    - Buy stock boxes and upgrade the store tier: Dale, then Osev, then Sebin Evelyn.
    - Hire Ate Lorna (tindera) and Kuya Ramon (restocker).
@@ -45,6 +45,9 @@ Run `export/TindahanNights.exe`. New here? Click **How to play** on the title sc
 | N | Start the night early (host) |
 | Q / E, right-drag (or middle-drag), wheel | Rotate, tilt, zoom the camera |
 | M | Map (or click the minimap) |
+| Ctrl / Tab | Lock on to the creature nearest the cursor / next target |
+| X | Ride your bike or vehicle (outside) |
+| G | Store shutter (keeps a disguised aswang out) |
 | Esc | Pause and settings |
 | F2 / F3 | FPS counter / quality |
 

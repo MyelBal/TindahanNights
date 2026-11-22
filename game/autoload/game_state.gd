@@ -147,7 +147,12 @@ func _request(action: String, args: Array) -> void:
 		"build":
 			r = {"result": TowerRules.build(s, int(args[0]), args[1]), "pad": int(args[0]), "type": args[1]}
 		"upgrade":
-			r = {"result": TowerRules.upgrade(s, int(args[0]), str(args[1]) if args.size() > 1 else "a"), "pad": int(args[0])}
+			var tw0: Dictionary = s.towers.get(str(args[0]), {})
+			var br := str(args[1]) if args.size() > 1 else "a"
+			if br == "b" and not tw0.is_empty() and int(tw0.level) == 2 and not LootRules.has_bp(s, LootRules.BRANCH_BP[tw0.type]):
+				r = {"result": "blueprint", "pad": int(args[0])}
+			else:
+				r = {"result": TowerRules.upgrade(s, int(args[0]), br), "pad": int(args[0])}
 			var tw: Dictionary = s.towers.get(str(args[0]), {})
 			if not tw.is_empty():
 				r["name"] = TowerRules.display_name(tw.type, int(tw.level), TowerRules.branch_of(tw))
@@ -163,6 +168,15 @@ func _request(action: String, args: Array) -> void:
 				_emit("expedition_start", {"seed": s.expedition.seed})
 		"chest":
 			r = {"coins": ExpeditionRules.open_chest(s, int(args[0]), int(args[1]))} if s.phase == "expedition" else {"coins": 0}
+			if int(r.coins) > 0:
+				r["drop"] = LootRules.chest_drop(s, Vector2(int(args[0]), int(args[1])).length(), _rng)
+		"vehicle_buy":
+			r = {"result": VehicleRules.buy(s, str(args[0])), "id": str(args[0])}
+		"ride":
+			if not s.has("riding"):
+				s.riding = {}
+			s.riding[str(peer)] = not bool(s.riding.get(str(peer), false)) and VehicleRules.best(s) != ""
+			r = {"riding": s.riding[str(peer)]}
 		"buy_lot":
 			r = {"result": "bad"}
 			if s.phase == "expedition":
@@ -184,7 +198,10 @@ func _request(action: String, args: Array) -> void:
 		"tier_up":
 			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name}
 		"gun_buy":
-			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
+			if args[0] == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
+				r = {"result": "blueprint", "gun": args[0]}
+			else:
+				r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
 		"armor_up":
 			r = {"result": GunRules.armor_up(s), "tier": int(s.get("armor", 0))}
 		"gun_up":

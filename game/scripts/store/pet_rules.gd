@@ -3,12 +3,14 @@ extends RefCounted
 ## Store pets. They show up on their day, live in the store, and grow a bond (0-5) when petted
 ## three times in a day. Each pet's perk scales with its bond.
 
-const ORDER := ["cat", "dog", "chick"]
+const ORDER := ["queenchie", "dog", "cat", "chick"]
 const MAX_BOND := 5
 const PETS_PER_DAY := 3
 const PETS := {
-	"cat": {"name": "Muning", "kind": "Cat", "unlock_day": 2, "perk": "Lucky tips: +₱1 on every tip per bond level"},
-	"dog": {"name": "Bantay", "kind": "Dog", "unlock_day": 3, "perk": "Night guard: slows creatures at the store walls"},
+	# Her real shih tzus: Queenchie (the light one) and Queenie (the dark one).
+	"queenchie": {"name": "Queenchie", "kind": "Shih tzu", "unlock_day": 2, "perk": "Sweet greeter: customers wait longer (+5% patience per bond level)"},
+	"dog": {"name": "Queenie", "kind": "Shih tzu", "unlock_day": 2, "perk": "Night guard: barks to freeze creatures and slows them at the store walls"},
+	"cat": {"name": "Muning", "kind": "Cat", "unlock_day": 3, "perk": "Lucky tips: +₱1 on every tip per bond level"},
 	"chick": {"name": "Sisiw", "kind": "Chick", "unlock_day": 4, "perk": "Lucky charm: +5% kill bounty per bond level"},
 }
 
@@ -43,6 +45,10 @@ static func pet(s: Dictionary, pid: String) -> String:
 
 static func bond(s: Dictionary, pid: String) -> int:
 	return int(s.get("pets", {}).get(pid, {"bond": 0}).bond)
+
+
+static func patience_mult(s: Dictionary) -> float:
+	return 1.0 + 0.05 * bond(s, "queenchie")
 
 
 static func tip_bonus(s: Dictionary) -> int:

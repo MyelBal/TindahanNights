@@ -7,17 +7,22 @@ extends RefCounted
 const V := 0.0625
 
 const LOOKS := {
+	# Him: short black hair with a fringe and faded sides, warm morena skin, a mole by the lip,
+	# navy button-up shirt, dark pants.
 	"him": {
-		"skin": Color("e2a982"), "shirt": Color("2f7fb8"), "trim": Color("e9eef2"), "pants": Color("2d3a55"),
-		"shoes": Color("2b2b30"), "sole": Color("e8e2d6"), "hair": Color("1d1712"), "eyes": Color("2a1d17"),
-		"blush": Color("e89a86"), "gun": Color("3a3f4b"), "accent": Color("59c3ff"),
-		"long_hair": false, "bow": false, "skirt": false,
+		"skin": Color("c98d64"), "shirt": Color("1f2a4a"), "trim": Color("e9eef2"), "pants": Color("26272e"),
+		"shoes": Color("2b2b30"), "sole": Color("e8e2d6"), "hair": Color("120e0d"), "eyes": Color("1d1410"),
+		"blush": Color("c27a5c"), "gun": Color("3a3f4b"), "accent": Color("59c3ff"),
+		"long_hair": false, "bow": false, "skirt": false, "buttons": true, "fade": true, "mole": true,
 	},
+	# Her: long straight black hair with soft bangs and a small pearl clip, morena skin, a white polo with
+	# red, green and blue stripes and an orange collar.
 	"her": {
-		"skin": Color("f0c4a4"), "shirt": Color("ff86b0"), "trim": Color("fff4f8"), "pants": Color("f4ead9"),
-		"shoes": Color("8c3b56"), "sole": Color("fff4f8"), "hair": Color("2c1b14"), "eyes": Color("2a1d17"),
-		"blush": Color("ff8fa3"), "gun": Color("f3e9f0"), "accent": Color("ff5c93"),
-		"long_hair": true, "bow": true, "skirt": true,
+		"skin": Color("d49d74"), "shirt": Color("f4f1ea"), "trim": Color("f26a1b"), "pants": Color("2f3442"),
+		"shoes": Color("8c3b56"), "sole": Color("fff4f8"), "hair": Color("16100e"), "eyes": Color("1d1410"),
+		"blush": Color("e08a78"), "gun": Color("f3e9f0"), "accent": Color("ff5c93"),
+		"long_hair": true, "bow": false, "clip": true, "skirt": false,
+		"stripes": [Color("d8352f"), Color("2f9a52"), Color("4f7fd0")],
 	},
 }
 
@@ -110,10 +115,28 @@ static func _torso(l: Dictionary) -> VoxelMesher:
 		_fill(m, Vector3i(-2, 7, 3), Vector3i(1, 8, 3), l.trim)  # collar
 		m.add(Vector3i(0, 5, 3), l.accent)  # heart button
 		m.add(Vector3i(-1, 5, 3), l.accent)
+	elif l.has("stripes"):
+		# Striped polo: thin colored stripes every other row, orange collar and button placket.
+		var st: Array = l.stripes
+		for y in range(1, 8):
+			if y % 2 == 0:
+				var c: Color = st[(y / 2) % st.size()]
+				_fill(m, Vector3i(-5, y, -3), Vector3i(4, y, 2), c)
+		_fill(m, Vector3i(-5, 0, -3), Vector3i(4, 0, 2), l.pants)
+		_fill(m, Vector3i(-3, 8, 3), Vector3i(2, 8, 3), l.trim)       # collar
+		_fill(m, Vector3i(-3, 7, 3), Vector3i(-2, 7, 3), l.trim)
+		_fill(m, Vector3i(1, 7, 3), Vector3i(2, 7, 3), l.trim)
+		m.add(Vector3i(0, 5, 3), Color("f4f4f4"))
+		m.add(Vector3i(0, 3, 3), Color("f4f4f4"))
 	else:
 		_fill(m, Vector3i(-5, 0, -3), Vector3i(4, 1, 2), l.pants)  # belt line
 		m.add(Vector3i(0, 1, 3), Color("c9a24a"))  # buckle
-		_fill(m, Vector3i(-5, 5, 2), Vector3i(4, 5, 2), l.trim)  # chest stripe
+		if l.get("buttons", false):
+			_fill(m, Vector3i(-2, 8, 3), Vector3i(1, 8, 3), Color(l.shirt).lightened(0.15))  # collar
+			for y in [6, 4, 2]:
+				m.add(Vector3i(0, y, 3), l.trim)  # buttons
+		else:
+			_fill(m, Vector3i(-5, 5, 2), Vector3i(4, 5, 2), l.trim)  # chest stripe
 	return m
 
 
@@ -146,6 +169,8 @@ static func _head(l: Dictionary) -> VoxelMesher:
 		m.add(Vector3i(ex, 5, 5), Color("ffffff"))
 	m.add(Vector3i(-5, 2, 5), l.blush)
 	m.add(Vector3i(4, 2, 5), l.blush)
+	if l.get("mole", false):
+		m.add(Vector3i(-2, 3, 5), Color("3a2418"))  # the little mole above his lip
 	var lip := Color("b5534f")
 	for c in [Vector3i(-2, 2, 5), Vector3i(-1, 1, 5), Vector3i(0, 1, 5), Vector3i(1, 2, 5)]:
 		m.add(c, lip)  # smile
@@ -172,11 +197,22 @@ static func _head(l: Dictionary) -> VoxelMesher:
 			if posmod(x, 3) == 0:
 				for y in range(-6, 10):
 					m.add(Vector3i(x, y, -6), hl)  # strand highlights
+	elif l.get("fade", false):
+		# Faded sides: the lower side hair turns to a short dark fade, a soft fringe on top.
+		for z in range(-5, 6):
+			for y in range(4, 7):
+				m.add(Vector3i(-7, y, z), Color(hair).lerp(l.skin, 0.45))
+				m.add(Vector3i(6, y, z), Color(hair).lerp(l.skin, 0.45))
+		for x in range(-6, 6):
+			m.add(Vector3i(x, 12, -1 + (x % 2)), hair)  # volume on top
 	else:
 		for x in range(-6, 6, 3):
 			m.add(Vector3i(x, 12, 0), hair)  # spikes
 			m.add(Vector3i(x + 1, 12, -2), hair)
 			m.add(Vector3i(x, 12, -4), hair)
+	if l.get("clip", false):
+		m.add(Vector3i(4, 9, 6), Color("fbf6ec"))  # little pearl hair clip
+		m.add(Vector3i(5, 9, 6), Color("fbf6ec"))
 	if l.bow:
 		var bow := Color("ff3d7f")
 		_fill(m, Vector3i(2, 11, -1), Vector3i(3, 13, -1), bow)

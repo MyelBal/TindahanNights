@@ -436,7 +436,9 @@ func _local_control(delta: float) -> void:
 		input = _rig().to_world(input)
 	# Hold Shift to sprint (tapping it still dashes).
 	sprinting = not bot and not locked and Input.is_action_pressed("dash") and input.length() > 0.1
-	var v := PlayerMotion.compute_velocity(input, SPEED * (PlayerMotion.SPRINT_MULT if sprinting else 1.0))
+	var ride := _ride_id()
+	_show_vehicle(ride)
+	var v := PlayerMotion.compute_velocity(input, SPEED * VehicleRules.speed(ride) * (PlayerMotion.SPRINT_MULT if sprinting and ride == "" else 1.0))
 	velocity.x = v.x
 	velocity.z = v.z
 	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
@@ -527,6 +529,31 @@ func _rebuild_model() -> void:
 	_refresh_gun()
 	_model.visible = not (fps and is_multiplayer_authority())
 	_model.rotation.y = aim_yaw
+
+
+var _vehicle_node: Node3D
+var _vehicle_shown := ""
+
+
+## The vehicle this player is riding ("" for none): set by X, only outside the store.
+func _ride_id() -> String:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs == null or fps or not bool(gs.s.get("riding", {}).get(name, false)):
+		return ""
+	return VehicleRules.best(gs.s)
+
+
+func _show_vehicle(id: String) -> void:
+	if id == _vehicle_shown:
+		return
+	_vehicle_shown = id
+	if _vehicle_node:
+		_vehicle_node.queue_free()
+		_vehicle_node = null
+	if id == "":
+		return
+	_vehicle_node = VehicleModels.build(id)
+	add_child(_vehicle_node)
 
 
 ## Swap the gun mesh in the hand to the equipped gun (every peer: `gun` is synced).

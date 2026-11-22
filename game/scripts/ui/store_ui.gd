@@ -394,6 +394,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Upgraded!", GREEN)
 					elif data.result == "money":
 						toast("Not enough money!", RED)
+					elif data.result == "blueprint":
+						toast("That evolution needs its blueprint. Find it in expedition chests.", RED)
 				"sell":
 					toast("Sold for ₱%d" % data.refund, GOLD)
 				"hire":
@@ -404,6 +406,20 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"chest":
 					if int(data.coins) > 0:
 						toast("Treasure! +₱%d" % data.coins, GOLD)
+					var drop: Dictionary = data.get("drop", {})
+					if drop.get("kind", "") != "":
+						var rc: Color = LootRules.COLORS.get(drop.rarity, CREAM)
+						toast("%s!  %s" % [String(drop.rarity).to_upper(), LootRules.item_name(drop.id)], rc)
+						if drop.kind == "blueprint":
+							toast("Unlocked: " + LootRules.BLUEPRINTS[drop.id].unlocks, rc)
+				"vehicle_buy":
+					match str(data.result):
+						"ok": toast("New ride: %s! Press X outside to ride." % VehicleRules.VEHICLES[data.id].name, GREEN)
+						"money": toast("Not enough money!", RED)
+						"materials": toast("You need more materials (chests).", RED)
+						"blueprint": toast("You need its blueprint first (chests).", RED)
+				"ride":
+					pass
 				"buy_lot":
 					match str(data.result):
 						"ok":
@@ -875,6 +891,39 @@ func _update_summary_shop() -> void:
 		b.pressed.connect(func() -> void: GameState.request("buy", [pid, 1]))
 		row.add_child(b)
 		_shop_box.add_child(row)
+	# Garage: the bike shop opens after the bike-lesson memory.
+	var gl := _label("Garage", 18, GOLD)
+	_shop_box.add_child(gl)
+	for vid in VehicleRules.ORDER:
+		var v: Dictionary = VehicleRules.VEHICLES[vid]
+		var why := VehicleRules.blocker(s, vid)
+		if why == "shop":
+			_shop_box.add_child(_label("Bike shop opens after a special memory...", 15, CREAM.darkened(0.3)))
+			break
+		var vrow := HBoxContainer.new()
+		vrow.add_theme_constant_override("separation", 10)
+		var mats := ""
+		for m in v.mats:
+			mats += "  %d %s" % [v.mats[m], LootRules.item_name(m)]
+		var vl := _label("%s  x%.2f speed%s" % [v.name, v.speed, mats], 15, CREAM if why != "blueprint" else CREAM.darkened(0.35))
+		vl.custom_minimum_size = Vector2(250, 0)
+		vrow.add_child(vl)
+		var vb: Button
+		match why:
+			"owned":
+				vb = _button("Owned", Color("cfc4b5"))
+				vb.disabled = true
+			"blueprint":
+				vb = _button("Needs blueprint", Color("5a4f63"))
+				vb.disabled = true
+			_:
+				vb = _button("Buy ₱%d" % v.cost, Color("9fd8ff"))
+				vb.disabled = why != ""
+				vb.pressed.connect(func() -> void: GameState.request("vehicle_buy", [vid]))
+		vb.custom_minimum_size = Vector2(150, 34)
+		vb.add_theme_font_size_override("font_size", 14)
+		vrow.add_child(vb)
+		_shop_box.add_child(vrow)
 	if _armory_box and is_instance_valid(_armory_box):
 		for c in _armory_box.get_children():
 			c.queue_free()
@@ -900,7 +949,10 @@ func _update_summary_shop() -> void:
 			l.custom_minimum_size = Vector2(250, 0)
 			row.add_child(l)
 			var b: Button
-			if not owned:
+			if not owned and g == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
+				b = _button("Needs blueprint", Color("5a4f63"))
+				b.disabled = true
+			elif not owned:
 				b = _button("Buy ₱%d" % GunRules.GUNS[g].cost, Color("e9d8a6"))
 				b.pressed.connect(func() -> void: GameState.request("gun_buy", [g]))
 			elif GunRules.upgrade_cost(g, lv) > 0:

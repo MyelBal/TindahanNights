@@ -1,0 +1,92 @@
+class_name LootRules
+extends RefCounted
+## Rarity drops from expedition chests: materials and blueprints. Blueprints unlock things: the second
+## evolution of each tower (branch B), the rifle, and vehicles. The further from the portal a chest is,
+## the better the odds of rare things. s.blueprints = {id: true}, s.materials = {id: count}.
+
+const RARITIES := ["common", "rare", "epic", "legendary", "mythical"]
+const COLORS := {"common": Color("d8d2c4"), "rare": Color("5fb0ff"), "epic": Color("c37bff"),
+	"legendary": Color("ffb84a"), "mythical": Color("ff5c8a")}
+## Base weights at the portal; distance shifts weight toward the rarer end.
+const WEIGHTS := [70.0, 22.0, 6.0, 1.7, 0.3]
+
+const BLUEPRINTS := {
+	"bp_rifle": {"name": "Rifle blueprint", "rarity": "rare", "unlocks": "Buy the Rifle in the Armory"},
+	"bp_bawang": {"name": "Bawang Ward blueprint", "rarity": "rare", "unlocks": "Asin Shrine evolves into Bawang Ward"},
+	"bp_sniper": {"name": "Sumpit Sniper blueprint", "rarity": "epic", "unlocks": "Turret evolves into Sumpit Sniper"},
+	"bp_babaylan": {"name": "Babaylan Flame blueprint", "rarity": "epic", "unlocks": "Albularyo evolves into Babaylan Flame"},
+	"bp_battery": {"name": "Lantaka Battery blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Lantaka Battery"},
+	"bp_motor": {"name": "Motorbike blueprint", "rarity": "epic", "unlocks": "Build the motorbike in the Garage"},
+	"bp_sportbike": {"name": "Sportbike blueprint", "rarity": "legendary", "unlocks": "Build the sportbike in the Garage"},
+	"bp_sportscar": {"name": "Sports car blueprint", "rarity": "mythical", "unlocks": "Build the sports car in the Garage"},
+}
+const MATERIALS := {
+	"scrap": {"name": "Scrap metal", "rarity": "common"},
+	"bamboo": {"name": "Bamboo", "rarity": "common"},
+	"anting": {"name": "Anting-anting charm", "rarity": "rare"},
+	"moonstone": {"name": "Moonstone", "rarity": "epic"},
+	"diwata_tear": {"name": "Diwata's tear", "rarity": "legendary"},
+}
+## Tower branch B forms and the blueprint each needs.
+const BRANCH_BP := {"turret": "bp_sniper", "wizard": "bp_babaylan", "cannon": "bp_battery", "salt": "bp_bawang"}
+
+
+## Rarity weights for a chest `dist` chunks from the portal.
+static func weights(dist: float) -> Array:
+	var k := clampf(dist / 8.0, 0.0, 3.0)
+	var out := []
+	for i in WEIGHTS.size():
+		out.append(float(WEIGHTS[i]) * pow(1.0 + k, float(i)) if i > 0 else float(WEIGHTS[i]) / (1.0 + k * 0.4))
+	return out
+
+
+static func roll_rarity(dist: float, roll: float) -> String:
+	var w := weights(dist)
+	var total := 0.0
+	for x in w:
+		total += float(x)
+	var t := roll * total
+	for i in w.size():
+		t -= float(w[i])
+		if t <= 0.0:
+			return RARITIES[i]
+	return RARITIES[RARITIES.size() - 1]
+
+
+## Host: a chest's extra drop. 35% of chests drop something; blueprints only if not owned yet.
+## Returns {kind: "blueprint"|"material"|"", id, rarity}.
+static func chest_drop(s: Dictionary, dist: float, rng: RandomNumberGenerator) -> Dictionary:
+	if rng.randf() > 0.35:
+		return {"kind": ""}
+	var rarity := roll_rarity(dist, rng.randf())
+	if not s.has("blueprints"):
+		s.blueprints = {}
+	if not s.has("materials"):
+		s.materials = {}
+	var bps := []
+	for id in BLUEPRINTS:
+		if BLUEPRINTS[id].rarity == rarity and not s.blueprints.has(id):
+			bps.append(id)
+	if not bps.is_empty() and rng.randf() < 0.6:
+		var id: String = bps[rng.randi() % bps.size()]
+		s.blueprints[id] = true
+		return {"kind": "blueprint", "id": id, "rarity": rarity}
+	var mats := []
+	for id in MATERIALS:
+		if MATERIALS[id].rarity == rarity:
+			mats.append(id)
+	if mats.is_empty():
+		mats = ["scrap"]
+	var mid: String = mats[rng.randi() % mats.size()]
+	s.materials[mid] = int(s.materials.get(mid, 0)) + 1
+	return {"kind": "material", "id": mid, "rarity": MATERIALS[mid].rarity}
+
+
+static func has_bp(s: Dictionary, id: String) -> bool:
+	return bool(s.get("blueprints", {}).get(id, false))
+
+
+static func item_name(id: String) -> String:
+	if BLUEPRINTS.has(id):
+		return BLUEPRINTS[id].name
+	return MATERIALS.get(id, {"name": id}).name

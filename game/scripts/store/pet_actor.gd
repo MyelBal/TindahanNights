@@ -62,7 +62,7 @@ func love() -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	if _tail:
-		_tail.rotation.z = sin(_t * (9.0 if pid == "dog" else 3.0)) * 0.5
+		_tail.rotation.z = sin(_t * (9.0 if pid in ["dog", "queenchie"] else 3.0)) * 0.5
 	if _hearts > 0.0:
 		_hearts -= delta
 		_heart.visible = true
@@ -71,7 +71,7 @@ func _process(delta: float) -> void:
 	else:
 		_heart.visible = false
 	if mode == "follow" and is_instance_valid(follow_target):
-		var side: Vector3 = {"cat": Vector3(-0.9, 0, -0.6), "dog": Vector3(0.9, 0, -0.6), "chick": Vector3(0, 0, -1.2)}.get(pid, Vector3.ZERO)
+		var side: Vector3 = {"cat": Vector3(-0.9, 0, -0.6), "dog": Vector3(0.9, 0, -0.6), "queenchie": Vector3(1.4, 0, 0.2), "chick": Vector3(0, 0, -1.2)}.get(pid, Vector3.ZERO)
 		var goal: Vector3 = follow_target.global_position + side
 		var d: Vector3 = goal - global_position
 		d.y = 0
@@ -91,7 +91,7 @@ func _process(delta: float) -> void:
 		_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
 		_wait = randf_range(1.5, 5.0)
 		return
-	var speed := 0.9 if pid == "dog" else (0.6 if pid == "cat" else 0.45)
+	var speed := 0.9 if pid in ["dog", "queenchie"] else (0.6 if pid == "cat" else 0.45)
 	position += to.normalized() * minf(to.length(), speed * delta)
 	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
@@ -161,24 +161,36 @@ static func _build(kind: String) -> Array:
 			_fill(m, Vector3i(-1, 5, 7), Vector3i(0, 5, 7), Color("f6efe2"))
 			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 6, 0), stripe)
 			tail.position = Vector3(0, 5, -4) * V
-		"dog":
-			var fur := Color("b07a46")
-			var light := Color("e6c89c")
-			_fill(m, Vector3i(-3, 3, -5), Vector3i(2, 7, 4), fur)
-			_fill(m, Vector3i(-2, 3, -4), Vector3i(1, 3, 3), light)
-			for p in [Vector3i(-3, 0, -5), Vector3i(2, 0, -5), Vector3i(-3, 0, 3), Vector3i(2, 0, 3)]:
-				_fill(m, p, p + Vector3i(0, 2, 0), fur)
-			_fill(m, Vector3i(-3, 6, 4), Vector3i(2, 11, 8), fur)
-			_fill(m, Vector3i(-2, 6, 9), Vector3i(1, 8, 11), light)
-			m.add(Vector3i(-1, 8, 12), Color("1f1712"))
-			m.add(Vector3i(0, 8, 12), Color("1f1712"))
-			m.add(Vector3i(-2, 10, 9), Color("1f1712"))
-			m.add(Vector3i(1, 10, 9), Color("1f1712"))
-			_fill(m, Vector3i(-4, 8, 5), Vector3i(-4, 11, 6), Color("8a5a32"))
-			_fill(m, Vector3i(3, 8, 5), Vector3i(3, 11, 6), Color("8a5a32"))
-			_fill(m, Vector3i(-3, 6, 4), Vector3i(2, 6, 4), Color("d8352f"))  # collar
-			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 4, 0), fur)
-			tail.position = Vector3(0, 7, -5) * V
+		"dog", "queenchie":
+			# Shih tzu: long fluffy coat, round flat face, big dark eyes, little tongue, heart headband,
+			# harness (Queenchie: light golden with a red harness; Queenie: dark charcoal with a lime one).
+			var light := kind == "queenchie"
+			var fur := Color("c9995c") if light else Color("3a332e")
+			var fur2 := Color("e3c08a") if light else Color("5a4e45")
+			var tips := Color("b3834a") if light else Color("2a2522")
+			var harness := Color("d8352f") if light else Color("c8e04a")
+			_fill(m, Vector3i(-3, 2, -4), Vector3i(2, 6, 3), fur)                 # body
+			for x in [-4, 3]:
+				_fill(m, Vector3i(x, 0, -4), Vector3i(x, 5, 3), tips)             # long coat drapes
+			for p in [Vector3i(-3, 0, -4), Vector3i(2, 0, -4), Vector3i(-3, 0, 2), Vector3i(2, 0, 2)]:
+				_fill(m, p, p + Vector3i(0, 1, 0), fur2)                          # paws peeking out
+			_fill(m, Vector3i(-3, 4, -1), Vector3i(2, 6, 1), harness)             # harness band
+			m.add(Vector3i(-1, 6, 3), harness)
+			_fill(m, Vector3i(-4, 5, 3), Vector3i(3, 11, 7), fur)                 # big fluffy head
+			_fill(m, Vector3i(-3, 6, 8), Vector3i(2, 9, 8), fur2)                 # flat face
+			for x in [-5, 4]:
+				_fill(m, Vector3i(x, 4, 4), Vector3i(x, 10, 6), tips)             # ears hanging long
+			m.add(Vector3i(-2, 9, 9), Color("120d0c"))                             # eyes
+			m.add(Vector3i(1, 9, 9), Color("120d0c"))
+			m.add(Vector3i(-2, 10, 9), Color("ffffff"))
+			_fill(m, Vector3i(-1, 7, 9), Vector3i(0, 8, 9), Color("120d0c"))      # nose
+			m.add(Vector3i(0, 6, 9), Color("ff7a8a"))                              # tongue
+			_fill(m, Vector3i(-3, 12, 5), Vector3i(-3, 13, 5), Color("d8352f"))   # heart headband
+			_fill(m, Vector3i(-4, 13, 5), Vector3i(-2, 14, 5), Color("ff3d4f"))
+			_fill(m, Vector3i(-3, 11, 5), Vector3i(2, 11, 5), Color("d8352f"))
+			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 3, 0), fur2)                  # plume tail
+			_fill(t, Vector3i(-1, 3, 0), Vector3i(1, 4, 1), fur2)
+			tail.position = Vector3(0, 6, -4) * V
 		_:
 			var y := Color("ffd84a")
 			_fill(m, Vector3i(-2, 1, -2), Vector3i(2, 5, 2), y)

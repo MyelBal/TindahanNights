@@ -13,7 +13,12 @@ const GOLD := Color("ffd166")
 const CREAM := Color("fff4d6")
 const ROSE := Color("ff7aa8")
 const ENEMY := Color("ff4d4d")
-const LANE := Color("8a6b4a")
+const LANE := Color("9c7a4e")
+const GRASS := Color("5f9a3e")
+## Darker and lighter grass patches and trees at fixed world spots (so they scroll with the map).
+const PATCHES := [[-12, -18, 4.0, 0], [8, -20, 5.0, 1], [-18, 2, 6.0, 0], [16, 4, 5.0, 1], [-6, 14, 5.5, 1],
+	[12, 16, 4.5, 0], [-20, -10, 3.5, 1], [20, -12, 4.0, 0], [0, 20, 4.0, 0], [-14, 18, 3.0, 1]]
+const TREES := [[-15, -15], [12, -17], [-19, 8], [18, 10], [-3, 17], [14, 18], [-21, -4], [21, -3], [6, 21], [-10, 21]]
 const LANE_MINI := Color("9c7a4e")
 const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff")}
 const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
@@ -84,15 +89,16 @@ func _draw() -> void:
 		if bool(get_tree().root.get_node("Game").get("minimap_rotate")) or world.get_meta("map_rotate", false):
 			_turn = _heading_turn()
 		scale = radius_px / meters
-		# Parchment map in a thin double ring (reference style).
+		# Grass map in a thin double ring: green ground with mottled patches, like the town from above.
 		draw_circle(_center(), radius_px + 7.0, Color(Ornate.INK, 0.9))
-		draw_circle(_center(), radius_px, Color("d9c99c"))
-		draw_circle(_center(), radius_px * 0.62, Color("cfbf90", 0.35))
+		draw_circle(_center(), radius_px, GRASS)
+		_grass_patches(origin, scale, radius_px - 2.0)
 	else:
 		scale = minf(size.x, size.y) * 0.46 / WORLD_HALF
 		draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM, 0.95))
 		var side := WORLD_HALF * 2.0 * scale
-		draw_rect(Rect2(_center() - Vector2(side, side) * 0.5, Vector2(side, side)), Color("1f2b1f"))
+		draw_rect(Rect2(_center() - Vector2(side, side) * 0.5, Vector2(side, side)), GRASS)
+		_grass_patches(origin, scale, -1.0)
 	var lim := radius_px - 4.0
 	var inside := func(pt: Vector2) -> bool:
 		return not mini or pt.distance_to(_center()) <= lim
@@ -206,3 +212,28 @@ func _legend() -> void:
 			_: draw_circle(Vector2(35, y - 6), 5, row[1])
 		draw_string(f, Vector2(56, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, CREAM)
 	draw_string(f, Vector2(24, size.y - 24), "[M] or click to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(CREAM, 0.6))
+
+
+func _grass_patches(origin: Vector3, scale: float, clip: float) -> void:
+	for pt in PATCHES:
+		var c := _to_px(Vector3(pt[0], 0, pt[1]), origin, scale)
+		if clip > 0.0 and c.distance_to(_center()) > clip - float(pt[2]) * scale * 0.5:
+			continue
+		if clip < 0.0 and not _in_square(c, float(pt[2]) * scale):
+			continue
+		draw_circle(c, float(pt[2]) * scale, Color("4e8a33") if int(pt[3]) == 0 else Color("74ad4a"))
+	for t in TREES:
+		var c2 := _to_px(Vector3(t[0], 0, t[1]), origin, scale)
+		if clip > 0.0 and c2.distance_to(_center()) > clip - 6.0:
+			continue
+		if clip < 0.0 and not _in_square(c2, 1.5 * scale):
+			continue
+		draw_circle(c2 + Vector2(1.5, 1.5), 1.6 * scale, Color(0, 0, 0, 0.18))
+		draw_circle(c2, 1.5 * scale, Color("2f6b2a"))
+		draw_circle(c2 + Vector2(-0.4, -0.4) * scale, 0.7 * scale, Color("4f8f3a"))
+
+
+func _in_square(p: Vector2, r: float) -> bool:
+	var half := WORLD_HALF * minf(size.x, size.y) * 0.46 / WORLD_HALF
+	var d := (p - _center()).abs()
+	return d.x + r <= half and d.y + r <= half
