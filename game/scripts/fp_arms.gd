@@ -62,6 +62,21 @@ func reach(target := Vector3.INF) -> void:
 	tw.tween_property(_r, "position", REST_R, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 
+## Petting: the right hand reaches to the head and strokes it three times.
+func stroke(target: Vector3) -> void:
+	if _l == null or _carry != "":
+		return
+	var cam := get_parent() as Node3D
+	var p := (cam.global_transform.affine_inverse() * target) if cam else Vector3(0, -0.1, -0.6)
+	p = p.limit_length(0.7)
+	var tw := create_tween()
+	tw.tween_property(_r, "position", p + Vector3(0.05, 0.02, 0.1), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	for i in 3:
+		tw.tween_property(_r, "position", p + Vector3(-0.07, -0.01, 0.1), 0.17)
+		tw.tween_property(_r, "position", p + Vector3(0.07, 0.01, 0.1), 0.17)
+	tw.tween_property(_r, "position", REST_R, 0.25)
+
+
 ## Show (pid) or put away ("") the carried box. `into_shelf` plays the push-and-vanish restock move.
 func set_carry(pid: String, into_shelf := false) -> void:
 	if _l == null or pid == _carry:

@@ -120,6 +120,7 @@ func _ready() -> void:
 	_store = StoreInterior.new()
 	add_child(_store)
 	_store_ui = StoreUI.new()
+	_store_ui.name = "StoreUI"
 	add_child(_store_ui)
 	_store_ui.mode_pressed.connect(func() -> void: set_build_mode(not _build_mode))
 	_store_ui.combat.slot_pressed.connect(_hotbar_slot)
@@ -730,7 +731,7 @@ func _blend_to(cam: Camera3D) -> void:
 ## Called by the local player when clicking something in the store.
 func store_interact(kind: String, pid: String) -> void:
 	var s := GameState.s
-	if is_instance_valid(_me) and _me.fp_arms and kind in ["shelf", "crate", "tray", "window", "fridge", "pet"]:
+	if is_instance_valid(_me) and _me.fp_arms and kind in ["shelf", "crate", "tray", "window", "fridge"]:
 		_me.fp_arms.reach(_me.hover_point)
 	var carrying: String = s.carrying.get(str(Net.my_id()), "")
 	match kind:
@@ -750,8 +751,18 @@ func store_interact(kind: String, pid: String) -> void:
 		"fridge":
 			_store.toggle_fridge()
 		"pet":
+			var pet: Node3D = _store._pets.get(pid)
+			if pet and not ReactionRules.in_reach(_me.global_position, pet.global_position):
+				_store_ui.toast("Get closer to pet %s." % PetRules.PETS[pid].name, Color("fff4d6"))
+				return
+			if pet and _me.fp_arms:
+				_me.fp_arms.stroke(pet.global_position + Vector3(0, 0.45, 0))
 			_store.pet_love(pid)
 			GameState.request("pet", [pid])
+		"partner":
+			var other := _players.get_node_or_null(pid) as Node3D
+			if other and _me.pat(other) == "far":
+				_store_ui.toast("Get closer to pat your partner.", Color("fff4d6"))
 
 
 ## Tell the voxel shader where players are on screen so trees/roofs that actually hide them fade away.
@@ -1190,6 +1201,14 @@ func _parse_args() -> void:
 
 
 func _run_test_flags() -> void:
+	if _args.has("pat-at"):
+		get_tree().create_timer(float(_args["pat-at"])).timeout.connect(func() -> void:
+			for p2 in _players.get_children():
+				if p2 != _me:
+					_me.teleport(p2.global_position + Vector3(1.55, 0, 0))
+					_me._look_yaw = PI * 0.5
+					_me._look_pitch = 0.05
+					_me.pat(p2))
 	if _args.has("zoom") or _args.has("yaw") or _args.has("pitch"):
 		_rig.set_view(float(_args.get("yaw", "0")), float(_args.get("pitch", "52")), float(_args.get("zoom", "23")))
 	if _args.has("fastday"):

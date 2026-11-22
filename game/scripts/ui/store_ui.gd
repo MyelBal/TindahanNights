@@ -208,6 +208,8 @@ func set_hover(kind: String, pid: String) -> void:
 			var b := BranchRules.find(s, pid)
 			var c := BranchRules.upgrade_cost(int(b.get("level", 3)))
 			_prompt.text = ("%s   [F] Upgrade to level %d  ₱%d  (₱%d/day)" % [b.name, int(b.level) + 1, c, BranchRules.income(int(b.level) + 1)]) if c > 0 else "%s   Fully upgraded   ₱%d/day" % [b.get("name", "Branch"), BranchRules.income(3)]
+		"partner":
+			_prompt.text = "[Click] Pat your partner's head ♥"
 		"pet":
 			var info: Dictionary = PetRules.PETS[pid]
 			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [info.name, PetRules.bond(s, pid), int(s.pets[pid].today)]

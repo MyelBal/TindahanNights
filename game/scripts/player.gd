@@ -57,6 +57,12 @@ var build_mode := false
 var fps_cam: Camera3D
 var fp_arms: FPArms
 var hover_point := Vector3.INF
+var _pat_target: StaticBody3D
+var _react: Label3D
+var _react_t := 0.0
+var _react_mood := ""
+var _pats: Array[float] = []
+var _still_t := 0.0
 var hovered_kind := ""
 var hovered_pid := ""
 var revive_progress := 0.0  # 0..1 while holding F next to a downed partner
@@ -92,6 +98,30 @@ func _ready() -> void:
 	fps_cam.near = 0.05
 	fps_cam.position = Vector3(0, EYE_HEIGHT, 0)
 	add_child(fps_cam)
+	# Clickable head for your partner (pats). Not on layer 1, so it blocks nothing.
+	_pat_target = StaticBody3D.new()
+	_pat_target.collision_layer = INTERACT_LAYER
+	_pat_target.collision_mask = 0
+	_pat_target.set_meta("kind", "partner")
+	_pat_target.set_meta("pid", name)
+	var pcs := CollisionShape3D.new()
+	var pbs := BoxShape3D.new()
+	pbs.size = Vector3(0.7, 1.9, 0.7)
+	pcs.shape = pbs
+	pcs.position = Vector3(0, 0.95, 0)
+	_pat_target.add_child(pcs)
+	add_child(_pat_target)
+	_react = Label3D.new()
+	_react.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_react.font_size = 34
+	_react.outline_size = 10
+	_react.pixel_size = 0.0012
+	_react.fixed_size = true
+	_react.no_depth_test = true
+	_react.modulate = Color("ff9ad5")
+	_react.position = Vector3(0, 2.2, 0)
+	_react.visible = false
+	add_child(_react)
 	if is_multiplayer_authority():
 		var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
 		fp_arms = FPArms.new()
@@ -106,7 +136,8 @@ func _ready() -> void:
 	tag.no_depth_test = true
 	tag.font_size = 40
 	tag.outline_size = 10
-	tag.pixel_size = 0.01
+	tag.pixel_size = 0.0011
+	tag.fixed_size = true  # same size near or far (first person in the store)
 	tag.position = Vector3(0, 2.75, 0)
 	tag.modulate = Color("fff4d6")
 	add_child(tag)
@@ -123,6 +154,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		global_position = global_position.lerp(net_pos, 1.0 - exp(-REMOTE_SMOOTH * delta))
 	_animate(delta)
+	_animate_reaction(delta)
 	if _flash > 0.0 or downed:
 		_flash = maxf(0.0, _flash - delta)
 		_set_flash(_flash / 0.15 * 0.8)
@@ -228,6 +260,7 @@ func _fps_control(delta: float) -> void:
 		fp_arms.set_carry(carry, carry == "" and _last_carry != "" and gs.s.get("last_stock", "") == _last_carry)
 		_last_carry = carry
 	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving)
+	_still_t = 0.0 if moving else _still_t + delta
 	_update_hover()
 
 
@@ -235,6 +268,8 @@ func _update_hover() -> void:
 	var from := fps_cam.global_position
 	var to := from - fps_cam.global_transform.basis.z * INTERACT_RANGE
 	var q := PhysicsRayQueryParameters3D.create(from, to, INTERACT_LAYER)
+	if _pat_target:
+		q.exclude = [_pat_target.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	hover_point = hit.position if not hit.is_empty() else Vector3.INF
 	var kind := ""
@@ -246,6 +281,73 @@ func _update_hover() -> void:
 		hovered_kind = kind
 		hovered_pid = pid
 		hovered_changed.emit(kind, pid)
+
+
+## Someone patted this player's head: every peer shows the reaction bubble and plays the reaction.
+@rpc("any_peer", "call_local", "reliable")
+func patted(mood: String, text: String) -> void:
+	_react_mood = mood
+	_react_t = 2.6
+	_react.text = text
+	_react.modulate = {"worried": Color("ffd166"), "teary": Color("9fd8ff"), "resting": Color("c9bfff")}.get(mood, Color("ff9ad5"))
+	_react.visible = true
+	_react.scale = Vector3.ONE * 0.5
+	_react.create_tween().tween_property(_react, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK)
+	if is_multiplayer_authority():
+		var ui := get_tree().current_scene.get_node_or_null("StoreUI") if get_tree().current_scene else null
+		if ui and ui.has_method("toast"):
+			ui.toast("Your partner patted your head ♥", Color("ff9ad5"))
+
+
+## The reaction pose (every peer): excited hops, clingy/lovey lean in, worried looks around, teary sags.
+func _animate_reaction(delta: float) -> void:
+	if _react_t <= 0.0:
+		return
+	_react_t -= delta
+	if _react_t <= 0.0:
+		_react.visible = false
+		_model.position.y = 0.0
+		_model.rotation.x = 0.0
+		return
+	var head := _model.get_node_or_null("Torso/Head") as Node3D
+	var arm_l := _model.get_node_or_null("Torso/ArmL") as Node3D
+	var arm_r := _model.get_node_or_null("Torso/ArmR") as Node3D
+	var t := 2.6 - _react_t
+	match _react_mood:
+		"excited":
+			_model.position.y = absf(sin(t * 9.0)) * 0.12
+			if arm_l: arm_l.rotation.x = -2.6
+			if arm_r: arm_r.rotation.x = -2.6
+		"lovey", "clingy":
+			_model.rotation.x = 0.12
+			if head: head.rotation.z = 0.25 + sin(t * 2.0) * 0.05
+			if arm_l: arm_l.rotation.x = -0.9
+		"worried":
+			if head: head.rotation.y = sin(t * 3.0) * 0.4
+		"teary":
+			if head: head.rotation.x = 0.25
+		"resting":
+			if head: head.rotation.z = 0.3
+		_:
+			if head: head.rotation.z = sin(t * 4.0) * 0.15
+			_model.position.y = absf(sin(t * 5.0)) * 0.04
+
+
+## Local player: pat `other` (partner). Picks a mood from the moment and tells every peer.
+func pat(other: Node3D) -> String:
+	if not ReactionRules.in_reach(global_position, other.global_position):
+		return "far"
+	var now := Time.get_ticks_msec() / 1000.0
+	_pats = _pats.filter(func(x: float) -> bool: return now - x < 20.0)
+	_pats.append(now)
+	var hpf := clampf(float(other.get("hp")) / 100.0, 0.0, 1.0)
+	var roll := randf()
+	var m := ReactionRules.mood(_pats.size(), hpf, float(other.get("_still_t")), roll)
+	var look: String = other.get("look_id") if other.get("look_id") != "" else "her"
+	other.patted.rpc(m, ReactionRules.line(look, m, randf()))
+	if fp_arms:
+		fp_arms.stroke(other.global_position + Vector3(0, 1.75, 0))
+	return m
 
 
 ## Host calls this (from creatures); the owning peer applies it.
