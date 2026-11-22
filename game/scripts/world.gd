@@ -208,6 +208,10 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_lane_arrows()
+	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
+	if is_instance_valid(_me) and _me.global_position.y < -6.0 and GameState.s.get("phase", "") != "expedition":
+		var p := _me.global_position
+		_me.teleport(Vector3(p.x, TerrainRules.height(p.x, p.z) + 0.5, p.z))
 	if is_instance_valid(_me) and _rig:
 		_rig.focus = _me.lock_target if is_instance_valid(_me.lock_target) else null
 	_update_holo()
@@ -221,7 +225,7 @@ func _process(_delta: float) -> void:
 			_apply_phase(true)
 			if _args.has("tp"):
 				var xz: PackedStringArray = _args["tp"].split(",")
-				_me.teleport(Vector3(float(xz[0]), 0, float(xz[1])))
+				_me.teleport(Vector3(float(xz[0]), TerrainRules.height(float(xz[0]), float(xz[1])) + 0.2, float(xz[1])))
 			if _args.has("look-yaw"):
 				_me._look_yaw = deg_to_rad(float(_args["look-yaw"]))
 				_me._look_pitch = deg_to_rad(float(_args.get("look-pitch", "-8")))

@@ -24,6 +24,43 @@ const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "ca
 const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
 const STORE := Rect2(-5, -12, 10, 8)
 const WORLD_HALF := 22.0
+## The full map shows this many meters from the town center (town plus the nearby biomes).
+const FULL_HALF := 70.0
+## Map colors of the mainland biomes (TerrainRules.biome).
+const BIOME_COLORS := {"town": Color("5f9a3e"), "hills": Color("5a8f3b"), "lake": Color("4f8fc0"),
+	"river": Color("4f8fc0"), "bank": Color("d8c38f"), "rice": Color("9cc25a"), "bamboo": Color("3f7a2c"),
+	"palms": Color("7fb352")}
+const BIOME_PX := 2.0  # meters per texel
+
+static var _biome_tex: ImageTexture
+
+
+## The mainland biome picture, built once (1 texel = BIOME_PX meters, covering +-OUTER).
+static func biome_texture() -> ImageTexture:
+	if _biome_tex == null:
+		var o := TerrainRules.OUTER
+		var n := int(o * 2.0 / BIOME_PX)
+		var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+		for ix in n:
+			for iz in n:
+				var x := -o + (ix + 0.5) * BIOME_PX
+				var z := -o + (iz + 0.5) * BIOME_PX
+				var c: Color = BIOME_COLORS.get(TerrainRules.biome(x, z), GRASS)
+				if TerrainRules.biome(x, z) == "hills":
+					c = c.lightened(clampf(TerrainRules.height(x, z) / TerrainRules.MAX_HILL, 0.0, 1.0) * 0.18)
+				img.set_pixel(ix, iz, c)
+		_biome_tex = ImageTexture.create_from_image(img)
+	return _biome_tex
+
+
+## Paint the biome picture under `pts` (screen points), mapping each back to the world.
+func _biome_underlay(pts: PackedVector2Array, origin: Vector3, scale: float) -> void:
+	var o := TerrainRules.OUTER
+	var uvs := PackedVector2Array()
+	for p in pts:
+		var w := (p - _center()).rotated(-_turn) / scale + Vector2(origin.x, origin.z)
+		uvs.append((w + Vector2(o, o)) / (o * 2.0))
+	draw_colored_polygon(pts, Color.WHITE, uvs, biome_texture())
 
 var mode := "mini"
 var world: Node
@@ -92,12 +129,21 @@ func _draw() -> void:
 		# Grass map in a thin double ring: green ground with mottled patches, like the town from above.
 		draw_circle(_center(), radius_px + 7.0, Color(Ornate.INK, 0.9))
 		draw_circle(_center(), radius_px, GRASS)
+		if GameState.s.get("phase", "") != "expedition":
+			var ring := PackedVector2Array()
+			for i in 48:
+				ring.append(_center() + Vector2.from_angle(TAU * i / 48.0) * radius_px)
+			_biome_underlay(ring, origin, scale)
 		_grass_patches(origin, scale, radius_px - 2.0)
 	else:
-		scale = minf(size.x, size.y) * 0.46 / WORLD_HALF
+		scale = minf(size.x, size.y) * 0.46 / FULL_HALF
 		draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM, 0.95))
-		var side := WORLD_HALF * 2.0 * scale
-		draw_rect(Rect2(_center() - Vector2(side, side) * 0.5, Vector2(side, side)), GRASS)
+		var side := FULL_HALF * 2.0 * scale
+		var r := Rect2(_center() - Vector2(side, side) * 0.5, Vector2(side, side))
+		draw_rect(r, GRASS)
+		if GameState.s.get("phase", "") != "expedition":
+			_biome_underlay(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end,
+				Vector2(r.position.x, r.end.y)]), origin, scale)
 		_grass_patches(origin, scale, -1.0)
 	var lim := radius_px - 4.0
 	var inside := func(pt: Vector2) -> bool:
@@ -249,6 +295,9 @@ func _legend() -> void:
 	draw_string(f, Vector2(24, y), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
 	var rows := [["Sari-sari store", GOLD, "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
 		["Tower", TOWER_COLORS.turret, "dot"], ["Empty pad", Color(CREAM, 0.5), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
+	if GameState.s.get("phase", "") != "expedition":
+		rows += [["River and lake", BIOME_COLORS.river, "rect"], ["Rice paddies", BIOME_COLORS.rice, "rect"],
+			["Bamboo grove", BIOME_COLORS.bamboo, "rect"], ["Coconut palms", BIOME_COLORS.palms, "rect"]]
 	if GameState.s.get("phase", "") == "expedition":
 		rows = [["HOME portal", Color("c37bff"), "dot"], ["Your branch", Color("7ee081"), "dot"], ["Chest", GOLD, "rect"],
 			["Lot for sale", Color("7ee081"), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]

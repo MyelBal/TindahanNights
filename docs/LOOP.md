@@ -50,7 +50,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 ## Backlog (priority order)
 - [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
   - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
-  - [ ] Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
+  - [x] (2026-11-22, first pass; exe not re-exported) Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
   - [ ] More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store.
 - [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
   - [x] Study the reference recording (C:/Users/bauti/Videos/Screen Recordings/Screen Recording 2026-11-22 183305.mp4): HUD, skill slots, map border, icons, buttons, HP bar, animation. Match that taste in our brand.
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-22: Mainland 62 -> 96 m with biomes (TerrainRules.biome): river east with sandy banks, flooded rice paddies south (dikes, young/green/ripe thin stalks, muddy water), bamboo grove NW, coconut palms NE; hills ease into river and paddies. Map and minimap draw a biome underlay plus legend. Fixed: meadow plane covered all water (now at -1.6). --tp uses terrain height; fall-through safety net (y < -6). 171 tests.
 - 2026-11-22: Business E2E (tests/test_business_e2e.gd, 8 simulated days: restock, tier, branch buy and upgrades, blueprint drops, tower branch B, save round trip). Fixed: branches paid nothing on the morning after memory chapter 1 (payout moved into StoreRules.next_day); a bought branch spawned on top of the buyer (now built 2.6 m behind the lot spot); the forest minimap showed town lanes and pointed at the town store (now HOME, branch, chest and lot pins, own legend). Tower branch B blueprint gate moved into TowerRules.upgrade. Branch storefront signboard in the store tier's brand colors. 166 tests.
 - 2026-11-22: Economy: day-1 soft opening (orders of 1 line on day 1, 2 on day 2; customers 30% less often on day 1). Headless whole-day sim (tests/test_economy.gd): day-1 net ₱1271 -> ₱652, day 3 ₱877. In-game bot day 1: ₱500 -> ₱1157. 163 tests.
 - 2026-11-22: Polish: settings toggles (quality, minimap, fullscreen) use one PauseMenu._toggle helper with gold icons and cream text (the minimap toggle had the default color); 160 tests.
@@ -305,6 +306,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- OPEN (2026-11-22): `--tp=-30,-26` (bamboo, height 2.0) still lands at y=-0.2 under the hill: tp fires before that outskirts chunk is built. Next: delay tp until Outskirts.done, then screenshot the bamboo and palms (not yet seen in 3D). Export not run after the biome commit.
 - 2026-11-22 online regression (2 players, host bot only, client idle, no towers): night 1 store fell at 251 damage even with the night-1 half-damage rule, because 2 players get full creature counts. Real players build towers; recheck in the M5 beta. If it still falls, give night 1 a free starter turret or more build-phase guidance.
 - The headless test runner has no autoloads. Scripts used by tests must not reference autoload names (`Game`, `Net`, `GameState`) at compile time. Use `get_tree().root.get_node("Game")`, or keep logic in static classes.
 - MultiMesh data is empty under the headless renderer. Test pure scatter math instead.

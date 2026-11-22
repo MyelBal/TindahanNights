@@ -1,8 +1,9 @@
 class_name Outskirts
 extends Node3D
-## The hills and lake around the town (TerrainRules). Built progressively, a few 16 m chunks per frame,
-## so loading stays smooth. Each chunk is one voxel mesh with its own collision and a visibility range
-## (only nearby terrain is drawn). A wide flat meadow beyond the ring and the evening haze hide the edge.
+## The mainland around the town (TerrainRules): hills, lake, river, rice paddies, bamboo and palms.
+## Built progressively, a few 16 m chunks per frame, so loading stays smooth. Each chunk is one voxel mesh
+## with its own collision, a water mesh (river and paddies) and a visibility range (only nearby terrain is
+## drawn). A wide flat meadow beyond the ring and the evening haze hide the edge.
 
 const V := 0.5
 const CHUNK := 16.0
@@ -10,6 +11,8 @@ const PER_FRAME := 3
 const DRAW_DIST := 70.0
 
 var material: Material
+var _water_mat: StandardMaterial3D
+var _paddy_mat: StandardMaterial3D
 var _todo: Array[Vector2i] = []
 var done := false
 
@@ -25,6 +28,17 @@ func _ready() -> void:
 			if not fully_inside:
 				_todo.append(Vector2i(cx, cz))
 	_todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
+	_water_mat = StandardMaterial3D.new()
+	_water_mat.albedo_color = Color(0.25, 0.55, 0.72, 0.7)
+	_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_water_mat.roughness = 0.05
+	_water_mat.metallic = 0.25
+	_water_mat.emission_enabled = true
+	_water_mat.emission = Color("1c4c6b")
+	_water_mat.emission_energy_multiplier = 0.3
+	_paddy_mat = _water_mat.duplicate()
+	_paddy_mat.albedo_color = Color(0.42, 0.58, 0.5, 0.62)  # shallow, muddy paddy water
+	_paddy_mat.emission = Color("2a4a3a")
 	_build_meadow()
 	_build_lake()
 
@@ -41,10 +55,30 @@ func _process(_d: float) -> void:
 		_build_chunk(_todo.pop_front())
 
 
+## Top color of the ground for a biome.
+static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Color:
+	var grass := [Color("5f9a3e"), Color("679f44"), Color("578f39"), Color("6fa84a")]
+	var pick := absi(hash(Vector2i(vx / 3, vz / 3)))
+	match b:
+		"river":
+			return Color("6b7a62") if pick % 3 else Color("8a8f86")   # mud and pebbles
+		"bank":
+			return Color("d8c38f") if pick % 4 else Color("c9b27c")
+		"rice":
+			return Color("6f8f3a") if TerrainRules.is_dike(x, z) else Color("5d4a35")
+		"bamboo":
+			return [Color("4f8a35"), Color("467f2f"), Color("5a9238")][pick % 3]
+		"palms":
+			return Color("d9c79a") if pick % 7 == 0 else [Color("74ad4c"), Color("7fb352")][pick % 2]
+	return grass[pick % grass.size()]
+
+
 func _build_chunk(c: Vector2i) -> void:
 	var m := VoxelMesher.new()
+	var river := VoxelMesher.new()
+	var paddy := VoxelMesher.new()
+	var rice := VoxelMesher.new()  # thin rice stalks on a 0.125 m grid, no collision
 	var n := int(CHUNK / V)
-	var grass := [Color("5f9a3e"), Color("679f44"), Color("578f39"), Color("6fa84a")]
 	var any := false
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(c)
@@ -64,20 +98,61 @@ func _build_chunk(c: Vector2i) -> void:
 			var vx := int(floor(x / V))
 			var vz := int(floor(z / V))
 			var lake := TerrainRules.in_lake(x, z)
+			var b := TerrainRules.biome(x, z)
 			for y in range(bottom, top):
 				var col: Color
 				if y == top - 1:
-					col = Color("cdbb8c") if lake or h < 0.0 else grass[absi(hash(Vector2i(vx / 3, vz / 3))) % grass.size()]
+					col = Color("cdbb8c") if lake else ground_color(b, vx, vz, x, z)
 					if TerrainRules.on_trail(x, z):
 						col = Color("8a6b4a") if (vx + vz) % 3 else Color("7d5f40")   # dirt trail
 				else:
 					col = Color("7a5a3e").darkened(0.06 * ((y + vx) % 2))
 				m.add(Vector3i(vx, y, vz), col)
-			# Trees on dry high ground, spaced out.
-			if not lake and h >= 0.5 and rng.randf() < 0.004 and TerrainRules.outside(x, z) > 4.0:
-				_tree(m, Vector3i(vx, top, vz), rng)
+			match b:
+				"river":
+					river.add(Vector3i(vx, -1, vz), Color.WHITE)
+				"rice":
+					if not TerrainRules.is_dike(x, z):
+						paddy.add(Vector3i(vx, -1, vz), Color.WHITE)
+						# One stalk per 0.5 m cell, rows offset; each paddy is young, green or ripe (golden).
+						var stage := absi(hash(Vector2i(floori(x / TerrainRules.PADDY), floori(z / TerrainRules.PADDY)))) % 3
+						var rx := vx * 4 + 1 + 2 * (vz % 2)
+						var rz := vz * 4 + 1
+						for y in range(-4, 0 if stage == 0 else 1):
+							rice.add(Vector3i(rx, y, rz), Color("6fae3a") if y < -2 else Color("8cc44a"))
+						if stage == 2:  # ripe: a golden head nodding to one side
+							rice.add(Vector3i(rx, 1, rz), Color("e0c75a"))
+							rice.add(Vector3i(rx + 1, 1, rz), Color("d4b84e"))
+				"bamboo":
+					if h >= 0.0 and rng.randf() < 0.022 and TerrainRules.outside(x, z) > 6.0:
+						_bamboo(m, Vector3i(vx, top, vz), rng)
+				"palms":
+					if h >= 0.0 and rng.randf() < 0.005 and TerrainRules.outside(x, z) > 6.0:
+						_palm(m, Vector3i(vx, top, vz), rng)
+				"hills":
+					# Trees on dry high ground, spaced out.
+					if not lake and h >= 0.5 and rng.randf() < 0.004 and TerrainRules.outside(x, z) > 4.0:
+						_tree(m, Vector3i(vx, top, vz), rng)
 	if not any:
 		return
+	# Water surfaces: the river sits 0.3 m under its banks, paddies hold a thin layer over the mud.
+	for pair in [[river, -0.3, _water_mat], [paddy, -0.15, _paddy_mat]]:
+		for mesh in pair[0].build_chunks(V, 64):
+			var wi := MeshInstance3D.new()
+			wi.mesh = mesh
+			wi.material_override = pair[2]
+			wi.position.y = pair[1]
+			wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			wi.visibility_range_end = DRAW_DIST
+			add_child(wi)
+	for mesh in rice.build_chunks(V * 0.25, 256):
+		var ri := MeshInstance3D.new()
+		ri.mesh = mesh
+		if material:
+			ri.material_override = material
+		ri.visibility_range_end = DRAW_DIST * 0.6
+		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ri)
 	for mesh in m.build_chunks(V, 64):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
@@ -93,6 +168,36 @@ func _build_chunk(c: Vector2i) -> void:
 		cs.shape = mesh.create_trimesh_shape()
 		body.add_child(cs)
 		add_child(body)
+
+
+## A clump of bamboo: 3-5 tall green stalks with darker nodes and a few leaf tufts.
+static func _bamboo(m: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
+	for i in rng.randi_range(3, 5):
+		var off := Vector3i(rng.randi_range(-1, 1), 0, rng.randi_range(-1, 1))
+		var h := rng.randi_range(9, 15)
+		for y in h:
+			m.add(base + off + Vector3i(0, y, 0), Color("5f7f2a") if y % 4 == 3 else Color("8dbb45"))
+		for t in 2:
+			var dir := Vector3i([-1, 1][rng.randi() % 2], 0, [-1, 1][rng.randi() % 2])
+			m.add(base + off + Vector3i(0, h - 1 - t * 3, 0) + dir, Color("6fae3a"))
+			m.add(base + off + Vector3i(0, h - t * 3, 0) + dir * 2, Color("7cbc42"))
+
+
+## A coconut palm: a leaning ringed trunk, a crown of drooping fronds and a few coconuts.
+static func _palm(m: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
+	var h := rng.randi_range(9, 13)
+	var lean := Vector3i([-1, 1][rng.randi() % 2], 0, 0)
+	var top := base
+	for y in h:
+		top = base + Vector3i(0, y, 0) + lean * (y * y / 40)
+		m.add(top, Color("8a6a45") if y % 2 else Color("7a5c3a"))
+	for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1),
+			Vector3i(1, 0, 1), Vector3i(-1, 0, -1), Vector3i(1, 0, -1), Vector3i(-1, 0, 1)]:
+		for k in range(1, 5):
+			var droop := 0 if k < 2 else -(k - 1)
+			m.add(top + d * k + Vector3i(0, 1 + droop, 0), Color("3f8a2c") if k % 2 else Color("4f9a34"))
+	for d in [Vector3i(1, -1, 0), Vector3i(-1, -1, 0), Vector3i(0, -1, 1)]:
+		m.add(top + d, Color("5a3d22"))
 
 
 static func _tree(m: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
@@ -118,7 +223,7 @@ func _build_meadow() -> void:
 	mat.roughness = 1.0
 	pm.material = mat
 	mi.mesh = pm
-	mi.position = Vector3(0, -0.02, 0)
+	mi.position = Vector3(0, -1.6, 0)  # below the lake bed, so it never covers water
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mi)
 
