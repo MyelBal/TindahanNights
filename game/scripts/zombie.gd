@@ -85,6 +85,8 @@ var _hit_slow_t := 0.0
 var _attack_cd := 0.0
 var _t := 0.0
 var _atk_t := 0.0
+var _last_u := 0.0
+var _recoil := 0.0
 var _flash := 0.0
 var _last_pos := Vector3.ZERO
 var _moving := false
@@ -419,6 +421,7 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0) -> void:
 	_update_hp_bar()
 	if amount > 0:
 		_flash = FLASH_SEC
+		_recoil = minf(1.0, _recoil + 0.6)
 		Snd.play(self, "hit", at, -8.0)
 		# Damage numbers only for your own hits or the tower you have selected.
 		if shooter == multiplayer.get_unique_id() or (shooter != 0 and shooter == TowerRules.focus_shooter):
@@ -449,17 +452,41 @@ func _animate(delta: float) -> void:
 	if flyer:
 		_animate_flyer(delta, k)
 	elif state == State.ATTACK:
+		# Wind-up (lean back, claws raised), strike (lunge, claws slam down), recover. Strikes line up
+		# with the host's hits: the first after ATTACK_WINDUP, then every ATTACK_COOLDOWN.
 		_atk_t += delta
-		var ph := fmod(_atk_t, ATTACK_COOLDOWN) / ATTACK_COOLDOWN
-		var swipe := sin(ph * TAU)
-		_arm_l.rotation.x = -1.5 + swipe * 0.7
-		_arm_r.rotation.x = -1.5 - swipe * 0.7
-		_body.rotation.x = lerpf(_body.rotation.x, 0.25 + maxf(swipe, 0.0) * 0.2, k)
-		_head.rotation.x = 0.15 + sin(ph * TAU * 2.0) * 0.12  # chomp
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.0, k)
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, k)
+		var u := fmod(_atk_t - ATTACK_WINDUP + ATTACK_COOLDOWN * 4.0, ATTACK_COOLDOWN) / ATTACK_COOLDOWN
+		if _last_u > 0.8 and u < 0.2:
+			_slash_fx()
+		_last_u = u
+		var arms := 0.0
+		var lean := 0.0
+		var lunge := 0.0
+		if u < 0.14:          # strike follow-through
+			var t := u / 0.14
+			arms = lerpf(-2.8, -0.35, ease(t, 0.3))
+			lean = lerpf(-0.2, 0.55, t)
+			lunge = sin(t * PI * 0.5) * 0.35
+		elif u < 0.6:         # recover
+			var t := (u - 0.14) / 0.46
+			arms = lerpf(-0.35, -1.4, t)
+			lean = lerpf(0.55, 0.18, t)
+			lunge = lerpf(0.35, 0.0, t)
+		else:                 # wind-up
+			var t := (u - 0.6) / 0.4
+			arms = lerpf(-1.4, -2.8, ease(t, 2.0))
+			lean = lerpf(0.18, -0.2, t)
+		_arm_l.rotation.x = arms
+		_arm_r.rotation.x = arms + 0.15
+		_body.rotation.x = lean
+		_head.rotation.x = 0.1 + (0.25 if u < 0.14 else 0.0)  # bite on the strike
+		_model.position.z = lunge * float(_s["scale"])
+		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, -0.25 if u < 0.3 else 0.1, k)
+		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.3 if u < 0.3 else -0.05, k)
 	else:
 		_atk_t = 0.0
+		_last_u = 0.0
+		_model.position.z = lerpf(_model.position.z, 0.0, k)
 		var amp := 0.55 if _moving else 0.0
 		# One stiff leg drags behind: the shuffle.
 		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, sin(f) * amp, k)
@@ -468,6 +495,9 @@ func _animate(delta: float) -> void:
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.25 - sin(f * 0.5 + 1.0) * 0.12, k)
 		_body.rotation.x = lerpf(_body.rotation.x, 0.12, k)
 		_head.rotation.x = lerpf(_head.rotation.x, 0.0, k)
+	# Hit recoil: a quick jolt backward that settles.
+	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
+	_body.rotation.x -= _recoil * 0.35
 	# Side-to-side lurch and lolling head on every peer.
 	if not flyer:
 		_body.rotation.z = sin(f * 0.5) * (0.14 if _moving else 0.05)
@@ -506,6 +536,31 @@ func _animate_flyer(delta: float, k: float) -> void:
 	_body.rotation.x = lerpf(_body.rotation.x, 0.3 + dive, k)
 	_head.rotation.z = sin(_t * 1.3) * 0.1
 	_model.position.y = HOVER + sin(_t * 4.5) * 0.12 - dive * 0.6
+
+
+## A pale claw-swipe arc in front of the creature when it strikes.
+func _slash_fx() -> void:
+	var arc := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	var sc := float(_s["scale"])
+	tm.inner_radius = 0.42 * sc
+	tm.outer_radius = 0.5 * sc
+	tm.rings = 24
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.85, 0.85, 0.85)
+	tm.material = mat
+	arc.mesh = tm
+	arc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(arc)
+	arc.position = Vector3(0, 1.0 * sc, 0.55 * sc)
+	arc.rotation = Vector3(PI * 0.5, 0, 0.6)
+	arc.scale = Vector3(1.0, 0.08, 0.6)
+	var tw := arc.create_tween()
+	tw.tween_property(arc, "rotation:z", -0.6, 0.12)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.18)
+	tw.tween_callback(arc.queue_free)
 
 
 func _build_model() -> void:
