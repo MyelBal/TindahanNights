@@ -434,7 +434,8 @@ const REPAIR_PER_HP := 2
 static func night_start(s: Dictionary, waves_total: int) -> void:
 	s.phase = "night"
 	s.night = {"wave": 0, "waves": waves_total, "kills": 0, "bounty": 0, "damage": 0, "by_type": {},
-		"destroyed": false, "repair": 0}
+		"destroyed": false, "repair": 0, "house_damage": 0, "houses_lost": 0, "house_repair": 0}
+	HouseRules.ensure(s)
 
 
 ## A creature died: pay its bounty. Returns the coins earned.
@@ -470,4 +471,5 @@ static func night_end(s: Dictionary) -> void:
 	s.store_hp = STORE_HP_MAX
 	if s.night.destroyed:
 		_rep(s, -8)
+	HouseRules.night_end(s)  # the neighbors' houses are patched up too
 	s.phase = "dawn"

@@ -208,6 +208,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_lane_arrows()
+	_update_house_labels()
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
 	if is_instance_valid(_me) and GameState.s.get("phase", "") != "expedition":
 		var p := _me.global_position
@@ -1227,6 +1228,34 @@ func _parse_args() -> void:
 		Engine.max_fps = 60
 		if not _args.has("hq"):
 			_args["low"] = ""
+
+
+var _house_labels: Array[Label3D] = []
+
+
+## Floating HP over each neighbor's house while it is damaged at night (WRECKED once it falls).
+func _update_house_labels() -> void:
+	var s: Dictionary = GameState.s
+	var night: bool = s.get("phase", "") == "night" and s.has("houses")
+	if _house_labels.is_empty():
+		if not night:
+			return
+		for i in HouseRules.HOUSES.size():
+			var l := Label3D.new()
+			l.font_size = 40
+			l.outline_size = 10
+			l.pixel_size = 0.007
+			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			l.no_depth_test = true
+			l.position = HouseRules.center(i) + Vector3(0, 4.2, 0)
+			add_child(l)
+			_house_labels.append(l)
+	for i in _house_labels.size():
+		var hp := int(s.houses[str(i)].hp) if night else HouseRules.HP
+		var l := _house_labels[i]
+		l.visible = night and hp < HouseRules.HP
+		l.text = ("%s\nWRECKED" % HouseRules.name_of(i)) if hp <= 0 else ("%s\n%d / %d" % [HouseRules.name_of(i), hp, HouseRules.HP])
+		l.modulate = Color("ff5a4d") if hp <= 0 else (Color("ffb36b") if hp < HouseRules.HP / 2 else Color("fff4d6"))
 
 
 ## Run `cb` once the outskirts terrain has finished building (right away when there is none).

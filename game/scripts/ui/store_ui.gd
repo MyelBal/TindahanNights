@@ -346,6 +346,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("Build phase! Press B to place towers on the glowing pads.", GOLD)
 		"store_fell":
 			toast("The store was wrecked! Repairs at dawn...", RED)
+		"house_hit":
+			toast("%s is under attack!" % data.name, Color("ffb36b"))
+		"house_fell":
+			toast("%s was wrecked! The neighbors are upset." % data.name, RED)
 		"result":
 			if int(data.peer) != my_id:
 				return
@@ -989,6 +993,10 @@ func _open_dawn() -> void:
 	col.add_child(_label("Defeated: %d   %s" % [n.kills, line], 20))
 	col.add_child(_label("Bounty: +₱%d" % n.bounty, 24, GREEN))
 	col.add_child(_label("Store repairs: -₱%d" % n.repair, 24, RED if int(n.repair) > 0 else CREAM))
+	if int(n.get("house_damage", 0)) > 0:
+		var lost := int(n.get("houses_lost", 0))
+		col.add_child(_label("Neighbors' houses patched up: -₱%d%s" % [int(n.get("house_repair", 0)),
+			("   (%d wrecked, reputation down)" % lost) if lost > 0 else ""], 20, RED if lost > 0 else Color("ffb36b")))
 	col.add_child(_label("Money now: ₱%d" % s.money, 22))
 	var ex := _button("Enter the portal (expedition)" if GameState.is_host() else "Waiting for host...", Color("ff9ad5"))
 	ex.disabled = not GameState.is_host()

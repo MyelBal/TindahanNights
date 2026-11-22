@@ -79,11 +79,15 @@ func start(night: int, players: int) -> void:
 	_running = true
 	_prep = PREP_SEC
 	_pending = {"n": n, "players": players}
+	_raid = HouseRules.raid_chance(n)
+	if OS.get_cmdline_user_args().has("--raid"):  # test flag: every creature raids a house
+		_raid = 1.0
 
 
 var _guard_t := 0.0
 var _hp_mult := 1.0
 var _store_mult := 1.0
+var _raid := 0.0
 
 
 var _ot_sent := -1
@@ -146,8 +150,48 @@ func _spawn(type: String, lane: String) -> void:
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
 	z.hp_mult = _hp_mult
 	z.killed.connect(_on_killed)
-	z.hit_store.connect(_on_hit_store)
+	z.set_meta("lane", lane)
+	var raid := {}
+	if _raid > 0.0 and type != "flyer" and not type.begins_with("boss") and _rng.randf() < _raid:
+		raid = HouseRules.target_for_lane(GameState.s, lane)
+	if raid.is_empty():
+		z.hit_store.connect(_on_hit_store)
+	else:
+		# Breaks off the lane after waypoint `wp` and goes for the neighbor's house.
+		z.path = p.slice(0, int(raid.wp) + 1)
+		z.store_pos = raid.point
+		z.set_meta("house", int(raid.id))
+		z.hit_store.connect(_on_hit_house.bind(int(raid.id), z))
 	enemies.add_child(z, true)
+
+
+## Host: a raider hit house `id`. When it falls, every raider on it turns back toward the store.
+func _on_hit_house(dmg: int, id: int, z: Node) -> void:
+	if not _running:
+		return
+	var r := HouseRules.hit(GameState.s, id, maxi(1, int(round(dmg * _store_mult))))
+	GameState.touch()
+	if r == "fell":
+		GameState.host_event("house_fell", {"id": id, "name": HouseRules.name_of(id)})
+		for e in enemies.get_children():
+			if e.has_meta("house") and int(e.get_meta("house")) == id:
+				_retarget_store(e)
+	elif r == "hit":
+		var hp := HouseRules.hp(GameState.s, id)
+		if hp + dmg >= HouseRules.HP:  # first hit this night
+			GameState.host_event("house_hit", {"id": id, "name": HouseRules.name_of(id)})
+	else:
+		_retarget_store(z)
+
+
+func _retarget_store(e: Node) -> void:
+	e.remove_meta("house")
+	for c in e.hit_store.get_connections():
+		e.hit_store.disconnect(c.callable)
+	e.hit_store.connect(_on_hit_store)
+	var lp := LaneMap.path(str(e.get_meta("lane", "north")))
+	e.path = PackedVector3Array()
+	e.store_pos = lp[lp.size() - 1]
 
 
 ## Host: an expedition ambush creature at `pos` that hunts players (no lane).
