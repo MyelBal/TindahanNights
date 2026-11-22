@@ -82,17 +82,38 @@ static func shooter_id(pad: int) -> int:
 	return -1000 - pad
 
 
-## Index of the enemy to shoot: the one in range that walked furthest along its lane. -1 if none.
-static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array) -> int:
+const MODES := ["first", "strong", "near"]
+const MODE_NAMES := {"first": "First", "strong": "Strongest", "near": "Nearest"}
+
+
+## Index of the enemy to shoot, -1 if none in range. Modes: "first" (furthest along its lane),
+## "strong" (most HP), "near" (closest to the tower).
+static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode := "first") -> int:
 	var best := -1
-	var best_progress := -1.0
+	var best_score := -INF
 	for i in enemies.size():
 		var e: Dictionary = enemies[i]
 		var d := Vector2(e.pos.x - tower_pos.x, e.pos.z - tower_pos.z).length()
-		if d <= range_m and float(e.progress) > best_progress:
-			best_progress = float(e.progress)
+		if d > range_m:
+			continue
+		var score := float(e.progress)
+		if mode == "strong":
+			score = float(e.get("hp", 0))
+		elif mode == "near":
+			score = -d
+		if score > best_score:
+			best_score = score
 			best = i
 	return best
+
+
+static func cycle_mode(s: Dictionary, pad: int) -> String:
+	var t: Dictionary = s.towers.get(str(pad), {})
+	if t.is_empty():
+		return ""
+	var i := MODES.find(t.get("mode", "first"))
+	t.mode = MODES[(i + 1) % MODES.size()]
+	return t.mode
 
 
 # ------------------------------------------------------------------ state ops (host)

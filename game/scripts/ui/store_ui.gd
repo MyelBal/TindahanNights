@@ -211,7 +211,7 @@ func _refresh() -> void:
 					break
 		_night_hud.text += boss_line
 		if int(n.get("prep", 0)) > 0:
-			_night_hud.text += "\nBUILD PHASE  %ds   [B] build towers   %s" % [n.prep, "[N] start now" if GameState.is_host() else ""]
+			_night_hud.text += "\nBUILD PHASE  %ds   [B] build towers   %s\n%s" % [n.prep, "[N] start now" if GameState.is_host() else "", n.get("preview", "")]
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 

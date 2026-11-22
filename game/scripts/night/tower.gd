@@ -70,8 +70,9 @@ func _physics_process(delta: float) -> void:
 	var enemies := _enemies()
 	var list: Array = []
 	for e in enemies:
-		list.append({"pos": e.global_position, "progress": e.progress})
-	var i := TowerRules.pick_target(global_position, float(_st.range), list)
+		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp})
+	var mode: String = GameState.s.towers.get(str(pad), {}).get("mode", "first") if get_tree().root.has_node("GameState") else "first"
+	var i := TowerRules.pick_target(global_position, float(_st.range), list, mode)
 	if i < 0:
 		return
 	_cd = 1.0 / float(_st.rate)

@@ -56,6 +56,22 @@ func test_targets_furthest_enemy_in_range() -> void:
 	assert_eq(TowerRules.pick_target(Vector3.ZERO, 2.0, enemies), -1)
 
 
+func test_target_modes() -> void:
+	var enemies := [
+		{"pos": Vector3(1, 0, 0), "progress": 2.0, "hp": 30},
+		{"pos": Vector3(5, 0, 0), "progress": 9.0, "hp": 10},
+		{"pos": Vector3(0, 0, 3), "progress": 4.0, "hp": 200},
+	]
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 7.0, enemies, "first"), 1)
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 7.0, enemies, "strong"), 2)
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 7.0, enemies, "near"), 0)
+	var s := {"money": 999, "towers": {}}
+	TowerRules.build(s, 0, "turret")
+	assert_eq(TowerRules.cycle_mode(s, 0), "strong")
+	assert_eq(TowerRules.cycle_mode(s, 0), "near")
+	assert_eq(TowerRules.cycle_mode(s, 0), "first")
+
+
 func test_shooter_ids_never_collide_with_peers() -> void:
 	assert_true(TowerRules.shooter_id(0) < 0)
 	assert_true(TowerRules.shooter_id(7) != TowerRules.shooter_id(8))

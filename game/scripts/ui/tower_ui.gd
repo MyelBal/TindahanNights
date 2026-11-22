@@ -138,6 +138,9 @@ func _tower_panel() -> void:
 		right.add_child(b)
 	else:
 		right.add_child(_text("Fully evolved", 18, Color("7df9ff")))
+	var mode := _button("Target: %s" % TowerRules.MODE_NAMES[t.get("mode", "first")], Color("bfe3ef"))
+	mode.pressed.connect(func() -> void: GameState.request("tmode", [_pad]))
+	right.add_child(mode)
 	var sell := _button("Sell  +₱%d" % TowerRules.sell_refund(int(t.spent)), Color("e7a18f"))
 	sell.pressed.connect(func() -> void: GameState.request("sell", [_pad]))
 	right.add_child(sell)

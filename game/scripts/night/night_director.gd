@@ -49,6 +49,18 @@ func start(night: int, players: int) -> void:
 		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves}))
 	_waves.night_cleared.connect(func(_n: int) -> void: _finish())
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
+	var counts := {}
+	var lanes := {}
+	for w in _waves.waves_for_night(n):
+		for t in w.types:
+			counts[t] = int(counts.get(t, 0)) + int(w.types[t])
+		for l in w.spawn_points:
+			lanes[l] = true
+	var parts := []
+	for t in counts:
+		if int(counts[t]) > 0:
+			parts.append("%d %s" % [counts[t], FolkloreModels.display_name(t)])
+	GameState.s.night.preview = "Incoming: %s   from %s" % [", ".join(parts), ", ".join(lanes.keys()).to_upper()]
 	GameState.s.night.prep = int(PREP_SEC)
 	GameState.touch()
 	GameState.host_event("prep", {"seconds": int(PREP_SEC)})
