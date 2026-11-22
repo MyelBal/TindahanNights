@@ -55,10 +55,10 @@ func test_night3_ends_with_boss() -> void:
 
 func test_scaled_count() -> void:
 	assert_eq(WaveDirector.scaled_count(10, 2), 10)
-	assert_eq(WaveDirector.scaled_count(10, 1), 7)
-	assert_eq(WaveDirector.scaled_count(6, 1), 4)
+	assert_eq(WaveDirector.scaled_count(10, 1), 9)
+	assert_eq(WaveDirector.scaled_count(6, 1), 5)
 	assert_eq(WaveDirector.scaled_count(1, 1), 1, "min 1")
-	assert_eq(WaveDirector.scaled_count(2, 1), 1)
+	assert_eq(WaveDirector.scaled_count(2, 1), 2)
 	assert_eq(WaveDirector.scaled_count(5, 3), 5, "3+ players use base")
 	assert_eq(WaveDirector.scaled_count(0, 2), 0, "zero stays zero")
 

@@ -415,7 +415,7 @@ static func _rep(s: Dictionary, d: int) -> void:
 # ------------------------------------------------------------------ night
 
 const STORE_HP_MAX := 250
-const STORE_DAMAGE_MULT := 0.5
+const STORE_DAMAGE_MULT := 0.65  # harder default (was 0.5)
 const BOUNTY := {"walker": 10, "runner": 8, "brute": 35, "boss": 300, "boss_aswang": 180, "boss_kapre": 240, "flyer": 22}
 const REPAIR_PER_HP := 2
 

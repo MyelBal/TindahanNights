@@ -196,11 +196,11 @@ func test_night_bounty_and_store_damage() -> void:
 	assert_eq(StoreRules.night_kill(s, "brute"), 35)
 	assert_eq(s.money, 535)
 	assert_eq(StoreRules.night_store_hit(s, 30), false)
-	assert_eq(s.store_hp, 235)
+	assert_eq(s.store_hp, 230)
 	StoreRules.night_end(s)
 	assert_eq(s.phase, "dawn")
-	assert_eq(s.night.repair, 30)
-	assert_eq(s.money, 505)
+	assert_eq(s.night.repair, 40)
+	assert_eq(s.money, 495)
 	assert_eq(s.store_hp, 250)
 
 

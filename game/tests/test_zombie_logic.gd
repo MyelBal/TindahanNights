@@ -5,14 +5,14 @@ const STORE := Vector3(0, 0, 0)
 
 
 func test_stats_values() -> void:
-	assert_eq(Zombie.stats("walker")["hp"], 40)
-	assert_almost(Zombie.stats("walker")["speed"], 2.2)
+	assert_eq(Zombie.stats("walker")["hp"], 52)
+	assert_almost(Zombie.stats("walker")["speed"], 2.3)
 	assert_eq(Zombie.stats("walker")["dmg"], 8)
-	assert_eq(Zombie.stats("runner")["hp"], 25)
-	assert_almost(Zombie.stats("runner")["speed"], 4.2)
+	assert_eq(Zombie.stats("runner")["hp"], 32)
+	assert_almost(Zombie.stats("runner")["speed"], 4.4)
 	assert_eq(Zombie.stats("runner")["dmg"], 6)
-	assert_eq(Zombie.stats("brute")["hp"], 160)
-	assert_almost(Zombie.stats("brute")["speed"], 1.4)
+	assert_eq(Zombie.stats("brute")["hp"], 200)
+	assert_almost(Zombie.stats("brute")["speed"], 1.45)
 	assert_eq(Zombie.stats("brute")["dmg"], 20)
 	assert_eq(Zombie.stats("boss")["hp"], 1200)
 	assert_almost(Zombie.stats("boss")["speed"], 1.8)
@@ -67,8 +67,8 @@ func test_zombie_builds_typed_model() -> void:
 	var z: Node = load("res://scenes/zombie.tscn").instantiate()
 	z.type = "brute"
 	z._ready()
-	assert_eq(z.health.max_hp, 160)
-	assert_eq(z.health.hp, 160)
+	assert_eq(z.health.max_hp, 200)
+	assert_eq(z.health.hp, 200)
 	assert_eq(z.collision_layer, 4)
 	assert_eq(z.collision_mask, 1)
 	assert_true(z.get_node_or_null("Model") != null, "model built")
@@ -76,5 +76,5 @@ func test_zombie_builds_typed_model() -> void:
 	assert_almost(cap.radius, 0.35 * Zombie.stats("brute")["scale"])
 	z.type = "nonsense"
 	assert_eq(z.type, "walker", "unknown type falls back")
-	assert_eq(z.health.max_hp, 40)
+	assert_eq(z.health.max_hp, 52)
 	z.free()

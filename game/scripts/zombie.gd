@@ -13,13 +13,13 @@ enum State { WALK, ATTACK, DEAD }
 ## hp, speed (m/s), dmg per hit, scale (model and collision), knock (knockback taken),
 ## reach (attack range multiplier on ATTACK_RANGE; bigger bodies reach further).
 const STATS := {
-	"walker": {"hp": 40, "speed": 2.2, "dmg": 8, "scale": 1.0, "knock": 1.0, "reach": 1.0},
-	"runner": {"hp": 25, "speed": 4.2, "dmg": 6, "scale": 0.8, "knock": 1.3, "reach": 1.0},
-	"brute": {"hp": 160, "speed": 1.4, "dmg": 20, "scale": 1.45, "knock": 0.35, "reach": 1.25},
+	"walker": {"hp": 52, "speed": 2.3, "dmg": 8, "scale": 1.0, "knock": 1.0, "reach": 1.0},
+	"runner": {"hp": 32, "speed": 4.4, "dmg": 6, "scale": 0.8, "knock": 1.3, "reach": 1.0},
+	"brute": {"hp": 200, "speed": 1.45, "dmg": 20, "scale": 1.45, "knock": 0.35, "reach": 1.25},
 	"boss": {"hp": 1200, "speed": 1.8, "dmg": 30, "scale": 2.6, "knock": 0.05, "reach": 1.8},
 	"boss_aswang": {"hp": 600, "speed": 2.4, "dmg": 18, "scale": 1.8, "knock": 0.1, "reach": 1.4},
 	"boss_kapre": {"hp": 900, "speed": 1.5, "dmg": 28, "scale": 2.2, "knock": 0.05, "reach": 1.7},
-	"flyer": {"hp": 70, "speed": 3.0, "dmg": 10, "scale": 1.15, "knock": 0.6, "reach": 1.2},
+	"flyer": {"hp": 85, "speed": 3.1, "dmg": 10, "scale": 1.15, "knock": 0.6, "reach": 1.2},
 }
 ## Flyers (Manananggal) hover this high and fly straight over houses to the store.
 const HOVER := 1.5

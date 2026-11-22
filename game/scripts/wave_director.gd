@@ -26,7 +26,7 @@ const OVERTIME_GRACE := 30.0
 const OVERTIME_EVERY := 15.0
 const OVERTIME_FINE := 20
 ## Player-count factors. 2 or more players use the base counts from the JSON.
-const SOLO_FACTOR := 0.7
+const SOLO_FACTOR := 0.85  # harder default (was 0.7)
 
 var nights: Array = []  # parsed "nights" array from the JSON
 
