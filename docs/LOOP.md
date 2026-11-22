@@ -47,11 +47,19 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
+  - [ ] Study the reference recording (C:/Users/bauti/Videos/Screen Recordings/Screen Recording 2026-11-22 183305.mp4): HUD, skill slots, map border, icons, buttons, HP bar, animation. Match that taste in our brand.
+  - [ ] Brand the night HUD top bar: store health, night and wave indicators, money, each as a designed widget with icons. Animate: shake on damage, a falling "-₱120" when money is spent (towers, upgrades, fines) and "+₱" when earned.
+  - [ ] Revise every card and button against the reference (results board, tower cards, payment modals, title menu).
+  - [ ] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
+  - [ ] Creature attack animations (wind-up, lunge, swipe, recoil).
+  - [ ] Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
+  - [ ] General gameplay polish pass.
 - [ ] **USER REQUEST 2026-11-22 #3:**
   - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
   - [x] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
   - [x] Overtime: if a night drags on, arrows on screen point to the last 2-3 creatures holding it up; if they are not cleared by the deadline there is a penalty, and the next wave waits until they are cleared.
-  - [ ] Disguised aswang customers: now and then a "customer" is obviously not human (pale skin, glowing eyes, odd walk). Press a button to roll down the store's steel shutter and wait for it to leave. Serving it means it reveals its true form, damages the store and scares customers (reputation).
+  - [x] Disguised aswang customers: now and then a "customer" is obviously not human (pale skin, glowing eyes, odd walk). Press a button to roll down the store's steel shutter and wait for it to leave. Serving it means it reveals its true form, damages the store and scares customers (reputation).
 - [ ] **USER REQUEST 2026-11-22 #2 (work after #1; quick wins first):**
   - [x] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
   - [x] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
@@ -218,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: disguised aswang customers (ashen skin, red eyes, twitch, creepy lines), steel shutter (G or button), reveal FX (store damage, customers flee). New flags `--aswang`, `--serve-aswang`.
 - 2026-11-22: overtime: waves wait until the last one is cleared; 30 s grace then -₱20 every 15 s; red edge arrows with distance to the 3 nearest stragglers; OVERTIME line on the night HUD. New flags `--no-towers`, `--store-hp=N`.
 - 2026-11-22: CombatHud (heart + red HP bar with damage trail, ammo pips, reload bar, skill tiles with cooldown sweeps and key badges), Icons (code-drawn icon set), hotbar (guns; towers in build mode), tower hologram that snaps to free pads. New flag `--holo=TYPE`.
 - 2026-11-22: memory chapter 1 rework (wide golden-hour classroom, armchairs, classmates, cinematic gaze and dialogue). Memory env: Filmic, warm fog, desaturation, soft glow.
