@@ -72,7 +72,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Enemy health bars over every creature.
   - Pure rules in a `TowerRules` static class with tests: cost, upgrade cost, sell refund, targeting (first / strongest / nearest), DPS table.
 - [x] **U1. Polished game shell.** Done 2026-11-22: minimap and full map (M), pause menu with saved settings, Fredoka font, app icon (.png/.ico), title intro.
-- [ ] **U1b. UI kit pass.** One shared `UiKit` for buttons and panels (stamped borders, signage colors) used by every panel (store_ui, tower_ui, hud, pause). Sound on hover and click.
+- [x] **U1b. UI kit pass.** Done 2026-11-22: `UiKit` (tested), used by store_ui, tower_ui, hud and pause_menu. Was: One shared `UiKit` for buttons and panels (stamped borders, signage colors) used by every panel (store_ui, tower_ui, hud, pause). Sound on hover and click.
 - [ ] **ORDER NOTE (2026-11-22, gift priority):** after T1b and U1b do J (audio and juice), then Save/load, T2 guns + shop, L memory chapter, K pets, T3 enemy tiers, S2 store tiers, C1 campaign/big world, S3 staff, A1 portals.
 - [ ] ~~U1 original spec below~~
   - Circular minimap in a corner. It must not block play.
@@ -190,6 +190,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: U1b UiKit. Stamped signage buttons (dark lip sinks on press, scale pop, gold focus ring, muted disabled state, auto ink color) and one panel board. Fixed the results screen overflowing 900 px: Staff and Armory moved to the left column. New flag `--pause-at=S`.
 - 2026-11-22: T1b evolve branches (TowerRules.BRANCH_B, 4 new voxel forms, side-by-side EVOLVE cards). Fixed --no-dof crash. New flags --money=N, --tower-cap=N, --branch-b, --near-pad. Dev tool game/tools/tower_gallery.gd.
 - 2026-11-22 (after K2): A2 expedition ambushes. Also fixed: expedition entered from day stayed first person; store hover hint leaked outside. New flag `--exp-walk=M`.
 - 2026-11-22 ~10:30am: K2 pets at night, docs/HOW_TO_PLAY.md.
@@ -258,3 +259,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Judge tower models with `Godot --path game -s res://tools/tower_gallery.gd -- ABS.png` (all forms in one shot). In-game pad shots are blocked by roofs.
 - Bash heredocs that contain GDScript with quotes can break with "unexpected EOF". Write the Python edit script with the Write tool, then run it.
 - In Python edit strings, write the GDScript newline escape as chr(92)+"n". A bare backslash-n becomes a real newline inside a GDScript string literal.
+- New UI goes through `UiKit.button/panel/label` (game/scripts/ui/ui_kit.gd). Do not hand-build StyleBoxFlat buttons.
+- Check every panel at 1600x900. The results screen once overflowed its Close button off-screen.
+- Results screen recipe: `--solo --storebot --autopay --fastday=12 --hold --money=2000 --shot-at=45`.

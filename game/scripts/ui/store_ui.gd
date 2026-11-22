@@ -611,7 +611,10 @@ func _open_summary() -> void:
 	right.add_child(_money_label)
 	_shop_box = VBoxContainer.new()
 	right.add_child(_shop_box)
-	right.add_child(_label("Staff", 22, GOLD))
+	var gap := Control.new()
+	gap.custom_minimum_size = Vector2(0, 10)
+	left.add_child(gap)
+	left.add_child(_label("Staff", 22, GOLD))
 	for who in StaffRules.ORDER:
 		var info: Dictionary = StaffRules.STAFF[who]
 		var hired: bool = s.get("staff", {}).get(who, false)
@@ -626,10 +629,13 @@ func _open_summary() -> void:
 		hb.add_theme_font_size_override("font_size", 15)
 		hb.pressed.connect(func() -> void: GameState.request("hire", [who]))
 		srow.add_child(hb)
-		right.add_child(srow)
-	right.add_child(_label("Armory (guns, shared)", 22, GOLD))
+		left.add_child(srow)
+	left.add_child(_label("Armory (guns, shared)", 22, GOLD))
 	_armory_box = VBoxContainer.new()
-	right.add_child(_armory_box)
+	left.add_child(_armory_box)
+	var push := Control.new()
+	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	right.add_child(push)
 	var go := _button("Close the store → Night" if GameState.is_host() else "Waiting for host...", GOLD)
 	go.disabled = not GameState.is_host()
 	go.pressed.connect(func() -> void: GameState.request("continue"))
@@ -761,47 +767,12 @@ func _open_night() -> void:
 # ------------------------------------------------------------------ widgets
 
 func _label(text: String, size: int, color := CREAM, outline := true) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	if outline:
-		l.add_theme_color_override("font_outline_color", PLUM)
-		l.add_theme_constant_override("outline_size", 6)
-	return l
+	return UiKit.label(text, size, color, outline)
 
 
 func _panel(bg: Color) -> PanelContainer:
-	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(16)
-	sb.set_content_margin_all(22)
-	sb.border_color = Color(GOLD, 0.5)
-	sb.set_border_width_all(2)
-	p.add_theme_stylebox_override("panel", sb)
-	return p
+	return UiKit.panel(GOLD, bg, 22)
 
 
 func _button(text: String, color: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, 50)
-	b.add_theme_font_size_override("font_size", 21)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	b.add_theme_stylebox_override("normal", sb)
-	var hv := sb.duplicate()
-	hv.bg_color = color.lightened(0.15)
-	b.add_theme_stylebox_override("hover", hv)
-	b.add_theme_stylebox_override("pressed", hv)
-	var dis := sb.duplicate()
-	dis.bg_color = color.lerp(Color("6b6470"), 0.6)
-	b.add_theme_stylebox_override("disabled", dis)
-	b.add_theme_color_override("font_color", PLUM)
-	b.add_theme_color_override("font_hover_color", PLUM)
-	b.add_theme_color_override("font_disabled_color", Color("2b1d2e", 0.85))
-	return b
+	return UiKit.button(text, color, "md")

@@ -5,6 +5,7 @@ extends Node3D
 ## Test flags (after `--` on the command line):
 ##   --solo | --host | --join=ADDR   start immediately
 ##   --bot                           local player walks and shoots by itself
+##   --pause-at=S                    open the pause menu after S seconds (solo)
 ##   --money=N                       start with N pesos (solo)
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
@@ -907,6 +908,8 @@ func _run_test_flags() -> void:
 			GameState.s.date.d = int(_args["day"])
 			StoreRules.start_day(GameState.s)
 			GameState.touch()
+		if _args.has("pause-at"):
+			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
 		if _args.has("money"):
 			GameState.s.money = int(_args["money"])
 			GameState.touch()

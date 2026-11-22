@@ -1,0 +1,35 @@
+extends TestCase
+
+
+func test_button_has_every_state_styled() -> void:
+	var b := UiKit.button("Buy", UiKit.GOLD)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		assert_true(b.has_theme_stylebox_override(st), st)
+	assert_eq(b.custom_minimum_size.y, 48.0)
+	b.free()
+
+
+func test_pressed_board_sinks_and_disabled_is_muted() -> void:
+	var b := UiKit.button("Go", UiKit.TEAL, "lg")
+	var n := b.get_theme_stylebox("normal") as StyleBoxFlat
+	var p := b.get_theme_stylebox("pressed") as StyleBoxFlat
+	var d := b.get_theme_stylebox("disabled") as StyleBoxFlat
+	assert_true(p.border_width_bottom < n.border_width_bottom)
+	assert_almost(p.content_margin_top, n.content_margin_top + UiKit.LIP - UiKit.LIP_PRESSED)
+	assert_true(d.bg_color != n.bg_color)
+	assert_eq(b.custom_minimum_size.y, 56.0)
+	b.free()
+
+
+func test_ink_contrasts_with_the_board() -> void:
+	assert_eq(UiKit.ink_for(UiKit.GOLD), UiKit.PLUM)
+	assert_eq(UiKit.ink_for(UiKit.PLUM), UiKit.CREAM)
+	assert_eq(UiKit.ink_for(UiKit.RED), UiKit.CREAM)
+
+
+func test_panel_has_accent_stripe() -> void:
+	var p := UiKit.panel(UiKit.TEAL)
+	var sb := p.get_theme_stylebox("panel") as StyleBoxFlat
+	assert_eq(sb.border_color, UiKit.TEAL)
+	assert_true(sb.border_width_top > 0)
+	p.free()

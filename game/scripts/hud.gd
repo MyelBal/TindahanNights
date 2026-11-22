@@ -157,45 +157,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _label(text: String, size: int, color := CREAM) -> Label:
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", PLUM)
-	l.add_theme_constant_override("outline_size", 8)
-	return l
+	return UiKit.label(text, size, color)
 
 
 func _button(text: String, color: Color) -> Button:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(0, 52)
-	b.add_theme_font_size_override("font_size", 24)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = color
-	sb.set_corner_radius_all(10)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 18
-	b.add_theme_stylebox_override("normal", sb)
-	var hover := sb.duplicate()
-	hover.bg_color = color.lightened(0.15)
-	b.add_theme_stylebox_override("hover", hover)
-	b.add_theme_stylebox_override("pressed", hover)
-	b.add_theme_color_override("font_color", PLUM)
-	b.add_theme_color_override("font_hover_color", PLUM)
-	return b
+	return UiKit.button(text, color, "lg")
 
 
 func _build_menu() -> void:
 	_menu = Control.new()
 	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_menu)
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(PLUM, 0.88)
-	sb.set_corner_radius_all(18)
-	sb.set_content_margin_all(28)
-	panel.add_theme_stylebox_override("panel", sb)
+	var panel := UiKit.panel(GOLD, Color(PLUM, 0.9), 28)
 	panel.custom_minimum_size = Vector2(440, 0)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)

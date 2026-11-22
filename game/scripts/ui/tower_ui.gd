@@ -49,14 +49,7 @@ func _refresh() -> void:
 		_panel = null
 	if _kind == "" or _pad < 0:
 		return
-	_panel = PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(PLUM, 0.94)
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(16)
-	sb.border_color = GOLD
-	sb.border_width_top = 4
-	_panel.add_theme_stylebox_override("panel", sb)
+	_panel = UiKit.panel(GOLD, Color(PLUM, 0.94), 16)
 	_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_panel.position = Vector2(-470, -290)
 	_panel.custom_minimum_size = Vector2(940, 0)
@@ -165,35 +158,8 @@ func _tower_panel() -> void:
 
 
 func _text(s: String, size: int, c: Color, wrap := false) -> Label:
-	var l := Label.new()
-	l.text = s
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", c)
-	if wrap:
-		l.autowrap_mode = TextServer.AUTOWRAP_WORD
-		l.custom_minimum_size = Vector2(200, 0)
-	return l
+	return UiKit.label(s, size, c, false, wrap)
 
 
 func _button(s: String, c: Color) -> Button:
-	var b := Button.new()
-	b.text = s
-	b.custom_minimum_size = Vector2(0, 44)
-	b.add_theme_font_size_override("font_size", 17)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.set_corner_radius_all(4)
-	sb.border_color = c.darkened(0.35)
-	sb.border_width_bottom = 4
-	sb.content_margin_left = 12
-	sb.content_margin_right = 12
-	b.add_theme_stylebox_override("normal", sb)
-	var hv := sb.duplicate()
-	hv.bg_color = c.lightened(0.12)
-	b.add_theme_stylebox_override("hover", hv)
-	b.add_theme_stylebox_override("pressed", hv)
-	b.add_theme_stylebox_override("disabled", sb)
-	b.add_theme_color_override("font_color", PLUM)
-	b.add_theme_color_override("font_hover_color", PLUM)
-	b.add_theme_color_override("font_disabled_color", Color(PLUM, 0.6))
-	return b
+	return UiKit.button(s, c, "sm")

@@ -25,16 +25,7 @@ func _ready() -> void:
 	dim.color = Color(0.05, 0.02, 0.06, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
-	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = PLUM
-	sb.set_corner_radius_all(6)
-	sb.set_content_margin_all(28)
-	sb.border_color = GOLD
-	sb.border_width_top = 6
-	sb.shadow_color = Color(0, 0, 0, 0.4)
-	sb.shadow_size = 18
-	panel.add_theme_stylebox_override("panel", sb)
+	var panel := UiKit.panel(GOLD, PLUM, 28)
 	panel.set_anchors_preset(Control.PRESET_CENTER)
 	panel.custom_minimum_size = Vector2(460, 0)
 	panel.position = Vector2(-230, -250)
@@ -157,21 +148,6 @@ func _slider(label: String, lo: float, hi: float, value: float, on_change: Calla
 
 
 func _btn(t: String, c: Color, cb: Callable) -> Button:
-	var b := Button.new()
-	b.text = t
-	b.custom_minimum_size = Vector2(0, 48)
-	b.add_theme_font_size_override("font_size", 20)
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.set_corner_radius_all(4)
-	sb.border_color = c.darkened(0.35)
-	sb.border_width_bottom = 5
-	b.add_theme_stylebox_override("normal", sb)
-	var hv := sb.duplicate()
-	hv.bg_color = c.lightened(0.12)
-	b.add_theme_stylebox_override("hover", hv)
-	b.add_theme_stylebox_override("pressed", hv)
-	b.add_theme_color_override("font_color", PLUM)
-	b.add_theme_color_override("font_hover_color", PLUM)
+	var b := UiKit.button(t, c, "md")
 	b.pressed.connect(cb)
 	return b
