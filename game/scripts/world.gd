@@ -1415,6 +1415,15 @@ func _storebot(delta: float) -> void:
 	if s.phase == "summary" and _args.has("autopay") and not _args.has("hold"):
 		GameState.request("continue")
 		return
+	# Test flags for the closing screen: --summary-tab=<restock|store|armory|garage>, --summary-buy (one box).
+	if s.phase == "summary" and _store_ui._modal is SummaryScreen:
+		var sc: SummaryScreen = _store_ui._modal
+		if _args.has("summary-tab") and sc._tab != str(_args["summary-tab"]):
+			sc._tab = str(_args["summary-tab"])
+			sc.refresh()
+		if _args.has("summary-buy") and not has_meta("summary_bought"):
+			set_meta("summary_bought", true)
+			GameState.request("buy", ["kape", 1])
 	if s.phase == "dawn" and _args.has("autopay") and not _args.has("hold-dawn"):
 		GameState.request("continue")
 		return

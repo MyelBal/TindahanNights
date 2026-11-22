@@ -426,8 +426,129 @@ func _build_tier_decor(t: int) -> void:
 		_panel(Vector3(-1.4, 1.33, -4.38), Vector3(0.2, 0.06, 0.05), Color("7ee081"), true)
 		for i in 4:
 			_panel(Vector3(0.6 + i * 0.09, 1.05, -4.55), Vector3(0.06, 0.06, 0.32), Color("c8552f"))  # hotdog roller
+	if t >= 2:
+		_tier_interior(t, info)
 	if celebrate:
 		Snd.play(self, "evolve", Vector3(0, 2, -4))
+
+
+## The inside of the store grows with the tier (decor only, away from shelves, counter and doors):
+## Dale = discount warehouse (concrete floor, safety stripe, carton pallets, SULIT! banner);
+## Osev = bright mini-mart (white tiles, POS terminal, aisle signs, basket stack);
+## Sebin Evelyn = 24/7 convenience store (tiles with a brand border, a wall of glowing glass-door coolers).
+func _tier_interior(t: int, info: Dictionary) -> void:
+	var floor_cols := [[Color("a39d92"), Color("978f84")], [Color("f2f2ee"), Color("dcdcd6")], [Color("f6f6f2"), Color("e2e2dc")]]
+	var fc: Array = floor_cols[t - 2]
+	_tiles(Vector3(-0.0, 0.012, -7.95), Vector2(9.5, 7.6), fc[0], fc[1], 0.5 if t == 2 else 0.4)
+	# A brand stripe around the walls.
+	_panel(Vector3(0, 2.45, -11.72), Vector3(9.5, 0.14, 0.03), info.band)
+	_panel(Vector3(-4.72, 2.45, -7.9), Vector3(0.03, 0.14, 7.6), info.band)
+	_panel(Vector3(4.72, 2.45, -7.9), Vector3(0.03, 0.14, 7.6), info.band)
+	match t:
+		2:
+			_panel(Vector3(0, 0.02, -4.75), Vector3(9.4, 0.01, 0.12), Color("ffd23b"))  # safety stripe at the counter
+			for z in [-6.2, -5.4]:  # carton pallets, front left
+				_panel(Vector3(-3.9, 0.06, z), Vector3(0.9, 0.12, 0.7), Color("9a7a52"))
+				for k in 3:
+					_panel(Vector3(-3.9 + (k % 2) * 0.05, 0.32 + k * 0.4, z), Vector3(0.78, 0.38, 0.6), Color("b88a55").darkened(0.06 * k))
+			_banner(Vector3(-2.2, 3.05, -8.0), "SULIT!  LOW PRICES", Color("ffd23b"), Color("1f4fa8"))
+		3:
+			_panel(Vector3(2.05, 1.05, -4.55), Vector3(0.34, 0.12, 0.26), Color("30343c"))  # POS terminal
+			_panel(Vector3(2.05, 1.2, -4.62), Vector3(0.28, 0.18, 0.03), Color("7df9ff"), true)
+			_banner(Vector3(-0.6, 3.0, -9.3), "AISLE 1  ·  Noodles & Canned", Color("f4f4f4"), Color("1f7a3a"))
+			_banner(Vector3(-3.0, 3.0, -6.8), "AISLE 2  ·  Coffee & Bread", Color("f4f4f4"), Color("1f7a3a"))
+			for k in 4:  # stack of red shopping baskets by the door
+				_panel(Vector3(-3.9, 0.12 + k * 0.1, -5.2), Vector3(0.5, 0.09, 0.36), Color("d8352f").darkened(0.05 * k))
+		4:
+			_panel(Vector3(0, 0.02, -4.4), Vector3(9.4, 0.012, 0.1), Color("f07c2a"))
+			_panel(Vector3(0, 0.02, -4.55), Vector3(9.4, 0.012, 0.1), Color("d8352f"))
+			_coolers()
+
+
+## A tiled floor (two colors, square tiles of `tile` meters), as one textured slab.
+func _tiles(center: Vector3, size: Vector2, a: Color, b: Color, tile: float) -> void:
+	var img := Image.create(2, 2, false, Image.FORMAT_RGB8)
+	img.set_pixel(0, 0, a)
+	img.set_pixel(1, 1, a)
+	img.set_pixel(1, 0, b)
+	img.set_pixel(0, 1, b)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.uv1_scale = Vector3(size.x / (tile * 2.0), size.y / (tile * 2.0), 1)
+	mat.roughness = 0.35
+	var pm := PlaneMesh.new()
+	pm.size = size
+	pm.material = mat
+	var mi := MeshInstance3D.new()
+	mi.mesh = pm
+	mi.position = center
+	_decor.add_child(mi)
+
+
+## A hanging sign from the ceiling: a colored board with text on both faces.
+func _banner(pos: Vector3, text: String, board: Color, ink: Color) -> void:
+	var w := 0.2 + text.length() * 0.085
+	_panel(pos, Vector3(w, 0.32, 0.04), board)
+	_panel(pos + Vector3(-w * 0.4, 0.3, 0), Vector3(0.02, 0.3, 0.02), Color("5a5a5a"))
+	_panel(pos + Vector3(w * 0.4, 0.3, 0), Vector3(0.02, 0.3, 0.02), Color("5a5a5a"))
+	for side in [1.0, -1.0]:
+		var l := Label3D.new()
+		l.text = text
+		l.font_size = 48
+		l.outline_size = 0
+		l.pixel_size = 0.004
+		l.modulate = ink
+		l.position = pos + Vector3(0, 0, 0.025 * side)
+		l.rotation.y = 0.0 if side > 0 else PI
+		_decor.add_child(l)
+
+
+## Sebin Evelyn: glass-door coolers on the free front-left wall (the right wall holds the bodega and the
+## estante), lit from behind, full of bottles and cans you can see through the glass.
+func _coolers() -> void:
+	var x := -4.42
+	for i in 2:
+		var z := -5.95 + i * 0.95
+		var frame := Color("2c2f38")  # an open frame (back, top, bottom, sides) so the goods show
+		_panel(Vector3(x - 0.29, 1.05, z), Vector3(0.04, 2.1, 0.9), frame)
+		_panel(Vector3(x, 2.07, z), Vector3(0.62, 0.06, 0.9), frame)
+		_panel(Vector3(x, 0.12, z), Vector3(0.62, 0.24, 0.9), frame)
+		_panel(Vector3(x, 1.05, z - 0.43), Vector3(0.62, 2.1, 0.04), frame)
+		_panel(Vector3(x, 1.05, z + 0.43), Vector3(0.62, 2.1, 0.04), frame)
+		_panel(Vector3(x - 0.26, 1.1, z), Vector3(0.02, 1.8, 0.8), Color("bcdcff"), true)  # lit back panel
+		for shelf in 4:
+			var y := 0.45 + shelf * 0.42
+			_panel(Vector3(x, y - 0.15, z), Vector3(0.5, 0.03, 0.8), Color("9aa3b5"))
+			for k in 5:
+				var c: Color = [Color("d8352f"), Color("2fa84f"), Color("f2c14e"), Color("3a7bd5"), Color("f07c2a")][(i + shelf + k) % 5]
+				_panel(Vector3(x + 0.05, y, z - 0.3 + k * 0.15), Vector3(0.1, 0.26, 0.09), c)
+		var g := MeshInstance3D.new()  # the glass door
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.03, 1.8, 0.82)
+		var gm := StandardMaterial3D.new()
+		gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		gm.albedo_color = Color(0.85, 0.95, 1.0, 0.2)
+		gm.roughness = 0.05
+		bm.material = gm
+		g.mesh = bm
+		g.position = Vector3(x + 0.32, 1.1, z)
+		_decor.add_child(g)
+		_panel(Vector3(x + 0.34, 1.1, z + 0.36), Vector3(0.03, 0.5, 0.03), Color("9aa3b5"))  # handle
+	var cold := OmniLight3D.new()
+	cold.position = Vector3(-3.6, 1.6, -5.5)
+	cold.light_color = Color("cfe8ff")
+	cold.omni_range = 2.2
+	cold.light_energy = 0.7
+	_decor.add_child(cold)
+	var body := StaticBody3D.new()  # you cannot walk through the coolers
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.66, 2.1, 1.9)
+	cs.shape = bs
+	cs.position = Vector3(x, 1.05, -5.475)
+	body.add_child(cs)
+	_decor.add_child(body)
 
 
 func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:

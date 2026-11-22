@@ -165,7 +165,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - The exterior footprint grows to match.
   - Keep the customer window and serve flow working.
 - [x] **S2. Store tier upgrades.** Done 2026-11-22: StoreTiers (tested), summary upgrade button, storefront decor per tier.
-- [ ] **S2b. Tier interiors.** Customers walk inside at Osev and above (aisles, checkout counter), coolers wall at Sebin Evelyn, new products per tier.
+- [ ] **S2b. Tier interiors.** Done 2026-11-23 (decor): Dale concrete floor, safety stripe, carton pallets, SULIT! banner; Osev white tiles, POS terminal, aisle signs, basket stack; Sebin Evelyn tiles with a brand border and glass-door coolers (front-left wall, with collision); a brand stripe around the walls from Dale on. Still open: customers walking inside, new products per tier. Customers walk inside at Osev and above (aisles, checkout counter), coolers wall at Sebin Evelyn, new products per tier.
 - [ ] ~~S2 original~~
   - Sari-sari -> "Dale" (low-tier discount grocer look: plain warehouse shelves, boxes, yellow and blue signage) -> "Osev" (mid-tier bright mini-mart) -> "Sebin Evelyn" (high-tier 24h convenience store: glass front, coolers, hotdog roller, coffee machine).
   - Visual references only. Never name or copy the real brands or logos.
@@ -232,6 +232,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Tier interiors (StoreInterior._tier_interior): tiled floors per tier, wall brand stripe, Dale pallets and banner, Osev POS, aisle signs and baskets, Sebin Evelyn coolers. Summary test flags --summary-tab= and --summary-buy (Armory tab checked; a purchase updates the wallet).
 - 2026-11-23: Closing-time summary is a full-screen SummaryScreen: today's results as a receipt with icons (sales, tips, mistakes, fakes, utang, branch income), earnings counting up in gold, chips (served, angry, fakes caught), reputation stars; a big gold wallet top right that counts and drops "-₱" on every purchase; shop in tabs of cards (Restock, Store & staff, Armory, Garage) with disabled buttons saying what is missing; tonight's lanes and store HP; one main action bottom right. Minimap hidden while it is open.
 - 2026-11-23: Cash register redesign: centered pop-in panel with TOTAL / THEY PAID (bills shown) / YOUR CHANGE tiles (live, pops on each piece), a two-row drawer of bigger coins and bills, a counter where pieces land, Undo / Clear / big Give change; a Calculator beside it (CalcRules, tested; click or type, "Count it out" fills the drawer). Exact cash skips the register entirely (StoreRules.handover returns "exact"; staff and sims handle it). `--cash` test flag. 185 tests.
 - 2026-11-23: Fake e-wallet receipts are a hand-drawn ScribbleReceipt inside the phone (lined paper, wobbly ballpoint boxes, crayon-hatched header, wandering letters, doodled logo, "transacton sucessful!!", smudge, coffee ring); genuine ones keep the clean app look. Subtitles move to the top while a payment panel is open. `--fake-ewallet` test flag.
@@ -319,6 +320,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- First-person `--look-yaw`: about -120 faces the right side door (+x), 115 faces the front-left corner, -65 faces the back-right; yaw grows counter-clockwise seen from above.
 - A Control added under a CanvasLayer needs `set_anchors_and_offsets_preset(PRESET_FULL_RECT)`; `set_anchors_preset` alone left it at size 0 (no backdrop, content sized to fit). UiKit.paint resets content margins, so re-apply the icon margin after repainting an icon button.
 - A new `class_name` script needs `--headless --import` before a game launch, or world.gd fails to compile and the game hangs past --quit-at. Wrap test launches in `timeout 60`.
 - House labels (world._update_house_labels) were not caught in a screenshot: night timing with --fastday varies run to run. Check them by eye in the M5 beta. Raiders standing at a house hold the wave (overtime and its arrows point at them), which is intended.
