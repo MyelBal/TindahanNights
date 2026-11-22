@@ -35,6 +35,7 @@ var _modal_kind := ""
 var _given := 0
 var _given_stack: Array[int] = []
 var _given_label: Label
+var _given_tray: Control
 var _goal: Label
 var _suki_shown := 0
 var _summary_shown_for := -1
@@ -233,7 +234,9 @@ func _refresh() -> void:
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214  # above the vitals panel
 	_goal.visible = s.phase != "memory"
 	var c := StoreRules.front(s)
-	_order.visible = s.phase == "day" and not c.is_empty()
+	var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
+	var ready: bool = not c.is_empty() and (store == null or store.front_ready(int(c.id)) or c.state != "waiting")
+	_order.visible = s.phase == "day" and ready
 	if not c.is_empty():
 		var t := "[b][color=#ffd166]%s[/color][/b]\n" % c.name
 		for pid in c.order:
@@ -560,40 +563,80 @@ func _cash_panel(c: Dictionary) -> Control:
 	_given_stack.clear()
 	var p := _panel(Color(PLUM, 0.95))
 	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.position = Vector2(-330, -220)
-	p.custom_minimum_size = Vector2(660, 0)
+	p.position = Vector2(-380, -250)
+	p.custom_minimum_size = Vector2(760, 0)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
+	col.add_theme_constant_override("separation", 10)
 	p.add_child(col)
-	col.add_child(_label("CASH REGISTER — %s" % c.name, 28, GOLD))
-	col.add_child(_label("Total: ₱%d      Paid: ₱%d" % [c.total, c.paid], 26))
-	col.add_child(_label("Count the change. How much do you give back?", 18, CREAM.darkened(0.2)))
-	_given_label = _label("Change counted: ₱0", 30, GREEN)
-	col.add_child(_given_label)
+	col.add_child(_label("CASH REGISTER  ·  %s" % c.name, 26, GOLD))
+	# What they handed over, drawn as the real bills/coins.
+	var paid_row := HBoxContainer.new()
+	paid_row.add_theme_constant_override("separation", 10)
+	paid_row.add_child(_label("Total ₱%d    They paid ₱%d with" % [c.total, c.paid], 20))
+	for v in Peso.breakdown(int(c.paid)):
+		var pc := Peso.button(v, 0.8)
+		pc.disabled = true
+		paid_row.add_child(pc)
+	col.add_child(paid_row)
+	col.add_child(_label("Count the change from the drawer. How much do you give back?", 16, CREAM.darkened(0.2)))
+	# The drawer: coins on the left, bills on the right.
+	var drawer := PanelContainer.new()
+	var ds := StyleBoxFlat.new()
+	ds.bg_color = Color("3a2a1e")
+	ds.set_corner_radius_all(8)
+	ds.border_color = Ornate.LINE
+	ds.set_border_width_all(2)
+	ds.set_content_margin_all(12)
+	drawer.add_theme_stylebox_override("panel", ds)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	drawer.add_child(row)
 	for u in StoreRules.CHANGE_UNITS:
-		var b := _button(("₱%d" % u), Color("e9d8a6") if u < 20 else Color("a8d5a2"))
-		b.custom_minimum_size = Vector2(80, 64)
+		var b := Peso.button(u)
 		b.pressed.connect(func() -> void:
 			_given += u
 			_given_stack.append(u)
-			_given_label.text = "Change counted: ₱%d" % _given)
+			Snd.play(self, "coin" if Peso.is_coin(u) else "click", null, -8.0)
+			_refresh_given())
 		row.add_child(b)
-	col.add_child(row)
+	col.add_child(drawer)
+	# Counted so far: the pieces laid out on the counter.
+	var counted := HBoxContainer.new()
+	counted.add_theme_constant_override("separation", 12)
+	_given_label = _label("Change: ₱0", 28, GREEN)
+	_given_label.custom_minimum_size = Vector2(200, 0)
+	counted.add_child(_given_label)
+	_given_tray = Control.new()
+	_given_tray.custom_minimum_size = Vector2(500, 56)
+	_given_tray.draw.connect(func() -> void:
+		var x := 0.0
+		for v in _given_stack:
+			var sz := Peso.size_of(v, 0.7)
+			Peso.draw(_given_tray, v, Rect2(Vector2(x, (56 - sz.y) * 0.5), sz))
+			x += sz.x * (0.55 if Peso.is_coin(v) else 0.5)
+			if x > 470:
+				break)
+	counted.add_child(_given_tray)
+	col.add_child(counted)
 	var act := HBoxContainer.new()
 	act.add_theme_constant_override("separation", 12)
-	var undo := _button("↶ Undo", Color("cfc4b5"))
+	var undo := _button("Undo", Color("cfc4b5"))
 	undo.pressed.connect(func() -> void:
 		if not _given_stack.is_empty():
 			_given -= _given_stack.pop_back()
-			_given_label.text = "Change counted: ₱%d" % _given)
+			_refresh_given())
 	act.add_child(undo)
-	var give := _button("Give change ✓", GOLD)
+	var give := _button("Give change", GOLD)
 	give.pressed.connect(func() -> void: GameState.request("cash", [_given]))
 	act.add_child(give)
 	col.add_child(act)
 	return p
+
+
+func _refresh_given() -> void:
+	_given_label.text = "Change: ₱%d" % _given
+	_given_tray.queue_redraw()
 
 
 func _ewallet_panel(c: Dictionary) -> Control:

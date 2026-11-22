@@ -52,7 +52,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Brand the night HUD top bar: store health, night and wave indicators, money, each as a designed widget with icons. Animate: shake on damage, a falling "-₱120" when money is spent (towers, upgrades, fines) and "+₱" when earned.
   - [x] Revise every card and button against the reference (results board, tower cards, payment modals, title menu).
   - [ ] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
-  - [ ] Creature attack animations (wind-up, lunge, swipe, recoil).
+  - [x] Creature attack animations (wind-up, lunge, swipe, recoil).
   - [ ] Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
   - [ ] General gameplay polish pass.
 - [ ] **USER REQUEST 2026-11-22 #3:**
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 (user): music was nearly silent (generated peaks ~0.15 at -15 dB): loops now normalized to 0.8 peak, played at -7 dB, crossfaded over two players. Cash register uses drawn PH coins and bills (Peso: 1, 5 scalloped, 10, 20 two-tone, 50 red, 100 violet, 200 green, 500 yellow, 1000 blue) incl. what the customer paid with; ₱500 added to change. Order card shows only after the customer reaches the window and greets (StoreInterior.front_ready, 1.6 s). Creature attack animation (wind-up, lunge, slam, claw arc, hit recoil).
 - 2026-11-22: UiKit restyled to the Ornate language (cream-outlined buttons with a drop lip; dark panels with inner hairline frame, accent top line, star accents), so title, results, payments, tower panels, pause and tutorial all match.
 - 2026-11-22: Ornate HUD kit after the reference (dark plates with cream double frames, pointed bars, star sparkles, parchment minimap with compass star and place plaque); night top bar widgets (night emblem with wave diamonds, store health that shakes and flashes when hit, money with +/- floating amounts); vitals and hotbar on Ornate plates. Reference style notes: dark navy bars, cream outlines, hex ends, star accents, parchment cards with leaf ornaments and diamond dividers.
 - 2026-11-22: disguised aswang customers (ashen skin, red eyes, twitch, creepy lines), steel shutter (G or button), reveal FX (store damage, customers flee). New flags `--aswang`, `--serve-aswang`.
@@ -329,3 +330,4 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Memory screenshots: `--solo --memory --autopay --testsave --shot-at=T`. The log line shows `step=` and `line=`. About t=8 classroom, 18 pen, 24 gaze, 27 approach, 31-38 talk.
 - Controls added from code under a CanvasLayer: use `set_anchors_and_offsets_preset`, not `set_anchors_preset` (size stayed 0).
 - World `_input` clicks must skip when `gui_get_hovered_control()` is set or the hotbar has the point.
+- Audio level check: generated music must be normalized; verify `_music.playing` and volume with a small SceneTree script (see the 2026-11-22 entry) since screenshots cannot show audio.

@@ -703,13 +703,26 @@ func _make_customer(c: Dictionary) -> Node3D:
 
 
 func _update_customers(delta: float) -> void:
-	for node: Node3D in _customers.values():
-		_walk(node, delta)
+	for id in _customers:
+		var node: Node3D = _customers[id]
+		var there := _walk(node, delta)
+		if there and node.get_meta("front", false) and not node.has_meta("arrived"):
+			node.set_meta("arrived", _t)
 	for i in range(_leaving.size() - 1, -1, -1):
 		var n := _leaving[i]
 		if _walk(n, delta):
 			_leaving.remove_at(i)
 			n.queue_free()
+
+
+## Seconds to say hello before the order shows (the order card appears after this).
+const GREET_SEC := 1.6
+
+
+## True once the customer `id` stands at the window and has finished their greeting line.
+func front_ready(id: int) -> bool:
+	var node: Node3D = _customers.get(id)
+	return node != null and node.has_meta("arrived") and _t - float(node.get_meta("arrived")) >= GREET_SEC
 
 
 ## Walks along the road then up to the window; returns true on arrival.

@@ -12,6 +12,9 @@ var _players3d: Array[AudioStreamPlayer3D] = []
 var _next := 0
 var _next3d := 0
 var _music: AudioStreamPlayer
+var _decks: Array[AudioStreamPlayer] = []
+## Playing level for music (generated loops are normalized; the Music slider sets the bus).
+const MUSIC_DB := -7.0
 var _music_name := ""
 var _tasks: Array[int] = []
 
@@ -29,10 +32,14 @@ func _ready() -> void:
 		p3.unit_size = 6.0
 		add_child(p3)
 		_players3d.append(p3)
-	_music = AudioStreamPlayer.new()
-	_music.bus = "Music"
-	_music.volume_db = -14.0
-	add_child(_music)
+	# Two music players so area changes crossfade (one fades out while the next fades in).
+	for i in 2:
+		var mp := AudioStreamPlayer.new()
+		mp.bus = "Music"
+		mp.volume_db = -60.0
+		add_child(mp)
+		_decks.append(mp)
+	_music = _decks[0]
 	_build_sfx()
 	get_tree().node_added.connect(_on_node_added)
 
@@ -106,13 +113,19 @@ func _music_ready(name: String, w: AudioStreamWAV) -> void:
 		_start_music(name)
 
 
+## Crossfade from the current deck to the other one over 2 s.
 func _start_music(name: String) -> void:
-	var tw := create_tween()
-	tw.tween_property(_music, "volume_db", -60.0, 0.8)
-	tw.tween_callback(func() -> void:
-		_music.stream = _streams["music_" + name]
-		_music.play())
-	tw.tween_property(_music, "volume_db", -15.0, 1.6)
+	var old := _music
+	var nxt: AudioStreamPlayer = _decks[1] if _music == _decks[0] else _decks[0]
+	nxt.stream = _streams["music_" + name]
+	nxt.volume_db = -50.0
+	nxt.play()
+	_music = nxt
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(nxt, "volume_db", MUSIC_DB, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	if old.playing:
+		tw.tween_property(old, "volume_db", -60.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw.chain().tween_callback(old.stop)
 
 
 ## Never let a music generation thread outlive the game (that crashed the exit).
@@ -202,6 +215,14 @@ func _mix(parts: Array) -> PackedFloat32Array:
 
 
 func _wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
+	if loop:
+		# Music loops: normalize to a healthy level (the generated parts sum to quiet peaks).
+		var peak := 0.0001
+		for v in samples:
+			peak = maxf(peak, absf(v))
+		var g := 0.8 / peak
+		for i in samples.size():
+			samples[i] *= g
 	var bytes := PackedByteArray()
 	bytes.resize(samples.size() * 2)
 	for i in samples.size():

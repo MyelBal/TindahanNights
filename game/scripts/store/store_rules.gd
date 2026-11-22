@@ -10,7 +10,7 @@ const START_MONEY := 500
 const CUSTOMER_NAMES := ["Aling Nena", "Mang Kanor", "Ate Joy", "Kuya Ben", "Lola Pilar", "Tita Baby",
 	"Totoy", "Inday", "Mang Isko", "Aling Rosa", "Bunso", "Kuya Jun"]
 const BILLS := [20, 50, 100, 200, 500, 1000]
-const CHANGE_UNITS := [1, 5, 10, 20, 50, 100, 200]
+const CHANGE_UNITS := [1, 5, 10, 20, 50, 100, 200, 500]
 
 
 static func new_game() -> Dictionary:
