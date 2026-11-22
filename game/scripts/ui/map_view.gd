@@ -14,6 +14,7 @@ const CREAM := Color("fff4d6")
 const ROSE := Color("ff7aa8")
 const ENEMY := Color("ff4d4d")
 const LANE := Color("8a6b4a")
+const LANE_MINI := Color("9c7a4e")
 const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff")}
 const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
 const STORE := Rect2(-5, -12, 10, 8)
@@ -83,8 +84,10 @@ func _draw() -> void:
 		if bool(get_tree().root.get_node("Game").get("minimap_rotate")) or world.get_meta("map_rotate", false):
 			_turn = _heading_turn()
 		scale = radius_px / meters
-		draw_circle(_center(), radius_px + 6.0, Color(PLUM, 0.9))
-		draw_circle(_center(), radius_px, Color("1f2b1f", 0.92))
+		# Parchment map in a thin double ring (reference style).
+		draw_circle(_center(), radius_px + 7.0, Color(Ornate.INK, 0.9))
+		draw_circle(_center(), radius_px, Color("d9c99c"))
+		draw_circle(_center(), radius_px * 0.62, Color("cfbf90", 0.35))
 	else:
 		scale = minf(size.x, size.y) * 0.46 / WORLD_HALF
 		draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM, 0.95))
@@ -159,10 +162,13 @@ func _draw() -> void:
 			var right := pt + dir.rotated(-2.5) * 6.0
 			draw_colored_polygon(PackedVector2Array([tip, left, pt - dir * 2.0, right]), c)
 	if mini:
-		draw_arc(_center(), radius_px, 0, TAU, 64, GOLD, 3.0)
-		var npos := _center() + Vector2(0, -1).rotated(_turn) * (radius_px - 12.0)
-		draw_circle(npos, 9.0, PLUM)
-		draw_string(get_theme_default_font(), npos + Vector2(-5, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+		draw_arc(_center(), radius_px + 1.0, 0, TAU, 72, Ornate.LINE, 2.0, true)
+		draw_arc(_center(), radius_px + 5.0, 0, TAU, 72, Color(Ornate.LINE, 0.45), 1.0, true)
+		var npos := _center() + Vector2(0, -1).rotated(_turn) * (radius_px + 3.0)
+		Ornate.star(self, npos, 12.0, Ornate.LINE)
+		draw_string(get_theme_default_font(), npos + Vector2(-5, -12), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ornate.LINE)
+		var place := "FOREST" if GameState.s.get("phase", "") == "expedition" else "BARANGAY"
+		Ornate.plaque(self, _center() + Vector2(0, radius_px + 8.0), place, 12)
 	else:
 		_legend()
 

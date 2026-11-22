@@ -77,11 +77,11 @@ func _ready() -> void:
 	add_child(_toasts)
 	_night_hud = _label("", 24, Color("c9bfff"))
 	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_night_hud.position = Vector2(-380, 52)
+	_night_hud.position = Vector2(-380, 80)
 	_night_hud.custom_minimum_size = Vector2(760, 0)
 	_skip = UiKit.button("Skip build phase  [N]", GOLD, "md")
 	_skip.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_skip.position = Vector2(-130, 190)
+	_skip.position = Vector2(-130, 214)
 	_skip.custom_minimum_size = Vector2(260, 0)
 	_skip.visible = false
 	_skip.focus_mode = Control.FOCUS_NONE
@@ -223,6 +223,7 @@ func _refresh() -> void:
 	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
 	var carrying: String = s.carrying.get(str(my_id), "")
 	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
+	_top.visible = s.phase != "night"  # the night HUD shows night, money and store
 	_top.text = "Day %d   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, when, s.money, stars,
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	_goal.text = CampaignRules.hud_line(s)
@@ -264,8 +265,7 @@ func _refresh() -> void:
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
-		_night_hud.text = "Night %d   Wave %d/%d   Store %s %d   Defeated %d   +₱%d" % [s.day, n.wave, n.waves,
-			"♥".repeat(hearts) + "♡".repeat(10 - hearts), s.store_hp, n.kills, n.bounty]
+		_night_hud.text = "Defeated %d    Bounty +₱%d" % [n.kills, n.bounty]  # night, wave, store, money: CombatHud
 		var boss_line := ""
 		var w := get_tree().current_scene
 		var enemies := w.get_node_or_null("Enemies") if w else null

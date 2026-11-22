@@ -21,6 +21,24 @@ var build := false
 var selected_tower := ""
 var _trail := 100.0
 var _bar: Control
+var _store_trail := 1.0
+var _shake := 0.0
+var _last_store := -1
+var _floats: Array = []   # {text, pos, vel, t, color}
+var _last_money := -99999
+
+
+## Money that changed: a "+₱" floats up from the money widget, a "-₱" falls down from it.
+func money_float(delta_money: int) -> void:
+	if delta_money == 0:
+		return
+	var up := delta_money > 0
+	_floats.append({"text": ("+₱%d" if up else "-₱%d") % absi(delta_money), "pos": money_anchor() + Vector2(randf_range(-8, 8), 0),
+		"vel": Vector2(0, -38 if up else 70), "t": 1.4, "color": Color("9be38b") if up else Color("ff8a7a")})
+
+
+func money_anchor() -> Vector2:
+	return Vector2(size.x * 0.5 + 300, 44)
 
 
 func _ready() -> void:
@@ -36,6 +54,23 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	var night: Dictionary = GameState.s.get("night", {})
+	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))
+	if _last_store >= 0 and shp < _last_store:
+		_shake = 0.35
+	_last_store = shp
+	_shake = maxf(0.0, _shake - delta)
+	var frac := clampf(float(shp) / StoreRules.STORE_HP_MAX, 0.0, 1.0)
+	_store_trail = move_toward(_store_trail, frac, delta * 0.4) if _store_trail > frac else frac
+	var money := int(GameState.s.get("money", 0))
+	if _last_money != -99999 and money != _last_money:
+		money_float(money - _last_money)
+	_last_money = money
+	for f in _floats:
+		f.t = float(f.t) - delta
+		f.pos = f.pos + f.vel * delta
+		f.vel = f.vel * (1.0 - 1.5 * delta)
+	_floats = _floats.filter(func(f): return float(f.t) > 0.0)
 	if is_instance_valid(player):
 		_trail = move_toward(_trail, float(player.hp), maxf(10.0, (_trail - float(player.hp)) * 2.5) * delta) if _trail > float(player.hp) else float(player.hp)
 	var w := SLOT * 4 + GAP * 3
@@ -76,24 +111,22 @@ func _draw() -> void:
 	if not is_instance_valid(player):
 		return
 	_draw_stragglers()
+	_draw_floats()
 	var f := get_theme_default_font()
 	var x := 24.0
 	var y := size.y - 168.0
+	# --- top bar: night and wave, store health, money
+	_draw_top()
 	# --- vitals panel
-	draw_style_box(UiKit.panel_style(RED, Color(PLUM, 0.82), 0), Rect2(x - 12, y - 14, 330, 156))
+	Ornate.plate(self, Rect2(x - 12, y - 14, 330, 160))
 	# Health
 	Icons.draw(self, "heart", Rect2(x, y, 28, 28), RED)
 	var bx := x + 38
 	var bw := 236.0
 	var hp := clampf(float(player.hp) / 100.0, 0.0, 1.0)
-	_round_rect(Rect2(bx, y + 4, bw, 20), Color("1a111c"), 6)
-	_round_rect(Rect2(bx, y + 4, bw * clampf(_trail / 100.0, 0.0, 1.0), 20), Color(RED_LIGHT, 0.55), 6)
-	if hp > 0.0:
-		_round_rect(Rect2(bx, y + 4, maxf(12.0, bw * hp), 20), RED if hp > 0.3 else Color("ff2d2d").lerp(RED, absf(sin(Time.get_ticks_msec() * 0.008))), 6)
-		_round_rect(Rect2(bx + 3, y + 6, maxf(6.0, bw * hp - 6), 6), Color(1, 1, 1, 0.22), 3)
-	for i in range(1, 10):
-		draw_line(Vector2(bx + bw * i / 10.0, y + 6), Vector2(bx + bw * i / 10.0, y + 22), Color(PLUM, 0.5), 1.0)
-	draw_string(f, Vector2(bx + bw - 34, y + 20), str(int(player.hp)), HORIZONTAL_ALIGNMENT_RIGHT, 30, 16, CREAM)
+	var low := hp <= 0.3
+	Ornate.bar(self, Rect2(bx, y + 2, bw, 24), hp, Color("ff2d2d").lerp(RED, absf(sin(Time.get_ticks_msec() * 0.008))) if low else RED, clampf(_trail / 100.0, 0.0, 1.0))
+	draw_string(f, Vector2(bx, y + 20), "%d / 100" % int(player.hp), HORIZONTAL_ALIGNMENT_CENTER, bw, 14, CREAM)
 	# Gun and ammo
 	var gy := y + 40
 	var st: Dictionary = player._gun_stats()
@@ -120,8 +153,7 @@ func _draw() -> void:
 		var sk: Array = skills[i]
 		var r := Rect2(x + i * 54, sy, 46, 46)
 		var ready: bool = float(sk[2]) <= 0.0
-		_round_rect(r, Color("3a2a3d") if ready else Color("21161f"), 8)
-		draw_rect(r.grow(-1), GOLD if ready else Color(MUTED, 0.6), false, 2.0)
+		Ornate.slot(self, r, false, ready)
 		Icons.draw(self, sk[0], r.grow(-9), CREAM if ready else Color(CREAM, 0.35))
 		if not ready:
 			var frac := clampf(float(sk[2]) / float(sk[3]), 0.0, 1.0)
@@ -198,16 +230,13 @@ func _draw_bar() -> void:
 		return
 	var f := get_theme_default_font()
 	var slots := _slots()
+	Ornate.plate(_bar, Rect2(-14, -12, _bar.size.x + 28, SLOT + 24))
 	for i in slots.size():
 		var sl: Dictionary = slots[i]
 		var r := Rect2(i * (SLOT + GAP), 0, SLOT, SLOT)
-		var lift := 6.0 if sl.on else 0.0
+		var lift := 4.0 if sl.on else 0.0
 		r.position.y -= lift
-		var sb := UiKit.panel_style(GOLD if sl.on else Color(MUTED, 0.8), Color(PLUM, 0.9), 0)
-		sb.border_width_top = 0
-		sb.set_border_width_all(3 if sl.on else 2)
-		sb.set_corner_radius_all(10)
-		_bar.draw_style_box(sb, r)
+		Ornate.slot(_bar, r, sl.on, sl.ok)
 		var ic := Color(CREAM if sl.ok else MUTED)
 		Icons.draw(_bar, sl.icon, Rect2(r.position + Vector2(12, 8), Vector2(SLOT - 24, SLOT - 28)), ic)
 		_bar.draw_string(f, r.position + Vector2(0, SLOT - 7), sl.label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 12,
@@ -220,4 +249,51 @@ func _draw_bar() -> void:
 		_bar.draw_string(f, kb.position + Vector2(0, 14), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, PLUM)
 	var title := "BUILD  pick a tower, then click a glowing pad" if build else ""
 	if title != "":
-		_bar.draw_string(f, Vector2(-120, -18), title, HORIZONTAL_ALIGNMENT_CENTER, _bar.size.x + 240, 15, CREAM)
+		_bar.draw_string(f, Vector2(-120, -22), title, HORIZONTAL_ALIGNMENT_CENTER, _bar.size.x + 240, 15, CREAM)
+
+
+## Top center: night emblem with wave pips | store health bar (shakes when hit) | money.
+func _draw_top() -> void:
+	var f := get_theme_default_font()
+	var n: Dictionary = GameState.s.get("night", {})
+	var cx := size.x * 0.5
+	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 6.0 * (_shake / 0.35) if _shake > 0.0 else Vector2.ZERO
+	# Night emblem
+	var er := Rect2(cx - 430, 18, 170, 52)
+	Ornate.plate(self, er, false)
+	draw_string(f, er.position + Vector2(0, 24), "NIGHT %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, GOLD)
+	var waves := maxi(1, int(n.get("waves", 3)))
+	var wave := int(n.get("wave", 0))
+	var pw := 14.0
+	var x0 := er.get_center().x - (waves * (pw + 6) - 6) * 0.5
+	for i in waves:
+		var c := Vector2(x0 + i * (pw + 6) + pw * 0.5, er.position.y + 38)
+		var pts := PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6), c + Vector2(-6, 0)])
+		draw_colored_polygon(pts, GOLD if i < wave else Color(Ornate.LINE, 0.25))
+		Ornate.outline(self, pts, Ornate.LINE, 1.0)
+	# Store health
+	var sr := Rect2(cx - 240, 22, 480, 34)
+	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))
+	var frac := clampf(float(shp) / StoreRules.STORE_HP_MAX, 0.0, 1.0)
+	var hit := _shake > 0.0
+	var fill := Color("ffd166").lerp(Color("e8433d"), 1.0 - frac)
+	if hit:
+		fill = Color.WHITE.lerp(fill, 1.0 - _shake / 0.35)
+	Ornate.bar(self, Rect2(sr.position + shake, sr.size), frac, fill, _store_trail)
+	Icons.draw(self, "heart", Rect2(sr.position + shake + Vector2(-16, -6), Vector2(44, 44)), Color("ff5c7a"))
+	draw_string(f, sr.position + shake + Vector2(0, 23), "SARI-SARI STORE   %d / %d" % [shp, StoreRules.STORE_HP_MAX], HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 15, Ornate.INK if frac > 0.5 else CREAM)
+	Ornate.star(self, sr.position + Vector2(sr.size.x + 4, 2) + shake, 9.0, Ornate.LINE)
+	# Money
+	var mr := Rect2(cx + 260, 22, 150, 34)
+	draw_colored_polygon(Ornate.hex(mr), Color(Ornate.INK, 0.9))
+	Ornate.outline(self, Ornate.hex(mr), Ornate.LINE, 1.6)
+	Icons.draw(self, "coin", Rect2(mr.position + Vector2(10, 4), Vector2(26, 26)), GOLD)
+	draw_string(f, mr.position + Vector2(40, 23), "₱%d" % int(GameState.s.get("money", 0)), HORIZONTAL_ALIGNMENT_LEFT, mr.size.x - 46, 17, GOLD)
+
+
+func _draw_floats() -> void:
+	var f := get_theme_default_font()
+	for fl in _floats:
+		var a := clampf(float(fl.t) / 0.6, 0.0, 1.0)
+		draw_string_outline(f, fl.pos, fl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, 6, Color(Ornate.INK, a))
+		draw_string(f, fl.pos, fl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(fl.color, a))
