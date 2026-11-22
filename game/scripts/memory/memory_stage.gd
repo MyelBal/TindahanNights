@@ -22,6 +22,8 @@ var _cam_goal := Transform3D()
 func _ready() -> void:
 	name = "MemoryStage"
 	visible = false
+	# Posed every rendered frame (not in physics), so no physics interpolation here.
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_build_classroom()
 	_build_plaza()
 	her = _puppet("her")

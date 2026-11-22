@@ -80,7 +80,13 @@ func _main_page() -> void:
 	_page.add_child(_btn("Quit to title", Color("e7a18f"), func() -> void:
 		close()
 		quit_to_menu.emit()))
-	_page.add_child(_btn("Quit game", RED.lightened(0.2), func() -> void: get_tree().quit()))
+	_page.add_child(_btn("Quit game", RED.lightened(0.2), func() -> void:
+		get_tree().paused = false
+		var w := get_tree().current_scene
+		if w and w.has_method("safe_quit"):
+			w.safe_quit()
+		else:
+			get_tree().quit()))
 
 
 func _settings_page() -> void:

@@ -13,6 +13,7 @@ var _next := 0
 var _next3d := 0
 var _music: AudioStreamPlayer
 var _music_name := ""
+var _tasks: Array[int] = []
 
 
 func _ready() -> void:
@@ -68,9 +69,9 @@ func music(name: String) -> void:
 	if _streams.has("music_" + name):
 		_start_music(name)
 		return
-	WorkerThreadPool.add_task(func() -> void:
+	_tasks.append(WorkerThreadPool.add_task(func() -> void:
 		var w := _make_music(name)
-		_music_ready.call_deferred(name, w))
+		_music_ready.call_deferred(name, w)))
 
 
 func _music_ready(name: String, w: AudioStreamWAV) -> void:
@@ -86,6 +87,13 @@ func _start_music(name: String) -> void:
 		_music.stream = _streams["music_" + name]
 		_music.play())
 	tw.tween_property(_music, "volume_db", -15.0, 1.6)
+
+
+## Never let a music generation thread outlive the game (that crashed the exit).
+func _exit_tree() -> void:
+	for id in _tasks:
+		WorkerThreadPool.wait_for_task_completion(id)
+	_tasks.clear()
 
 
 func _on_node_added(n: Node) -> void:

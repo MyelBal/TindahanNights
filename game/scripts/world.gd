@@ -49,6 +49,7 @@ var _hide_strength := [0.0, 0.0]
 
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	_parse_args()
 	_build_environment()
 	var town := TownBuilder.new()
@@ -283,8 +284,10 @@ func _apply_night(t: float) -> void:
 
 func _memory_frame(delta: float) -> void:
 	var m: Dictionary = GameState.s.get("memory", {})
-	_mem_stage.pose(m, delta)
-	_mem_ui.show_state(m)
+	if not _args.has("nopose"):
+		_mem_stage.pose(m, delta)
+	if not _args.has("noui"):
+		_mem_ui.show_state(m)
 	if not _args.has("autopay"):
 		GameState.send_mem_input(_mem_ui.role, {
 			"w": Input.is_action_pressed("move_up"), "a": Input.is_action_pressed("move_left"),
@@ -371,7 +374,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		Snd.play(self, "thud")
 	elif name == "mem_bike_done" or name == "mem_done":
 		Snd.play(self, "dawn")
-	if _args.has("storebot"):
+	if _args.has("storebot") or _args.has("log"):
 		print("EVENT ", name, " ", _data if name != "result" else "", " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
 	if (name == "day_start" or name == "night_start") and _in_memory:
 		_set_memory(false)
@@ -413,6 +416,7 @@ func _blend_to(cam: Camera3D) -> void:
 		return
 	if _blend_cam == null:
 		_blend_cam = Camera3D.new()
+		_blend_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		_blend_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(_blend_cam)
 	_blend_cam.global_transform = from.global_transform
@@ -752,6 +756,24 @@ func _leave(message: String) -> void:
 	_hud.show_menu(message)
 
 
+## Leave the network session cleanly, then quit (quitting while connected crashed the client on exit).
+func safe_quit() -> void:
+	Net.leave()
+	for c in _players.get_children():
+		c.queue_free()
+	for c in _bullets.get_children():
+		c.queue_free()
+	_night.stop()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		safe_quit()
+
+
 func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
@@ -785,6 +807,8 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
 	elif _args.has("host"):
 		_start_host()
+		if _args.has("memory"):
+			get_tree().create_timer(8.0).timeout.connect(GameState.debug_memory)
 	elif _args.has("join"):
 		_start_join(_args["join"])
 	if _args.has("bot"):
@@ -808,7 +832,7 @@ func _run_test_flags() -> void:
 	if _args.has("no-dof"):
 		_rig.camera.attributes = null
 	if _args.has("quit-at"):
-		get_tree().create_timer(float(_args["quit-at"])).timeout.connect(get_tree().quit)
+		get_tree().create_timer(float(_args["quit-at"])).timeout.connect(safe_quit)
 
 
 var _storebot_t := 0.0
