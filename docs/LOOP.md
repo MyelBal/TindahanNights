@@ -65,7 +65,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
   - [x] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
   - [x] Sprint (hold Shift? Shift is dash: use hold Ctrl? decide; keep dash on tap) and Space jump with auto-jump over small steps; proper physics.
-  - [ ] Icons across the UI: settings gear, reload, gun, heart, coin, build, skip, map, and so on (drawn in code or OFL/CC0 icons).
+  - [x] Icons across the UI: settings gear, reload, gun, heart, coin, build, skip, map, and so on (drawn in code or OFL/CC0 icons). Done 2026-11-22: HUD icons earlier; pause menu, settings sliders and Back buttons now carry drawn icons (UiKit.add_icon, 11 new Icons kinds).
   - [x] (2026-11-22, mostly) Memory chapter 1 polish. Done: wide golden-hour classroom (19 x 14 m), Philippine armchairs with writing tablets, 20 classmates (writing, chatting, eating), him in the back row two columns from her, gaze shot through the gaps with focus on her, aisle walk, cut to sitting side by side, speaker cuts, few lip flaps, blinking, breathing, pen spinning at her fingers. Still open: plaza and bike scenes on the same level of polish; a heart artifact sometimes shows as a dark blob under DOF.
   - [ ] ~~Memory chapter 1 polish (original):~~ no walking through chairs (widen the classroom aisle); dialogue camera cuts to whoever is speaking (shot/reverse shot, not face to face); a proper pen spin (tilted pen rotating around the fingers); natural idle gestures, blinking, talking animation. Slight realism, on par with the reference look.
   - [x] Petting: the first-person arm reaches to the pet's head; only within reach ("Get closer to pet"). Pet your partner too, with dynamic reactions (resting, excited, worried, sad, lovey, happy, clingy, teary eyes), different for him and her.
@@ -227,6 +227,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: Pause and settings menus get drawn icons (play, book, flag, gear, keys, door, power, back, speaker, note, mouse, screen) via UiKit.add_icon and UiKit.IconRect; Icons.KINDS list; 159 tests.
 - 2026-11-22: Night-1 balance check (4 bot runs, bot builds no towers): one store loss at 252 damage. First nights are now gentler on the store: WaveDirector.store_dmg_mult (night 1 half, night 2 three quarters), tested.
 - 2026-11-22: GPU driver crash (0x116) during heavy testing; docs/LIMITS.md written, test runs now capped 60 FPS + low quality by default. Creatures walk in from the hills on level dirt trails (LaneMap.approach_point, 18 m out). Memory hearts are drawn heart sprites (font has no heart glyph).
 - 2026-11-22 (user): memory montage and bike lesson moved from the park to a Filipino neighborhood street (asphalt with dashed line, curbs, sidewalks, painted concrete houses with tin roofs, doors, grilled windows, iron gates, potted plants, electric posts with sagging wires, basketball ring, "Purok 4" sign). Cameras kept on the road.

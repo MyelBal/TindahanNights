@@ -34,6 +34,32 @@ static func button(text: String, color: Color, size := "md") -> Button:
 	return b
 
 
+## Put a drawn icon (Icons kind) at the left of a kit button, in the button's ink color.
+static func add_icon(b: Button, kind: String) -> void:
+	var ic := IconRect.new()
+	ic.kind = kind
+	ic.color = b.get_theme_color("font_color")
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ic.custom_minimum_size = Vector2(22, 22)
+	ic.set_anchors_preset(Control.PRESET_CENTER_LEFT)
+	ic.position = Vector2(14, -11)
+	ic.size = Vector2(22, 22)
+	b.add_child(ic)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb := b.get_theme_stylebox(st)
+		if sb:
+			sb.content_margin_left = maxf(sb.content_margin_left, 44.0)
+
+
+## A small Control that draws one Icons kind filling its rect.
+class IconRect extends Control:
+	var kind := "coin"
+	var color := Color.WHITE
+
+	func _draw() -> void:
+		Icons.draw(self, kind, Rect2(Vector2.ZERO, size), color)
+
+
 ## (Re)color an existing button in the kit style.
 static func paint(b: Button, color: Color, pad := 16) -> void:
 	var n := _board(color, pad)

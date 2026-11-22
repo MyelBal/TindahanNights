@@ -34,3 +34,24 @@ func test_panel_has_accent_stripe() -> void:
 	assert_true(sb.border_width_top > 0)
 	assert_true(p.get_node_or_null("Ornament") != null, "inner frame and stars")
 	p.free()
+
+
+func test_buttons_take_an_icon() -> void:
+	var b := UiKit.button("Resume", UiKit.GOLD, "md")
+	UiKit.add_icon(b, "play")
+	var found := false
+	for c in b.get_children():
+		if c is UiKit.IconRect and c.kind == "play":
+			found = true
+	assert_true(found, "icon child added")
+	assert_true(b.get_theme_stylebox("normal").content_margin_left >= 44.0, "text moved right of the icon")
+	b.free()
+
+
+func test_icon_kinds_are_unique_and_cover_the_menus() -> void:
+	var seen := {}
+	for k in Icons.KINDS:
+		assert_true(not seen.has(k), "duplicate kind " + k)
+		seen[k] = true
+	for k in ["play", "book", "flag", "gear", "keys", "door", "power", "back", "speaker", "note", "mouse"]:
+		assert_true(seen.has(k), k + " is drawn")

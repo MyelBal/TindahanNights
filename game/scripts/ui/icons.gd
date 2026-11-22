@@ -3,7 +3,8 @@ extends RefCounted
 ## Flat game icons drawn with canvas primitives (no image assets, one style): solid shapes in one color,
 ## rounded where it helps. draw(ci, kind, rect, color) fits the icon inside `rect`.
 ## Kinds: heart, bullet, pistol, smg, shotgun, rifle, reload, walis, dash, heal, coin, build, skip, map,
-## gear, lock, turret, wizard, cannon, salt.
+## gear, lock, turret, wizard, cannon, salt, play, book, flag, keys, door, power, back, speaker, note,
+## mouse, screen.
 
 
 static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
@@ -91,6 +92,51 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_line(o + Vector2(-6, 1) * u, o + Vector2(6, 1) * u, c, 2.0 * u)
 			for p in [Vector2(-3, -3), Vector2(1, -5), Vector2(4, -2.5)]:
 				ci.draw_circle(o + p * u, 1.2 * u, c.lightened(0.3))
+		"play":
+			ci.draw_colored_polygon(_pts(o, u, [[-4.5, -7], [6.5, 0], [-4.5, 7]]), c)
+		"book":
+			ci.draw_colored_polygon(_pts(o, u, [[-7.5, -5], [-1, -6], [-0.6, 6.5], [-7.5, 5.5]]), c)
+			ci.draw_colored_polygon(_pts(o, u, [[7.5, -5], [1, -6], [0.6, 6.5], [7.5, 5.5]]), c)
+			for y in [-2.6, 0.0, 2.6]:
+				ci.draw_line(o + Vector2(-6, y) * u, o + Vector2(-2.4, y - 0.4) * u, c.darkened(0.4), 0.9 * u)
+				ci.draw_line(o + Vector2(6, y) * u, o + Vector2(2.4, y - 0.4) * u, c.darkened(0.4), 0.9 * u)
+		"flag":
+			ci.draw_line(o + Vector2(-5, -7.5) * u, o + Vector2(-5, 7.5) * u, c, 1.8 * u)
+			ci.draw_colored_polygon(_pts(o, u, [[-4.2, -7], [7, -4.6], [-4.2, -1]]), c)
+		"keys":
+			for p in [Vector2(-7, -5.5), Vector2(-1.5, -5.5), Vector2(4, -5.5), Vector2(-7, 0), Vector2(-1.5, 0), Vector2(4, 0)]:
+				ci.draw_rect(Rect2(o + p * u, Vector2(4.2, 4.2) * u), c)
+			ci.draw_rect(Rect2(o + Vector2(-7, 5.4) * u, Vector2(15.2, 2.6) * u), c)
+		"door":
+			ci.draw_rect(Rect2(o + Vector2(-6, -7.5) * u, Vector2(9, 15) * u), c)
+			ci.draw_circle(o + Vector2(0.8, 0.5) * u, 1.1 * u, c.darkened(0.6))
+			ci.draw_colored_polygon(_pts(o, u, [[4, -1.2], [7.6, 0.5], [4, 2.2]]), c)
+		"power":
+			ci.draw_arc(o + Vector2(0, 1) * u, 6 * u, -PI * 0.3, PI * 1.3, 24, c, 2.2 * u, true)
+			ci.draw_line(o + Vector2(0, -7.5) * u, o + Vector2(0, 0.5) * u, c, 2.4 * u)
+		"back":
+			ci.draw_colored_polygon(_pts(o, u, [[-7.5, 0], [-1, -6.5], [-1, -2.4], [7, -2.4], [7, 2.4], [-1, 2.4], [-1, 6.5]]), c)
+		"speaker":
+			ci.draw_colored_polygon(_pts(o, u, [[-7, -2.6], [-3.5, -2.6], [1, -6.5], [1, 6.5], [-3.5, 2.6], [-7, 2.6]]), c)
+			ci.draw_arc(o + Vector2(1, 0) * u, 3.4 * u, -PI * 0.33, PI * 0.33, 10, c, 1.4 * u, true)
+			ci.draw_arc(o + Vector2(1, 0) * u, 6.2 * u, -PI * 0.33, PI * 0.33, 12, c, 1.4 * u, true)
+		"note":
+			ci.draw_line(o + Vector2(-1.6, 4.5) * u, o + Vector2(-1.6, -6.5) * u, c, 1.6 * u)
+			ci.draw_line(o + Vector2(5.6, 2.5) * u, o + Vector2(5.6, -7.5) * u, c, 1.6 * u)
+			ci.draw_colored_polygon(_pts(o, u, [[-2.4, -6.5], [6.4, -8.4], [6.4, -5.2], [-2.4, -3.3]]), c)
+			ci.draw_circle(o + Vector2(-4, 4.8) * u, 2.6 * u, c)
+			ci.draw_circle(o + Vector2(3.2, 2.8) * u, 2.6 * u, c)
+		"mouse":
+			ci.draw_circle(o + Vector2(0, -2) * u, 5 * u, c)
+			ci.draw_rect(Rect2(o + Vector2(-5, -2) * u, Vector2(10, 5) * u), c)
+			ci.draw_circle(o + Vector2(0, 3) * u, 5 * u, c)
+			ci.draw_line(o + Vector2(0, -7) * u, o + Vector2(0, -2) * u, c.darkened(0.6), 1.0 * u)
+			ci.draw_line(o + Vector2(-5, -1.6) * u, o + Vector2(5, -1.6) * u, c.darkened(0.6), 1.0 * u)
+		"screen":
+			ci.draw_rect(Rect2(o + Vector2(-7.5, -6) * u, Vector2(15, 10) * u), c)
+			ci.draw_rect(Rect2(o + Vector2(-6, -4.5) * u, Vector2(12, 7) * u), c.darkened(0.55))
+			ci.draw_rect(Rect2(o + Vector2(-1, 4) * u, Vector2(2, 2.5) * u), c)
+			ci.draw_rect(Rect2(o + Vector2(-4, 6.2) * u, Vector2(8, 1.4) * u), c)
 		_:
 			ci.draw_circle(o, 6 * u, c)
 
@@ -100,6 +146,12 @@ static func _pts(o: Vector2, u: float, arr: Array) -> PackedVector2Array:
 	for p in arr:
 		out.append(o + Vector2(p[0], p[1]) * u)
 	return out
+
+
+## The icon kinds `draw` knows (for tests and pickers).
+const KINDS := ["heart", "bullet", "pistol", "smg", "shotgun", "rifle", "reload", "walis", "dash", "heal", "coin",
+	"build", "skip", "map", "gear", "lock", "turret", "wizard", "cannon", "salt", "play", "book", "flag", "keys",
+	"door", "power", "back", "speaker", "note", "mouse", "screen"]
 
 
 ## Icon name for a tower line / gun id.

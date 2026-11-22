@@ -66,21 +66,21 @@ func _clear() -> void:
 func _main_page() -> void:
 	_clear()
 	_page.add_child(_title("PAUSED"))
-	_page.add_child(_btn("Resume", GOLD, close))
-	_page.add_child(_btn("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit()))
-	_page.add_child(_btn("Campaign", Color("c9f2b0"), _campaign_page))
-	_page.add_child(_btn("Settings", CREAM, _settings_page))
-	_page.add_child(_btn("Controls", CREAM, _controls_page))
+	_page.add_child(_btn("Resume", GOLD, close, "play"))
+	_page.add_child(_btn("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit(), "book"))
+	_page.add_child(_btn("Campaign", Color("c9f2b0"), _campaign_page, "flag"))
+	_page.add_child(_btn("Settings", CREAM, _settings_page, "gear"))
+	_page.add_child(_btn("Controls", CREAM, _controls_page, "keys"))
 	_page.add_child(_btn("Quit to title", Color("e7a18f"), func() -> void:
 		close()
-		quit_to_menu.emit()))
+		quit_to_menu.emit(), "door"))
 	_page.add_child(_btn("Quit game", RED.lightened(0.2), func() -> void:
 		get_tree().paused = false
 		var w := get_tree().current_scene
 		if w and w.has_method("safe_quit"):
 			w.safe_quit()
 		else:
-			get_tree().quit()))
+			get_tree().quit(), "power"))
 
 
 func _campaign_page() -> void:
@@ -97,17 +97,17 @@ func _campaign_page() -> void:
 		_page.add_child(l)
 		if i == cur:
 			_page.add_child(UiKit.label("    " + CampaignRules.goal_text(ch) + "   reward ₱%d" % ch.reward, 15, CREAM, false))
-	_page.add_child(_btn("Back", GOLD, _main_page))
+	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
 func _settings_page() -> void:
 	_clear()
 	var game := get_tree().root.get_node("Game")
 	_page.add_child(_title("SETTINGS"))
-	_page.add_child(_slider("Master volume", 0.0, 1.0, game.volume, func(v: float) -> void: game.volume = v))
-	_page.add_child(_slider("Music", 0.0, 1.0, game.music_volume, func(v: float) -> void: game.music_volume = v))
-	_page.add_child(_slider("Sound effects", 0.0, 1.0, game.sfx_volume, func(v: float) -> void: game.sfx_volume = v))
-	_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v))
+	_page.add_child(_slider("Master volume", 0.0, 1.0, game.volume, func(v: float) -> void: game.volume = v, "speaker"))
+	_page.add_child(_slider("Music", 0.0, 1.0, game.music_volume, func(v: float) -> void: game.music_volume = v, "note"))
+	_page.add_child(_slider("Sound effects", 0.0, 1.0, game.sfx_volume, func(v: float) -> void: game.sfx_volume = v, "speaker"))
+	_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v, "mouse"))
 	var q := CheckButton.new()
 	q.text = "High quality graphics (F3)"
 	q.button_pressed = game.high_quality
@@ -132,7 +132,7 @@ func _settings_page() -> void:
 	fs.add_theme_color_override("font_color", CREAM)
 	fs.toggled.connect(func(on: bool) -> void: game.fullscreen = on)
 	_page.add_child(fs)
-	_page.add_child(_btn("Back", GOLD, _main_page))
+	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
 func _controls_page() -> void:
@@ -168,7 +168,7 @@ func _controls_page() -> void:
 		l.add_theme_color_override("font_color", CREAM)
 		grid.add_child(l)
 	_page.add_child(grid)
-	_page.add_child(_btn("Back", GOLD, _main_page))
+	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
 func _title(t: String) -> Label:
@@ -179,13 +179,22 @@ func _title(t: String) -> Label:
 	return l
 
 
-func _slider(label: String, lo: float, hi: float, value: float, on_change: Callable) -> Control:
+func _slider(label: String, lo: float, hi: float, value: float, on_change: Callable, icon := "") -> Control:
 	var box := VBoxContainer.new()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	if icon != "":
+		var ic := UiKit.IconRect.new()
+		ic.kind = icon
+		ic.color = GOLD
+		ic.custom_minimum_size = Vector2(20, 20)
+		row.add_child(ic)
 	var l := Label.new()
 	l.text = label
 	l.add_theme_font_size_override("font_size", 17)
 	l.add_theme_color_override("font_color", CREAM)
-	box.add_child(l)
+	row.add_child(l)
+	box.add_child(row)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
@@ -197,7 +206,9 @@ func _slider(label: String, lo: float, hi: float, value: float, on_change: Calla
 	return box
 
 
-func _btn(t: String, c: Color, cb: Callable) -> Button:
+func _btn(t: String, c: Color, cb: Callable, icon := "") -> Button:
 	var b := UiKit.button(t, c, "md")
 	b.pressed.connect(cb)
+	if icon != "":
+		UiKit.add_icon(b, icon)
 	return b
