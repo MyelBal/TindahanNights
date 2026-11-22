@@ -116,7 +116,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Aisles of shelves, a glass-front cabinet (estante), a softdrinks refrigerator with a door that opens and cold items inside, the counter, the bodega.
   - The exterior footprint grows to match.
   - Keep the customer window and serve flow working.
-- [ ] **S2. Store tier upgrades.**
+- [x] **S2. Store tier upgrades.** Done 2026-11-22: StoreTiers (tested), summary upgrade button, storefront decor per tier.
+- [ ] **S2b. Tier interiors.** Customers walk inside at Osev and above (aisles, checkout counter), coolers wall at Sebin Evelyn, new products per tier.
+- [ ] ~~S2 original~~
   - Sari-sari -> "Dale" (low-tier discount grocer look: plain warehouse shelves, boxes, yellow and blue signage) -> "Osev" (mid-tier bright mini-mart) -> "Sebin Evelyn" (high-tier 24h convenience store: glass front, coolers, hotdog roller, coffee machine).
   - Visual references only. Never name or copy the real brands or logos.
   - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
@@ -173,6 +175,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~7am: S2 store tiers.
 - 2026-11-22 ~6:30am: T3 enemy tiers.
 - 2026-11-22 ~6am: K pets (PetRules tested, PetActor voxel cat, dog and chick).
 - 2026-11-22 ~5-6am: L memory chapter 1 (classroom pen spin, approach, montage, bike lesson, Good friends).
