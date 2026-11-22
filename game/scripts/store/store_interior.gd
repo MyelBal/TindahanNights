@@ -449,8 +449,9 @@ func _sync_customers(s: Dictionary) -> void:
 		node.set_meta("front", i == 0)
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
+		var suki: bool = c.get("suki", false)
 		if i == 0:
-			bubble.text = "I'd like to buy!" if c.state == "waiting" else ("Here's my payment" if c.pay != "utang" else "Can I owe you? (utang)")
+			bubble.text = CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
 		else:
 			bubble.text = ""
 		var bar := node.get_node("Patience") as Label3D
@@ -463,7 +464,13 @@ func _sync_customers(s: Dictionary) -> void:
 			_customers.erase(id)
 			node.set_meta("goal", ROAD_OUT if node.global_position.x >= 0.0 else ROAD_IN)
 			node.set_meta("front", false)
-			(node.get_node("Bubble") as Label3D).text = ""
+			var happy = s.get("gone", {}).get(int(id), null)
+			var b := node.get_node("Bubble") as Label3D
+			if happy == null:
+				b.text = ""
+			else:
+				b.text = CustomerTalk.line("thanks" if happy else "angry", int(node.get_meta("seed", 0)), node.get_meta("suki", false))
+				b.modulate = Color("7ee081") if happy else Color("ff8a8a")
 			(node.get_node("Patience") as Label3D).text = ""
 			_leaving.append(node)
 
@@ -478,7 +485,7 @@ func _make_customer(c: Dictionary) -> Node3D:
 	var bubble := Label3D.new()
 	bubble.name = "Bubble"
 	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bubble.font_size = 30
+	bubble.font_size = 36
 	bubble.outline_size = 10
 	bubble.pixel_size = 0.005
 	bubble.position = Vector3(0, 2.35, 0)
@@ -492,10 +499,12 @@ func _make_customer(c: Dictionary) -> Node3D:
 	bar.pixel_size = 0.004
 	bar.position = Vector3(0, 2.15, 0)
 	root.add_child(bar)
+	root.set_meta("seed", int(c.seed))
+	root.set_meta("suki", c.get("suki", false))
 	var name_tag := Label3D.new()
 	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	name_tag.text = c.name
-	name_tag.font_size = 18
+	name_tag.text = ("♥ Suki  " + c.name) if c.get("suki", false) else c.name
+	name_tag.font_size = 22
 	name_tag.outline_size = 6
 	name_tag.pixel_size = 0.004
 	name_tag.position = Vector3(0, 2.55, 0)

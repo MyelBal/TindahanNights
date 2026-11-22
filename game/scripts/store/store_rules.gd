@@ -118,6 +118,10 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		"patience": 40.0 + 10.0 * lines, "max_patience": 40.0 + 10.0 * lines, "served_at": 0.0,
 	}
 	s.next_id += 1
+	c.suki = CustomerTalk.is_suki(s, c.name)
+	if c.suki:
+		c.patience = float(c.patience) * CustomerTalk.SUKI_PATIENCE
+		c.max_patience = c.patience
 	if pay == "cash":
 		c.paid = cash_tendered(total, rng)
 	elif pay == "ewallet":
@@ -311,10 +315,14 @@ static func _finish_sale(s: Dictionary, c: Dictionary) -> int:
 	var mood := float(c.patience) / float(c.max_patience)
 	var tip := 0
 	if mood > 0.5 and wait < 8.0:
-		tip = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s)
+		tip = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s) + (CustomerTalk.SUKI_TIP if c.get("suki", false) else 0)
 		s.money += tip
 		s.log.tips += tip
 	_rep(s, 2 if mood > 0.5 else 1)
+	if mood > 0.25 and CustomerTalk.visit(s, c.name):
+		if not s.log.has("new_suki"):
+			s.log.new_suki = []
+		s.log.new_suki.append(c.name)
 	_leave(s, 0, true)
 	return tip
 
@@ -325,9 +333,15 @@ static func _return_tray(s: Dictionary) -> void:
 	s.tray = {}
 
 
-static func _leave(s: Dictionary, i: int, _happy: bool) -> void:
+## Removes queue[i]. Remembers how they left (s.gone[id] = happy) so the store can show a farewell line.
+static func _leave(s: Dictionary, i: int, happy: bool) -> void:
 	if i == 0:
 		s.cashier = 0
+	if not s.has("gone"):
+		s.gone = {}
+	s.gone[int(s.queue[i].id)] = happy
+	while s.gone.size() > 10:
+		s.gone.erase(s.gone.keys()[0])
 	s.queue.remove_at(i)
 
 

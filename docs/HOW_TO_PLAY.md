@@ -8,6 +8,7 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
    - Click shelves to put items on the counter, then click the window to hand the order over.
    - **Cash:** count the change on the register. Too little and they complain; too much is a loss.
    - **E-wallet (GPera / Mayamaya Pay):** check the phone receipt against the store details. Accepting a fake loses the sale; refusing a real one angers the customer.
+   - **Suki:** a customer you serve happily on 3 different days becomes your suki (regular): they wait longer, tip more and get a heart tag.
    - **Utang:** write it in the listahan (counts as a loss today) or say no (reputation drops).
    - **Restock:** carry boxes from the BODEGA to the shelves. The fridge opens with a click.
    - **Pets:** click Muning (cat), Bantay (dog) and Sisiw (chick) to pet them. Three pets a day grows their bond, and their perks grow with it.

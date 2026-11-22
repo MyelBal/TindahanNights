@@ -176,11 +176,11 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Unlocks after night 1.
   - Classroom (window seat, pen-spin rhythm input for her, his "turuan mo ako" approach), then a montage, then a bike lesson co-op mini-game, ending with the title card "Good friends".
   - Use Dialogue Manager 3 (MIT, Godot 4.6+ build) or a small built-in dialog. Hook up `memories.gd` and `memory_dialog.gd`, which already exist.
-- [ ] **Store polish.**
-  - Remove the center grille bar from the line of sight.
-  - Customer voice bubbles with variety; suki regulars who remember you.
+- [ ] **Store polish.** Done 2026-11-22: grille (verified clear), customer speech lines (CustomerTalk, tested), suki regulars, morning jingle. Still open: economy balance.
+  - [x] Remove the center grille bar from the line of sight (already clear).
+  - [x] Customer voice bubbles with variety; suki regulars who remember you (3 days with a happy visit: +30% patience, +₱3 tips, ♥ Suki tag).
   - Store visual tiers (paint, lights, sign) bought at the summary.
-  - A day-start radio jingle.
+  - [x] A day-start radio jingle (synth).
   - Balance the economy: day 1 profit is too high, about ₱1500. Aim for about ₱400–700.
 - [ ] **M. Music and ambience** (CC0): calm day, tense night, warm memory theme.
 - [ ] **Accessibility and settings:** mouse sensitivity, volume, quality (F3 already toggles quality).
@@ -192,6 +192,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: customer talk and suki regulars, morning jingle, campaign chapter "Suki". Fixed a non-English toast ("sa istante").
 - 2026-11-22: Manananggal flyer, lane warning arrows, creature gallery tool. New flags `--keep-prep`, `--night-tp=X,Z`, `--spawn=TYPE`.
 - 2026-11-22: branches on forest lots (BranchRules, morning payout, campaign chapter "Second home"). New flags `--exp-lot`, `--buy-lots`.
 - 2026-11-22: night 4+ scaling (nights past 3 repeated night 3 before). C1 campaign chapters. Event log lines now carry `t=` seconds. New flags `--chapter=N`, `--pause-page=campaign`.
@@ -274,3 +275,4 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Never put backticks inside `python -c "..."` in bash: they run as commands. Use a script file written with the Write tool.
 - To screenshot a creature: `--storebot --autopay --keep-prep --spawn=TYPE --night-tp=18,2.5 --shot-at=28.8 --burst=4 --no-dof`. Towers kill it within seconds, so shoot right after the spawn. Use `game/tools/creature_gallery.gd` to judge models.
 - `--shot-at` counts scene time, while the log's `t=` counts engine time. The engine clock runs about 2 s ahead.
+- English-first check: grep UI strings for Filipino phrases (`sa `, `po`, `muna`, `salamat`) after adding text. Names of things are fine.

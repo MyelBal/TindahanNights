@@ -29,6 +29,7 @@ var _given := 0
 var _given_stack: Array[int] = []
 var _given_label: Label
 var _goal: Label
+var _suki_shown := 0
 var _summary_shown_for := -1
 
 
@@ -238,12 +239,17 @@ func _refresh() -> void:
 
 func _on_event(name: String, data: Dictionary) -> void:
 	_sound_for(name, data)
+	var ns: Array = GameState.s.get("log", {}).get("new_suki", [])
+	while _suki_shown < ns.size():
+		toast("%s is now your suki! Regulars wait longer and tip more." % ns[_suki_shown], ROSE)
+		_suki_shown += 1
 	match name:
 		"arrive":
 			toast("Customer!", CREAM)
 		"angry":
 			toast("A customer got tired of waiting and left... (-reputation)", RED)
 		"day_start":
+			_suki_shown = 0
 			toast("Day %d — The sari-sari store is open!" % data.day, GOLD)
 			for pid in GameState.s.log.get("unlocked", []):
 				toast("New product: %s! A free box from the supplier." % Catalog.info(pid).name, GREEN)
@@ -303,7 +309,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("\"Okay, maybe next time...\"", CREAM)
 				"stock":
 					if int(data.moved) > 0:
-						toast("+%d %s sa istante" % [data.moved, Catalog.info(data.pid).name], GREEN)
+						toast("+%d %s on the shelf" % [data.moved, Catalog.info(data.pid).name], GREEN)
 				"buy":
 					if not data.result:
 						toast("Not enough money!", RED)
@@ -362,7 +368,8 @@ func _sound_for(name: String, data: Dictionary) -> void:
 	if sfx == null:
 		return
 	match name:
-		"arrive", "day_start": sfx.play("bell", null, -6.0)
+		"arrive": sfx.play("bell", null, -6.0)
+		"day_start": sfx.play("jingle", null, -4.0)
 		"wave": sfx.play("wave", null, -4.0)
 		"dawn": sfx.play("dawn", null, -4.0)
 		"kill":

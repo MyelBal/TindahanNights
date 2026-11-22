@@ -124,6 +124,11 @@ func _build_sfx() -> void:
 	_streams.chime = _wav(_mix([_tone(1318, 1318, 0.5, "sine", 0.25, 0.005, 0.45), _tone(1976, 1976, 0.4, "sine", 0.12, 0.005, 0.35)]))
 	_streams.hurt = _wav(_mix([_tone(330, 160, 0.18, "square", 0.35), _tone(0, 0, 0.1, "noise", 0.2)]))
 	_streams.wave = _wav(_mix([_tone(110, 110, 0.9, "saw", 0.25, 0.08, 0.5), _tone(165, 165, 0.9, "saw", 0.18, 0.08, 0.5), _tone(220, 220, 0.9, "sine", 0.2, 0.08, 0.5)]))
+	# Morning radio jingle: bright two-bar tune with a bell on top.
+	_streams.jingle = _wav(_mix([
+		_seq([[784, 0.12], [988, 0.12], [1175, 0.12], [988, 0.12], [1319, 0.24], [1175, 0.12], [1568, 0.45]], "tri", 0.26),
+		_seq([[392, 0.36], [494, 0.36], [587, 0.6]], "sine", 0.16),
+	]))
 	_streams.dawn = _wav(_seq([[523, 0.15], [659, 0.15], [784, 0.15], [1047, 0.5]], "tri", 0.3))
 	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
