@@ -29,6 +29,18 @@ const HEAL_COOLDOWN := 20.0
 const HEAL_AMOUNT := 30
 
 
+## Hits slow creatures instead of pushing them: the slow fraction grows with the share of max HP the hit
+## took, scaled by the creature's resistance (`knock` stat: bosses barely slow). Lasts HIT_SLOW_SEC.
+const HIT_SLOW_SEC := 0.45
+
+
+static func hit_slow(dmg: int, max_hp: int, resist: float) -> float:
+	if dmg <= 0 or max_hp <= 0:
+		return 0.0
+	var share := float(dmg) / float(max_hp)
+	return clampf((0.12 + share * 1.6) * clampf(resist, 0.0, 1.2), 0.0, 0.65)
+
+
 static func armor_up(s: Dictionary) -> String:
 	var t := int(s.get("armor", 0))
 	if t >= ARMOR.size() - 1:

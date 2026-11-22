@@ -883,7 +883,7 @@ func request_melee(origin: Vector3, dir: Vector3) -> void:
 			var to: Vector3 = e.global_position - origin
 			to.y = 0
 			if to.length() < GunRules.MELEE_RANGE and to.normalized().dot(Vector3(dir.x, 0, dir.z).normalized()) > 0.5:
-				e.apply_hit(GunRules.MELEE_DMG, sender, e.global_position + Vector3(0, 1, 0))
+				e.apply_hit(GunRules.MELEE_DMG, sender, origin, true)
 	_melee_fx.rpc(origin, dir)
 
 

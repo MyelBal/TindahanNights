@@ -42,3 +42,13 @@ func test_every_gun_has_a_purpose() -> void:
 	assert_true(GunRules.dps("smg", 1) > GunRules.dps("pistol", 1))
 	assert_true(GunRules.stats("rifle", 1).pierce > 0)
 	assert_true(GunRules.stats("shotgun", 1).pellets > 1)
+
+
+
+func test_hits_slow_by_damage_share_and_bosses_resist() -> void:
+	var small := GunRules.hit_slow(7, 40, 1.0)
+	var big := GunRules.hit_slow(40, 40, 1.0)
+	assert_true(small > 0.1 and small < big, "bigger hits slow more")
+	assert_true(big <= 0.65, "capped")
+	assert_true(GunRules.hit_slow(30, 1200, 0.05) < 0.02, "bosses barely slow")
+	assert_eq(GunRules.hit_slow(0, 40, 1.0), 0.0)

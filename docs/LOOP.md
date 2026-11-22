@@ -47,6 +47,16 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-22 (top priority; work these in order, commit each):**
+  - [x] Hits slow creatures by damage share instead of knocking them back (walis sweep keeps knockback). GunRules.hit_slow, tested.
+  - [ ] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
+  - [ ] Build phase 2:30 (150 s) with an on-screen Skip button (and N). Move or remove the fences near the store so players can circle it freely.
+  - [ ] Tindera: walks to shelves and the window and fills orders herself (no instant sale). Never sells the order the player is picking (tray not empty or a player is at the counter).
+  - [ ] Bodega: shelf racks with a custom-printed box per product (label art). First-person arms reach and lift the box; the box shows carried at the bottom of the view with the arms; it vanishes when the shelf is restocked.
+  - [ ] Lock-on and aim mode (toggle: Ctrl): locks the creature nearest the cursor, the character takes an aiming pose, the camera zooms over the shoulder and follows the target. Tab or a new cursor direction switches target.
+  - [ ] Gun models per gun (pistol, SMG, shotgun, rifle) in the hands; bullets leave from the muzzle.
+  - [ ] Towers turn to face and follow their current target all the time (not only when firing); per-level skins stay on brand.
+  - [ ] Bigger home map with hidden edges; only render what is near or visible (visibility ranges, culling) so it stays smooth.
 - [x] **T1. Real tower defense.** Done 2026-11-22 (follow-ups in T1b).
 - [x] **T1b.** Target modes, wave preview, and evolve branch choice done 2026-11-22. Level 3 offers 2 forms: Plasma Gatling or Sumpit Sniper, Anito Spirit or Babaylan Flame, Meteor Mortar or Lantaka Battery, Holy Spring or Bawang Ward.
 - [ ] ~~T1b original~~

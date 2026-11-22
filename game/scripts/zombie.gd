@@ -80,6 +80,8 @@ var _hp_fg: MeshInstance3D
 var _hp_root: Node3D
 var _s: Dictionary = STATS["walker"]
 var _knock := Vector3.ZERO
+var _hit_slow := 0.0
+var _hit_slow_t := 0.0
 var _attack_cd := 0.0
 var _t := 0.0
 var _atk_t := 0.0
@@ -206,7 +208,7 @@ func _host_step(delta: float) -> void:
 	if not in_range and dist > 0.01:
 		# Lurching gait: surges forward, then drags a step.
 		var lurch := 0.6 + 0.4 * absf(sin(_t * float(_s["speed"]) * 1.3))
-		var mult := (1.0 - _slow) * (0.0 if _frozen_t > 0.0 else 1.0) * (1.0 + _lunge * 2.2)
+		var mult := (1.0 - maxf(_slow, _hit_slow)) * (0.0 if _frozen_t > 0.0 else 1.0) * (1.0 + _lunge * 2.2)
 		move = to / dist * float(_s["speed"]) * lurch * mult
 		progress += move.length() * delta
 	velocity.x = move.x + _knock.x
@@ -308,6 +310,9 @@ func apply_status(kind: String, amount: float, dur: float) -> void:
 
 
 func _tick_status(delta: float) -> void:
+	_hit_slow_t -= delta
+	if _hit_slow_t <= 0.0:
+		_hit_slow = 0.0
 	_slow_t -= delta
 	if _slow_t <= 0.0:
 		_slow = 0.0
@@ -331,15 +336,20 @@ var _status_tint := Color.WHITE
 var _status_t := 0.0
 
 
-## Host only (called by Bullet on the host).
-func apply_hit(amount: int, shooter: int, at: Vector3) -> void:
+## Host only (called by Bullet on the host). Bullets and towers slow the creature (stronger hits slow
+## more); only `knock` hits (the walis sweep) push it back.
+func apply_hit(amount: int, shooter: int, at: Vector3, knock := false) -> void:
 	if not multiplayer.is_server() or health.is_dead():
 		return
 	var killed_now := health.take_damage(amount)
-	var push := global_position - at
-	push.y = 0.0
-	if push.length() > 0.01:
-		_knock += push.normalized() * KNOCKBACK * float(_s["knock"])
+	if knock:
+		var push := global_position - at
+		push.y = 0.0
+		if push.length() > 0.01:
+			_knock += push.normalized() * KNOCKBACK * float(_s["knock"])
+	else:
+		_hit_slow = maxf(_hit_slow, GunRules.hit_slow(amount, health.max_hp, float(_s["knock"])))
+		_hit_slow_t = GunRules.HIT_SLOW_SEC
 	show_hit.rpc(health.hp, amount, at, shooter)
 	if killed_now:
 		state = State.DEAD
