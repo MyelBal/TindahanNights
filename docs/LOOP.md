@@ -122,7 +122,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Sari-sari -> "Dale" (low-tier discount grocer look: plain warehouse shelves, boxes, yellow and blue signage) -> "Osev" (mid-tier bright mini-mart) -> "Sebin Evelyn" (high-tier 24h convenience store: glass front, coolers, hotdog roller, coffee machine).
   - Visual references only. Never name or copy the real brands or logos.
   - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
-- [ ] **S3. Staff.** Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
+- [x] **S3. Staff (part 1).** Done 2026-11-22: tindera and restocker with wages (StaffRules tested).
+- [ ] **S3b. Managers and branches.** A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
+- [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [ ] **A1. Adventure and portals.**
   - Expedition maps reached through glowing portals with a cool teleport animation: swirl shader, voxel dissolve-out/in, flash, camera FOV punch, sound.
   - Pets are rescued there. Portal network between branches.
@@ -175,6 +177,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~7:30am: S3 staff (tindera, restocker), readable disabled buttons, --hold flag keeps the summary open.
 - 2026-11-22 ~7am: S2 store tiers.
 - 2026-11-22 ~6:30am: T3 enemy tiers.
 - 2026-11-22 ~6am: K pets (PetRules tested, PetActor voxel cat, dog and chick).
