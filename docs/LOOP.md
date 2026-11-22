@@ -70,7 +70,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Petting: the first-person arm reaches to the pet's head; only within reach ("Get closer to pet"). Pet your partner too, with dynamic reactions (resting, excited, worried, sad, lovey, happy, clingy, teary eyes), different for him and her.
   - [x] Blueprints and materials: unlock towers (and guns, vehicles) with blueprints bought in the shop or found in chests. Rarity: common, rare, epic, legendary, mythical. Further expeditions give better odds.
   - [x] Bike unlocked after memory chapter 1 through a bike shop (costs money); both players ride faster. Later vehicles from rarity drops: motorbike, sportbike, sportcar.
-  - [ ] Geography: high and low ground, a lake with water, slopes. Auto-jump over small steps.
+  - [x] (first pass) Geography: high and low ground, a lake with water, slopes. Auto-jump over small steps.
 - [ ] **USER REQUEST 2026-11-22 (top priority; work these in order, commit each):**
   - [x] Hits slow creatures by damage share instead of knocking them back (walis sweep keeps knockback). GunRules.hit_slow, tested.
   - [x] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
@@ -80,7 +80,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Lock-on and aim mode (toggle: Ctrl): locks the creature nearest the cursor, the character takes an aiming pose, the camera zooms over the shoulder and follows the target. Tab or a new cursor direction switches target.
   - [x] Gun models per gun (pistol, SMG, shotgun, rifle) in the hands; bullets leave from the muzzle.
   - [x] Towers turn to face and follow their current target all the time (not only when firing); per-level skins stay on brand.
-  - [ ] Bigger home map with hidden edges; only render what is near or visible (visibility ranges, culling) so it stays smooth.
+  - [x] (first pass) Bigger home map with hidden edges; only render what is near or visible (visibility ranges, culling) so it stays smooth.
 - [x] **T1. Real tower defense.** Done 2026-11-22 (follow-ups in T1b).
 - [x] **T1b.** Target modes, wave preview, and evolve branch choice done 2026-11-22. Level 3 offers 2 forms: Plasma Gatling or Sumpit Sniper, Anito Spirit or Babaylan Flame, Meteor Mortar or Lantaka Battery, Holy Spring or Bawang Ward.
 - [ ] ~~T1b original~~
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: outskirts: TerrainRules (tested) hills in 0.5 m steps around the flat town out to 62 m, a lake (south-west) with water, trees; Outskirts builds 3 chunks/frame with trimesh collision and 70 m visibility ranges; 300 m meadow plane; edge walls moved to 62 m. FPS unchanged (165). New flags `--tp-at=S --tp2=X,Z`, `--no-outskirts`. Open: lanes still start at the town edge (creatures appear at 21.6 m); balance check (bot-only night 1 lost the store once after the harder pass).
 - 2026-11-22: minimap and full map are green grass with mottled patches and trees (user request). Garage moved to the results board's right column.
 - 2026-11-22 (user photos in Downloads): him and her restyled (his navy button shirt, faded sides, mole; her striped polo with orange collar, long hair, pearl clip, morena skin). Her shih tzus Queenchie (light golden, red harness, heart headband; perk: customer patience) and Queenie (dark charcoal, lime harness; replaces Bantay as the barking night guard) arrive day 2. LootRules (5 rarities, distance odds, blueprints and materials from chests), VehicleRules (Garage: bike after memory 1, motorbike, sportbike, sports car with blueprints + materials), VehicleModels, X to ride. Branch-B evolutions and the rifle need blueprints. New flags `--all-bp`, `--ride=ID`.
 - 2026-11-22: gun models per gun (CharacterBuilder.gun_mesh: pistol, SMG with long mag, wooden twin-barrel shotgun, scoped rifle), bullets leave the muzzle; lock-on with Ctrl (nearest to cursor within 22 m, Tab next), two-handed aim stance, camera zooms and frames the target, red brackets with the creature's name. New flag `--lock-at=S`.
@@ -337,3 +338,4 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - World `_input` clicks must skip when `gui_get_hovered_control()` is set or the hotbar has the point.
 - Audio level check: generated music must be normalized; verify `_music.playing` and volume with a small SceneTree script (see the 2026-11-22 entry) since screenshots cannot show audio.
 - spritecast (github.com/Sunghwan0112/spritecast) reviewed 2026-11-22: MIT, but it makes 2D isometric sprites through paid OpenAI and Tripo keys, and it is a Claude Code plugin with hooks. Not a fit for the 3D voxel style; not installed.
+- The on-screen FPS counter is low only while Outskirts builds (first ~1 s). Measure FPS with the SHOT log's `fps=` after a few seconds.

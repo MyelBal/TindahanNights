@@ -592,7 +592,7 @@ func _colliders(root: Node3D) -> void:
 	ground.shape = gs
 	ground.position = Vector3(0, -0.5, 0)
 	body.add_child(ground)
-	var edge := HALF * S
+	var edge := TerrainRules.OUTER  # walls at the far edge of the outskirts
 	for e in [Vector3(edge + 0.5, 2, 0), Vector3(-edge - 0.5, 2, 0), Vector3(0, 2, edge + 0.5), Vector3(0, 2, -edge - 0.5)]:
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
