@@ -647,6 +647,8 @@ func _blend_to(cam: Camera3D) -> void:
 ## Called by the local player when clicking something in the store.
 func store_interact(kind: String, pid: String) -> void:
 	var s := GameState.s
+	if is_instance_valid(_me) and _me.fp_arms and kind in ["shelf", "crate", "tray", "window", "fridge", "pet"]:
+		_me.fp_arms.reach(_me.hover_point)
 	var carrying: String = s.carrying.get(str(Net.my_id()), "")
 	match kind:
 		"shelf":
@@ -1103,6 +1105,9 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
 		if _args.has("map-rotate"):
 			set_meta("map_rotate", true)  # test only: never saved to the player's settings
+		if _args.has("carry"):
+			get_tree().create_timer(float(_args.get("carry-at", "3"))).timeout.connect(func() -> void:
+				GameState.request("grab", [str(_args["carry"])]))
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}

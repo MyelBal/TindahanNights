@@ -175,20 +175,38 @@ func _build_decor() -> void:
 			add_child(m)
 
 
+const RACK_X := [2.62, 3.15, 3.68, 4.21]
+const RACK_Z := -11.36
+const RACK_Y := [0.08, 0.7]
+
+
+## Bodega: a wooden rack against the back wall, two shelves of four products. Each slot shows printed
+## supplier boxes (up to two, front one with the label) and a count tag; click a box to carry one.
 func _build_crates() -> void:
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("8a5a32")
+	wood.roughness = 0.9
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("5e3a20")
+	for y in [0.05, 0.67, 1.29]:
+		_rack_part(Vector3(3.415, y, RACK_Z), Vector3(2.2, 0.05, 0.48), wood)
+	for x in [2.33, 3.415, 4.5]:
+		for z in [RACK_Z - 0.21, RACK_Z + 0.21]:
+			_rack_part(Vector3(x, 0.8, z), Vector3(0.06, 1.6, 0.06), dark)
 	var i := 0
 	for pid in Catalog.ORDER:
-		var pos := Vector3(2.6 + (i % 4) * 0.55, 0.0, -11.35 + (i / 4) * 0.7)
-		var crate := CharacterBuilder.crate_model(Catalog.info(pid).colors[0])
-		crate.position = pos
-		add_child(crate)
-		_target(pos + Vector3(0, 0.2, 0), Vector3(0.46, 0.4, 0.46), "crate", pid)
+		var pos := Vector3(RACK_X[i % 4], RACK_Y[i / 4], RACK_Z)
+		var slot := Node3D.new()
+		slot.name = "Boxes_" + pid
+		slot.position = pos
+		add_child(slot)
+		_target(pos + Vector3(0, 0.2, 0.05), Vector3(0.48, 0.42, 0.46), "crate", pid)
 		var l := Label3D.new()
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		l.font_size = 20
+		l.font_size = 18
 		l.outline_size = 6
-		l.pixel_size = 0.004
-		l.position = pos + Vector3(0, 0.55, 0)
+		l.pixel_size = 0.0035
+		l.position = pos + Vector3(0, 0.5, 0.18)
 		add_child(l)
 		_crate_labels[pid] = l
 		i += 1
@@ -200,6 +218,35 @@ func _build_crates() -> void:
 	sign.position = Vector3(3.5, 2.75, -9.15)
 	sign.modulate = Color("ffd166")
 	add_child(sign)
+
+
+func _rack_part(pos: Vector3, size: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	add_child(mi)
+
+
+var _box_counts := {}
+
+
+## Rebuild the boxes in one rack slot: 0, 1 or 2 boxes (front one shows the label).
+func _fill_boxes(pid: String, boxes: int) -> void:
+	var slot := get_node_or_null("Boxes_" + pid)
+	if slot == null:
+		return
+	for c in slot.get_children():
+		c.queue_free()
+	for k in mini(boxes, 2):
+		var b := Catalog.box_model(pid)
+		b.position = Vector3(0, 0, 0.03 - k * 0.12) + Vector3(0, 0, 0)
+		if k == 1:
+			b.position.y = 0.0
+			b.position.x = 0.02
+		slot.add_child(b)
 
 
 func _build_register() -> void:
@@ -423,6 +470,10 @@ func _refresh() -> void:
 			_fill_slot(pid, n)
 		var unlocked: bool = Catalog.info(pid).unlock_day <= int(s.day)
 		var boxes := int(ceil(float(int(s.bodega.get(pid, 0))) / Catalog.CRATE_UNITS))
+		var shown := boxes if unlocked else 0
+		if _box_counts.get(pid, -1) != shown:
+			_box_counts[pid] = shown
+			_fill_boxes(pid, shown)
 		_crate_labels[pid].text = ("%s\n%d %s" % [Catalog.info(pid).name, boxes, "box" if boxes == 1 else "boxes"]) if unlocked else Catalog.info(pid).name
 		_crate_labels[pid].modulate = Color("fff4d6") if unlocked else Color(1, 1, 1, 0.35)
 		var tag := get_node_or_null("Tag_" + pid) as Label3D

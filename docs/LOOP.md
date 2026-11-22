@@ -47,6 +47,11 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-22 #3:**
+  - [ ] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
+  - [ ] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
+  - [ ] Overtime: if a night drags on, arrows on screen point to the last 2-3 creatures holding it up; if they are not cleared by the deadline there is a penalty, and the next wave waits until they are cleared.
+  - [ ] Disguised aswang customers: now and then a "customer" is obviously not human (pale skin, glowing eyes, odd walk). Press a button to roll down the store's steel shutter and wait for it to leave. Serving it means it reveals its true form, damages the store and scares customers (reputation).
 - [ ] **USER REQUEST 2026-11-22 #2 (work after #1; quick wins first):**
   - [ ] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
   - [ ] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
@@ -62,7 +67,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
   - [x] Build phase 2:30 (150 s) with an on-screen Skip button (and N). Move or remove the fences near the store so players can circle it freely.
   - [x] Tindera: walks to shelves and the window and fills orders herself (no instant sale). Never sells the order the player is picking (tray not empty or a player is at the counter).
-  - [ ] Bodega: shelf racks with a custom-printed box per product (label art). First-person arms reach and lift the box; the box shows carried at the bottom of the view with the arms; it vanishes when the shelf is restocked.
+  - [x] Bodega: shelf racks with a custom-printed box per product (label art). First-person arms reach and lift the box; the box shows carried at the bottom of the view with the arms; it vanishes when the shelf is restocked.
   - [ ] Lock-on and aim mode (toggle: Ctrl): locks the creature nearest the cursor, the character takes an aiming pose, the camera zooms over the shoulder and follows the target. Tab or a new cursor direction switches target.
   - [ ] Gun models per gun (pistol, SMG, shotgun, rifle) in the hands; bullets leave from the muzzle.
   - [ ] Towers turn to face and follow their current target all the time (not only when firing); per-level skins stay on brand.
@@ -212,6 +217,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: bodega rack with printed product boxes (Catalog.box_model), first-person arms (FPArms: reach, lift, carry, push into shelf). Night opens in build mode with a mode button; rotating minimap option; jump, auto-jump, sprint. New flags `--carry=PID`, `--map-rotate`.
 - 2026-11-22: tindera rework (claims an order only when players are idle and the tray is empty, walks shelf by shelf with her own basket, window, payment; player handover blocked on her order; items go back if the customer leaves). New flag `--hire=tindera,restocker`.
 - 2026-11-22: navmesh pathing (baked in 0.44 s, async) with stuck sidestep; boss hordes every 3rd extra night; 2:30 build phase with a Skip button; store ring cleared (fences, crates, sacks, pots moved).
 - 2026-11-22: forest see-through (one shared voxel material in the expedition; trees in front of a player fade). User fixes: normal pointer over cards, right-drag camera, chest lid no longer spins.

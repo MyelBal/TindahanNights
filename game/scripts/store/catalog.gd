@@ -97,3 +97,46 @@ static func _cyl_band(m: VoxelMesher, r: int, y: int, col: Color) -> void:
 		for z in range(-r - 1, r + 1):
 			if Vector2(x + 0.5, z + 0.5).length() <= r + 0.6:
 				m.add(Vector3i(x, y, z), col)
+
+
+## A supplier box for one product (about 0.44 x 0.34 x 0.38 m, standing on y = 0, label facing +Z):
+## cardboard with tape, a printed label panel in the product's brand colors, the product itself as the
+## picture, and its name.
+static func box_model(pid: String) -> Node3D:
+	var root := Node3D.new()
+	var c: Array = PRODUCTS[pid].colors
+	var a: Color = c[0]
+	var b: Color = c[1]
+	var parts := [
+		[Vector3(0, 0.17, 0), Vector3(0.44, 0.34, 0.38), Color("c69a62")],          # cardboard
+		[Vector3(0, 0.341, 0), Vector3(0.1, 0.004, 0.385), Color("e8d3a8")],        # tape
+		[Vector3(0, 0.17, 0.191), Vector3(0.36, 0.24, 0.004), b],                   # label background
+		[Vector3(0, 0.235, 0.193), Vector3(0.36, 0.07, 0.004), a],                  # brand band
+		[Vector3(0, 0.06, 0.193), Vector3(0.36, 0.03, 0.004), a],                   # bottom band
+		[Vector3(0.222, 0.17, 0), Vector3(0.004, 0.2, 0.26), a],                    # side print
+		[Vector3(-0.222, 0.17, 0), Vector3(0.004, 0.2, 0.26), a],
+	]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = p[2]
+		mat.roughness = 0.9
+		bm.material = mat
+		mi.mesh = bm
+		mi.position = p[0]
+		root.add_child(mi)
+	var pic := build_model(pid)
+	pic.scale = Vector3.ONE * 0.7
+	pic.position = Vector3(0.0, 0.075, 0.2)
+	root.add_child(pic)
+	var name_l := Label3D.new()
+	name_l.text = String(PRODUCTS[pid].name).get_slice(" (", 0).to_upper()
+	name_l.font_size = 24
+	name_l.outline_size = 0
+	name_l.pixel_size = 0.0016
+	name_l.modulate = Color.WHITE if a.get_luminance() < 0.6 else Color("2b1d2e")
+	name_l.position = Vector3(0, 0.235, 0.197)
+	root.add_child(name_l)
+	return root

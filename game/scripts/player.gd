@@ -21,6 +21,7 @@ var reload_t := 0.0
 var melee_cd := 0.0
 var dash_cd := 0.0
 var sprinting := false
+var _last_carry := ""
 var heal_cd := 0.0
 var _dash_t := 0.0
 ## "him" or "her". Set by the owning peer from its menu choice; synced so both see the same look.
@@ -54,6 +55,8 @@ var locked := false
 ## Night build mode: the mouse picks pads/towers instead of shooting.
 var build_mode := false
 var fps_cam: Camera3D
+var fp_arms: FPArms
+var hover_point := Vector3.INF
 var hovered_kind := ""
 var hovered_pid := ""
 var revive_progress := 0.0  # 0..1 while holding F next to a downed partner
@@ -89,6 +92,13 @@ func _ready() -> void:
 	fps_cam.near = 0.05
 	fps_cam.position = Vector3(0, EYE_HEIGHT, 0)
 	add_child(fps_cam)
+	if is_multiplayer_authority():
+		var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
+		fp_arms = FPArms.new()
+		fp_arms.name = "Arms"
+		fps_cam.add_child(fp_arms)
+		fp_arms.setup(lk.skin, lk.shirt)
+		fp_arms.visible = false
 	var tag := Label3D.new()
 	tag.name = "Tag"
 	tag.text = "You" if is_multiplayer_authority() else "Partner"
@@ -121,6 +131,8 @@ func _physics_process(delta: float) -> void:
 ## Switch view mode. `face_yaw` = where to look when entering first person.
 func set_fps(on: bool, face_yaw := PI) -> void:
 	fps = on
+	if fp_arms and not on:
+		fp_arms.visible = false
 	if not on and (hovered_kind != "" or hovered_pid != ""):
 		hovered_kind = ""
 		hovered_pid = ""
@@ -200,6 +212,12 @@ func _fps_control(delta: float) -> void:
 	moving = input.length() > 0.1
 	aim_yaw = _look_yaw + PI
 	fps_cam.rotation = Vector3(_look_pitch, _look_yaw, 0)
+	if fp_arms:
+		fp_arms.visible = true
+		var gs := get_tree().root.get_node_or_null("GameState")
+		var carry: String = gs.s.get("carrying", {}).get(name, "") if gs else ""
+		fp_arms.set_carry(carry, carry == "" and _last_carry != "" and gs.s.get("last_stock", "") == _last_carry)
+		_last_carry = carry
 	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving)
 	_update_hover()
 
@@ -209,6 +227,7 @@ func _update_hover() -> void:
 	var to := from - fps_cam.global_transform.basis.z * INTERACT_RANGE
 	var q := PhysicsRayQueryParameters3D.create(from, to, INTERACT_LAYER)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	hover_point = hit.position if not hit.is_empty() else Vector3.INF
 	var kind := ""
 	var pid := ""
 	if not hit.is_empty():

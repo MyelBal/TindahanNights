@@ -156,6 +156,11 @@ static func front(s: Dictionary) -> Dictionary:
 
 
 ## Take one unit from a shelf onto the counter tray.
+## Marks that a carried box of `pid` was just put on its shelf (for the first-person restock animation).
+static func mark_stocked(s: Dictionary, pid: String) -> void:
+	s.last_stock = pid
+
+
 static func take_item(s: Dictionary, pid: String) -> String:
 	if s.phase != "day":
 		return "closed"

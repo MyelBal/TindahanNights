@@ -133,6 +133,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": StoreRules.grab_crate(s, peer, args[0]), "pid": args[0]}
 		"stock":
 			r = {"moved": StoreRules.stock_shelf(s, peer, args[0]), "pid": args[0]}
+			if int(r.moved) > 0:
+				StoreRules.mark_stocked(s, args[0])
 		"buy":
 			r = {"result": StoreRules.buy_crates(s, args[0], int(args[1])), "pid": args[0]}
 		"continue":
