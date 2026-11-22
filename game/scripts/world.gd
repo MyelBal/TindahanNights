@@ -657,7 +657,9 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 		if k < positions.size():
 			var p := positions[k] + Vector3(0, 1.0, 0)
 			var q := PhysicsRayQueryParameters3D.create(cam.global_position, p, TownBuilder.OCCLUDER_LAYER)
-			var hidden := not _fps_on and not space.intersect_ray(q).is_empty()
+			# In the forest anything tall in front of a player fades (trees have no occluder boxes).
+			var in_forest: bool = GameState.s.get("phase", "") == "expedition"
+			var hidden := not _fps_on and (in_forest or not space.intersect_ray(q).is_empty())
 			_hide_strength[k] = move_toward(_hide_strength[k], 1.0 if hidden else 0.0, dt * 4.0)
 			w = _hide_strength[k]
 			uv = cam.unproject_position(p) / vp
@@ -666,6 +668,8 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 			_hide_strength[k] = 0.0
 		t.append(Vector4(uv.x, uv.y, depth, w))
 	_voxel_mat.set_shader_parameter("targets", t)
+	if _exp and _exp.visible:
+		_exp.mat.set_shader_parameter("targets", t)
 
 
 func _toggle_full_map() -> void:

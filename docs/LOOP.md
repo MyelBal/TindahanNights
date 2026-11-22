@@ -192,6 +192,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: forest see-through (one shared voxel material in the expedition; trees in front of a player fade). User fixes: normal pointer over cards, right-drag camera, chest lid no longer spins.
 - 2026-11-22 (user request): How to play: 14 illustrated pages from real screenshots, on the title screen and in pause, auto-opens before the first game. Global branded theme (sliders, toggles, fields, tooltips, scrollbars) merged into the default theme. Music per area. docs/GDLC.md and docs/ASSETS.md. Customer bubbles now fixed size on screen. New flags `--tutorial=N`, `--pause-page=settings|controls|campaign`.
 - 2026-11-22: customer talk and suki regulars, morning jingle, campaign chapter "Suki". Fixed a non-English toast ("sa istante").
 - 2026-11-22: Manananggal flyer, lane warning arrows, creature gallery tool. New flags `--keep-prep`, `--night-tp=X,Z`, `--spawn=TYPE`.
@@ -280,3 +281,5 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - A theme on the root Window does not reach Controls under a CanvasLayer. Merge into `ThemeDB.get_default_theme()` (Game._ready) instead.
 - Tutorial pictures are real screenshots in game/tutorial/*.jpg (1120x630, quality 0.86). When the UI changes a lot, re-capture with the recipes in this log and the scratch tojpg script.
 - Never mention the memories in the tutorial (test_tutorial checks this). They stay a surprise.
+- VoxelMesher.build_chunks makes a new material per call. Anything that needs the see-through hole must share one material (`material_override`).
+- Euler gotcha: never re-read `rotation.x` past +/-90 degrees to decide on a tween; Godot reads it back flipped (x, y=pi, z=pi). Track state with a meta flag.

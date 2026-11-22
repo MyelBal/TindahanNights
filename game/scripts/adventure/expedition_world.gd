@@ -7,6 +7,9 @@ const RADIUS := 3      # chunks kept around the player
 const V := 0.5         # voxel size here (lighter than town)
 
 var seed_value := 0
+## One shared voxel material for every forest chunk so the see-through hole (trees between the camera and
+## a player fade away) can be driven with a single shader parameter.
+var mat: ShaderMaterial = VoxelMesher.material()
 var home_portal: Portal
 var _chunks := {}      # Vector2i -> Node3D
 var _chests := {}      # "cx_cz" -> Node3D (lid)
@@ -206,6 +209,7 @@ func _build_chunk(k: Vector2i) -> Node3D:
 	for mesh in m.build_chunks(V, 1000):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		mi.material_override = mat
 		root.add_child(mi)
 	for mesh in small.build_chunks(0.125, 1000):
 		var mi := MeshInstance3D.new()
