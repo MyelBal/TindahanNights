@@ -92,9 +92,14 @@ func _draw() -> void:
 	# Houses and the store
 	for h in HOUSES:
 		_rect(h, origin, scale, Color("6b6f78"), mini, lim)
-	_rect(STORE, origin, scale, GOLD, mini, lim)
 	var sc := _to_px(Vector3(0, 0, -8), origin, scale)
-	if inside.call(sc):
+	if mini:
+		# Badge, clamped to the rim when the store is off the minimap.
+		var bp := _clip(sc, lim - 10.0)
+		draw_circle(bp, 10.0, GOLD)
+		draw_string(get_theme_default_font(), bp + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
+	else:
+		_rect(STORE, origin, scale, GOLD, mini, lim)
 		draw_string(get_theme_default_font(), sc + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
 	# Pads and towers
 	var towers: Dictionary = GameState.s.get("towers", {})

@@ -29,6 +29,15 @@ func test_shotgun_fans_pellets_across_spread() -> void:
 	assert_almost(a, 18.0, 0.01)
 
 
+func test_armor_tiers_reduce_damage() -> void:
+	var s := {"money": 400, "armor": 0}
+	assert_eq(GunRules.reduced(20, 0), 20)
+	assert_eq(GunRules.armor_up(s), "ok")
+	assert_eq(GunRules.reduced(20, s.armor), 17)
+	assert_eq(GunRules.armor_up(s), "money")
+	assert_eq(GunRules.reduced(1, 3), 1)
+
+
 func test_every_gun_has_a_purpose() -> void:
 	assert_true(GunRules.dps("smg", 1) > GunRules.dps("pistol", 1))
 	assert_true(GunRules.stats("rifle", 1).pierce > 0)

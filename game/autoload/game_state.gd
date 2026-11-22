@@ -166,6 +166,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name}
 		"gun_buy":
 			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
+		"armor_up":
+			r = {"result": GunRules.armor_up(s), "tier": int(s.get("armor", 0))}
 		"gun_up":
 			r = {"result": GunRules.upgrade(s, args[0]), "gun": args[0]}
 		"skip_prep":

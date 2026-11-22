@@ -71,7 +71,7 @@ func _ready() -> void:
 	add_child(_night_hud)
 	_hp_label = _label("", 24, GREEN)
 	_hp_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_hp_label.position = Vector2(24, -110)
+	_hp_label.position = Vector2(24, -140)
 	add_child(_hp_label)
 	_center = _label("", 30, GOLD)
 	_center.set_anchors_preset(Control.PRESET_CENTER)
@@ -106,7 +106,8 @@ func _process(_d: float) -> void:
 			var g: String = GunRules.ORDER[i]
 			if GameState.s.guns.has(g):
 				guns += ("[%d] %s   " % [i + 1, GunRules.GUNS[g].name]) if g != player.gun else ("[%d] >%s<   " % [i + 1, GunRules.GUNS[g].name])
-		_hp_label.text = "HP  %s  %d\n%s   %s   [R] reload\n%s" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv, GunRules.GUNS[player.gun].name, ammo_txt, guns]
+		var skills := "[V] walis %s   [Shift] dash %s   [H] heal %s" % [_cd(player.melee_cd), _cd(player.dash_cd), _cd(player.heal_cd)]
+		_hp_label.text = "HP  %s  %d\n%s   %s   [R] reload\n%s\n%s" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv, GunRules.GUNS[player.gun].name, ammo_txt, guns, skills]
 		_hp_label.add_theme_color_override("font_color", GREEN.lerp(RED, 1.0 - hpv / 100.0))
 		if player.downed:
 			_center.text = "You're down! Wait for your partner (or a few seconds)..."
@@ -351,6 +352,10 @@ func _sound_for(name: String, data: Dictionary) -> void:
 				"build", "upgrade":
 					if r == "money":
 						sfx.play("error")
+
+
+func _cd(t: float) -> String:
+	return "ready" if t <= 0.0 else "%ds" % int(ceil(t))
 
 
 func toast(text: String, color: Color) -> void:
@@ -659,6 +664,19 @@ func _update_summary_shop() -> void:
 	if _armory_box and is_instance_valid(_armory_box):
 		for c in _armory_box.get_children():
 			c.queue_free()
+		var at := int(s.get("armor", 0))
+		var arow := HBoxContainer.new()
+		arow.add_theme_constant_override("separation", 10)
+		var al := _label("Armor: %s (-%d%% dmg)" % [GunRules.ARMOR[at].name, int(GunRules.ARMOR[at].reduce * 100)], 17, CREAM)
+		al.custom_minimum_size = Vector2(250, 0)
+		arow.add_child(al)
+		if at < GunRules.ARMOR.size() - 1:
+			var ab := _button("%s ₱%d" % [GunRules.ARMOR[at + 1].name, GunRules.ARMOR[at + 1].cost], Color("c5b8f2"))
+			ab.custom_minimum_size = Vector2(150, 38)
+			ab.add_theme_font_size_override("font_size", 14)
+			ab.pressed.connect(func() -> void: GameState.request("armor_up"))
+			arow.add_child(ab)
+		_armory_box.add_child(arow)
 		for g in GunRules.ORDER:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)

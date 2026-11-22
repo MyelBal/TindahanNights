@@ -18,6 +18,10 @@ const MODEL_SCALE := 1.25
 @export var gun := "pistol"
 var ammo := -1
 var reload_t := 0.0
+var melee_cd := 0.0
+var dash_cd := 0.0
+var heal_cd := 0.0
+var _dash_t := 0.0
 ## "him" or "her". Set by the owning peer from its menu choice; synced so both see the same look.
 @export var look_id := "":
 	set(v):
@@ -207,6 +211,9 @@ func apply_damage(dmg: int) -> void:
 func _hurt(dmg: int) -> void:
 	if not is_multiplayer_authority() or downed or fps:
 		return
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs:
+		dmg = GunRules.reduced(dmg, int(gs.s.get("armor", 0)))
 	hp = maxi(0, hp - dmg)
 	_since_hurt = 0.0
 	Snd.play(self, "hurt", null, -4.0)
@@ -218,6 +225,13 @@ func _hurt(dmg: int) -> void:
 	if hp == 0:
 		downed = true
 		_down_t = 0.0
+
+
+## Host -> owner: heal (heal pulse).
+@rpc("any_peer", "call_local", "reliable")
+func heal_by(amount: int) -> void:
+	if is_multiplayer_authority() and not downed:
+		hp = mini(HP_MAX, hp + amount)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -289,6 +303,27 @@ func _local_control(delta: float) -> void:
 			gun = GunRules.ORDER[i]
 			ammo = int(_gun_stats().mag)
 			reload_t = 0.0
+	melee_cd -= delta
+	dash_cd -= delta
+	heal_cd -= delta
+	if not locked and not build_mode:
+		if Input.is_action_just_pressed("melee") and melee_cd <= 0.0:
+			melee_cd = GunRules.MELEE_COOLDOWN
+			_recoil = 1.0
+			get_tree().current_scene.request_melee.rpc_id(1, global_position, _aim)
+		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
+			dash_cd = GunRules.DASH_COOLDOWN
+			_dash_t = 0.18
+			Snd.play(self, "zap", null, -10.0)
+		if Input.is_action_just_pressed("heal") and heal_cd <= 0.0:
+			heal_cd = GunRules.HEAL_COOLDOWN
+			get_tree().current_scene.request_heal.rpc_id(1, global_position)
+	if _dash_t > 0.0:
+		_dash_t -= delta
+		var dv := (Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 else _aim) * 22.0
+		velocity.x = dv.x
+		velocity.z = dv.z
+		move_and_slide()
 	var wants_shoot := (Input.is_action_pressed("shoot") or bot) and not locked and not build_mode
 	if wants_shoot and _cooldown <= 0.0 and reload_t <= 0.0:
 		if ammo <= 0:

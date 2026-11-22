@@ -14,6 +14,37 @@ const GUNS := {
 }
 
 
+## Armor: damage reduction per tier (0 = none). Bought in the Armory, shared by the couple.
+const ARMOR := [
+	{"name": "No armor", "cost": 0, "reduce": 0.0},
+	{"name": "Barong vest", "cost": 300, "reduce": 0.15},
+	{"name": "Anting-anting", "cost": 650, "reduce": 0.3},
+	{"name": "Agimat of the Moon", "cost": 1200, "reduce": 0.45},
+]
+const MELEE_DMG := 18
+const MELEE_RANGE := 2.2
+const MELEE_COOLDOWN := 0.6
+const DASH_COOLDOWN := 3.0
+const HEAL_COOLDOWN := 20.0
+const HEAL_AMOUNT := 30
+
+
+static func armor_up(s: Dictionary) -> String:
+	var t := int(s.get("armor", 0))
+	if t >= ARMOR.size() - 1:
+		return "max"
+	var cost := int(ARMOR[t + 1].cost)
+	if int(s.money) < cost:
+		return "money"
+	s.money -= cost
+	s.armor = t + 1
+	return "ok"
+
+
+static func reduced(dmg: int, armor_tier: int) -> int:
+	return maxi(1, int(round(dmg * (1.0 - float(ARMOR[clampi(armor_tier, 0, ARMOR.size() - 1)].reduce)))))
+
+
 static func default_guns() -> Dictionary:
 	return {"pistol": {"level": 1}}
 

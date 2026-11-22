@@ -11,6 +11,9 @@ const KEYS := {
 	"cam_right": [KEY_E],
 	"jump": [KEY_SPACE],
 	"reload": [KEY_R],
+	"melee": [KEY_V],
+	"dash": [KEY_SHIFT],
+	"heal": [KEY_H],
 }
 
 

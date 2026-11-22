@@ -683,6 +683,79 @@ func request_shoot(origin: Vector3, dir: Vector3, gun := "pistol") -> void:
 		_bullet_spawner.spawn([origin, d, sender, int(st.dmg), int(st.pierce)])
 
 
+## Walis tingting sweep: hits creatures in a 120 degree arc in front of the player, with knockback.
+@rpc("any_peer", "call_local", "reliable")
+func request_melee(origin: Vector3, dir: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	var enemies := get_node_or_null("Enemies")
+	if enemies:
+		for e in enemies.get_children():
+			var to: Vector3 = e.global_position - origin
+			to.y = 0
+			if to.length() < GunRules.MELEE_RANGE and to.normalized().dot(Vector3(dir.x, 0, dir.z).normalized()) > 0.5:
+				e.apply_hit(GunRules.MELEE_DMG, sender, e.global_position + Vector3(0, 1, 0))
+	_melee_fx.rpc(origin, dir)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _melee_fx(origin: Vector3, dir: Vector3) -> void:
+	Snd.play(self, "take", origin, 0.0)
+	var arc := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 1.6
+	tm.outer_radius = 1.9
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color = Color(1.0, 0.95, 0.7, 0.7)
+	tm.material = m
+	arc.mesh = tm
+	add_child(arc)
+	arc.global_position = origin + Vector3(0, 1.0, 0) + Vector3(dir.x, 0, dir.z).normalized() * 0.4
+	arc.scale = Vector3(0.6, 0.1, 0.6)
+	var tw := arc.create_tween().set_parallel(true)
+	tw.tween_property(arc, "scale", Vector3(1.1, 0.1, 1.1), 0.18)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.2)
+	tw.chain().tween_callback(arc.queue_free)
+
+
+## Heal pulse: heals the caster and anyone within 4 m.
+@rpc("any_peer", "call_local", "reliable")
+func request_heal(origin: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	for p in _players.get_children():
+		if p.global_position.distance_to(origin) < 4.0:
+			p.heal_by.rpc_id(p.name.to_int(), GunRules.HEAL_AMOUNT)
+	_heal_fx.rpc(origin)
+
+
+@rpc("authority", "call_local", "unreliable")
+func _heal_fx(origin: Vector3) -> void:
+	Snd.play(self, "chime", origin, 0.0)
+	for i in 3:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.95
+		tm.outer_radius = 1.0
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color("7ee081")
+		tm.material = m
+		ring.mesh = tm
+		add_child(ring)
+		ring.global_position = origin + Vector3(0, 0.1 + i * 0.5, 0)
+		ring.scale = Vector3(0.3, 1, 0.3)
+		var tw := ring.create_tween()
+		tw.tween_interval(i * 0.1)
+		tw.tween_property(ring, "scale", Vector3(4, 1, 4), 0.5)
+		tw.tween_callback(ring.queue_free)
+
+
 func _start_solo(continue_save := false) -> void:
 	Net.solo()
 	_enter_game("Solo")
