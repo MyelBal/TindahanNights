@@ -75,7 +75,7 @@ Every change passes these gates before commit:
 - [ ] Agent fixes and rebalances from the notes
 
 ### M6. Release candidate
-- [ ] Fresh save: delete `%APPDATA%\Godotpp_userdata\Tindahan Nights\save.dat`
+- [ ] Fresh save: delete `%APPDATA%\Godot\app_userdata\Tindahan Nights\save.dat`
 - [ ] Final export, zip with `HOW_TO_PLAY.md`, tested on both laptops over Tailscale
 
 ### M8. Other people on their own devices (post-release, each step needs your decision)
