@@ -92,7 +92,7 @@ func build_spawn_queue(n: int, players: int, rng_seed: int) -> Array[Dictionary]
 		var mobs: Array[String] = []
 		for type_name in types:
 			var base := int(types[type_name])
-			if type_name == "boss":
+			if type_name.begins_with("boss"):
 				for i in base:  # the boss is never scaled
 					bosses.append(type_name)
 				continue

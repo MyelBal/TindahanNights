@@ -17,6 +17,8 @@ const STATS := {
 	"runner": {"hp": 25, "speed": 4.2, "dmg": 6, "scale": 0.8, "knock": 1.3, "reach": 1.0},
 	"brute": {"hp": 160, "speed": 1.4, "dmg": 20, "scale": 1.45, "knock": 0.35, "reach": 1.25},
 	"boss": {"hp": 1200, "speed": 1.8, "dmg": 30, "scale": 2.6, "knock": 0.05, "reach": 1.8},
+	"boss_aswang": {"hp": 600, "speed": 2.4, "dmg": 18, "scale": 1.8, "knock": 0.1, "reach": 1.4},
+	"boss_kapre": {"hp": 900, "speed": 1.5, "dmg": 28, "scale": 2.2, "knock": 0.05, "reach": 1.7},
 }
 const ATTACK_RANGE := 1.2
 const ATTACK_COOLDOWN := 1.0
@@ -54,6 +56,10 @@ var path := PackedVector3Array()
 ## Meters walked along the lane (towers target the creature that got furthest).
 var progress := 0.0
 var health: Health
+## Elite: tougher, glowing aura, double bounty. Set before adding to the tree (synced at spawn).
+@export var elite := false
+var _ability_t := 0.0
+var _lunge := 0.0
 var _wp := 0
 var _slow := 0.0
 var _slow_t := 0.0
@@ -120,6 +126,11 @@ func _set_type(v: String) -> void:
 
 func _apply_type() -> void:
 	_s = stats(type)
+	if elite:
+		_s = _s.duplicate()
+		_s.hp = int(_s.hp * 2.5)
+		_s.scale = float(_s.scale) * 1.15
+		_s.dmg = int(_s.dmg * 1.4)
 	health.max_hp = _s["hp"]
 	health.reset()
 	var sc: float = _s["scale"]
@@ -135,6 +146,13 @@ func _apply_type() -> void:
 		_model.queue_free()
 	_build_model()
 	_build_hp_bar(sc)
+	if elite or type.begins_with("boss"):
+		var aura := OmniLight3D.new()
+		aura.light_color = Color("ff3b6b") if type.begins_with("boss") else Color("b46bff")
+		aura.light_energy = 2.0
+		aura.omni_range = 2.5 * sc
+		aura.position = Vector3(0, 1.0 * sc, 0)
+		_model.add_child(aura)
 
 
 func _physics_process(delta: float) -> void:
@@ -152,6 +170,7 @@ func _host_step(delta: float) -> void:
 	for p in players:
 		positions.append(p.global_position)
 	_tick_status(delta)
+	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
 	var goal := store_pos if store_leg else path[_wp]
 	var target := pick_target(global_position, positions, goal, AGGRO_RANGE if store_leg else LANE_AGGRO)
@@ -169,7 +188,7 @@ func _host_step(delta: float) -> void:
 	if not in_range and dist > 0.01:
 		# Lurching gait: surges forward, then drags a step.
 		var lurch := 0.6 + 0.4 * absf(sin(_t * float(_s["speed"]) * 1.3))
-		var mult := (1.0 - _slow) * (0.0 if _frozen_t > 0.0 else 1.0)
+		var mult := (1.0 - _slow) * (0.0 if _frozen_t > 0.0 else 1.0) * (1.0 + _lunge * 2.2)
 		move = to / dist * float(_s["speed"]) * lurch * mult
 		progress += move.length() * delta
 	velocity.x = move.x + _knock.x
@@ -207,6 +226,48 @@ func _player_nodes() -> Array[Node3D]:
 		if c is Node3D and c.visible and not c.get("downed"):
 			out.append(c)
 	return out
+
+
+## Boss Aswang lunges forward every few seconds; Boss Kapre slams the ground and hurts nearby players.
+func _boss_ability(delta: float) -> void:
+	_lunge = move_toward(_lunge, 0.0, delta * 1.5)
+	if not type.begins_with("boss"):
+		return
+	_ability_t -= delta
+	if _ability_t > 0.0:
+		return
+	match type:
+		"boss_aswang":
+			_ability_t = 5.0
+			_lunge = 1.0
+			_roar.rpc("lunge")
+		"boss_kapre", "boss":
+			_ability_t = 7.0 if type == "boss_kapre" else 9.0
+			for p in _player_nodes():
+				if p.global_position.distance_to(global_position) < 3.5 and p.has_method("apply_damage"):
+					p.apply_damage(int(_s.dmg * 0.6))
+			_roar.rpc("slam")
+
+
+@rpc("authority", "call_local", "unreliable")
+func _roar(kind: String) -> void:
+	Snd.play(self, "boom" if kind == "slam" else "hurt", global_position, -2.0)
+	if kind == "slam":
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.9
+		tm.outer_radius = 1.0
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color("ff7a3d")
+		tm.material = m
+		ring.mesh = tm
+		get_tree().current_scene.add_child(ring)
+		ring.global_position = global_position + Vector3(0, 0.1, 0)
+		ring.scale = Vector3(0.5, 1, 0.5)
+		var tw := ring.create_tween()
+		tw.tween_property(ring, "scale", Vector3(3.5, 1, 3.5), 0.4)
+		tw.tween_callback(ring.queue_free)
 
 
 ## Host only: towers slow, freeze or burn. `amount` = slow fraction or burn damage per second.

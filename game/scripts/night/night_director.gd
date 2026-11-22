@@ -106,6 +106,7 @@ func _spawn(type: String, lane: String) -> void:
 	var dir := (p[1] - p[0]).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = p[0] + side * _rng.randf_range(-0.6, 0.6)
+	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < 0.08 + 0.03 * int(GameState.s.day)
 	z.killed.connect(_on_killed)
 	z.hit_store.connect(_on_hit_store)
 	enemies.add_child(z, true)
@@ -113,6 +114,8 @@ func _spawn(type: String, lane: String) -> void:
 
 func _on_killed(type: String, by: int) -> void:
 	var coins := StoreRules.night_kill(GameState.s, type)
+	if type.begins_with("boss"):
+		GameState.host_event("boss_down", {"type": type})
 	GameState.host_event("kill", {"type": type, "by": by, "coins": coins})
 	if _waves:
 		_waves.enemy_died()

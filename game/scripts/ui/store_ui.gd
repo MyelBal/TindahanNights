@@ -196,6 +196,17 @@ func _refresh() -> void:
 		var hearts := int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX))
 		_night_hud.text = "Night %d   Wave %d/%d   Store %s %d   Defeated %d   +₱%d" % [s.day, n.wave, n.waves,
 			"♥".repeat(hearts) + "♡".repeat(10 - hearts), s.store_hp, n.kills, n.bounty]
+		var boss_line := ""
+		var w := get_tree().current_scene
+		var enemies := w.get_node_or_null("Enemies") if w else null
+		if enemies:
+			for e in enemies.get_children():
+				if String(e.get("type")).begins_with("boss") and e.visible and e.health:
+					var f := float(e.health.hp) / float(e.health.max_hp)
+					var segs := int(round(f * 30.0))
+					boss_line = "\n%s   %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(30 - segs)]
+					break
+		_night_hud.text += boss_line
 		if int(n.get("prep", 0)) > 0:
 			_night_hud.text += "\nBUILD PHASE  %ds   [B] build towers   %s" % [n.prep, "[N] start now" if GameState.is_host() else ""]
 	elif _modal_kind.begins_with("summary"):
@@ -225,6 +236,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"kill":
 			if int(data.by) == my_id:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
+		"boss_down":
+			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
 		"prep":
 			toast("Build phase! Press B to place towers on the glowing pads.", GOLD)
 		"store_fell":

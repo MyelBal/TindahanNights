@@ -103,7 +103,7 @@ func test_spawn_queue_entries_valid_and_ordered() -> void:
 		last_wave = int(e["wave"])
 		var w: Dictionary = waves[int(e["wave"]) - 1]
 		assert_true(e["spawn_point"] in w["spawn_points"], "spawn point from wave")
-		assert_true(e["type"] in ["walker", "runner", "brute", "boss"])
+		assert_true(e["type"] in ["walker", "runner", "brute", "boss", "boss_aswang", "boss_kapre"])
 	assert_true(float(q[0]["delay"]) > 0.0)
 	d.free()
 

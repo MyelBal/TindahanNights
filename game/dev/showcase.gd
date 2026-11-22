@@ -26,13 +26,13 @@ func _ready() -> void:
 		tower_lineup(self)
 	if creatures:
 		var cx := -3.2
-		for t in ([] if OS.get_cmdline_user_args().has("--towers") else ["runner", "walker", "brute", "boss"]):
+		for t in ([] if OS.get_cmdline_user_args().has("--towers") else ["runner", "walker", "boss_aswang", "brute", "boss_kapre", "boss"]):
 			var r := FolkloreModels.build(t)
 			var m: Node3D = r.model
 			m.scale = Vector3.ONE * float(load("res://scripts/zombie.gd").stats(t)["scale"])
 			m.position = Vector3(cx, 0, -1.0 if t == "boss" else 0.0)
 			add_child(m)
-			cx += 1.6 if t != "brute" else 2.2
+			cx += 1.5 if not t.begins_with("boss") else 2.4
 	var x := -1.4
 	for id in ([] if creatures else ["him", "her"]):
 		for yaw in [0.0, PI * 0.75]:
@@ -45,7 +45,7 @@ func _ready() -> void:
 		env.environment.background_color = Color("1a1830")
 		sun.light_energy = 0.6
 		var c2 := Camera3D.new()
-		c2.position = Vector3(0, 2.6, 7.5) if not OS.get_cmdline_user_args().has("--towers") else Vector3(-2.2, 7.5, 6.0)
+		c2.position = Vector3(1.5, 3.4, 10.5) if not OS.get_cmdline_user_args().has("--towers") else Vector3(-2.2, 7.5, 6.0)
 		c2.rotation_degrees = Vector3(-10, 0, 0) if not OS.get_cmdline_user_args().has("--towers") else Vector3(-42, 0, 0)
 		c2.fov = 50
 		add_child(c2)

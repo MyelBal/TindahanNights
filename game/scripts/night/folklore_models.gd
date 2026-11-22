@@ -5,7 +5,7 @@ extends RefCounted
 ## Returns {model, body, head, arm_l, arm_r, leg_l, leg_r, meshes}. Model faces +Z.
 
 const V := 0.0625
-const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang"}
+const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord"}
 
 
 static func display_name(type: String) -> String:
@@ -13,11 +13,23 @@ static func display_name(type: String) -> String:
 
 
 static func build(type: String) -> Dictionary:
+	var r: Dictionary
 	match type:
-		"runner": return _tiyanak()
-		"brute": return _kapre()
-		"boss": return _tikbalang()
-	return _aswang()
+		"runner": r = _tiyanak()
+		"brute", "boss_kapre": r = _kapre()
+		"boss": r = _tikbalang()
+		_: r = _aswang()
+	if type.begins_with("boss"):
+		_crown(r.head, Color("ffd166") if type != "boss_aswang" else Color("ff3b6b"))
+	return r
+
+
+## A glowing crown so bosses read at a glance.
+static func _crown(head: Node3D, c: Color) -> void:
+	for i in 5:
+		var x := -4.0 + i * 2.0
+		_glow(head, Vector3(x, 12.5 + (i % 2) * 1.0, 0), Vector3(1.2, 2.0 + (i % 2) * 1.5, 1.2), c, 3.0)
+	_glow(head, Vector3(0, 11.5, 0), Vector3(10, 1, 10), c, 2.0)
 
 
 # ------------------------------------------------------------------ skeleton helpers
