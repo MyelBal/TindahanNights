@@ -48,7 +48,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 
 ## Backlog (priority order)
 - [x] **T1. Real tower defense.** Done 2026-11-22 (follow-ups in T1b).
-- [ ] **T1b. TD follow-ups.**
+- [x] **T1b (part).** Target modes and wave preview done 2026-11-22. Still open: evolve branch choice.
+- [ ] ~~T1b original~~
   - Evolve branch choice (2 options at level 3).
   - Targeting mode toggle (first / strongest / nearest).
   - Tower sound effects.
@@ -90,7 +91,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Campaign chapters with goals (e.g. "Survive 3 nights", "Open your second store", "Reach Osev tier"), each unlocking a memory.
   - Portals (A1) connect distant lots.
 - [x] **T2. Gun mechanics.** Done 2026-11-22: 4 guns, magazines, reload, 1-4 switching, Armory in the summary.
-- [ ] **T2b. Melee and gear.**
+- [x] **T2b (part).** Walis melee, dash, heal pulse and armor tiers done 2026-11-22. Still open: tsinelas throw, bolo, per-gun models.
+- [ ] ~~T2b original~~
   - Melee: walis tingting sweep, tsinelas throw, bolo slash.
   - Armor tiers: damage reduction.
   - Skills: dash, heal pulse.
@@ -186,6 +188,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~10am: T1b target modes and wave preview; T2b melee, dash, heal and armor; minimap store badge.
 - 2026-11-22 ~9:30am: J2 debris and shake.
 - 2026-11-22 ~9am: regression pass. Fixed the exit crash (music thread); online memory chapter verified on the client.
 - 2026-11-22 ~8am: portals + endless expedition world.
