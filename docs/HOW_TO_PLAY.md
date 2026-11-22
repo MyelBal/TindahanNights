@@ -20,10 +20,11 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
    - **Towers:** Turret, Albularyo Tower, Lantaka Cannon, Asin Shrine. Level 3 **EVOLVES** them, and you pick one of two forms: Plasma Gatling or Sumpit Sniper, Anito Spirit or Babaylan Flame, Meteor Mortar or Lantaka Battery, Holy Spring or Bawang Ward.
    - Click a tower to see its range, stats and damage numbers, change its target mode, upgrade/evolve it, or sell it.
    - Creatures follow the dirt paths. Kill bounties pay for towers.
-   - **Bosses:** Kapre Lord (night 2), Aswang Matriarch and Tikbalang King (night 3).
+   - **Bosses:** Kapre Lord (night 2), Aswang Matriarch and Tikbalang King (night 3). From night 4 the nights keep growing, with tougher creatures and rotating bosses (two at once from night 6).
 4. **Dawn.**
    - Repairs are paid automatically.
    - Walk into the glowing EXPEDITION portal, or press its button, to explore the endless forest and open gold chests (they pay more the further out you go). Creatures ambush you out there, with more and tougher ones on later days; each kill pays a bounty. Walk into HOME to start the next day.
+6. **Campaign.** The goal line under the top bar shows your current chapter (13 in all, from "Open for business" to "Forever partners"). Each chapter pays a reward. Esc > Campaign lists them all.
 5. **Memories.** After the first night: **"How it started"** (classroom, pen spin, the bike lesson).
 
 ## Controls

@@ -404,7 +404,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 	elif name == "mem_bike_done" or name == "mem_done":
 		Snd.play(self, "dawn")
 	if _args.has("storebot") or _args.has("log"):
-		print("EVENT ", name, " ", _data if name != "result" else "", " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
+		print("EVENT ", name, " ", _data if name != "result" else "", " t=%.1f" % (Time.get_ticks_msec() / 1000.0), " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
 	if (name == "day_start" or name == "night_start") and _in_memory:
 		_set_memory(false)
 	if name == "day_start" or name == "night_start":
@@ -910,6 +910,12 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
+		if _args.has("chapter"):
+			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
+			GameState.touch()
+		if _args.has("pause-page"):
+			get_tree().create_timer(float(_args.get("pause-at", "4")) + 0.2).timeout.connect(func() -> void:
+				_pause.call("_" + str(_args["pause-page"]) + "_page"))
 		if _args.has("money"):
 			GameState.s.money = int(_args["money"])
 			GameState.touch()

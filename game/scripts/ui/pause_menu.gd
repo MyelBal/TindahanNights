@@ -66,6 +66,7 @@ func _main_page() -> void:
 	_clear()
 	_page.add_child(_title("PAUSED"))
 	_page.add_child(_btn("Resume", GOLD, close))
+	_page.add_child(_btn("Campaign", Color("c9f2b0"), _campaign_page))
 	_page.add_child(_btn("Settings", CREAM, _settings_page))
 	_page.add_child(_btn("Controls", CREAM, _controls_page))
 	_page.add_child(_btn("Quit to title", Color("e7a18f"), func() -> void:
@@ -78,6 +79,23 @@ func _main_page() -> void:
 			w.safe_quit()
 		else:
 			get_tree().quit()))
+
+
+func _campaign_page() -> void:
+	_clear()
+	var s: Dictionary = get_tree().root.get_node("GameState").s
+	_page.add_child(_title("CAMPAIGN"))
+	var cur := CampaignRules.current(s)
+	for i in CampaignRules.CHAPTERS.size():
+		var ch: Dictionary = CampaignRules.CHAPTERS[i]
+		var done := i < cur
+		var line := "%d. %s   %s" % [i + 1, ch.title, "DONE" if done else (
+			"%d/%d" % [mini(CampaignRules.progress(s, ch.goal), int(ch.target)), ch.target] if i == cur else "")]
+		var l := UiKit.label(line, 17, Color("c9f2b0") if done else (GOLD if i == cur else CREAM.darkened(0.35)), false)
+		_page.add_child(l)
+		if i == cur:
+			_page.add_child(UiKit.label("    " + CampaignRules.goal_text(ch) + "   reward ₱%d" % ch.reward, 15, CREAM, false))
+	_page.add_child(_btn("Back", GOLD, _main_page))
 
 
 func _settings_page() -> void:

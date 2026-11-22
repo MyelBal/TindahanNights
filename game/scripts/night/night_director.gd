@@ -42,7 +42,8 @@ func start(night: int, players: int) -> void:
 	_waves = load("res://scripts/wave_director.gd").new()
 	add_child(_waves)
 	_waves.load_waves()
-	var n := clampi(night, 1, _waves.night_count())
+	var n := maxi(1, night)
+	_hp_mult = _waves.hp_mult(n, _waves.night_count())
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:
 		GameState.s.night.wave = w
@@ -70,6 +71,7 @@ func start(night: int, players: int) -> void:
 
 
 var _guard_t := 0.0
+var _hp_mult := 1.0
 
 
 func _process(delta: float) -> void:
@@ -118,7 +120,8 @@ func _spawn(type: String, lane: String) -> void:
 	var dir := (p[1] - p[0]).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = p[0] + side * _rng.randf_range(-0.6, 0.6)
-	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < 0.08 + 0.03 * int(GameState.s.day)
+	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
+	z.hp_mult = _hp_mult
 	z.killed.connect(_on_killed)
 	z.hit_store.connect(_on_hit_store)
 	enemies.add_child(z, true)

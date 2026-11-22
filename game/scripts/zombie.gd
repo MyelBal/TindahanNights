@@ -58,6 +58,8 @@ var progress := 0.0
 var health: Health
 ## Elite: tougher, glowing aura, double bounty. Set before adding to the tree (synced at spawn).
 @export var elite := false
+## Late-night toughness (set before adding to the tree; synced at spawn).
+@export var hp_mult := 1.0
 ## Expedition ambusher (host only): hunts the nearest player at any distance, never attacks the store.
 var hunter := false
 var _ability_t := 0.0
@@ -133,6 +135,9 @@ func _apply_type() -> void:
 		_s.hp = int(_s.hp * 2.5)
 		_s.scale = float(_s.scale) * 1.15
 		_s.dmg = int(_s.dmg * 1.4)
+	if hp_mult != 1.0:
+		_s = _s.duplicate()
+		_s.hp = int(round(_s.hp * hp_mult))
 	health.max_hp = _s["hp"]
 	health.reset()
 	var sc: float = _s["scale"]

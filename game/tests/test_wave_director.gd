@@ -27,7 +27,7 @@ func test_load_waves_has_three_nights() -> void:
 func test_waves_for_unknown_night_is_empty() -> void:
 	var d := _make()
 	assert_eq(d.waves_for_night(0).size(), 0)
-	assert_eq(d.waves_for_night(4).size(), 0)
+	assert_eq(d.waves_for_night(-1).size(), 0)
 	d.free()
 
 
@@ -152,4 +152,40 @@ func test_tick_runs_night_and_emits_signals() -> void:
 		d.enemy_died()
 	assert_eq(cleared, [1])
 	assert_true(not d.running)
+	d.free()
+
+
+
+func test_endless_nights_grow_and_rotate_bosses() -> void:
+	var d := _make()
+	var n3 := _base_total(d, 3)
+	var n4 := _base_total(d, 4)
+	var n7 := _base_total(d, 7)
+	assert_true(n4 > n3, "night 4 bigger than 3")
+	assert_true(n7 > n4, "night 7 bigger than 4")
+	var last4: Dictionary = d.waves_for_night(4).back()
+	var last5: Dictionary = d.waves_for_night(5).back()
+	var last6: Dictionary = d.waves_for_night(6).back()
+	assert_true(last4.boss and last4.types.has("boss_kapre"))
+	assert_true(last5.types.has("boss_aswang"))
+	var bosses6 := 0
+	for t in last6.types:
+		if str(t).begins_with("boss"):
+			bosses6 += int(last6.types[t])
+	assert_eq(bosses6, 2)
+	for w in d.waves_for_night(9):
+		var sum := 0
+		for t in w.types:
+			sum += int(w.types[t])
+		assert_eq(sum, int(w.count))
+		assert_true(float(w.interval_sec) >= 0.5)
+	d.free()
+
+
+func test_hp_multiplier_only_after_authored_nights() -> void:
+	assert_almost(WaveDirector.hp_mult(3, 3), 1.0)
+	assert_almost(WaveDirector.hp_mult(5, 3), 1.24)
+	var d := _make()
+	var q: Array = d.build_spawn_queue(4, 2, 1)
+	assert_true(q.size() > 0)
 	d.free()

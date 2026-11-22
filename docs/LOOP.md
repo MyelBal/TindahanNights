@@ -85,6 +85,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
     - Stamped or painted button shapes, consistent icons.
   - App icon (voxel store with a heart) for the .exe and window: set `config/icon` and the Windows export icon (.ico).
   - Intro: a short in-engine animated title sequence (camera flythrough of the barangay at dawn, logo stamp, "Press any key"). Skippable.
+- [x] **C1 (part). Campaign chapters.** Done 2026-11-22: CampaignRules (tested), 13 chapters with goals and rewards, HUD goal line, completion banner, pause-menu Campaign page. Still open: lots and roads in the world, chapters unlocking memories (needs L2).
 - [ ] **C1. Campaign and big world.**
   - A procedurally generated barangay world that extends in chunks (seeded, effectively infinite).
   - Nodes and lots (empty lots to buy for new stores, bases or shops), roads linking them.
@@ -111,7 +112,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Navigation: creatures get stuck on trees and houses; use NavigationRegion3D baked at runtime or simple steering.
   - Lane warning markers (glowing arrows plus a wave preview card).
   - Manananggal flyer that ignores barricades.
-  - Night 4+ scaling beyond `waves.json` night 3.
+  - [x] Night 4+ scaling: WaveDirector.endless_night (+20% creatures per night, more brutes, faster waves, rotating bosses, 2 bosses from night 6) and hp_mult (+12% HP per night). Done 2026-11-22.
   - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist.
 - [x] **S1. Bigger walk-in store (user request 2026-11-22).** Done 2026-11-22.
   - A larger sari-sari interior to walk around.
@@ -190,6 +191,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: night 4+ scaling (nights past 3 repeated night 3 before). C1 campaign chapters. Event log lines now carry `t=` seconds. New flags `--chapter=N`, `--pause-page=campaign`.
 - 2026-11-22: U1b UiKit. Stamped signage buttons (dark lip sinks on press, scale pop, gold focus ring, muted disabled state, auto ink color) and one panel board. Fixed the results screen overflowing 900 px: Staff and Armory moved to the left column. New flag `--pause-at=S`.
 - 2026-11-22: T1b evolve branches (TowerRules.BRANCH_B, 4 new voxel forms, side-by-side EVOLVE cards). Fixed --no-dof crash. New flags --money=N, --tower-cap=N, --branch-b, --near-pad. Dev tool game/tools/tower_gallery.gd.
 - 2026-11-22 (after K2): A2 expedition ambushes. Also fixed: expedition entered from day stayed first person; store hover hint leaked outside. New flag `--exp-walk=M`.
@@ -262,3 +264,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - New UI goes through `UiKit.button/panel/label` (game/scripts/ui/ui_kit.gd). Do not hand-build StyleBoxFlat buttons.
 - Check every panel at 1600x900. The results screen once overflowed its Close button off-screen.
 - Results screen recipe: `--solo --storebot --autopay --fastday=12 --hold --money=2000 --shot-at=45`.
+- Campaign chapters complete strictly in order. If the storebot serves fewer than 10 customers, chapters 2+ never fire in a regression run; that is not a bug.
+- Test runs with `--storebot`, `--testsave` or `--shot` use `user://save_test.dat`. Any other run overwrites the real save, so always pass `--testsave`.
+- Seen once (2026-11-22): in the online regression the host stopped logging at t=42 and had to be killed (exit 124). Two reruns were clean. If it happens again, investigate a main-thread stall (music WorkerThreadPool?).

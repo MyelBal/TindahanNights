@@ -265,6 +265,11 @@ func host_event(name: String, data: Dictionary) -> void:
 
 func _emit(name: String, data: Dictionary) -> void:
 	_event.rpc(name, data)
+	if is_host() and name != "chapter_done" and s.phase != "menu":
+		CampaignRules.observe(s, name, data)
+		for ch in CampaignRules.check(s):
+			_dirty = true
+			_event.rpc("chapter_done", ch)
 
 
 @rpc("authority", "call_local", "reliable")

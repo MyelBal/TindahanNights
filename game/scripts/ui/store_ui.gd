@@ -28,6 +28,7 @@ var _modal_kind := ""
 var _given := 0
 var _given_stack: Array[int] = []
 var _given_label: Label
+var _goal: Label
 var _summary_shown_for := -1
 
 
@@ -36,6 +37,9 @@ func _ready() -> void:
 	_top = _label("", 22)
 	_top.position = Vector2(24, 16)
 	add_child(_top)
+	_goal = _label("", 17, Color("c9f2b0"))
+	_goal.position = Vector2(24, 48)
+	add_child(_goal)
 	_crosshair = _label("·", 34)
 	_crosshair.set_anchors_preset(Control.PRESET_CENTER)
 	_crosshair.position = Vector2(-6, -26)
@@ -165,6 +169,12 @@ func _refresh() -> void:
 	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
 	_top.text = "Day %d   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, when, s.money, stars,
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
+	_goal.text = CampaignRules.hud_line(s)
+	if s.phase in ["day", "summary"]:
+		_goal.position.y = 76 if carrying != "" else 48
+	else:
+		_goal.position.y = get_viewport().get_visible_rect().size.y - 168  # above the HP / gun lines
+	_goal.visible = s.phase != "memory"
 	var c := StoreRules.front(s)
 	_order.visible = s.phase == "day" and not c.is_empty()
 	if not c.is_empty():
@@ -244,6 +254,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
+		"chapter_done":
+			_chapter_banner(int(data.index), str(data.title), int(data.reward))
 		"ambush":
 			toast("Something is coming through the trees...", RED)
 		"prep":
@@ -358,6 +370,40 @@ func _sound_for(name: String, data: Dictionary) -> void:
 
 func _cd(t: float) -> String:
 	return "ready" if t <= 0.0 else "%ds" % int(ceil(t))
+
+
+## Big centered card when the couple finishes a campaign chapter.
+func _chapter_banner(index: int, title: String, reward: int) -> void:
+	Snd.play(self, "dawn", null, -2.0)
+	var p := UiKit.panel(Color("c9f2b0"), Color(PLUM, 0.95), 22)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 4)
+	p.add_child(v)
+	var a := _label("CHAPTER %d COMPLETE" % index, 18, Color("c9f2b0"))
+	var b := _label(title, 34, GOLD)
+	var c := _label("+₱%d" % reward, 22, CREAM)
+	for l in [a, b, c]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(l)
+	var nxt := CampaignRules.current(GameState.s)
+	if nxt < CampaignRules.CHAPTERS.size():
+		var n := _label("Next: " + CampaignRules.goal_text(CampaignRules.CHAPTERS[nxt]), 16, CREAM.darkened(0.15))
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(n)
+	p.custom_minimum_size = Vector2(460, 0)
+	p.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	p.position = Vector2(-230, 180)
+	add_child(p)
+	p.pivot_offset = Vector2(230, 60)
+	p.scale = Vector2(0.6, 0.6)
+	p.modulate.a = 0.0
+	var tw := p.create_tween()
+	tw.tween_property(p, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(p, "modulate:a", 1.0, 0.2)
+	tw.tween_interval(3.2)
+	tw.tween_property(p, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(p.queue_free)
 
 
 func toast(text: String, color: Color) -> void:
