@@ -24,8 +24,8 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
 4. **Dawn.**
    - Repairs are paid automatically.
    - Walk into the glowing EXPEDITION portal, or press its button, to explore the endless forest and open gold chests (they pay more the further out you go). Creatures ambush you out there, with more and tougher ones on later days; each kill pays a bounty. Walk into HOME to start the next day.
-6. **Campaign.** The goal line under the top bar shows your current chapter (13 in all, from "Open for business" to "Forever partners"). Each chapter pays a reward. Esc > Campaign lists them all.
 5. **Memories.** After the first night: **"How it started"** (classroom, pen spin, the bike lesson).
+6. **Campaign.** The goal line under the top bar shows your current chapter (13 in all, from "Open for business" to "Forever partners"). Each chapter pays a reward. Esc > Campaign lists them all.
 
 ## Controls
 | Key | Action |
