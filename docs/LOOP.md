@@ -185,6 +185,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~9am: regression pass. Fixed the exit crash (music thread); online memory chapter verified on the client.
 - 2026-11-22 ~8am: portals + endless expedition world.
 - 2026-11-22 ~7:30am: S3 staff (tindera, restocker), readable disabled buttons, --hold flag keeps the summary open.
 - 2026-11-22 ~7am: S2 store tiers.
@@ -239,4 +240,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Test bot `--storebot --autopay` also builds and upgrades towers during the build phase, then skips it. `--select=PAD` selects a tower for screenshots.
 - Fonts and other new assets need `--headless --path game --import` before running, or the custom font fails to load.
 - Intro plays only when no test flags are given; `--intro` forces it.
+- **Always check exit codes** (`echo $?`). A segfault on exit (139) came from a WorkerThreadPool task outliving the game; Sfx now waits in `_exit_tree`. Quit through `safe_quit()`.
+- Online regression recipe: host `--host --look=him --bot --storebot --autopay --fastday=12 --quit-at=N` in the background, then client `--join=127.0.0.1 --look=her --testsave --log --quit-at=M`. Grep both logs for `SCRIPT ERROR|ERROR:`.
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
