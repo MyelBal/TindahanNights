@@ -400,6 +400,7 @@ func _apply_phase(move: bool) -> void:
 		_me.teleport(StoreInterior.SPAWNS[idx] if day else StoreInterior.NIGHT_EXIT + Vector3(idx * 0.8, 0, 0))
 	_store_ui.show_store(true)
 	_hud.set_reticle(not day)
+	_store.set_pet_mode(null if day else _players.get_node_or_null("1"))
 	Snd.music(self, "day" if day else "night")
 	if day != _fps_on:
 		_fps_on = day

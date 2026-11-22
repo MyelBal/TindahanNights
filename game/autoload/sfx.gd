@@ -125,6 +125,7 @@ func _build_sfx() -> void:
 	_streams.hurt = _wav(_mix([_tone(330, 160, 0.18, "square", 0.35), _tone(0, 0, 0.1, "noise", 0.2)]))
 	_streams.wave = _wav(_mix([_tone(110, 110, 0.9, "saw", 0.25, 0.08, 0.5), _tone(165, 165, 0.9, "saw", 0.18, 0.08, 0.5), _tone(220, 220, 0.9, "sine", 0.2, 0.08, 0.5)]))
 	_streams.dawn = _wav(_seq([[523, 0.15], [659, 0.15], [784, 0.15], [1047, 0.5]], "tri", 0.3))
+	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
 
 

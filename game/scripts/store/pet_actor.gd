@@ -8,6 +8,10 @@ const V := 0.0625
 const AREA := Rect2(-3.8, -10.2, 7.4, 4.9)
 
 var pid := "cat"
+## "store" = wander inside; "follow" = trail `follow_target` outside at night.
+var mode := "store"
+var follow_target: Node3D
+var _bark_cd := 3.0
 var _goal := Vector3.ZERO
 var _wait := 0.0
 var _t := 0.0
@@ -66,6 +70,19 @@ func _process(delta: float) -> void:
 		_heart.modulate.a = clampf(_hearts, 0.0, 1.0)
 	else:
 		_heart.visible = false
+	if mode == "follow" and is_instance_valid(follow_target):
+		var side: Vector3 = {"cat": Vector3(-0.9, 0, -0.6), "dog": Vector3(0.9, 0, -0.6), "chick": Vector3(0, 0, -1.2)}.get(pid, Vector3.ZERO)
+		var goal: Vector3 = follow_target.global_position + side
+		var d: Vector3 = goal - global_position
+		d.y = 0
+		if d.length() > 6.0:
+			global_position = goal
+		elif d.length() > 0.3:
+			global_position += d.normalized() * minf(d.length(), 5.5 * delta)
+			rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * delta))
+			_body.position.y = absf(sin(_t * 14.0)) * 0.05
+		_night_ability(delta)
+		return
 	_wait -= delta
 	if _wait > 0.0:
 		return
@@ -78,6 +95,32 @@ func _process(delta: float) -> void:
 	position += to.normalized() * minf(to.length(), speed * delta)
 	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+## Host only: Bantay barks and briefly stuns creatures close to him.
+func _night_ability(delta: float) -> void:
+	if pid != "dog" or not multiplayer.is_server():
+		return
+	_bark_cd -= delta
+	if _bark_cd > 0.0:
+		return
+	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+	if enemies == null:
+		return
+	var hit := false
+	for e in enemies.get_children():
+		if e.visible and e.global_position.distance_to(global_position) < 4.0:
+			e.apply_status("freeze", 0.0, 0.6 + 0.1 * PetRules.bond(GameState.s, "dog"))
+			hit = true
+	if hit:
+		_bark_cd = 6.0
+		bark.rpc()
+
+
+@rpc("authority", "call_local", "unreliable")
+func bark() -> void:
+	Snd.play(self, "bark", global_position, 0.0)
+	love()
 
 
 static func _fill(m: VoxelMesher, a: Vector3i, b: Vector3i, c: Color) -> void:

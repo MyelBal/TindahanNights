@@ -350,6 +350,18 @@ func _make_staff(who: String) -> Node3D:
 	return root
 
 
+## Day: pets wander the store. Night/dawn/expedition: they follow the given player outside.
+func set_pet_mode(follow: Node3D) -> void:
+	for p: PetActor in _pets.values():
+		if follow:
+			p.mode = "follow"
+			p.follow_target = follow
+		elif p.mode != "store":
+			p.mode = "store"
+			p.follow_target = null
+			p.position = Vector3(randf_range(-2.5, 2.5), 0, randf_range(-9.5, -6.0))
+
+
 func pet_love(pid: String) -> void:
 	if _pets.has(pid):
 		(_pets[pid] as PetActor).love()
@@ -368,7 +380,8 @@ func _refresh() -> void:
 		if n != _slot_counts[pid]:
 			_fill_slot(pid, n)
 		var unlocked: bool = Catalog.info(pid).unlock_day <= int(s.day)
-		_crate_labels[pid].text = ("%s\n%d" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0)) / Catalog.CRATE_UNITS]) + (" boxes" if unlocked else "")
+		var boxes := int(ceil(float(int(s.bodega.get(pid, 0))) / Catalog.CRATE_UNITS))
+		_crate_labels[pid].text = ("%s\n%d %s" % [Catalog.info(pid).name, boxes, "box" if boxes == 1 else "boxes"]) if unlocked else Catalog.info(pid).name
 		_crate_labels[pid].modulate = Color("fff4d6") if unlocked else Color(1, 1, 1, 0.35)
 		var tag := get_node_or_null("Tag_" + pid) as Label3D
 		if tag:
