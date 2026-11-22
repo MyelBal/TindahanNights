@@ -33,3 +33,19 @@ func test_camera_relative_input() -> void:
 	assert_almost(w.x, -1.0)
 	assert_almost(w.y, 0.0)
 	rig.free()
+
+
+
+func test_jump_and_fall() -> void:
+	assert_eq(PlayerMotion.vertical(0.0, true, true, 20.0, 0.016), PlayerMotion.JUMP_SPEED)
+	assert_eq(PlayerMotion.vertical(-3.0, true, false, 20.0, 0.016), 0.0)
+	assert_almost(PlayerMotion.vertical(2.0, false, true, 20.0, 0.1), 0.0, 0.0001)
+	var h := PlayerMotion.JUMP_SPEED * PlayerMotion.JUMP_SPEED / (2.0 * 20.0)
+	assert_true(h > 1.0 and h < 1.4, "jump height about a meter")
+
+
+func test_auto_jump_only_over_low_steps() -> void:
+	assert_true(PlayerMotion.should_auto_jump(true, true, true, true))
+	assert_true(not PlayerMotion.should_auto_jump(true, true, true, false), "a wall is not a step")
+	assert_true(not PlayerMotion.should_auto_jump(false, true, true, true), "not in the air")
+	assert_true(not PlayerMotion.should_auto_jump(true, false, true, true), "only while walking")

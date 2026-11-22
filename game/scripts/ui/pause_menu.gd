@@ -143,7 +143,7 @@ func _controls_page() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
 	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
-			["R", "Reload"], ["1 - 4", "Switch gun"], ["V", "Walis sweep"], ["Shift", "Dash"], ["H", "Heal pulse"],
+			["R", "Reload"], ["1 - 4", "Switch gun"], ["V", "Walis sweep"], ["Shift", "Dash (tap), sprint (hold)"], ["Space", "Jump"], ["H", "Heal pulse"],
 			["B", "Build mode (night)"], ["N", "Start night early (host)"], ["Q / E", "Rotate camera"],
 			["Right drag", "Turn and tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
 		var key := PanelContainer.new()

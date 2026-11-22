@@ -20,6 +20,7 @@ var ammo := -1
 var reload_t := 0.0
 var melee_cd := 0.0
 var dash_cd := 0.0
+var sprinting := false
 var heal_cd := 0.0
 var _dash_t := 0.0
 ## "him" or "her". Set by the owning peer from its menu choice; synced so both see the same look.
@@ -170,6 +171,20 @@ func _use() -> void:
 		get_tree().current_scene.store_interact(hovered_kind, hovered_pid)
 
 
+## Auto-jump check: something solid right ahead at shin height, nothing at head height (a step or curb).
+func _step_ahead(dir: Vector3) -> bool:
+	if dir.length() < 0.1:
+		return false
+	var space := get_world_3d().direct_space_state
+	var base := global_position
+	var low := PhysicsRayQueryParameters3D.create(base + Vector3(0, 0.2, 0), base + Vector3(0, 0.2, 0) + dir * 0.7, 1)
+	low.exclude = [get_rid()]
+	var high := PhysicsRayQueryParameters3D.create(base + Vector3(0, PlayerMotion.STEP_MAX + 0.15, 0),
+		base + Vector3(0, PlayerMotion.STEP_MAX + 0.15, 0) + dir * 0.9, 1)
+	high.exclude = [get_rid()]
+	return PlayerMotion.should_auto_jump(true, true, not space.intersect_ray(low).is_empty(), space.intersect_ray(high).is_empty())
+
+
 func _fps_control(delta: float) -> void:
 	var input := Vector2.ZERO
 	if not locked:
@@ -284,10 +299,15 @@ func _local_control(delta: float) -> void:
 		input = Vector2(cos(_t * 0.8), sin(_t * 0.8)) * 0.7
 	else:
 		input = _rig().to_world(input)
-	var v := PlayerMotion.compute_velocity(input, SPEED)
+	# Hold Shift to sprint (tapping it still dashes).
+	sprinting = not bot and not locked and Input.is_action_pressed("dash") and input.length() > 0.1
+	var v := PlayerMotion.compute_velocity(input, SPEED * (PlayerMotion.SPRINT_MULT if sprinting else 1.0))
 	velocity.x = v.x
 	velocity.z = v.z
-	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
+	if not jump and input.length() > 0.1 and is_on_floor():
+		jump = _step_ahead(Vector3(v.x, 0, v.z).normalized())
+	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
 	move_and_slide()
 	moving = input.length() > 0.1
 	_update_aim()
