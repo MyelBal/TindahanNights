@@ -210,6 +210,9 @@ func _hurt(dmg: int) -> void:
 	hp = maxi(0, hp - dmg)
 	_since_hurt = 0.0
 	Snd.play(self, "hurt", null, -4.0)
+	var w := get_tree().current_scene
+	if w and w.has_method("shake_at"):
+		w.shake_at(global_position, 0.3)
 	hurt.emit(dmg)
 	_show_hurt.rpc()
 	if hp == 0:

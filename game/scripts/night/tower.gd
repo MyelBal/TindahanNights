@@ -261,6 +261,9 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 	tw.tween_callback(func() -> void:
 		if arc:
 			Snd.play(self, "boom", b, -4.0)
+			var w := get_tree().current_scene
+			if w and w.has_method("shake_at"):
+				w.shake_at(b, 0.35 if level < 3 else 0.7)
 		_burst(b, c.lightened(0.4) if arc else Color("e3c7ff"), 14 if arc else 8)
 		mi.queue_free())
 

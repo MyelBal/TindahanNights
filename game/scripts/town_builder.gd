@@ -25,6 +25,10 @@ var grass_colors := PackedColorArray()
 
 var _m := VoxelMesher.new()
 var _blockers: Array[AABB] = []
+## Material tag per blocker (parallel to _blockers) for hit effects; shape_tags maps collider shape index -> tag.
+var _tags: Array[String] = []
+var _tag := "wood"
+static var shape_tags: Array[String] = []
 var _occluders: Array[AABB] = []  # canopies and roofs: only used to test if a player is hidden
 var _no_grass := {}
 var _lane_cells := {}
@@ -40,7 +44,9 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_noise.frequency = 0.03
 	_noise2.seed = seed_value + 1
 	_noise2.frequency = 0.12
+	_tag = "store"
 	_store(Vector3i(-20, 0, -48), Vector3i(40, 14, 32))
+	_tag = "plaster"
 	_house(Vector3i(-68, 0, -48), Vector3i(20, 12, 16), Color("e8dcc0"), Color("b5452f"), true)
 	_house(Vector3i(40, 0, -52), Vector3i(24, 12, 18), Color("cfe0e3"), Color("2f6f73"), false)
 	_house(Vector3i(-72, 0, 28), Vector3i(18, 10, 18), Color("c79a6b"), Color("8c3b2a"), false)
@@ -48,18 +54,25 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	for t in [Vector2i(-36, -60), Vector2i(-48, -16), Vector2i(28, -24), Vector2i(68, -12), Vector2i(-24, 44),
 			Vector2i(16, 56), Vector2i(-56, 64), Vector2i(72, 68), Vector2i(-80, -4), Vector2i(24, -72),
 			Vector2i(-8, 72), Vector2i(60, -72), Vector2i(-80, -76), Vector2i(80, 4)]:
+		_tag = "tree"
 		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2:
 			_tree(t)
+	_tag = "rock"
 	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
 		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4:
 			_rock(r)
+	_tag = "wood"
 	_fence_line(Vector2i(-52, -28), Vector2i(-34, -28))
 	_fence_line(Vector2i(26, -32), Vector2i(52, -32))
 	_crates(Vector3i(22, 0, -14))
+	_tag = "cloth"
 	_sacks(Vector3i(-28, 0, -18))
+	_tag = "clay"
 	_pot(Vector3i(-23, 0, -14))
 	_pot(Vector3i(-12, 0, -14))
+	_tag = "cloth"
 	_laundry(Vector3i(-66, 0, -26), 18)
+	_tag = "plants"
 	_flower_bed(Vector3i(46, 0, 50), 14, 3)
 	_flower_bed(Vector3i(-70, 0, 48), 12, 3)
 	_carve_lanes()
@@ -99,6 +112,7 @@ func _box(o: Vector3i, size: Vector3i, color: Color, jitter := 0.05) -> void:
 
 func _block(min_c: Vector3i, size: Vector3i) -> void:
 	_blockers.append(AABB(Vector3(min_c) * S, Vector3(size) * S))
+	_tags.append(_tag)
 	for x in size.x:
 		for z in size.z:
 			_no_grass[Vector2i(min_c.x + x, min_c.z + z)] = true
@@ -393,6 +407,7 @@ func _shelf_unit(o: Vector3i, size: Vector3i, along_x: bool) -> void:
 
 func _solid(min_c: Vector3i, size: Vector3i) -> void:
 	_blockers.append(AABB(Vector3(min_c) * S, Vector3(size) * S))
+	_tags.append(_tag)
 
 
 func _house(o: Vector3i, size: Vector3i, wall: Color, roof: Color, porch: bool) -> void:
@@ -555,6 +570,8 @@ const OCCLUDER_LAYER := 128
 
 
 func _colliders(root: Node3D) -> void:
+	shape_tags = ["ground", "edge", "edge", "edge", "edge"]
+	shape_tags.append_array(_tags)
 	var occ := StaticBody3D.new()
 	occ.name = "Occluders"
 	occ.collision_layer = OCCLUDER_LAYER

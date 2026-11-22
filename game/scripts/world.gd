@@ -647,6 +647,15 @@ func set_quality(high: bool) -> void:
 	sun.shadow_blur = 1.4 if high else 0.6
 
 
+## Shake the local camera if `at` is within `radius` of the local player (amount scales with distance).
+func shake_at(at: Vector3, amount: float, radius := 12.0) -> void:
+	if not is_instance_valid(_me):
+		return
+	var d := at.distance_to(_me.global_position)
+	if d < radius:
+		_rig.shake(amount * (1.0 - d / radius))
+
+
 ## The local third-person camera (players use it for camera-relative controls).
 func rig() -> CameraRig:
 	return _rig

@@ -252,6 +252,9 @@ func _boss_ability(delta: float) -> void:
 @rpc("authority", "call_local", "unreliable")
 func _roar(kind: String) -> void:
 	Snd.play(self, "boom" if kind == "slam" else "hurt", global_position, -2.0)
+	var w := get_tree().current_scene
+	if w and w.has_method("shake_at"):
+		w.shake_at(global_position, 0.9 if kind == "slam" else 0.3, 16.0)
 	if kind == "slam":
 		var ring := MeshInstance3D.new()
 		var tm := TorusMesh.new()

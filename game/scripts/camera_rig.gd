@@ -21,6 +21,7 @@ var _yaw_goal := 0.0
 var _pitch_goal := 52.0
 var _dist_goal := 23.0
 var _dragging := false
+var _shake := 0.0
 
 
 func _ready() -> void:
@@ -49,6 +50,11 @@ func set_view(new_yaw: float, new_pitch: float, new_distance: float) -> void:
 	pitch = _pitch_goal
 	distance = _dist_goal
 	_apply()
+
+
+## Add camera shake (0.1 small bump .. 1.0 huge). Decays quickly.
+func shake(amount: float) -> void:
+	_shake = clampf(_shake + amount, 0.0, 1.2)
 
 
 ## Rotates a screen-space 2D input (x right, y down) into world XZ using the camera yaw.
@@ -99,3 +105,7 @@ func _apply() -> void:
 	attrs.dof_blur_near_transition = 5.0 * s
 	attrs.dof_blur_far_distance = distance + 4.0 * s
 	attrs.dof_blur_far_transition = 10.0 * s
+	if _shake > 0.0:
+		var t := Time.get_ticks_msec() * 0.05
+		camera.position += Vector3(sin(t * 1.7), sin(t * 2.3), cos(t * 1.3)) * _shake * 0.35
+		_shake = maxf(0.0, _shake - get_process_delta_time() * 2.5)

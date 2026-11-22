@@ -39,6 +39,58 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := 
 	return b
 
 
+const DEBRIS := {
+	"tree": [Color("4f8c3a"), Color("3c7a33"), Color("7a5134")],
+	"rock": [Color("8d8a83"), Color("6f6a62"), Color("a8a39a")],
+	"store": [Color("6fb3a8"), Color("9a6a43"), Color("b8562e")],
+	"plaster": [Color("e8dcc0"), Color("cfc4b0"), Color("b5452f")],
+	"wood": [Color("9a6a43"), Color("7a5134"), Color("b07a46")],
+	"cloth": [Color("d8c59a"), Color("e85d75"), Color("4a90d9")],
+	"clay": [Color("b5562f"), Color("8c3b2a")],
+	"plants": [Color("4f8c3a"), Color("ff7aa8"), Color("ffd166")],
+	"ground": [Color("8a6b4a"), Color("5b8a3a")],
+	"creature": [Color("5a1d2b"), Color("8a2a3a"), Color("3d6b2a")],
+	"straw": [Color("e6c66e"), Color("c9a24a")],
+}
+
+
+## Little cubes flying off whatever was hit, colored by its material.
+static func impact(from: Node, hit: Dictionary) -> void:
+	var c: Object = hit.collider
+	var tag := "ground"
+	if c is StaticBody3D and c.name == "Blockers":
+		var idx: int = hit.get("shape", 0)
+		tag = TownBuilder.shape_tags[idx] if idx < TownBuilder.shape_tags.size() else "ground"
+	elif c is CharacterBody3D:
+		tag = "creature"
+	elif c is StaticBody3D and c.has_method("apply_hit"):
+		tag = "straw"
+	if tag == "edge":
+		return
+	var cols: Array = DEBRIS.get(tag, DEBRIS["ground"])
+	var at: Vector3 = hit.position
+	var n: Vector3 = hit.get("normal", Vector3.UP)
+	var root := from.get_tree().current_scene
+	for i in 5:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3.ONE * randf_range(0.04, 0.09)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = cols[i % cols.size()]
+		bm.material = mat
+		mi.mesh = bm
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		mi.global_position = at
+		var dir := (n + Vector3(randf_range(-0.8, 0.8), randf_range(0.2, 1.0), randf_range(-0.8, 0.8))).normalized()
+		var end := at + dir * randf_range(0.3, 0.7)
+		var tw := mi.create_tween()
+		tw.tween_property(mi, "global_position", end, 0.18).set_ease(Tween.EASE_OUT)
+		tw.tween_property(mi, "global_position", Vector3(end.x, maxf(0.02, at.y - 0.5), end.z), 0.3).set_ease(Tween.EASE_IN)
+		tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.2)
+		tw.tween_callback(mi.queue_free)
+
+
 func _ready() -> void:
 	reset_physics_interpolation()
 	Snd.play(self, "shoot", global_position, -9.0)
@@ -56,6 +108,7 @@ func _physics_process(delta: float) -> void:
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if not hit.is_empty():
 			var c: Object = hit.collider
+			impact(self, hit)
 			if c.has_method("apply_hit"):
 				c.apply_hit(damage, shooter, hit.position)
 				if pierce > 0:
@@ -70,4 +123,10 @@ func _physics_process(delta: float) -> void:
 			return
 	elif _age >= LIFETIME:
 		visible = false
+	if visible and not multiplayer.is_server():
+		var q2 := PhysicsRayQueryParameters3D.create(global_position, global_position + step, HIT_MASK)
+		var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
+		if not h2.is_empty():
+			visible = false
+			impact(self, h2)
 	global_position += step
