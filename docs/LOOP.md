@@ -143,7 +143,10 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Free packs: Kenney audio (CC0) from kenney.nl, REEBOO stylized VFX (MIT) on GitHub, SquigglyFish hit sampler (CC0). Use only official sources, put each download in its own folder, and verify licenses.
 - [x] **Save/load.** Done 2026-11-22: user://save.dat (store_var); Continue in the title menu.
 - [ ] ~~Save/load (original)~~ The host writes `user://save.json` at dawn and at summary. Add Continue to the menu.
-- [ ] **K. Pets.**
+- [x] **K. Pets.** Done 2026-11-22: Muning, Bantay, Sisiw arrive on days 2-4, wander the store, pet with a click (bond 0-5, perks).
+- [ ] **K2. Pets at night and feeding.** Pets follow players outside at night (dog barks to stun), a pet food product, pet names editable, rescue events.
+- [ ] Small fix: crate label still says "1 boxes" (store_interior.gd `_crate_labels`).
+- [ ] ~~K original~~
   - Rescue a cat on day 2, a dog on night 2, a chick on day 4.
   - Feed and pet in the store with clear heart feedback.
   - Bond levels: a store perk (faster restock, coin magnet, tip luck) and a night assist (pounce, bark stun, peck).
@@ -169,6 +172,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~6am: K pets (PetRules tested, PetActor voxel cat, dog and chick).
 - 2026-11-22 ~5-6am: L memory chapter 1 (classroom pen spin, approach, montage, bike lesson, Good friends).
   - Test saves now go to user://save_test.dat via --testsave, or automatically with --storebot or --shot, so the real save is never touched.
   - The user asked: no destructive commands, nothing that triggers permission prompts (no deleting outside the repo).
