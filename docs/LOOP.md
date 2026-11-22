@@ -125,7 +125,15 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] **S3. Staff (part 1).** Done 2026-11-22: tindera and restocker with wages (StaffRules tested).
 - [ ] **S3b. Managers and branches.** A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
-- [ ] **A1. Adventure and portals.**
+- [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
+- [ ] **A2. Expedition depth.**
+  - Day spirits to fight (wisps).
+  - Buy a LOT FOR SALE to open a branch (S3b).
+  - Rescue pets out there.
+  - Expedition timer and danger at dusk.
+  - Map pins for chests.
+  - More biomes per chunk noise: river, bamboo, rice field.
+- [ ] ~~A1 original~~
   - Expedition maps reached through glowing portals with a cool teleport animation: swirl shader, voxel dissolve-out/in, flash, camera FOV punch, sound.
   - Pets are rescued there. Portal network between branches.
 - [ ] **I. Night shop.**
@@ -177,6 +185,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~8am: portals + endless expedition world.
 - 2026-11-22 ~7:30am: S3 staff (tindera, restocker), readable disabled buttons, --hold flag keeps the summary open.
 - 2026-11-22 ~7am: S2 store tiers.
 - 2026-11-22 ~6:30am: T3 enemy tiers.
