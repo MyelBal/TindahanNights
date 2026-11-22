@@ -377,6 +377,9 @@ func store_interact(kind: String, pid: String) -> void:
 			GameState.request("handover")
 		"fridge":
 			_store.toggle_fridge()
+		"pet":
+			_store.pet_love(pid)
+			GameState.request("pet", [pid])
 
 
 ## Tell the voxel shader where players are on screen so trees/roofs that actually hide them fade away.
@@ -697,6 +700,11 @@ func _run_test_flags() -> void:
 		Game.my_look = _args["look"]
 	if _args.has("solo"):
 		_start_solo()
+		if _args.has("day"):
+			GameState.s.day = int(_args["day"])
+			GameState.s.date.d = int(_args["day"])
+			StoreRules.start_day(GameState.s)
+			GameState.touch()
 		if _args.has("memory"):
 			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
 	elif _args.has("host"):

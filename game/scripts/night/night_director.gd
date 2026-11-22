@@ -57,7 +57,18 @@ func start(night: int, players: int) -> void:
 	_pending = {"n": n, "players": players}
 
 
+var _guard_t := 0.0
+
+
 func _process(delta: float) -> void:
+	if _running and _prep <= 0.0:
+		_guard_t -= delta
+		var slow := PetRules.guard_slow(GameState.s)
+		if _guard_t <= 0.0 and slow > 0.0 and enemies:
+			_guard_t = 1.0
+			for e in enemies.get_children():
+				if absf(e.global_position.x) < 7.5 and e.global_position.z > -14.5 and e.global_position.z < -2.5:
+					e.apply_status("slow", slow, 1.2)
 	if not _running or _prep <= 0.0:
 		return
 	var before := int(ceil(_prep))

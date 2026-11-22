@@ -142,6 +142,8 @@ func _request(action: String, args: Array) -> void:
 				r["name"] = TowerRules.display_name(tw.type, int(tw.level))
 		"sell":
 			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
+		"pet":
+			r = {"result": PetRules.pet(s, args[0]), "pid": args[0]}
 		"gun_buy":
 			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
 		"gun_up":

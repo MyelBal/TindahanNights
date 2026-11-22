@@ -36,6 +36,7 @@ const DECOR := [
 	[Vector3(0.3, 1.5, -11.35), Vector3(1, 0, 0), 0.0, 4],
 ]
 
+var _pets := {}          # pid -> PetActor
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
 var _crate_labels := {}
@@ -266,6 +267,11 @@ func set_fridge(open: bool) -> void:
 	tw.tween_property(_fridge_hinge, "rotation:y", -1.9 if open else 0.0, 0.45)
 
 
+func pet_love(pid: String) -> void:
+	if _pets.has(pid):
+		(_pets[pid] as PetActor).love()
+
+
 func toggle_fridge() -> void:
 	set_fridge.rpc(not _fridge_open)
 
@@ -298,6 +304,12 @@ func _refresh() -> void:
 				_tray_node.add_child(m)
 				k += 1
 	_sync_customers(s)
+	for pid in s.get("pets", {}):
+		if not _pets.has(pid):
+			var p := PetActor.new()
+			p.setup(pid)
+			add_child(p)
+			_pets[pid] = p
 
 
 func _fill_slot(pid: String, n: int) -> void:

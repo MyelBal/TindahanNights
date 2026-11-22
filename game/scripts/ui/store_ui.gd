@@ -143,6 +143,9 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text = "Cash register"
 		"fridge":
 			_prompt.text = "[Click] Open the fridge (cold drinks)"
+		"pet":
+			var info: Dictionary = PetRules.PETS[pid]
+			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [info.name, PetRules.bond(s, pid), int(s.pets[pid].today)]
 		_:
 			_prompt.text = ""
 
@@ -208,6 +211,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("A customer got tired of waiting and left... (-reputation)", RED)
 		"day_start":
 			toast("Day %d — The sari-sari store is open!" % data.day, GOLD)
+			for pid in GameState.s.log.get("unlocked", []):
+				toast("New product: %s! A free box from the supplier." % Catalog.info(pid).name, GREEN)
+			for pid in GameState.s.log.get("pets_new", []):
+				var pinfo: Dictionary = PetRules.PETS[pid]
+				toast("A new friend! %s the %s moved in. %s" % [pinfo.name, String(pinfo.kind).to_lower(), pinfo.perk], ROSE)
 		"closed":
 			toast("Closing time. Let's count the day!", GOLD)
 		"night_start":
@@ -269,6 +277,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Not enough money!", RED)
 				"sell":
 					toast("Sold for ₱%d" % data.refund, GOLD)
+				"pet":
+					if data.result == "bond_up":
+						toast("%s loves you more! Bond %d/5" % [PetRules.PETS[data.pid].name, PetRules.bond(GameState.s, data.pid)], ROSE)
+					elif data.result == "happy":
+						toast("%s is happy. Come back tomorrow." % PetRules.PETS[data.pid].name, CREAM)
 
 
 ## Feedback sounds for store and night events (UI-level, not positional).
@@ -299,6 +312,7 @@ func _sound_for(name: String, data: Dictionary) -> void:
 					else:
 						sfx.play("error")
 				"utang": sfx.play("click")
+				"pet": sfx.play("coin" if r == "bond_up" else "hover", null, -4.0)
 				"stock":
 					if int(data.moved) > 0:
 						sfx.play("thud", null, -4.0)

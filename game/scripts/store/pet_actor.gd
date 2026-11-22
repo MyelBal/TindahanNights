@@ -1,0 +1,155 @@
+class_name PetActor
+extends Node3D
+## A store pet (cat, dog or chick): voxel model, wanders the store floor, clickable to pet (hearts).
+## Cosmetic per peer; bond and perks live in GameState.s.pets.
+
+const V := 0.0625
+## Walkable store floor (meters): behind the counter area and the aisle.
+const AREA := Rect2(-3.8, -10.2, 7.4, 4.9)
+
+var pid := "cat"
+var _goal := Vector3.ZERO
+var _wait := 0.0
+var _t := 0.0
+var _body: Node3D
+var _tail: Node3D
+var _hearts := 0.0
+var _heart: Label3D
+
+
+func setup(kind: String) -> void:
+	pid = kind
+	name = "Pet_" + kind
+	var r := _build(kind)
+	_body = r[0]
+	_tail = r[1]
+	add_child(_body)
+	var target := StaticBody3D.new()
+	target.collision_layer = StoreInterior.INTERACT_LAYER
+	target.collision_mask = 0
+	target.set_meta("kind", "pet")
+	target.set_meta("pid", kind)
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.7, 0.6, 0.8)
+	cs.shape = bs
+	cs.position = Vector3(0, 0.3, 0)
+	target.add_child(cs)
+	add_child(target)
+	_heart = Label3D.new()
+	_heart.text = "♥"
+	_heart.font_size = 72
+	_heart.modulate = Color("ff7aa8")
+	_heart.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_heart.no_depth_test = true
+	_heart.visible = false
+	add_child(_heart)
+	position = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
+	_goal = position
+
+
+func love() -> void:
+	_hearts = 1.2
+	_wait = 2.0
+	_body.scale = Vector3(1.15, 0.85, 1.15)
+	create_tween().tween_property(_body, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _tail:
+		_tail.rotation.z = sin(_t * (9.0 if pid == "dog" else 3.0)) * 0.5
+	if _hearts > 0.0:
+		_hearts -= delta
+		_heart.visible = true
+		_heart.position = Vector3(0, 0.8 + (1.2 - _hearts) * 0.6, 0)
+		_heart.modulate.a = clampf(_hearts, 0.0, 1.0)
+	else:
+		_heart.visible = false
+	_wait -= delta
+	if _wait > 0.0:
+		return
+	var to := _goal - position
+	if to.length() < 0.1:
+		_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
+		_wait = randf_range(1.5, 5.0)
+		return
+	var speed := 0.9 if pid == "dog" else (0.6 if pid == "cat" else 0.45)
+	position += to.normalized() * minf(to.length(), speed * delta)
+	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
+	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+static func _fill(m: VoxelMesher, a: Vector3i, b: Vector3i, c: Color) -> void:
+	for x in range(a.x, b.x + 1):
+		for y in range(a.y, b.y + 1):
+			for z in range(a.z, b.z + 1):
+				m.add(Vector3i(x, y, z), c)
+
+
+static func _mesh(parent: Node3D, m: VoxelMesher) -> void:
+	for mesh in m.build_chunks(V, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		parent.add_child(mi)
+
+
+## [body Node3D, tail Node3D]. Faces +Z.
+static func _build(kind: String) -> Array:
+	var body := Node3D.new()
+	var tail := Node3D.new()
+	var m := VoxelMesher.new()
+	var t := VoxelMesher.new()
+	match kind:
+		"cat":
+			var fur := Color("e8954a")
+			var stripe := Color("c46f2a")
+			_fill(m, Vector3i(-2, 2, -4), Vector3i(1, 5, 3), fur)
+			for z in [-3, -1, 1]:
+				_fill(m, Vector3i(-2, 5, z), Vector3i(1, 5, z), stripe)
+			for p in [Vector3i(-2, 0, -4), Vector3i(1, 0, -4), Vector3i(-2, 0, 2), Vector3i(1, 0, 2)]:
+				_fill(m, p, p + Vector3i(0, 1, 0), fur)
+			_fill(m, Vector3i(-3, 4, 3), Vector3i(2, 8, 7), fur)
+			_fill(m, Vector3i(-3, 9, 4), Vector3i(-2, 10, 5), fur)
+			_fill(m, Vector3i(1, 9, 4), Vector3i(2, 10, 5), fur)
+			m.add(Vector3i(-2, 7, 8), Color("2a1d17"))
+			m.add(Vector3i(1, 7, 8), Color("2a1d17"))
+			m.add(Vector3i(-1, 5, 8), Color("ff8fa3"))
+			_fill(m, Vector3i(-1, 5, 7), Vector3i(0, 5, 7), Color("f6efe2"))
+			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 6, 0), stripe)
+			tail.position = Vector3(0, 5, -4) * V
+		"dog":
+			var fur := Color("b07a46")
+			var light := Color("e6c89c")
+			_fill(m, Vector3i(-3, 3, -5), Vector3i(2, 7, 4), fur)
+			_fill(m, Vector3i(-2, 3, -4), Vector3i(1, 3, 3), light)
+			for p in [Vector3i(-3, 0, -5), Vector3i(2, 0, -5), Vector3i(-3, 0, 3), Vector3i(2, 0, 3)]:
+				_fill(m, p, p + Vector3i(0, 2, 0), fur)
+			_fill(m, Vector3i(-3, 6, 4), Vector3i(2, 11, 8), fur)
+			_fill(m, Vector3i(-2, 6, 9), Vector3i(1, 8, 11), light)
+			m.add(Vector3i(-1, 8, 12), Color("1f1712"))
+			m.add(Vector3i(0, 8, 12), Color("1f1712"))
+			m.add(Vector3i(-2, 10, 9), Color("1f1712"))
+			m.add(Vector3i(1, 10, 9), Color("1f1712"))
+			_fill(m, Vector3i(-4, 8, 5), Vector3i(-4, 11, 6), Color("8a5a32"))
+			_fill(m, Vector3i(3, 8, 5), Vector3i(3, 11, 6), Color("8a5a32"))
+			_fill(m, Vector3i(-3, 6, 4), Vector3i(2, 6, 4), Color("d8352f"))  # collar
+			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 4, 0), fur)
+			tail.position = Vector3(0, 7, -5) * V
+		_:
+			var y := Color("ffd84a")
+			_fill(m, Vector3i(-2, 1, -2), Vector3i(2, 5, 2), y)
+			_fill(m, Vector3i(-2, 5, 0), Vector3i(1, 8, 3), y)
+			_fill(m, Vector3i(-1, 6, 4), Vector3i(0, 6, 5), Color("f29b20"))
+			m.add(Vector3i(-2, 7, 4), Color("1f1712"))
+			m.add(Vector3i(1, 7, 4), Color("1f1712"))
+			_fill(m, Vector3i(-1, 0, 0), Vector3i(-1, 0, 1), Color("f29b20"))
+			_fill(m, Vector3i(1, 0, 0), Vector3i(1, 0, 1), Color("f29b20"))
+			_fill(m, Vector3i(-3, 3, -1), Vector3i(-3, 4, 1), Color("f2c230"))
+			_fill(m, Vector3i(3, 3, -1), Vector3i(3, 4, 1), Color("f2c230"))
+			tail = null
+	_mesh(body, m)
+	if tail:
+		_mesh(tail, t)
+		body.add_child(tail)
+	return [body, tail]

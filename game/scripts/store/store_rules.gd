@@ -40,6 +40,7 @@ static func start_day(s: Dictionary) -> void:
 	s.log = {"sales": 0, "tips": 0, "lost_fake": 0, "lost_change": 0, "utang": 0, "served": 0,
 		"angry": 0, "caught": 0, "rep_start": s.rep}
 	s.log.unlocked = []
+	s.log.pets_new = PetRules.new_day(s)
 	for pid in Catalog.unlocked(s.day):
 		if not s.shelf.has(pid):
 			s.shelf[pid] = 0
@@ -308,7 +309,7 @@ static func _finish_sale(s: Dictionary, c: Dictionary) -> int:
 	var mood := float(c.patience) / float(c.max_patience)
 	var tip := 0
 	if mood > 0.5 and wait < 8.0:
-		tip = [1, 2, 5, 5, 10][int(c.seed) % 5]
+		tip = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s)
 		s.money += tip
 		s.log.tips += tip
 	_rep(s, 2 if mood > 0.5 else 1)
@@ -349,7 +350,7 @@ static func night_start(s: Dictionary, waves_total: int) -> void:
 
 ## A creature died: pay its bounty. Returns the coins earned.
 static func night_kill(s: Dictionary, type: String) -> int:
-	var coins: int = BOUNTY.get(type, 5)
+	var coins: int = int(round(BOUNTY.get(type, 5) * PetRules.bounty_mult(s)))
 	s.night.kills += 1
 	s.night.bounty += coins
 	s.night.by_type[type] = int(s.night.by_type.get(type, 0)) + 1
