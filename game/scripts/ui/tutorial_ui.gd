@@ -18,7 +18,7 @@ const PAGES := [
 		+ "4. [color=#ff9ad5]Dawn[/color]: explore the forest beyond the portal, then sleep.\n\n"
 		+ "Pick [b]Him[/b] or [b]Her[/b] on the title screen. Play solo, or host and let your partner join."],
 	["Moving and the camera", "fight",
-		"{W}{A}{S}{D} move.   [b]Mouse[/b] looks and aims.\n\n"
+		"{W}{A}{S}{D} move.   [b]Mouse[/b] looks and aims.   {Space} jumps; small steps are hopped automatically.   Hold {Shift} to sprint.\n\n"
 		+ "[b]Outside (third person):[/b]\n"
 		+ "{Q} / {E} rotate the camera around you.\n"
 		+ "Hold the [b]right mouse button[/b] (or the middle one) [b]and drag[/b] to turn and tilt the view.\n"
