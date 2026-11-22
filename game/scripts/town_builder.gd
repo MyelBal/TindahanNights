@@ -61,15 +61,13 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
 		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4:
 			_rock(r)
+	# The ring around the store stays clear so players can circle it (no fences, crates or pots there).
 	_tag = "wood"
-	_fence_line(Vector2i(-52, -28), Vector2i(-34, -28))
-	_fence_line(Vector2i(26, -32), Vector2i(52, -32))
-	_crates(Vector3i(22, 0, -14))
+	_crates(Vector3i(58, 0, 40))
 	_tag = "cloth"
-	_sacks(Vector3i(-28, 0, -18))
+	_sacks(Vector3i(-60, 0, 40))
 	_tag = "clay"
-	_pot(Vector3i(-23, 0, -14))
-	_pot(Vector3i(-12, 0, -14))
+	_pot(Vector3i(-70, 0, 30))
 	_tag = "cloth"
 	_laundry(Vector3i(-66, 0, -26), 18)
 	_tag = "plants"

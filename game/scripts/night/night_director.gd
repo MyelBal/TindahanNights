@@ -19,7 +19,8 @@ var _running := false
 var _prep := 0.0
 var _pending := {}
 
-const PREP_SEC := 25.0
+## Build phase before the waves: 2 minutes 30 seconds (skip with the button or N).
+const PREP_SEC := 150.0
 
 
 ## Called by the world on every peer so node paths match; only the host ever starts a night.
@@ -47,7 +48,9 @@ func start(night: int, players: int) -> void:
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:
 		GameState.s.night.wave = w
-		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves}))
+		var wl: Array = _waves.waves_for_night(n)
+		var horde: bool = w - 1 < wl.size() and bool(wl[w - 1].get("horde", false))
+		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves, "horde": horde}))
 	_waves.night_cleared.connect(func(_n: int) -> void: _finish())
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
 	var counts := {}

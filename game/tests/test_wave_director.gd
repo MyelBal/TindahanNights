@@ -182,6 +182,18 @@ func test_endless_nights_grow_and_rotate_bosses() -> void:
 	d.free()
 
 
+func test_every_third_extra_night_ends_in_a_horde() -> void:
+	var d := _make()
+	assert_true(not d.waves_for_night(4).back().get("horde", false))
+	var h: Dictionary = d.waves_for_night(6).back()
+	assert_true(h.get("horde", false))
+	var sum := 0
+	for t in h.types:
+		sum += int(h.types[t])
+	assert_eq(sum, int(h.count))
+	d.free()
+
+
 func test_hp_multiplier_only_after_authored_nights() -> void:
 	assert_almost(WaveDirector.hp_mult(3, 3), 1.0)
 	assert_almost(WaveDirector.hp_mult(5, 3), 1.24)

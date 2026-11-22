@@ -49,8 +49,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 ## Backlog (priority order)
 - [ ] **USER REQUEST 2026-11-22 (top priority; work these in order, commit each):**
   - [x] Hits slow creatures by damage share instead of knocking them back (walis sweep keeps knockback). GunRules.hit_slow, tested.
-  - [ ] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
-  - [ ] Build phase 2:30 (150 s) with an on-screen Skip button (and N). Move or remove the fences near the store so players can circle it freely.
+  - [x] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
+  - [x] Build phase 2:30 (150 s) with an on-screen Skip button (and N). Move or remove the fences near the store so players can circle it freely.
   - [ ] Tindera: walks to shelves and the window and fills orders herself (no instant sale). Never sells the order the player is picking (tray not empty or a player is at the counter).
   - [ ] Bodega: shelf racks with a custom-printed box per product (label art). First-person arms reach and lift the box; the box shows carried at the bottom of the view with the arms; it vanishes when the shelf is restocked.
   - [ ] Lock-on and aim mode (toggle: Ctrl): locks the creature nearest the cursor, the character takes an aiming pose, the camera zooms over the shoulder and follows the target. Tab or a new cursor direction switches target.
@@ -202,6 +202,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: navmesh pathing (baked in 0.44 s, async) with stuck sidestep; boss hordes every 3rd extra night; 2:30 build phase with a Skip button; store ring cleared (fences, crates, sacks, pots moved).
 - 2026-11-22: forest see-through (one shared voxel material in the expedition; trees in front of a player fade). User fixes: normal pointer over cards, right-drag camera, chest lid no longer spins.
 - 2026-11-22 (user request): How to play: 14 illustrated pages from real screenshots, on the title screen and in pause, auto-opens before the first game. Global branded theme (sliders, toggles, fields, tooltips, scrollbars) merged into the default theme. Music per area. docs/GDLC.md and docs/ASSETS.md. Customer bubbles now fixed size on screen. New flags `--tutorial=N`, `--pause-page=settings|controls|campaign`.
 - 2026-11-22: customer talk and suki regulars, morning jingle, campaign chapter "Suki". Fixed a non-English toast ("sa istante").

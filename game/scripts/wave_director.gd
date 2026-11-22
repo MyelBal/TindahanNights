@@ -86,6 +86,15 @@ static func endless_night(last: Array, extra: int) -> Array:
 		})
 	var final: Dictionary = out[out.size() - 1]
 	final["boss"] = true
+	# Every third extra night the last wave is a HORDE: half again as many creatures around the bosses.
+	if extra % 3 == 0:
+		final["horde"] = true
+		for t in final.types:
+			final.types[t] = int(round(int(final.types[t]) * 1.5))
+		var c := 0
+		for t in final.types:
+			c += int(final.types[t])
+		final.count = c
 	var bosses := 1 if extra < 3 else 2
 	for i in bosses:
 		var b: String = BOSS_ROTATION[(extra - 1 + i) % BOSS_ROTATION.size()]

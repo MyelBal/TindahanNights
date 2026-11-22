@@ -60,6 +60,7 @@ func _ready() -> void:
 	_build_environment()
 	var town := TownBuilder.new()
 	town.build(self)
+	_bake_nav()
 	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
 	if chunk:
 		_voxel_mat = chunk.mesh.surface_get_material(0)
@@ -359,6 +360,32 @@ var _exp_hover_id := ""
 
 
 var _lane_arrows := {}  # lane -> Node3D
+
+
+## Bakes a navigation mesh of the town from its solid colliders (in the background), so creatures can
+## path around trees, rocks, crates and houses instead of getting stuck on them.
+func _bake_nav() -> void:
+	var region := NavigationRegion3D.new()
+	region.name = "TownNav"
+	add_child(region)
+	var nm := NavigationMesh.new()
+	nm.agent_radius = 0.45
+	nm.agent_height = 1.6
+	nm.agent_max_climb = 0.3
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
+	nm.geometry_collision_mask = 1
+	var src := NavigationMeshSourceGeometryData3D.new()
+	var blockers := get_node_or_null("Blockers")
+	if blockers == null:
+		return
+	NavigationServer3D.parse_source_geometry_data(nm, src, blockers)
+	var t0 := Time.get_ticks_msec()
+	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func() -> void:
+		region.navigation_mesh = nm
+		if _args.has("log"):
+			print("NAV baked ", nm.get_polygon_count(), " polygons in ", Time.get_ticks_msec() - t0, " ms"))
 var _tutorial: TutorialUI
 
 
@@ -705,7 +732,7 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_ESCAPE and _build_mode:
 			set_build_mode(false)
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_N and GameState.is_host() and GameState.s.phase == "night":
+		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")
 		elif event.keycode == KEY_M:
 			_toggle_full_map()

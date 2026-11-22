@@ -199,17 +199,22 @@ func _host_step(delta: float) -> void:
 	var to := target - global_position
 	to.y = 0.0
 	var dist := to.length()
+	var steer := _steer_point(target, delta)
+	var to_steer := steer - global_position
+	to_steer.y = 0.0
 	if target_node == null and not store_leg and dist < 0.6:
 		_wp += 1
 	var reach: float = ATTACK_RANGE * float(_s["reach"]) if target_node else (store_reach if store_leg and not hunter else -1.0)
 	var in_range := dist <= reach
 
 	var move := Vector3.ZERO
-	if not in_range and dist > 0.01:
+	if not in_range and dist > 0.01 and to_steer.length() > 0.01:
 		# Lurching gait: surges forward, then drags a step.
 		var lurch := 0.6 + 0.4 * absf(sin(_t * float(_s["speed"]) * 1.3))
 		var mult := (1.0 - maxf(_slow, _hit_slow)) * (0.0 if _frozen_t > 0.0 else 1.0) * (1.0 + _lunge * 2.2)
-		move = to / dist * float(_s["speed"]) * lurch * mult
+		move = to_steer.normalized() * float(_s["speed"]) * lurch * mult
+		if _unstick_t > 0.0:
+			move = move.rotated(Vector3.UP, _unstick_side * 1.2)
 		progress += move.length() * delta
 	velocity.x = move.x + _knock.x
 	velocity.z = move.z + _knock.z
@@ -217,7 +222,8 @@ func _host_step(delta: float) -> void:
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCK_DECAY * delta)
 	move_and_slide()
 	if dist > 0.01:
-		rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), clampf(delta * 8.0, 0.0, 1.0))
+		var face := move if move.length() > 0.01 else to
+		rotation.y = lerp_angle(rotation.y, atan2(face.x, face.z), clampf(delta * 8.0, 0.0, 1.0))
 
 	_attack_cd -= delta
 	if in_range:
@@ -234,6 +240,51 @@ func _host_step(delta: float) -> void:
 				hit_store.emit(dmg)
 	else:
 		state = State.WALK
+
+
+var _nav_path := PackedVector3Array()
+var _nav_i := 0
+var _nav_goal := Vector3.INF
+var _repath_t := 0.0
+var _stuck_t := 0.0
+var _unstick_t := 0.0
+var _unstick_side := 1.0
+var _last_host_pos := Vector3.ZERO
+
+
+## Where to walk next toward `target`: the next corner of a navmesh path around obstacles (re-planned
+## every half second or when the target moves), or straight at it for flyers / before the mesh is baked.
+## If the creature barely moves for a second while trying to walk, it sidesteps for a moment.
+func _steer_point(target: Vector3, delta: float) -> Vector3:
+	_unstick_t -= delta
+	var moved := global_position.distance_to(_last_host_pos)
+	_last_host_pos = global_position
+	if state == State.WALK and _frozen_t <= 0.0 and moved < 0.25 * delta:
+		_stuck_t += delta
+		if _stuck_t > 1.0:
+			_stuck_t = 0.0
+			_unstick_t = 0.7
+			_unstick_side = -_unstick_side
+			_repath_t = 0.0
+	else:
+		_stuck_t = maxf(0.0, _stuck_t - delta)
+	if flyer:
+		return target
+	_repath_t -= delta
+	if _repath_t <= 0.0 or _nav_goal.distance_to(target) > 1.0:
+		_repath_t = 0.5
+		_nav_goal = target
+		var map := get_world_3d().navigation_map
+		_nav_path = NavigationServer3D.map_get_path(map, global_position, target, true)
+		_nav_i = 1
+		# Off the mesh (expedition forest) or no route: walk straight.
+		if _nav_path.size() < 2 or _nav_path[_nav_path.size() - 1].distance_to(target) > 2.5:
+			_nav_path = PackedVector3Array()
+	if _nav_path.is_empty():
+		return target
+	while _nav_i < _nav_path.size() - 1 and Vector2(_nav_path[_nav_i].x - global_position.x, _nav_path[_nav_i].z - global_position.z).length() < 0.45:
+		_nav_i += 1
+	return _nav_path[mini(_nav_i, _nav_path.size() - 1)]
 
 
 func _player_nodes() -> Array[Node3D]:

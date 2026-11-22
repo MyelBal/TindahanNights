@@ -15,6 +15,7 @@ const RED := Color("ff6b6b")
 var my_id := 1
 var player: Player
 var _night_hud: Label
+var _skip: Button
 var _hp_label: Label
 var _center: Label
 var _top: Label
@@ -72,6 +73,14 @@ func _ready() -> void:
 	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_night_hud.position = Vector2(-380, 52)
 	_night_hud.custom_minimum_size = Vector2(760, 0)
+	_skip = UiKit.button("Skip build phase  [N]", GOLD, "md")
+	_skip.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_skip.position = Vector2(-130, 190)
+	_skip.custom_minimum_size = Vector2(260, 0)
+	_skip.visible = false
+	_skip.focus_mode = Control.FOCUS_NONE
+	_skip.pressed.connect(func() -> void: GameState.request("skip_prep"))
+	add_child(_skip)
 	_night_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_night_hud)
 	_hp_label = _label("", 24, GREEN)
@@ -232,7 +241,8 @@ func _refresh() -> void:
 					break
 		_night_hud.text += boss_line
 		if int(n.get("prep", 0)) > 0:
-			_night_hud.text += "\nBUILD PHASE  %ds   [B] build towers   %s\n%s" % [n.prep, "[N] start now" if GameState.is_host() else "", n.get("preview", "")]
+			_night_hud.text += "\nBUILD PHASE  %d:%02d   [B] build towers   [N] start now\n%s" % [int(n.prep) / 60, int(n.prep) % 60, n.get("preview", "")]
+		_skip.visible = int(n.get("prep", 0)) > 0
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 
@@ -265,7 +275,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"night_start":
 			toast("Night falls... defend the store!", Color("c9bfff"))
 		"wave":
-			toast("Wave %d of %d — here they come!" % [data.wave, data.waves], Color("c9bfff"))
+			if data.get("horde", false):
+				toast("A HORDE is coming! Wave %d of %d" % [data.wave, data.waves], RED)
+			else:
+				toast("Wave %d of %d — here they come!" % [data.wave, data.waves], Color("c9bfff"))
 		"kill":
 			if int(data.by) == my_id:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
