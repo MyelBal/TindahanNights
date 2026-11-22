@@ -255,6 +255,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
 - Expedition playtest: `--solo --bot --expedition --exp-walk=30 --day=5 --log --zoom=14 --pitch=50`. Without `--exp-walk` the bot circles inside the 8 m safe zone around HOME and no ambush fires.
 - StoreRules.night_kill needs `s.night`; outside the night use ExpeditionRules.ambush_kill.
-- Judge tower models with  (all forms in one shot). In-game pad shots are blocked by roofs.
+- Judge tower models with `Godot --path game -s res://tools/tower_gallery.gd -- ABS.png` (all forms in one shot). In-game pad shots are blocked by roofs.
 - Bash heredocs that contain GDScript with quotes can break with "unexpected EOF". Write the Python edit script with the Write tool, then run it.
 - In Python edit strings, write the GDScript newline escape as chr(92)+"n". A bare backslash-n becomes a real newline inside a GDScript string literal.
