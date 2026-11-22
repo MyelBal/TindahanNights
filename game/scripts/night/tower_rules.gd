@@ -117,11 +117,14 @@ const MODE_NAMES := {"first": "First", "strong": "Strongest", "near": "Nearest"}
 
 ## Index of the enemy to shoot, -1 if none in range. Modes: "first" (furthest along its lane),
 ## "strong" (most HP), "near" (closest to the tower).
-static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode := "first") -> int:
+## Cannons (`hits_air` false) skip flyers ("air": true).
+static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode := "first", hits_air := true) -> int:
 	var best := -1
 	var best_score := -INF
 	for i in enemies.size():
 		var e: Dictionary = enemies[i]
+		if not hits_air and e.get("air", false):
+			continue
 		var d := Vector2(e.pos.x - tower_pos.x, e.pos.z - tower_pos.z).length()
 		if d > range_m:
 			continue
@@ -134,6 +137,10 @@ static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode
 			best_score = score
 			best = i
 	return best
+
+
+static func hits_air(type: String) -> bool:
+	return type != "cannon"
 
 
 static func cycle_mode(s: Dictionary, pad: int) -> String:

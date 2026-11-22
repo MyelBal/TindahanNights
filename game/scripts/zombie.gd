@@ -19,7 +19,10 @@ const STATS := {
 	"boss": {"hp": 1200, "speed": 1.8, "dmg": 30, "scale": 2.6, "knock": 0.05, "reach": 1.8},
 	"boss_aswang": {"hp": 600, "speed": 2.4, "dmg": 18, "scale": 1.8, "knock": 0.1, "reach": 1.4},
 	"boss_kapre": {"hp": 900, "speed": 1.5, "dmg": 28, "scale": 2.2, "knock": 0.05, "reach": 1.7},
+	"flyer": {"hp": 70, "speed": 3.0, "dmg": 10, "scale": 1.15, "knock": 0.6, "reach": 1.2},
 }
+## Flyers (Manananggal) hover this high and fly straight over houses to the store.
+const HOVER := 1.5
 const ATTACK_RANGE := 1.2
 const ATTACK_COOLDOWN := 1.0
 const ATTACK_WINDUP := 0.35
@@ -60,6 +63,8 @@ var health: Health
 @export var elite := false
 ## Late-night toughness (set before adding to the tree; synced at spawn).
 @export var hp_mult := 1.0
+## Manananggal: flies straight to the store over everything; cannons cannot hit it.
+var flyer := false
 ## Expedition ambusher (host only): hunts the nearest player at any distance, never attacks the store.
 var hunter := false
 var _ability_t := 0.0
@@ -130,6 +135,9 @@ func _set_type(v: String) -> void:
 
 func _apply_type() -> void:
 	_s = stats(type)
+	flyer = type == "flyer"
+	if flyer:
+		collision_mask = 0  # passes over houses, trees and fences
 	if elite:
 		_s = _s.duplicate()
 		_s.hp = int(_s.hp * 2.5)
@@ -144,10 +152,10 @@ func _apply_type() -> void:
 	var col := get_node_or_null("Collision") as CollisionShape3D
 	if col:
 		var cap := CapsuleShape3D.new()
-		cap.radius = 0.35 * sc
-		cap.height = 1.7 * sc
+		cap.radius = 0.35 * sc if not flyer else 0.45
+		cap.height = 1.7 * sc if not flyer else 2.8
 		col.shape = cap
-		col.position = Vector3(0, 0.85 * sc, 0)
+		col.position = Vector3(0, 0.85 * sc if not flyer else 1.45, 0)
 	if _model:
 		remove_child(_model)
 		_model.queue_free()
@@ -180,7 +188,10 @@ func _host_step(delta: float) -> void:
 	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
 	var goal := store_pos if store_leg else path[_wp]
-	var target := pick_target(global_position, positions, goal, INF if hunter else (AGGRO_RANGE if store_leg else LANE_AGGRO))
+	var aggro: float = INF if hunter else (AGGRO_RANGE if store_leg else LANE_AGGRO)
+	if flyer and not hunter:
+		aggro = -1.0  # flyers only want the store
+	var target := pick_target(global_position, positions, goal, aggro)
 	var idx := positions.find(target)
 	var target_node: Node3D = players[idx] if idx >= 0 else null
 	var to := target - global_position
@@ -200,7 +211,7 @@ func _host_step(delta: float) -> void:
 		progress += move.length() * delta
 	velocity.x = move.x + _knock.x
 	velocity.z = move.z + _knock.z
-	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+	velocity.y = 0.0 if (is_on_floor() or flyer) else velocity.y - GRAVITY * delta
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCK_DECAY * delta)
 	move_and_slide()
 	if dist > 0.01:
@@ -374,7 +385,9 @@ func _animate(delta: float) -> void:
 	var f := _t * (2.0 + speed * 1.6)
 	var k := clampf(delta * 10.0, 0.0, 1.0)
 
-	if state == State.ATTACK:
+	if flyer:
+		_animate_flyer(delta, k)
+	elif state == State.ATTACK:
 		_atk_t += delta
 		var ph := fmod(_atk_t, ATTACK_COOLDOWN) / ATTACK_COOLDOWN
 		var swipe := sin(ph * TAU)
@@ -395,9 +408,10 @@ func _animate(delta: float) -> void:
 		_body.rotation.x = lerpf(_body.rotation.x, 0.12, k)
 		_head.rotation.x = lerpf(_head.rotation.x, 0.0, k)
 	# Side-to-side lurch and lolling head on every peer.
-	_body.rotation.z = sin(f * 0.5) * (0.14 if _moving else 0.05)
-	_head.rotation.z = 0.22 + sin(_t * 1.7) * 0.08
-	_model.position.y = absf(sin(f)) * 0.07 if _moving else lerpf(_model.position.y, 0.0, k)
+	if not flyer:
+		_body.rotation.z = sin(f * 0.5) * (0.14 if _moving else 0.05)
+		_head.rotation.z = 0.22 + sin(_t * 1.7) * 0.08
+		_model.position.y = absf(sin(f)) * 0.07 if _moving else lerpf(_model.position.y, 0.0, k)
 
 	var sc: float = _s["scale"]
 	if _status_t > 0.0 and _flash <= 0.0:
@@ -417,6 +431,22 @@ func _animate(delta: float) -> void:
 		_model.scale = Vector3.ONE * sc
 
 
+## Manananggal: hovering, wings beat, body bobs; dives a little when attacking.
+func _animate_flyer(delta: float, k: float) -> void:
+	var beat := sin(_t * 9.0)
+	_arm_l.rotation.z = -0.25 + beat * 0.7
+	_arm_r.rotation.z = 0.25 - beat * 0.7
+	var dive := 0.0
+	if state == State.ATTACK:
+		_atk_t += delta
+		dive = maxf(0.0, sin(fmod(_atk_t, ATTACK_COOLDOWN) / ATTACK_COOLDOWN * TAU)) * 0.5
+	else:
+		_atk_t = 0.0
+	_body.rotation.x = lerpf(_body.rotation.x, 0.3 + dive, k)
+	_head.rotation.z = sin(_t * 1.3) * 0.1
+	_model.position.y = HOVER + sin(_t * 4.5) * 0.12 - dive * 0.6
+
+
 func _build_model() -> void:
 	# Filipino folklore look (walker = Aswang, runner = Tiyanak, brute = Kapre, boss = Tikbalang).
 	var r := FolkloreModels.build(type)
@@ -429,15 +459,16 @@ func _build_model() -> void:
 	_leg_l = r.leg_l
 	_leg_r = r.leg_r
 	_mats = r.meshes
-	_arm_l.rotation.x = -1.35
-	_arm_r.rotation.x = -1.25
+	if type != "flyer":
+		_arm_l.rotation.x = -1.35
+		_arm_r.rotation.x = -1.25
 
 
 func _build_hp_bar(sc: float) -> void:
 	if _hp_root:
 		_hp_root.queue_free()
 	_hp_root = Node3D.new()
-	_hp_root.position = Vector3(0, 2.25 * sc + 0.2, 0)
+	_hp_root.position = Vector3(0, 2.25 * sc + 0.2 + (HOVER + 0.4 if type == "flyer" else 0.0), 0)
 	add_child(_hp_root)
 	var w := 0.9 if type != "boss" else 2.2
 	var bg := _bar_quad(Vector2(w + 0.06, 0.14), Color(0.08, 0.05, 0.08, 0.85), 0)

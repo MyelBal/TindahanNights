@@ -19,7 +19,7 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
    - The build phase lasts 25 s. Press **B** and click glowing pads to build towers; **N** starts the night early.
    - **Towers:** Turret, Albularyo Tower, Lantaka Cannon, Asin Shrine. Level 3 **EVOLVES** them, and you pick one of two forms: Plasma Gatling or Sumpit Sniper, Anito Spirit or Babaylan Flame, Meteor Mortar or Lantaka Battery, Holy Spring or Bawang Ward.
    - Click a tower to see its range, stats and damage numbers, change its target mode, upgrade/evolve it, or sell it.
-   - Creatures follow the dirt paths. Kill bounties pay for towers.
+   - Creatures follow the dirt paths. Kill bounties pay for towers. Red arrows mark the lanes that will attack tonight. From night 2, the flying **Manananggal** ignores the paths and flies straight at the store; cannons cannot hit it.
    - **Bosses:** Kapre Lord (night 2), Aswang Matriarch and Tikbalang King (night 3). From night 4 the nights keep growing, with tougher creatures and rotating bosses (two at once from night 6).
 4. **Dawn.**
    - Repairs are paid automatically.

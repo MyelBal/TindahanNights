@@ -100,3 +100,15 @@ func test_every_line_has_two_evolutions_and_level_1_2_ignore_branch() -> void:
 	TowerRules.upgrade(s, 1)
 	TowerRules.upgrade(s, 1)
 	assert_eq(TowerRules.branch_of(s.towers["1"]), "a")
+
+
+
+func test_cannons_cannot_hit_flyers() -> void:
+	var enemies := [
+		{"pos": Vector3(1, 0, 0), "progress": 9.0, "hp": 50, "air": true},
+		{"pos": Vector3(2, 0, 0), "progress": 3.0, "hp": 50},
+	]
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 5.0, enemies, "first", true), 0)
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 5.0, enemies, "first", TowerRules.hits_air("cannon")), 1)
+	assert_true(TowerRules.hits_air("wizard") and TowerRules.hits_air("turret") and TowerRules.hits_air("salt"))
+	assert_eq(TowerRules.pick_target(Vector3.ZERO, 5.0, [enemies[0]], "first", false), -1)

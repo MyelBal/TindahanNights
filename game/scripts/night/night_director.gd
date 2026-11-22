@@ -62,6 +62,7 @@ func start(night: int, players: int) -> void:
 		if int(counts[t]) > 0:
 			parts.append("%d %s" % [counts[t], FolkloreModels.display_name(t)])
 	GameState.s.night.preview = "Incoming: %s   from %s" % [", ".join(parts), ", ".join(lanes.keys()).to_upper()]
+	GameState.s.night.lanes = lanes.keys()
 	GameState.s.night.prep = int(PREP_SEC)
 	GameState.touch()
 	GameState.host_event("prep", {"seconds": int(PREP_SEC)})
@@ -115,7 +116,7 @@ func _spawn(type: String, lane: String) -> void:
 	var p := LaneMap.path(lane)
 	var z := ZOMBIE_SCENE.instantiate()
 	z.type = type
-	z.path = p.slice(1, p.size() - 1)
+	z.path = p.slice(1, p.size() - 1) if type != "flyer" else PackedVector3Array()
 	z.store_pos = p[p.size() - 1]
 	var dir := (p[1] - p[0]).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)

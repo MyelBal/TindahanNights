@@ -7,6 +7,7 @@ extends Node3D
 ##   --bot                           local player walks and shoots by itself
 ##   --pause-at=S                    open the pause menu after S seconds (solo)
 ##   --exp-lot / --buy-lots          with --expedition: stand at a lot / buy lots automatically
+##   --keep-prep --night-tp=X,Z --spawn=TYPE   night debug: keep build phase, stand at X,Z, spawn 3 of TYPE (east)
 ##   --money=N                       start with N pesos (solo)
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
@@ -64,6 +65,7 @@ func _ready() -> void:
 	_towers = TowerManager.new()
 	add_child(_towers)
 	_towers.setup(town.pads)
+	_build_lane_arrows()
 	_tower_ui = TowerUI.new()
 	_tower_ui.manager = _towers
 	add_child(_tower_ui)
@@ -187,6 +189,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_update_lane_arrows()
 	if _in_game and not is_instance_valid(_me):
 		_me = _players.get_node_or_null(str(Net.my_id())) as Player
 		if _me:
@@ -345,6 +348,74 @@ var _exp_hover_kind := ""
 var _exp_hover_id := ""
 
 
+var _lane_arrows := {}  # lane -> Node3D
+
+
+## Red chevrons at each lane mouth, shown during the build phase for the lanes this night uses.
+func _build_lane_arrows() -> void:
+	for lane in LaneMap.LANES:
+		var p := LaneMap.path(lane)
+		var dir := (p[1] - p[0]).normalized()
+		var root := Node3D.new()
+		root.name = "LaneArrow_" + lane
+		root.position = p[0] + dir * 2.2 + Vector3(0, 0.08, 0)
+		root.rotation.y = atan2(dir.x, dir.z)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("ff3b3b")
+		mat.emission_enabled = true
+		mat.emission = Color("ff3b3b")
+		mat.emission_energy_multiplier = 3.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		for i in 3:
+			for side in [-1, 1]:
+				var bar := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.16, 0.06, 0.9)
+				bm.material = mat
+				bar.mesh = bm
+				bar.position = Vector3(side * 0.3, 0, i * 1.1 - side * 0.0)
+				bar.rotation.y = -side * 0.75
+				bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(bar)
+		var l := Label3D.new()
+		l.text = "INCOMING"
+		l.font_size = 48
+		l.outline_size = 10
+		l.pixel_size = 0.008
+		l.modulate = Color("ff6b6b")
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.no_depth_test = true
+		l.position = Vector3(0, 1.6, 1.0)
+		root.add_child(l)
+		var light := OmniLight3D.new()
+		light.light_color = Color("ff3b3b")
+		light.light_energy = 2.0
+		light.omni_range = 4.0
+		light.position = Vector3(0, 0.8, 1.0)
+		root.add_child(light)
+		root.visible = false
+		root.set_meta("mat", mat)
+		add_child(root)
+		_lane_arrows[lane] = root
+
+
+func _update_lane_arrows() -> void:
+	var s := GameState.s
+	var night: Dictionary = s.get("night", {})
+	var on: bool = s.get("phase", "") == "night" and int(night.get("prep", 0)) > 0
+	var lanes: Array = night.get("lanes", [])
+	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.008)
+	for lane in _lane_arrows:
+		var a: Node3D = _lane_arrows[lane]
+		a.visible = on and lanes.has(lane)
+		if a.visible:
+			(a.get_meta("mat") as StandardMaterial3D).albedo_color.a = pulse
+			for i in 6:
+				var bar := a.get_child(i) as Node3D
+				bar.position.z = (i / 2) * 1.1 + fmod(Time.get_ticks_msec() * 0.0015, 1.1)
+
+
 ## Test helper: jump next to the nearest lot for sale (or owned branch) in this expedition.
 func _tp_to_lot() -> void:
 	if not is_instance_valid(_me):
@@ -451,6 +522,14 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		set_build_mode(false)
 	if name == "night_start":
 		_set_night(true)
+		if _args.has("spawn") and multiplayer.is_server():
+			for i in 3:
+				get_tree().create_timer(1.0 + i * 0.6).timeout.connect(_night._spawn.bind(str(_args["spawn"]), "east"))
+		if _args.has("night-tp") and is_instance_valid(_me):
+			var xz: PackedStringArray = _args["night-tp"].split(",")
+			get_tree().create_timer(0.3).timeout.connect(func() -> void:
+				_me.teleport(Vector3(float(xz[0]), 0, float(xz[1])))
+				_me.bot = false)
 		if multiplayer.is_server():
 			_night.start(int(GameState.s.day), _players.get_child_count())
 	elif name == "day_start" or name == "dawn":
@@ -1039,7 +1118,8 @@ func _storebot(delta: float) -> void:
 			if _args.has("near-pad") and is_instance_valid(_me):
 				_me.teleport(_towers.pads[int(_args["select"])] + Vector3(4.5, 0, 4.5))
 				_me.bot = false
-		GameState.request("skip_prep")
+		if not _args.has("keep-prep"):
+			GameState.request("skip_prep")
 		return
 	var c := StoreRules.front(s)
 	if c.is_empty():

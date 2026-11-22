@@ -110,8 +110,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] **H. Night defense core.** Done 2026-11-22. Leftovers moved to H2.
 - [ ] **H2. Night depth.**
   - Navigation: creatures get stuck on trees and houses; use NavigationRegion3D baked at runtime or simple steering.
-  - Lane warning markers (glowing arrows plus a wave preview card).
-  - Manananggal flyer that ignores barricades.
+  - [x] Lane warning markers: pulsing red chevrons plus INCOMING at each lane mouth the night uses, during the build phase. Done 2026-11-22.
+  - [x] Manananggal flyer: hovers, flies straight over houses to the store, cannons cannot hit it (TowerRules.hits_air, tested). Appears from night 2; endless nights add more. Done 2026-11-22.
   - [x] Night 4+ scaling: WaveDirector.endless_night (+20% creatures per night, more brutes, faster waves, rotating bosses, 2 bosses from night 6) and hp_mult (+12% HP per night). Done 2026-11-22.
   - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist.
 - [x] **S1. Bigger walk-in store (user request 2026-11-22).** Done 2026-11-22.
@@ -192,6 +192,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: Manananggal flyer, lane warning arrows, creature gallery tool. New flags `--keep-prep`, `--night-tp=X,Z`, `--spawn=TYPE`.
 - 2026-11-22: branches on forest lots (BranchRules, morning payout, campaign chapter "Second home"). New flags `--exp-lot`, `--buy-lots`.
 - 2026-11-22: night 4+ scaling (nights past 3 repeated night 3 before). C1 campaign chapters. Event log lines now carry `t=` seconds. New flags `--chapter=N`, `--pause-page=campaign`.
 - 2026-11-22: U1b UiKit. Stamped signage buttons (dark lip sinks on press, scale pop, gold focus ring, muted disabled state, auto ink color) and one panel board. Fixed the results screen overflowing 900 px: Staff and Armory moved to the left column. New flag `--pause-at=S`.
@@ -271,3 +272,5 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Seen once (2026-11-22): in the online regression the host stopped logging at t=42 and had to be killed (exit 124). Two reruns were clean. If it happens again, investigate a main-thread stall (music WorkerThreadPool?).
 - The headless tests do not load scene scripts. A parse error in expedition_world.gd still passed all tests. Always run one real `--solo` launch and grep for `SCRIPT ERROR` after edits.
 - Never put backticks inside `python -c "..."` in bash: they run as commands. Use a script file written with the Write tool.
+- To screenshot a creature: `--storebot --autopay --keep-prep --spawn=TYPE --night-tp=18,2.5 --shot-at=28.8 --burst=4 --no-dof`. Towers kill it within seconds, so shoot right after the spawn. Use `game/tools/creature_gallery.gd` to judge models.
+- `--shot-at` counts scene time, while the log's `t=` counts engine time. The engine clock runs about 2 s ahead.

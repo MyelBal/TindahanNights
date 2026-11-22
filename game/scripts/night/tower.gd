@@ -78,14 +78,14 @@ func _physics_process(delta: float) -> void:
 	var enemies := _enemies()
 	var list: Array = []
 	for e in enemies:
-		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp})
+		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
 	var mode: String = GameState.s.towers.get(str(pad), {}).get("mode", "first") if get_tree().root.has_node("GameState") else "first"
-	var i := TowerRules.pick_target(global_position, float(_st.range), list, mode)
+	var i := TowerRules.pick_target(global_position, float(_st.range), list, mode, TowerRules.hits_air(type))
 	if i < 0:
 		return
 	_cd = 1.0 / float(_st.rate)
 	var target: Node3D = enemies[i]
-	var to := target.global_position + Vector3(0, 0.9, 0)
+	var to := target.global_position + Vector3(0, 0.9 + (1.5 if target.flyer else 0.0), 0)
 	var from := _muzzle.global_position
 	match type:
 		"turret":
@@ -138,6 +138,8 @@ func _hit(e: Node3D, dmg: int, at: Vector3) -> void:
 
 func _splash(at: Vector3, dmg: int, radius: float, burn: float) -> void:
 	for e in _enemies():
+		if e.flyer and not TowerRules.hits_air(type):
+			continue
 		if e.global_position.distance_to(at - Vector3(0, 0.9, 0)) <= radius:
 			_hit(e, dmg, e.global_position + Vector3(0, 1.0, 0))
 			if burn > 0.0:

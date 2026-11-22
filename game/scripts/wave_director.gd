@@ -75,6 +75,7 @@ static func endless_night(last: Array, extra: int) -> Array:
 				continue
 			types[t] = int(round(int(w.types[t]) * grow))
 		types["brute"] = int(types.get("brute", 0)) + extra
+		types["flyer"] = int(types.get("flyer", 0)) + extra
 		var count := 0
 		for t in types:
 			count += int(types[t])

@@ -5,7 +5,7 @@ extends RefCounted
 ## Returns {model, body, head, arm_l, arm_r, leg_l, leg_r, meshes}. Model faces +Z.
 
 const V := 0.0625
-const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord"}
+const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "flyer": "Manananggal"}
 
 
 static func display_name(type: String) -> String:
@@ -18,6 +18,7 @@ static func build(type: String) -> Dictionary:
 		"runner": r = _tiyanak()
 		"brute", "boss_kapre": r = _kapre()
 		"boss": r = _tikbalang()
+		"flyer": r = _manananggal()
 		_: r = _aswang()
 	if type.begins_with("boss"):
 		_crown(r.head, Color("ffd166") if type != "boss_aswang" else Color("ff3b6b"))
@@ -134,6 +135,47 @@ static func _aswang() -> Dictionary:
 	_attach(r, r.head, h)
 	_glow(r.head, Vector3(-1.5, 5.5, 5.15), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
 	_glow(r.head, Vector3(1.5, 5.5, 5.15), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
+	return r
+
+
+# ------------------------------------------------------------------ Manananggal (flyer)
+
+## Upper body only, long hair, bat wings on the arm pivots (flap on Z), a ragged red trail below.
+static func _manananggal() -> Dictionary:
+	var skin := Color("b7a596")
+	var dress := Color("5a1f2a")
+	var hair := Color("0f0c10")
+	var wing := Color("3a2430")
+	var rib := Color("1d1218")
+	var r := _rig(0, 2.0, 9, 4.5)
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-4, 0, -2), Vector3i(3, 9, 2), dress, 0.25, 11)
+	for i in 6:
+		var x := -4 + (i * 3) % 8
+		_fill(t, Vector3i(x, -2 - i % 3, -1), Vector3i(x, -1, 0), dress.darkened(0.3))  # ragged hem
+	_attach(r, r.body, t)
+	_glow(r.body, Vector3(-0.5, -3.5, 0), Vector3(3, 2.5, 2), Color("b3122c"), 1.6)
+	for side in [-1, 1]:
+		var arm: Node3D = r.arm_l if side < 0 else r.arm_r
+		var w := VoxelMesher.new()
+		for x in range(1, 15):
+			var depth := int(8 - absf(x - 6) * 0.6)
+			for y in range(-depth, 1):
+				w.add(Vector3i(x * side, y, 0), rib if x % 4 == 0 or y == 0 else wing)
+		_fill(w, Vector3i(mini(0, side), -1, -1), Vector3i(maxi(0, side), 0, 0), skin)
+		_attach(r, arm, w)
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 8, 3), skin)
+	_fill(h, Vector3i(-2, 1, 3), Vector3i(1, 2, 3), Color("2a0c10"))
+	h.add(Vector3i(-2, 2, 3), Color("f2efe6"))
+	h.add(Vector3i(1, 2, 3), Color("f2efe6"))
+	_fill(h, Vector3i(-5, 7, -5), Vector3i(4, 9, 4), hair, 0.2, 21)
+	_fill(h, Vector3i(-5, -9, -5), Vector3i(4, 9, -5), hair, 0.2, 22)
+	_fill(h, Vector3i(-5, -6, -4), Vector3i(-5, 8, 3), hair, 0.2, 23)
+	_fill(h, Vector3i(4, -6, -4), Vector3i(4, 8, 3), hair, 0.2, 24)
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 4.5, 4.1), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
+	_glow(r.head, Vector3(1.5, 4.5, 4.1), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
 	return r
 
 
