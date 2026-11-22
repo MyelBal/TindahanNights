@@ -145,7 +145,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - **Defenses** placed on lane spots: turret, barricade, garlic-and-salt trap (slow + damage).
   - Pure purchase rules go in a `ShopRules` static class with tests.
 - [x] **J (audio).** Done 2026-11-22: procedural Sfx autoload (all sounds and music synthesized, no assets). Still to do: per-material hit VFX, screen shake (J2).
-- [ ] **J2. Visual juice.**
+- [x] **J2. Visual juice.** Done 2026-11-22: material debris (TownBuilder.shape_tags), camera shake. Hit-stop and coin sparkle still open.
+- [ ] ~~J2 original~~
   - Per-material hit debris: creature, rock, tree, wood, store.
   - Screen shake on boss hits and explosions; hit-stop on kills.
   - Coin pickup sparkle.
@@ -185,6 +186,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~9:30am: J2 debris and shake.
 - 2026-11-22 ~9am: regression pass. Fixed the exit crash (music thread); online memory chapter verified on the client.
 - 2026-11-22 ~8am: portals + endless expedition world.
 - 2026-11-22 ~7:30am: S3 staff (tindera, restocker), readable disabled buttons, --hold flag keeps the summary open.
