@@ -14,7 +14,7 @@ func test_pressed_board_sinks_and_disabled_is_muted() -> void:
 	var n := b.get_theme_stylebox("normal") as StyleBoxFlat
 	var p := b.get_theme_stylebox("pressed") as StyleBoxFlat
 	var d := b.get_theme_stylebox("disabled") as StyleBoxFlat
-	assert_true(p.border_width_bottom < n.border_width_bottom)
+	assert_true(p.shadow_offset.y < n.shadow_offset.y, "the lip shrinks when pressed")
 	assert_almost(p.content_margin_top, n.content_margin_top + UiKit.LIP - UiKit.LIP_PRESSED)
 	assert_true(d.bg_color != n.bg_color)
 	assert_eq(b.custom_minimum_size.y, 56.0)
@@ -30,6 +30,7 @@ func test_ink_contrasts_with_the_board() -> void:
 func test_panel_has_accent_stripe() -> void:
 	var p := UiKit.panel(UiKit.TEAL)
 	var sb := p.get_theme_stylebox("panel") as StyleBoxFlat
-	assert_eq(sb.border_color, UiKit.TEAL)
+	assert_eq(sb.get_meta("accent"), UiKit.TEAL)
 	assert_true(sb.border_width_top > 0)
+	assert_true(p.get_node_or_null("Ornament") != null, "inner frame and stars")
 	p.free()

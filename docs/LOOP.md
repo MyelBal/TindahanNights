@@ -50,7 +50,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
   - [x] Study the reference recording (C:/Users/bauti/Videos/Screen Recordings/Screen Recording 2026-11-22 183305.mp4): HUD, skill slots, map border, icons, buttons, HP bar, animation. Match that taste in our brand.
   - [x] Brand the night HUD top bar: store health, night and wave indicators, money, each as a designed widget with icons. Animate: shake on damage, a falling "-₱120" when money is spent (towers, upgrades, fines) and "+₱" when earned.
-  - [ ] Revise every card and button against the reference (results board, tower cards, payment modals, title menu).
+  - [x] Revise every card and button against the reference (results board, tower cards, payment modals, title menu).
   - [ ] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
   - [ ] Creature attack animations (wind-up, lunge, swipe, recoil).
   - [ ] Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: UiKit restyled to the Ornate language (cream-outlined buttons with a drop lip; dark panels with inner hairline frame, accent top line, star accents), so title, results, payments, tower panels, pause and tutorial all match.
 - 2026-11-22: Ornate HUD kit after the reference (dark plates with cream double frames, pointed bars, star sparkles, parchment minimap with compass star and place plaque); night top bar widgets (night emblem with wave diamonds, store health that shakes and flashes when hit, money with +/- floating amounts); vitals and hotbar on Ornate plates. Reference style notes: dark navy bars, cream outlines, hex ends, star accents, parchment cards with leaf ornaments and diamond dividers.
 - 2026-11-22: disguised aswang customers (ashen skin, red eyes, twitch, creepy lines), steel shutter (G or button), reveal FX (store damage, customers flee). New flags `--aswang`, `--serve-aswang`.
 - 2026-11-22: overtime: waves wait until the last one is cleared; 30 s grace then -₱20 every 15 s; red edge arrows with distance to the 3 nearest stragglers; OVERTIME line on the night HUD. New flags `--no-towers`, `--store-hp=N`.

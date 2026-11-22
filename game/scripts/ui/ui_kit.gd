@@ -41,11 +41,11 @@ static func paint(b: Button, color: Color, pad := 16) -> void:
 	var hv := _board(color.lightened(0.12), pad)
 	b.add_theme_stylebox_override("hover", hv)
 	var pr := _board(color.darkened(0.05), pad)
-	pr.border_width_bottom = LIP_PRESSED
+	pr.shadow_offset = Vector2(0, LIP_PRESSED)
 	pr.content_margin_top += LIP - LIP_PRESSED
 	b.add_theme_stylebox_override("pressed", pr)
 	var dis := _board(color.lerp(MUTED, 0.65), pad)
-	dis.border_color = dis.bg_color.darkened(0.25)
+	dis.border_color = Color(Ornate.LINE, 0.35)
 	b.add_theme_stylebox_override("disabled", dis)
 	var fc := n.duplicate() as StyleBoxFlat
 	fc.draw_center = false
@@ -67,13 +67,17 @@ static func ink_for(bg: Color) -> Color:
 	return PLUM if bg.get_luminance() > 0.45 else CREAM
 
 
+## Button board (reference style): the fill color framed by a thin cream outline, with a dark lip below
+## (a hard drop shadow) that shrinks when pressed.
 static func _board(c: Color, pad: int) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = c
-	sb.set_corner_radius_all(6)
-	sb.border_color = c.darkened(0.38)
-	sb.border_width_bottom = LIP
-	sb.border_width_top = 0
+	sb.set_corner_radius_all(7)
+	sb.border_color = Ornate.LINE
+	sb.set_border_width_all(2)
+	sb.shadow_color = c.darkened(0.55)
+	sb.shadow_size = 1
+	sb.shadow_offset = Vector2(0, LIP)
 	sb.content_margin_left = pad
 	sb.content_margin_right = pad
 	sb.content_margin_top = 4
@@ -91,13 +95,18 @@ static func _pop(b: Control, to: float) -> void:
 
 
 ## The panel board: plum, a colored header stripe, soft shadow.
+## Panel (reference style): dark plate with a cream outline; `panel()` adds the inner hairline frame and
+## star accents. `accent` tints the top edge.
 static func panel_style(accent := GOLD, bg := Color(PLUM, 0.94), margin := 20) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = bg
-	sb.set_corner_radius_all(8)
+	sb.bg_color = Color(Ornate.INK, bg.a) if bg.is_equal_approx(Color(PLUM, bg.a)) else bg
+	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(margin)
-	sb.border_color = accent
-	sb.border_width_top = 5
+	sb.border_color = Ornate.LINE
+	sb.set_border_width_all(2)
+	sb.border_width_top = 3
+	sb.border_blend = false
+	sb.set_meta("accent", accent)
 	sb.shadow_color = Color(0, 0, 0, 0.35)
 	sb.shadow_size = 14
 	sb.shadow_offset = Vector2(0, 4)
@@ -107,6 +116,23 @@ static func panel_style(accent := GOLD, bg := Color(PLUM, 0.94), margin := 20) -
 static func panel(accent := GOLD, bg := Color(PLUM, 0.94), margin := 20) -> PanelContainer:
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", panel_style(accent, bg, margin))
+	var orn := Control.new()
+	orn.name = "Ornament"
+	orn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	orn.draw.connect(func() -> void:
+		var outer := Rect2(Vector2(-margin, -margin), orn.size + Vector2(margin, margin) * 2.0)
+		var inner := outer.grow(-6.0)
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.border_color = Color(Ornate.LINE, 0.3)
+		sb.set_border_width_all(1)
+		sb.set_corner_radius_all(7)
+		orn.draw_style_box(sb, inner)
+		orn.draw_line(Vector2(outer.position.x + 18, outer.position.y + 1.5), Vector2(outer.end.x - 18, outer.position.y + 1.5), Color(accent, 0.9), 2.0)
+		Ornate.star(orn, Vector2(outer.end.x - 3, outer.position.y + 3), 10.0, Ornate.LINE)
+		Ornate.star(orn, Vector2(outer.position.x + 3, outer.end.y - 3), 7.0, Color(Ornate.LINE, 0.8)))
+	orn.resized.connect(orn.queue_redraw)
+	p.add_child(orn)
 	return p
 
 
