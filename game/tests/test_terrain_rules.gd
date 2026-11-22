@@ -66,7 +66,8 @@ func test_rice_paddies_are_flooded_between_dikes() -> void:
 func test_biomes_keep_out_of_town_and_lanes() -> void:
 	for lane in LaneMap.LANES:
 		var a := LaneMap.approach_point(lane)
-		assert_true(TerrainRules.biome(a.x, a.z) in ["hills", "bamboo", "palms"], lane + " starts on dry land")
+		assert_eq(TerrainRules.height(a.x, a.z), 0.0, lane + " starts on a level trail")
+		assert_true(not TerrainRules.in_river(a.x, a.z) and not TerrainRules.in_lake(a.x, a.z), lane + " starts on dry land")
 	assert_eq(TerrainRules.biome(0, 0), "town")
 
 

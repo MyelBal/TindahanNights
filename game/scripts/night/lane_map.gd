@@ -9,7 +9,15 @@ const LANES := {
 	"north": [Vector3(-8.0, 0, -21.6), Vector3(-6.0, 0, -18.6), Vector3(-1.0, 0, -19.4), Vector3(2.6, 0, -16.6), Vector3(0.6, 0, -13.4)],
 	"east": [Vector3(21.6, 0, -1.2), Vector3(16.0, 0, -1.6), Vector3(11.0, 0, -2.8), Vector3(7.6, 0, -1.6), Vector3(6.2, 0, -3.4), Vector3(5.9, 0, -6.9)],
 	"west": [Vector3(-21.6, 0, -3.2), Vector3(-17.0, 0, -2.2), Vector3(-12.5, 0, -1.0), Vector3(-8.0, 0, -2.0), Vector3(-6.4, 0, -3.8), Vector3(-5.9, 0, -6.9)],
+	# From night 3: up from the rice fields, between the south houses, to the store's front.
+	"south": [Vector3(2.0, 0, 21.6), Vector3(1.5, 0, 17.0), Vector3(-2.0, 0, 12.5), Vector3(0.8, 0, 8.0), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 }
+## Lanes in use on a night (the south lane opens on night 3).
+static func lanes_for_night(n: int) -> Array:
+	return ["north", "east", "west", "south"] if n >= SOUTH_FROM else ["north", "east", "west"]
+
+
+const SOUTH_FROM := 3
 
 
 ## How far out in the hills creatures start before walking down to a lane's first point.

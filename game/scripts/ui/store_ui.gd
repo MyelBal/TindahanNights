@@ -112,6 +112,7 @@ func _ready() -> void:
 	_mode_hint.visible = false
 	add_child(_mode_hint)
 	_night_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_night_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long creature lists wrap instead of running off screen
 	add_child(_night_hud)
 	combat = CombatHud.new()
 	combat.visible = false
@@ -289,6 +290,7 @@ func _refresh() -> void:
 		if int(n.get("prep", 0)) > 0:
 			_night_hud.text += "\nBUILD PHASE  %d:%02d   [B] build towers   [N] start now\n%s" % [int(n.prep) / 60, int(n.prep) % 60, n.get("preview", "")]
 		_skip.visible = int(n.get("prep", 0)) > 0
+		_skip.position.y = maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0)  # always under the (wrapping) night text
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 

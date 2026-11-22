@@ -137,7 +137,8 @@
           "spawn_points": [
             "north",
             "east",
-            "west"
+            "west",
+            "south"
           ]
         },
         {
@@ -152,7 +153,8 @@
           "spawn_points": [
             "north",
             "east",
-            "west"
+            "west",
+            "south"
           ]
         },
         {

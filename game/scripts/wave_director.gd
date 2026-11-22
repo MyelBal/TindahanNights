@@ -88,7 +88,7 @@ static func endless_night(last: Array, extra: int) -> Array:
 		out.append({
 			"count": count, "types": types,
 			"interval_sec": maxf(0.5, float(w.get("interval_sec", 1.2)) * pow(0.93, extra)),
-			"spawn_points": ["north", "east", "west"],
+			"spawn_points": LaneMap.lanes_for_night(LaneMap.SOUTH_FROM),
 		})
 	var final: Dictionary = out[out.size() - 1]
 	final["boss"] = true

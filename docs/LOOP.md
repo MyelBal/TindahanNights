@@ -51,7 +51,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
   - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
   - [x] (2026-11-23) Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
-  - [ ] More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store.
+  - [ ] More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store. Done 2026-11-23: a 4th lane (south, up from the rice fields to the store front) from night 3 and in endless nights. Still open: neighbor houses (and branches) as things creatures attack.
 - [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
   - [x] Study the reference recording (C:/Users/bauti/Videos/Screen Recordings/Screen Recording 2026-11-22 183305.mp4): HUD, skill slots, map border, icons, buttons, HP bar, animation. Match that taste in our brand.
   - [x] Brand the night HUD top bar: store health, night and wave indicators, money, each as a designed widget with icons. Animate: shake on damage, a falling "-₱120" when money is spent (towers, upgrades, fines) and "+₱" when earned.
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: South lane (LaneMap.lanes_for_night, SOUTH_FROM = 3; waves.json nights 3+, endless nights on 4 lanes; tests/test_lane_map.gd). Night text wraps (long creature lists ran off screen) and the Skip button follows its height. `--spawn-lane=` test flag. Online regression clean. 174 tests.
 - 2026-11-23: Biomes checked in 3D (bamboo grove, palms); --tp waits for the terrain; fall guard by terrain height; exported.
 - 2026-11-22: Mainland 62 -> 96 m with biomes (TerrainRules.biome): river east with sandy banks, flooded rice paddies south (dikes, young/green/ripe thin stalks, muddy water), bamboo grove NW, coconut palms NE; hills ease into river and paddies. Map and minimap draw a biome underlay plus legend. Fixed: meadow plane covered all water (now at -1.6). --tp uses terrain height; fall-through safety net (y < -6). 171 tests.
 - 2026-11-22: Business E2E (tests/test_business_e2e.gd, 8 simulated days: restock, tier, branch buy and upgrades, blueprint drops, tower branch B, save round trip). Fixed: branches paid nothing on the morning after memory chapter 1 (payout moved into StoreRules.next_day); a bought branch spawned on top of the buyer (now built 2.6 m behind the lot spot); the forest minimap showed town lanes and pointed at the town store (now HOME, branch, chest and lot pins, own legend). Tower branch B blueprint gate moved into TowerRules.upgrade. Branch storefront signboard in the store tier's brand colors. 166 tests.
@@ -307,6 +308,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- Launch check must grep `SCRIPT ERROR|Parse Error`: a GDScript parse error (a real newline put inside a string by sed) printed only "Parse Error" and the old grep showed 0. Never sed a `
+` into GDScript strings; use a Python edit with chr(92).
 - `--tp` waits for Outskirts.done before teleporting (chunks build over ~1 s; an early teleport fell under the hills). The fall guard puts anyone more than 1 m under TerrainRules.height back on top.
 - 2026-11-22 online regression (2 players, host bot only, client idle, no towers): night 1 store fell at 251 damage even with the night-1 half-damage rule, because 2 players get full creature counts. Real players build towers; recheck in the M5 beta. If it still falls, give night 1 a free starter turret or more build-phase guidance.
 - The headless test runner has no autoloads. Scripts used by tests must not reference autoload names (`Game`, `Net`, `GameState`) at compile time. Use `get_tree().root.get_node("Game")`, or keep logic in static classes.

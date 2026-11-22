@@ -9,6 +9,7 @@ const LANES := {
 	"north": {"spawn": Vector3(0, 0, -20.5), "attack": Vector3(0, 0, -12.6)},
 	"east": {"spawn": Vector3(20.5, 0, -6.0), "attack": Vector3(5.6, 0, -8.5)},
 	"west": {"spawn": Vector3(-20.5, 0, -6.0), "attack": Vector3(-5.6, 0, -8.5)},
+	"south": {"spawn": Vector3(2.0, 0, 20.5), "attack": Vector3(0.3, 0, -3.6)},
 }
 
 var enemies: Node3D
@@ -70,7 +71,7 @@ func start(night: int, players: int) -> void:
 	for t in counts:
 		if int(counts[t]) > 0:
 			parts.append("%d %s" % [counts[t], FolkloreModels.display_name(t)])
-	GameState.s.night.preview = "Incoming: %s   from %s" % [", ".join(parts), ", ".join(lanes.keys()).to_upper()]
+	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [", ".join(parts), ", ".join(lanes.keys()).to_upper()]
 	GameState.s.night.lanes = lanes.keys()
 	GameState.s.night.prep = int(PREP_SEC)
 	GameState.touch()
