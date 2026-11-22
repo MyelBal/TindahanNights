@@ -377,6 +377,8 @@ static func next_day(s: Dictionary) -> void:
 	var left := StaffRules.pay_wages(s)
 	start_day(s)
 	s.log.staff_left = left
+	# Branches pay every morning, whichever way the day was reached (dawn or the end of a memory chapter).
+	s.log.branch_income = BranchRules.payout(s)
 
 
 static func _finish_sale(s: Dictionary, c: Dictionary) -> int:

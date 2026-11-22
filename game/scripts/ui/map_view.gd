@@ -102,6 +102,11 @@ func _draw() -> void:
 	var lim := radius_px - 4.0
 	var inside := func(pt: Vector2) -> bool:
 		return not mini or pt.distance_to(_center()) <= lim
+	if GameState.s.get("phase", "") == "expedition":
+		_expedition_pins(origin, scale, lim, mini)
+		_players(origin, scale, inside)
+		_frame(mini)
+		return
 	# Lanes
 	for lane in LaneMap.LANES:
 		var pts := PackedVector2Array()
@@ -153,7 +158,45 @@ func _draw() -> void:
 				draw_circle(pt, 6.5 if boss else 3.2, ENEMY)
 				if boss:
 					draw_arc(pt, 9.0, 0, TAU, 16, ENEMY, 2.0)
-	# Players
+	_players(origin, scale, inside)
+	_frame(mini)
+
+
+## Forest pins: the HOME portal and every branch as rim-clamped badges, unopened chests and lots for
+## sale in nearby chunks as small marks.
+func _expedition_pins(origin: Vector3, scale: float, lim: float, mini: bool) -> void:
+	var o := ExpeditionRules.ORIGIN
+	var f := get_theme_default_font()
+	var e: Dictionary = GameState.s.get("expedition", {})
+	var me := origin - o
+	var cx := floori(me.x / ExpeditionRules.CHUNK)
+	var cz := floori(me.z / ExpeditionRules.CHUNK)
+	var reach := 3 if mini else 6
+	if not e.is_empty():
+		for dx in range(-reach, reach + 1):
+			for dz in range(-reach, reach + 1):
+				var ft := ExpeditionRules.feature(int(e.seed), cx + dx, cz + dz)
+				var pt := _to_px(o + ft.pos, origin, scale)
+				if mini and pt.distance_to(_center()) > lim:
+					continue
+				if ft.kind == "chest" and not e.opened.has(ft.id):
+					draw_rect(Rect2(pt - Vector2(3.5, 3), Vector2(7, 6)), GOLD)
+				elif ft.kind == "lot" and BranchRules.find(GameState.s, ft.id).is_empty():
+					draw_arc(pt, 4.5, 0, TAU, 12, Color("7ee081"), 2.0)
+	for b in BranchRules.list(GameState.s):
+		var bp := _to_px(o + Vector3(float(b.x), 0, float(b.z)), origin, scale)
+		if mini:
+			bp = _clip(bp, lim - 10.0)
+		draw_circle(bp, 10.0, Color("7ee081"))
+		draw_string(f, bp + Vector2(-5, 5), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
+	var hp := _to_px(o + Vector3(0, 0, 4), origin, scale)
+	if mini:
+		hp = _clip(hp, lim - 10.0)
+	draw_circle(hp, 10.0, Color("c37bff"))
+	draw_string(f, hp + Vector2(-5, 5), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
+
+
+func _players(origin: Vector3, scale: float, inside: Callable) -> void:
 	var players := world.get_node_or_null("Players")
 	if players:
 		for p: Node3D in players.get_children():
@@ -167,6 +210,9 @@ func _draw() -> void:
 			var left := pt + dir.rotated(2.5) * 6.0
 			var right := pt + dir.rotated(-2.5) * 6.0
 			draw_colored_polygon(PackedVector2Array([tip, left, pt - dir * 2.0, right]), c)
+
+
+func _frame(mini: bool) -> void:
 	if mini:
 		draw_arc(_center(), radius_px + 1.0, 0, TAU, 72, Ornate.LINE, 2.0, true)
 		draw_arc(_center(), radius_px + 5.0, 0, TAU, 72, Color(Ornate.LINE, 0.45), 1.0, true)
@@ -203,6 +249,9 @@ func _legend() -> void:
 	draw_string(f, Vector2(24, y), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
 	var rows := [["Sari-sari store", GOLD, "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
 		["Tower", TOWER_COLORS.turret, "dot"], ["Empty pad", Color(CREAM, 0.5), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
+	if GameState.s.get("phase", "") == "expedition":
+		rows = [["HOME portal", Color("c37bff"), "dot"], ["Your branch", Color("7ee081"), "dot"], ["Chest", GOLD, "rect"],
+			["Lot for sale", Color("7ee081"), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
 	for row in rows:
 		y += 30.0
 		match row[2]:

@@ -49,7 +49,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 
 ## Backlog (priority order)
 - [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
-  - [ ] End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
+  - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
   - [ ] Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
   - [ ] More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store.
 - [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
@@ -172,7 +172,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Ambushes: folklore creatures hunt explorers (ExpeditionRules.ambush_types/cap/kill, tested), bounty to wallet, toast, cleared on HOME. Done 2026-11-22.
   - Day spirits to fight (wisps).
   - [x] Buy a LOT FOR SALE to open a branch. Done 2026-11-22: BranchRules (tested), up to 3 branches, levels 1-3, income every morning, voxel branch model in the forest, F to buy and upgrade.
-  - Map pins for branches and chests (map_view has no expedition view yet).
+  - [x] Map pins for branches and chests. Done 2026-11-22 (HOME, branch, chest, lot pins).
   - Rescue pets out there.
   - Expedition timer and danger at dusk.
   - Map pins for chests.
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-22: Business E2E (tests/test_business_e2e.gd, 8 simulated days: restock, tier, branch buy and upgrades, blueprint drops, tower branch B, save round trip). Fixed: branches paid nothing on the morning after memory chapter 1 (payout moved into StoreRules.next_day); a bought branch spawned on top of the buyer (now built 2.6 m behind the lot spot); the forest minimap showed town lanes and pointed at the town store (now HOME, branch, chest and lot pins, own legend). Tower branch B blueprint gate moved into TowerRules.upgrade. Branch storefront signboard in the store tier's brand colors. 166 tests.
 - 2026-11-22: Economy: day-1 soft opening (orders of 1 line on day 1, 2 on day 2; customers 30% less often on day 1). Headless whole-day sim (tests/test_economy.gd): day-1 net ₱1271 -> ₱652, day 3 ₱877. In-game bot day 1: ₱500 -> ₱1157. 163 tests.
 - 2026-11-22: Polish: settings toggles (quality, minimap, fullscreen) use one PauseMenu._toggle helper with gold icons and cream text (the minimap toggle had the default color); 160 tests.
 - 2026-11-21: Week 1 foundation:

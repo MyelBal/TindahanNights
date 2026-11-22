@@ -147,12 +147,8 @@ func _request(action: String, args: Array) -> void:
 		"build":
 			r = {"result": TowerRules.build(s, int(args[0]), args[1]), "pad": int(args[0]), "type": args[1]}
 		"upgrade":
-			var tw0: Dictionary = s.towers.get(str(args[0]), {})
 			var br := str(args[1]) if args.size() > 1 else "a"
-			if br == "b" and not tw0.is_empty() and int(tw0.level) == 2 and not LootRules.has_bp(s, LootRules.BRANCH_BP[tw0.type]):
-				r = {"result": "blueprint", "pad": int(args[0])}
-			else:
-				r = {"result": TowerRules.upgrade(s, int(args[0]), br), "pad": int(args[0])}
+			r = {"result": TowerRules.upgrade(s, int(args[0]), br), "pad": int(args[0])}
 			var tw: Dictionary = s.towers.get(str(args[0]), {})
 			if not tw.is_empty():
 				r["name"] = TowerRules.display_name(tw.type, int(tw.level), TowerRules.branch_of(tw))
@@ -237,7 +233,6 @@ func _leave_dawn() -> void:
 				_emit("memory_start", {"chapter": 1})
 			else:
 				StoreRules.next_day(s)
-				s.log.branch_income = BranchRules.payout(s)
 				save_game()
 				_emit("day_start", {"day": s.day})
 

@@ -317,9 +317,13 @@ func _shrine(at: Vector3) -> Node3D:
 
 ## A branch store: a small voxel sari-sari with a sign. Level 2 adds an awning and lights,
 ## level 3 a second floor and a glowing sign.
+const BRANCH_BACK := 2.6
+
+
 func _branch_model(b: Dictionary) -> Node3D:
 	var root := Node3D.new()
-	root.position = Vector3(float(b.x), 0, float(b.z))
+	# Built just behind the lot spot so the buyer stands at its front door, not inside its walls.
+	root.position = Vector3(float(b.x), 0, float(b.z) - BRANCH_BACK)
 	var lv := int(b.level)
 	var m := VoxelMesher.new()
 	var wall: Color = [Color("6fb7a8"), Color("f2c14e"), Color("ff9ad5")][(hash(b.id) % 3 + 3) % 3]
@@ -347,19 +351,32 @@ func _branch_model(b: Dictionary) -> Node3D:
 			m.add(Vector3i(x, 7, 7), Color("fff4d6") if x % 2 == 0 else Color("d8352f"))
 	m.add(Vector3i(-3, 3, 4), Color("ffd166"))
 	m.add(Vector3i(2, 3, 4), Color("7ee081"))
+	# Storefront signboard in the main store's brand colors (branches follow the store tier).
+	var brand := StoreTiers.tier(GameState.s)
+	for x in range(-7, 7):
+		m.add(Vector3i(x, 8, 6), brand.board)
+		m.add(Vector3i(x, 9, 6), brand.board)
+		m.add(Vector3i(x, 10, 6), brand.band)
 	for mesh in m.build_chunks(0.25, 4096):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		root.add_child(mi)
+	var board := Label3D.new()
+	board.text = str(b.name).to_upper()
+	board.font_size = 72
+	board.outline_size = 0
+	board.pixel_size = 0.0034
+	board.modulate = brand.text
+	board.position = Vector3(-0.125, 2.25, 1.78)
+	root.add_child(board)
 	var sign := Label3D.new()
-	sign.text = "%s\nLevel %d   +P%d/day" % [b.name, lv, BranchRules.income(lv)]
-	sign.text = sign.text.replace("+P", "+₱")
-	sign.font_size = 44
+	sign.text = "Lv %d   +₱%d/day" % [lv, BranchRules.income(lv)]
+	sign.font_size = 40
 	sign.outline_size = 10
-	sign.pixel_size = 0.007
+	sign.pixel_size = 0.006
 	sign.modulate = Color("ffd166") if lv == 3 else Color("fff4d6")
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.position = Vector3(0, top * 0.25 + 1.6, 0)
+	sign.position = Vector3(0, (top + 4) * 0.25 + 0.7, 0)
 	root.add_child(sign)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = Color("ffd8a0")

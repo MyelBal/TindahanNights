@@ -167,7 +167,8 @@ static func build(s: Dictionary, pad: int, type: String) -> String:
 	return "ok"
 
 
-## `branch` ("a" or "b") picks the evolution when going from level 2 to 3.
+## `branch` ("a" or "b") picks the evolution when going from level 2 to 3. Branch B needs its blueprint
+## (LootRules.BRANCH_BP, found in expedition chests): returns "blueprint" without it.
 static func upgrade(s: Dictionary, pad: int, branch := "a") -> String:
 	var t: Dictionary = s.towers.get(str(pad), {})
 	if t.is_empty():
@@ -175,6 +176,8 @@ static func upgrade(s: Dictionary, pad: int, branch := "a") -> String:
 	var cost := upgrade_cost(t.type, int(t.level))
 	if cost < 0:
 		return "max"
+	if branch == "b" and int(t.level) == MAX_LEVEL - 1 and not LootRules.has_bp(s, LootRules.BRANCH_BP.get(t.type, "")):
+		return "blueprint"
 	if int(s.money) < cost:
 		return "money"
 	s.money -= cost

@@ -81,6 +81,8 @@ func test_evolve_branch_b_is_a_different_form() -> void:
 	var s := {"money": 5000, "towers": {}}
 	TowerRules.build(s, 0, "turret")
 	TowerRules.upgrade(s, 0)
+	assert_eq(TowerRules.upgrade(s, 0, "b"), "blueprint", "branch B is locked without its blueprint")
+	s.blueprints = {"bp_sniper": true}
 	assert_eq(TowerRules.upgrade(s, 0, "b"), "evolved")
 	var t: Dictionary = s.towers["0"]
 	assert_eq(TowerRules.branch_of(t), "b")
