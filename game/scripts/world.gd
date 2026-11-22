@@ -5,6 +5,7 @@ extends Node3D
 ## Test flags (after `--` on the command line):
 ##   --solo | --host | --join=ADDR   start immediately
 ##   --bot                           local player walks and shoots by itself
+##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
 ##   --quit-at=SEC                   quit after SEC seconds
 
@@ -308,6 +309,7 @@ func _portal_frame(delta: float) -> void:
 		_portal_cd = 2.0
 		GameState.request("expedition")
 	elif phase == "expedition":
+		_ambush_tick(delta, pos)
 		_exp.stream(pos)
 		_exp.sync_opened(GameState.s.expedition.opened)
 		if pos.distance_to(_exp.home_portal.global_position) < 1.3:
@@ -317,6 +319,28 @@ func _portal_frame(delta: float) -> void:
 			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
 			if k.x != 9999:
 				GameState.request("chest", [k.x, k.y])
+
+
+var _ambush_t := 15.0
+
+
+## Host: now and then, creatures ambush the explorers (more and tougher on later days).
+func _ambush_tick(delta: float, pos: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	_ambush_t -= delta
+	var enemies := get_node_or_null("Enemies")
+	if _ambush_t > 0.0 or enemies == null or enemies.get_child_count() >= ExpeditionRules.ambush_cap(int(GameState.s.day)):
+		return
+	_ambush_t = randf_range(10.0, 18.0)
+	if pos.distance_to(_exp.home_portal.global_position) < 8.0:
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	for type in ExpeditionRules.ambush_types(int(GameState.s.day), rng):
+		var a := rng.randf() * TAU
+		_night.spawn_ambush(type, pos + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 16.0))
+	GameState.host_event("ambush", {})
 
 
 ## Teleport with style: white flash, FOV punch, the avatar shrinks out and pops back in.
@@ -358,11 +382,14 @@ func _set_memory(on: bool) -> void:
 func _on_game_event(name: String, _data: Dictionary) -> void:
 	if name == "expedition_start":
 		_exp.begin(int(_data.seed))
+		_apply_phase(false)
 		var idx := 0 if multiplayer.is_server() else 1
 		_teleport_fx(ExpeditionRules.ORIGIN + Vector3(idx * 1.2 - 0.6, 0, -1.5))
 		return
 	if name == "expedition_end":
 		get_tree().create_timer(0.3).timeout.connect(_exp.end)
+		if multiplayer.is_server():
+			_night.stop()
 	if name == "memory_start":
 		_set_memory(true)
 		return
@@ -885,7 +912,11 @@ func _run_test_flags() -> void:
 		if _args.has("expedition"):
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "dawn"
-				GameState.request("expedition"))
+				GameState.request("expedition")
+				if _args.has("exp-walk"):
+					get_tree().create_timer(1.5).timeout.connect(func() -> void:
+						if is_instance_valid(_me):
+							_me.teleport(_me.global_position + Vector3(0, 0, -float(_args["exp-walk"])))))
 		if _args.has("memory"):
 			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
 	elif _args.has("host"):
@@ -985,4 +1016,5 @@ func _bot_client_wait() -> void:
 func _save_shot(path: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
-	print("SHOT saved ", path, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp)
+	var en := get_node_or_null("Enemies")
+	print("SHOT saved ", path, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)

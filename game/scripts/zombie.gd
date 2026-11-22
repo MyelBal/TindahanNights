@@ -58,6 +58,8 @@ var progress := 0.0
 var health: Health
 ## Elite: tougher, glowing aura, double bounty. Set before adding to the tree (synced at spawn).
 @export var elite := false
+## Expedition ambusher (host only): hunts the nearest player at any distance, never attacks the store.
+var hunter := false
 var _ability_t := 0.0
 var _lunge := 0.0
 var _wp := 0
@@ -173,7 +175,7 @@ func _host_step(delta: float) -> void:
 	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
 	var goal := store_pos if store_leg else path[_wp]
-	var target := pick_target(global_position, positions, goal, AGGRO_RANGE if store_leg else LANE_AGGRO)
+	var target := pick_target(global_position, positions, goal, INF if hunter else (AGGRO_RANGE if store_leg else LANE_AGGRO))
 	var idx := positions.find(target)
 	var target_node: Node3D = players[idx] if idx >= 0 else null
 	var to := target - global_position
@@ -181,7 +183,7 @@ func _host_step(delta: float) -> void:
 	var dist := to.length()
 	if target_node == null and not store_leg and dist < 0.6:
 		_wp += 1
-	var reach: float = ATTACK_RANGE * float(_s["reach"]) if target_node else (store_reach if store_leg else -1.0)
+	var reach: float = ATTACK_RANGE * float(_s["reach"]) if target_node else (store_reach if store_leg and not hunter else -1.0)
 	var in_range := dist <= reach
 
 	var move := Vector3.ZERO

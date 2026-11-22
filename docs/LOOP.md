@@ -129,6 +129,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
 - [ ] **A2. Expedition depth.**
+  - [x] Ambushes: folklore creatures hunt explorers (ExpeditionRules.ambush_types/cap/kill, tested), bounty to wallet, toast, cleared on HOME. Done 2026-11-22.
   - Day spirits to fight (wisps).
   - Buy a LOT FOR SALE to open a branch (S3b).
   - Rescue pets out there.
@@ -189,6 +190,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 (after K2): A2 expedition ambushes. Also fixed: expedition entered from day stayed first person; store hover hint leaked outside. New flag `--exp-walk=M`.
 - 2026-11-22 ~10:30am: K2 pets at night, docs/HOW_TO_PLAY.md.
 - 2026-11-22 ~10am: T1b target modes and wave preview; T2b melee, dash, heal and armor; minimap store badge.
 - 2026-11-22 ~9:30am: J2 debris and shake.
@@ -250,3 +252,5 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - **Always check exit codes** (`echo $?`). A segfault on exit (139) came from a WorkerThreadPool task outliving the game; Sfx now waits in `_exit_tree`. Quit through `safe_quit()`.
 - Online regression recipe: host `--host --look=him --bot --storebot --autopay --fastday=12 --quit-at=N` in the background, then client `--join=127.0.0.1 --look=her --testsave --log --quit-at=M`. Grep both logs for `SCRIPT ERROR|ERROR:`.
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
+- Expedition playtest: `--solo --bot --expedition --exp-walk=30 --day=5 --log --zoom=14 --pitch=50`. Without `--exp-walk` the bot circles inside the 8 m safe zone around HOME and no ambush fires.
+- StoreRules.night_kill needs `s.night`; outside the night use ExpeditionRules.ambush_kill.

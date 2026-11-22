@@ -120,6 +120,10 @@ func _physics_process(delta: float) -> void:
 ## Switch view mode. `face_yaw` = where to look when entering first person.
 func set_fps(on: bool, face_yaw := PI) -> void:
 	fps = on
+	if not on and (hovered_kind != "" or hovered_pid != ""):
+		hovered_kind = ""
+		hovered_pid = ""
+		hovered_changed.emit("", "")
 	if on:
 		_look_yaw = face_yaw
 		_look_pitch = -0.1

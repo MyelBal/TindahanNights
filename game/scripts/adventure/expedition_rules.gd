@@ -9,7 +9,32 @@ const ORIGIN := Vector3(-1000, 0, 0)
 
 static func start(s: Dictionary) -> void:
 	s.phase = "expedition"
-	s.expedition = {"seed": int(s.day) * 7919 + 13, "opened": [], "coins": 0}
+	s.expedition = {"seed": int(s.day) * 7919 + 13, "opened": [], "coins": 0, "kills": 0}
+
+
+## Creatures in one forest ambush: more of them, and tougher kinds, on later days.
+static func ambush_types(day: int, rng: RandomNumberGenerator) -> Array[String]:
+	var pool := ["runner", "walker", "walker", "brute"]
+	var top := mini(pool.size() - 1, 1 + day / 2)
+	var out: Array[String] = []
+	for i in 1 + day / 3:
+		out.append(pool[rng.randi_range(0, top)])
+	return out
+
+
+## Most creatures alive at once in the forest.
+static func ambush_cap(day: int) -> int:
+	return 3 + day / 2
+
+
+## A forest creature fell: its bounty (with pet perks) goes straight to the wallet.
+static func ambush_kill(s: Dictionary, type: String) -> int:
+	var coins := int(round(StoreRules.BOUNTY.get(type, 5) * PetRules.bounty_mult(s)))
+	var e: Dictionary = s.expedition
+	e.coins = int(e.coins) + coins
+	e.kills = int(e.get("kills", 0)) + 1
+	s.money += coins
+	return coins
 
 
 ## What sits in chunk (cx, cz): {"kind": "chest"|"lot"|"shrine"|"", "pos": Vector3 (local to ORIGIN), "id": String}.

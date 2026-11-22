@@ -244,6 +244,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
+		"ambush":
+			toast("Something is coming through the trees...", RED)
 		"prep":
 			toast("Build phase! Press B to place towers on the glowing pads.", GOLD)
 		"store_fell":

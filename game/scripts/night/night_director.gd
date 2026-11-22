@@ -124,6 +124,22 @@ func _spawn(type: String, lane: String) -> void:
 	enemies.add_child(z, true)
 
 
+## Host: an expedition ambush creature at `pos` that hunts players (no lane).
+func spawn_ambush(type: String, pos: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var z := ZOMBIE_SCENE.instantiate()
+	z.type = type
+	z.store_pos = pos
+	z.position = pos
+	z.hunter = true
+	z.killed.connect(func(t: String, by: int) -> void:
+		var gs := get_tree().root.get_node("GameState")
+		var coins := ExpeditionRules.ambush_kill(gs.s, t)
+		gs.host_event("kill", {"type": t, "by": by, "coins": coins}))
+	enemies.add_child(z, true)
+
+
 func _on_killed(type: String, by: int) -> void:
 	var coins := StoreRules.night_kill(GameState.s, type)
 	if type.begins_with("boss"):

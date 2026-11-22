@@ -34,3 +34,20 @@ func test_chest_opens_once_and_pays_more_far_away() -> void:
 	var c2 := ExpeditionRules.open_chest(s, far.x, far.y)
 	assert_true(c2 > c1)
 	assert_eq(s.money, c1 + c2)
+
+
+func test_ambushes_grow_with_days_and_pay_bounty() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	assert_eq(ExpeditionRules.ambush_types(1, rng).size(), 1)
+	assert_eq(ExpeditionRules.ambush_types(6, rng).size(), 3)
+	for i in 50:
+		assert_true(ExpeditionRules.ambush_types(1, rng)[0] != "brute")
+	assert_true(ExpeditionRules.ambush_cap(8) > ExpeditionRules.ambush_cap(1))
+	var s := {"day": 1, "money": 100, "pets": {}}
+	ExpeditionRules.start(s)
+	var c := ExpeditionRules.ambush_kill(s, "walker")
+	assert_true(c > 0)
+	assert_eq(s.money, 100 + c)
+	assert_eq(s.expedition.coins, c)
+	assert_eq(s.expedition.kills, 1)
