@@ -51,7 +51,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **USER REQUEST 2026-11-23 #6 (top priority):**
   - [x] Customer speech as animated subtitles (in and out) with a babble voice timed to each line's length (no real voice-over); the aswang babbles low and raspy. Done 2026-11-23.
   - [x] Aswang customers no longer look like green zombies: normal at first glance, but a little too pale, dark-red eyes with a glint, bruised under-eyes, dusty dark clothes, twitchy. Done 2026-11-23.
-  - [ ] Fake e-wallet screenshots look obviously fake: scribbled, hand-drawn and hand-written.
+  - [x] Fake e-wallet screenshots look obviously fake: scribbled, hand-drawn and hand-written. Done 2026-11-23 (ui/scribble_receipt.gd).
   - [ ] Change-giving HUD (cash register): redesigned, bigger, animated, with an optional calculator beside it to type into; skipped entirely when the customer pays exact.
   - [ ] Day-end (closing) summary: full-screen redesign with icons, few colors, clear layout, more useful details, the money highlighted and animated as it is spent (like the night HUD). Good HCI: what matters stands out.
 - [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
@@ -232,6 +232,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Fake e-wallet receipts are a hand-drawn ScribbleReceipt inside the phone (lined paper, wobbly ballpoint boxes, crayon-hatched header, wandering letters, doodled logo, "transacton sucessful!!", smudge, coffee ring); genuine ones keep the clean app look. Subtitles move to the top while a payment panel is open. `--fake-ewallet` test flag.
 - 2026-11-23: Customer subtitles (ui/subtitles.gd: speaker name, typewriter text, slide and fade, the aswang's line red and shivering) with a synthesized babble voice per customer (store/babble.gd plan and timing, tested; Sfx.babble, 3D at the customer). 3D speech bubbles retired. Aswang disguise: pale human tone, dark-red eyes, faint glint. 182 tests.
 - 2026-11-23: Neighbor houses under attack (HouseRules, tests/test_house_rules.gd): 4 named houses with 150 HP; from night 2 a share of creatures (12%, +4% a night, max 30%) leave their lane for the nearest standing house; a wrecked house costs 6 reputation and its raiders turn on the store; dawn pays ₱1 per missing HP. Toasts on first hit and on fall, floating HP labels over damaged houses, a dawn summary line. `--raid` test flag. Online regression clean. 179 tests.
 - 2026-11-23: South lane (LaneMap.lanes_for_night, SOUTH_FROM = 3; waves.json nights 3+, endless nights on 4 lanes; tests/test_lane_map.gd). Night text wraps (long creature lists ran off screen) and the Skip button follows its height. `--spawn-lane=` test flag. Online regression clean. 174 tests.
@@ -316,6 +317,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- A new `class_name` script needs `--headless --import` before a game launch, or world.gd fails to compile and the game hangs past --quit-at. Wrap test launches in `timeout 60`.
 - House labels (world._update_house_labels) were not caught in a screenshot: night timing with --fastday varies run to run. Check them by eye in the M5 beta. Raiders standing at a house hold the wave (overtime and its arrows point at them), which is intended.
 - Seen in a storebot run at day end: repeated "That's not my order!" toasts at 6:00 PM. Likely a storebot artifact; check if it ever happens in real play.
 - Launch check must grep `SCRIPT ERROR|Parse Error`: a GDScript parse error (a real newline put inside a string by sed) printed only "Parse Error" and the old grep showed 0. Never sed a `

@@ -698,6 +698,11 @@ func _ewallet_panel(c: Dictionary) -> Control:
 	ps.set_content_margin_all(14)
 	phone.add_theme_stylebox_override("panel", ps)
 	phone.custom_minimum_size = Vector2(330, 600)
+	if not Receipts.is_legit(r, int(c.total), GameState.s.date):
+		# A fake: a hand-drawn "screenshot" (ScribbleReceipt) inside the phone. Its data still shows.
+		phone.add_child(ScribbleReceipt.new(r))
+		root.add_child(phone)
+		return root
 	var screen := PanelContainer.new()
 	var ss := StyleBoxFlat.new()
 	ss.bg_color = Color("f6f7fb")

@@ -1335,6 +1335,8 @@ func _run_test_flags() -> void:
 				_set_holo(str(_args["holo"])))
 		if _args.has("aswang"):
 			GameState.s.force_aswang = true
+		if _args.has("fake-ewallet"):
+			GameState.s.force_fake = true
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}

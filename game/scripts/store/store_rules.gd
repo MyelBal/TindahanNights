@@ -159,6 +159,8 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 	var total := int(round(order_total(order) * float(StoreTiers.tier(s).price)))
 	var roll := rng.randf()
 	var pay := "cash"
+	if bool(s.get("force_fake", false)):
+		roll = 0.0  # e-wallet
 	var fake_chance := clampf(0.2 + s.day * 0.05, 0.2, 0.45)
 	if roll < 0.25 + s.day * 0.02:
 		pay = "ewallet"
@@ -187,6 +189,9 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		var tells := 0
 		if rng.randf() < fake_chance:
 			tells = 1 if s.day < 3 or rng.randf() < 0.6 else 2
+		if bool(s.get("force_fake", false)):  # test flag --fake-ewallet
+			s.force_fake = false
+			tells = 1
 		c.receipt = Receipts.make(rng, total, s.date, tells)
 	return c
 
