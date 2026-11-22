@@ -160,8 +160,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] **Save/load.** Done 2026-11-22: user://save.dat (store_var); Continue in the title menu.
 - [ ] ~~Save/load (original)~~ The host writes `user://save.json` at dawn and at summary. Add Continue to the menu.
 - [x] **K. Pets.** Done 2026-11-22: Muning, Bantay, Sisiw arrive on days 2-4, wander the store, pet with a click (bond 0-5, perks).
-- [ ] **K2. Pets at night and feeding.** Pets follow players outside at night (dog barks to stun), a pet food product, pet names editable, rescue events.
-- [ ] Small fix: crate label still says "1 boxes" (store_interior.gd `_crate_labels`).
+- [x] **K2 (part).** Pets follow at night; Bantay bark-freezes creatures. Still open: pet food product, rescue events.
+- [ ] ~~K2 original~~ Pets follow players outside at night (dog barks to stun), a pet food product, pet names editable, rescue events.
+- [x] Crate label grammar fixed.
 - [ ] ~~K original~~
   - Rescue a cat on day 2, a dog on night 2, a chick on day 4.
   - Feed and pet in the store with clear heart feedback.
@@ -188,6 +189,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~10:30am: K2 pets at night, docs/HOW_TO_PLAY.md.
 - 2026-11-22 ~10am: T1b target modes and wave preview; T2b melee, dash, heal and armor; minimap store badge.
 - 2026-11-22 ~9:30am: J2 debris and shake.
 - 2026-11-22 ~9am: regression pass. Fixed the exit crash (music thread); online memory chapter verified on the client.
