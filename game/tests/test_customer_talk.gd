@@ -38,3 +38,54 @@ func test_suki_customers_wait_longer() -> void:
 	assert_true(c2.suki)
 	assert_true(not c.get("suki", false))
 	assert_almost(float(c2.max_patience), float(c.max_patience) * CustomerTalk.SUKI_PATIENCE)
+
+
+
+func _aswang_day() -> Dictionary:
+	var s := StoreRules.new_game()
+	s.day = 3
+	StoreRules.start_day(s)
+	s.spawn_timer = 999.0
+	s.queue.append({"id": 9, "seed": 1, "name": "Lola Pilar", "order": {"kape": 1}, "total": 10, "pay": "cash",
+		"paid": 20, "state": "waiting", "patience": 60.0, "max_patience": 60.0, "served_at": 0.0, "disguised": true})
+	s.queue.append({"id": 10, "seed": 2, "name": "Totoy", "order": {"kape": 1}, "total": 10, "pay": "cash",
+		"paid": 20, "state": "waiting", "patience": 60.0, "max_patience": 60.0, "served_at": 0.0})
+	return s
+
+
+func test_disguise_chance_grows_from_day_two() -> void:
+	assert_eq(StoreRules.disguise_chance(1), 0.0)
+	assert_true(StoreRules.disguise_chance(2) > 0.0)
+	assert_true(StoreRules.disguise_chance(30) <= 0.18)
+
+
+func test_shutter_sends_the_aswang_away() -> void:
+	var s := _aswang_day()
+	var hp := int(s.store_hp)
+	assert_true(StoreRules.toggle_shutter(s))
+	assert_eq(StoreRules.handover(s, 1), "shutter", "no serving with the shutter down")
+	var rng := RandomNumberGenerator.new()
+	var ev := StoreRules.tick(s, StoreRules.SHUTTER_LEAVE_SEC + 0.1, rng)
+	assert_true(ev.has("aswang_left"))
+	assert_eq(s.queue.size(), 1, "the real customer stays")
+	assert_eq(int(s.store_hp), hp)
+
+
+func test_serving_the_aswang_reveals_it() -> void:
+	var s := _aswang_day()
+	var hp := int(s.store_hp)
+	var rep := int(s.rep)
+	StoreRules.take_item(s, "kape")
+	assert_eq(StoreRules.handover(s, 1), "revealed")
+	assert_eq(int(s.store_hp), hp - StoreRules.REVEAL_STORE_DMG)
+	assert_true(int(s.rep) < rep)
+	assert_true(s.queue.is_empty(), "everyone ran away")
+
+
+func test_tindera_never_serves_an_aswang() -> void:
+	var s := _aswang_day()
+	s.staff = {"tindera": true}
+	var r := RandomNumberGenerator.new()
+	for i in 100:
+		StaffRules.tick(s, 0.1, r)
+	assert_true(s.get("tindera_job", {}).is_empty())

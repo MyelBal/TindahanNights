@@ -123,6 +123,10 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": StoreRules.return_item(s, args[0]), "pid": args[0]}
 		"handover":
 			r = {"result": StoreRules.handover(s, peer)}
+			if r.result == "revealed":
+				_emit("aswang_reveal", {})
+		"shutter":
+			r = {"result": "down" if StoreRules.toggle_shutter(s) else "up"}
 		"cash":
 			r = StoreRules.resolve_cash(s, int(args[0]))
 		"ewallet":

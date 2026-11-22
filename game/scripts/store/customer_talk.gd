@@ -24,6 +24,8 @@ const LINES := {
 	"thanks": ["Thank you!", "See you tomorrow!", "You're so fast!", "Take care!"],
 	"thanks_suki": ["See you, suki!", "Love this store!", "Same time tomorrow!"],
 	"angry": ["Too slow!", "I'll buy somewhere else.", "Hmph.", "I waited forever..."],
+	"aswang": ["I'm sooo hungry...", "Do you sell... raw meat?", "Is anyone else home tonight?",
+		"Such warm hands you have...", "Hehe. Hehehe.", "Let me in... just for a moment..."],
 }
 
 

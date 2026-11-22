@@ -74,8 +74,80 @@ func _ready() -> void:
 	_refresh()
 
 
+var _shutter: Node3D
+var _shutter_down := false
+
+
+## Steel roll-down shutter over the serving window (lowers when s.shutter is true).
+func _build_shutter() -> void:
+	_shutter = Node3D.new()
+	_shutter.position = Vector3(0.0, 2.35, -3.86)
+	add_child(_shutter)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("8d949c")
+	mat.metallic = 0.7
+	mat.roughness = 0.35
+	for i in 10:
+		var slat := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(3.3, 0.13, 0.05)
+		bm.material = mat
+		slat.mesh = bm
+		slat.position = Vector3(0, -0.07 - i * 0.14, (i % 2) * 0.012)
+		_shutter.add_child(slat)
+	var box := MeshInstance3D.new()
+	var bb := BoxMesh.new()
+	bb.size = Vector3(3.45, 0.22, 0.22)
+	var bmat := StandardMaterial3D.new()
+	bmat.albedo_color = Color("5b6067")
+	bb.material = bmat
+	box.mesh = bb
+	box.position = Vector3(0, 0.08, 0.04)
+	_shutter.add_child(box)
+	_shutter.scale.y = 0.02
+
+
+func _update_shutter() -> void:
+	var down: bool = bool(GameState.s.get("shutter", false)) and GameState.s.get("phase", "") == "day"
+	if down != _shutter_down:
+		_shutter_down = down
+		var tw := _shutter.create_tween()
+		tw.tween_property(_shutter, "scale:y", 1.0 if down else 0.02, 0.45).set_trans(Tween.TRANS_BOUNCE if down else Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+## The aswang at the window shows its true form: a big creature pops up, screeches and flees.
+func reveal_fx() -> void:
+	var at := QUEUE_POS[0]
+	var r := FolkloreModels.build("walker")
+	var m: Node3D = r.model
+	m.position = at
+	m.rotation.y = PI
+	m.scale = Vector3.ONE * 0.4
+	add_child(m)
+	(r.arm_l as Node3D).rotation.x = -2.6
+	(r.arm_r as Node3D).rotation.x = -2.6
+	var light := OmniLight3D.new()
+	light.light_color = Color("ff2a2a")
+	light.light_energy = 4.0
+	light.omni_range = 5.0
+	light.position = at + Vector3(0, 1.6, 0)
+	add_child(light)
+	Snd.play(self, "wave", at, 2.0)
+	Snd.play(self, "thud", at, 0.0)
+	var tw := m.create_tween()
+	tw.tween_property(m, "scale", Vector3.ONE * 1.7, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(0.9)
+	tw.tween_property(m, "position", at + Vector3(0, 0, 9), 0.8)
+	tw.parallel().tween_property(light, "light_energy", 0.0, 0.8)
+	tw.tween_callback(m.queue_free)
+	tw.tween_callback(light.queue_free)
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	if _shutter == null:
+		_build_shutter()
+	_update_shutter()
 	_bulb.light_energy = 1.25 + sin(_t * 3.1) * 0.03
 	if _fridge_open:
 		_fridge_close_t -= delta
@@ -545,6 +617,9 @@ func _sync_customers(s: Dictionary) -> void:
 		var suki: bool = c.get("suki", false)
 		if i == 0:
 			bubble.text = CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
+			if c.get("disguised", false):
+				bubble.text = CustomerTalk.line("aswang", int(c.seed) + int(_t / 4.0))
+				bubble.modulate = Color("ff9a9a")
 		else:
 			bubble.text = ""
 		var bar := node.get_node("Patience") as Label3D
@@ -571,10 +646,27 @@ func _sync_customers(s: Dictionary) -> void:
 func _make_customer(c: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.position = ROAD_IN if int(c.seed) % 2 == 0 else ROAD_OUT
-	var model := CharacterBuilder.build_look(CharacterBuilder.random_look(int(c.seed)))
+	var look := CharacterBuilder.random_look(int(c.seed))
+	var disguised: bool = c.get("disguised", false)
+	if disguised:
+		# Not quite human: ashen skin, red eyes, dark lips; it twitches and stands hunched.
+		look.skin = Color("b4bcab")
+		look.eyes = Color("ff1f1f")
+		look.blush = Color("7d8a77")
+		look.shirt = look.shirt.darkened(0.35)
+	look.no_gun = true
+	var model := CharacterBuilder.build_look(look)
 	model.name = "Model"
 	model.scale = Vector3.ONE * 1.15
 	root.add_child(model)
+	root.set_meta("disguised", disguised)
+	if disguised:
+		var glow := OmniLight3D.new()
+		glow.light_color = Color("ff2a2a")
+		glow.light_energy = 0.6
+		glow.omni_range = 0.9
+		glow.position = Vector3(0, 1.95, 0.35)
+		root.add_child(glow)
 	var bubble := Label3D.new()
 	bubble.name = "Bubble"
 	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -648,4 +740,10 @@ func _walk(n: Node3D, delta: float) -> bool:
 	(model.get_node("Torso/ArmL") as Node3D).rotation.x = -sin(ph) * 0.5 * w
 	(model.get_node("Torso/ArmR") as Node3D).rotation.x = sin(ph) * 0.5 * w
 	model.position.y = absf(sin(ph)) * 0.04 * w
+	if n.get_meta("disguised", false):
+		var head := model.get_node("Torso/Head") as Node3D
+		var jerk := 1.0 if fmod(_t * 1.7 + float(n.get_instance_id() % 5), 2.3) < 0.12 else 0.0
+		head.rotation.z = 0.35 + jerk * 0.5
+		head.rotation.x = 0.15
+		(model.get_node("Torso") as Node3D).rotation.x = 0.22
 	return n.position.distance_to(goal) < 0.08

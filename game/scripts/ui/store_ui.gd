@@ -18,6 +18,7 @@ var my_id := 1
 var player: Player
 var _night_hud: Label
 var _skip: Button
+var _shut: Button
 var _mode: Button
 var _mode_hint: Label
 var _hp_label: Label
@@ -86,6 +87,14 @@ func _ready() -> void:
 	_skip.focus_mode = Control.FOCUS_NONE
 	_skip.pressed.connect(func() -> void: GameState.request("skip_prep"))
 	add_child(_skip)
+	_shut = UiKit.button("Shutter  [G]", Color("aeb6bf"), "md")
+	_shut.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_shut.position = Vector2(24, -74)
+	_shut.custom_minimum_size = Vector2(190, 0)
+	_shut.focus_mode = Control.FOCUS_NONE
+	_shut.visible = false
+	_shut.pressed.connect(func() -> void: GameState.request("shutter"))
+	add_child(_shut)
 	_mode = UiKit.button("", GOLD, "lg")
 	_mode.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_mode.position = Vector2(-150, -176)
@@ -130,6 +139,9 @@ func _process(_d: float) -> void:
 	if exped:
 		_night_hud.text = "EXPEDITION   Found ₱%d   [F] chests, lots for sale   HOME portal = next day" % int(GameState.s.expedition.coins)
 	_hp_label.visible = false  # replaced by the graphic CombatHud
+	_shut.visible = GameState.s.phase == "day"
+	var down := bool(GameState.s.get("shutter", false))
+	_shut.text = "Open shutter  [G]" if down else "Shutter  [G]"
 	combat.visible = night and is_instance_valid(player)
 	combat.player = player if is_instance_valid(player) else null
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
@@ -313,6 +325,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
 		"overtime_fine":
 			toast("Overtime fine: -₱%d" % int(data.amount), RED)
+		"aswang_reveal":
+			toast("It was an ASWANG! The store is damaged and your customers ran away.", RED)
+		"aswang_left":
+			toast("The creepy \"customer\" gave up and left. Good call!", GREEN)
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
 		"chapter_done":
@@ -335,6 +351,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("\"That's not my order!\"", RED)
 					elif data.result == "no_customer":
 						toast("No customer.", CREAM)
+					elif data.result == "shutter":
+						toast("The shutter is down. Press G to open it.", CREAM)
 					elif data.result == "staff":
 						toast("Ate Lorna is already serving this customer.", CREAM)
 				"cash":

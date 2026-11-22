@@ -648,6 +648,9 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_set_memory(false)
 	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
 		set_build_mode(false)
+	if name == "aswang_reveal":
+		_store.reveal_fx()
+		shake_at(_store.global_position + StoreInterior.QUEUE_POS[0], 0.9, 30.0)
 	if name == "mem_pen_hit":
 		Snd.play(self, "coin", null, -8.0)
 	elif name == "mem_fall":
@@ -858,7 +861,9 @@ func _input(event: InputEvent) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_F3:
+		if event.keycode == KEY_G and _in_game and GameState.s.phase == "day":
+			GameState.request("shutter")
+		elif event.keycode == KEY_F3:
 			set_quality(not _high_quality)
 		elif event.keycode == KEY_F2:
 			_fps_label.visible = not _fps_label.visible
@@ -1211,6 +1216,8 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(float(_args.get("holo-at", "29"))).timeout.connect(func() -> void:
 				set_build_mode(true)
 				_set_holo(str(_args["holo"])))
+		if _args.has("aswang"):
+			GameState.s.force_aswang = true
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}
@@ -1312,7 +1319,14 @@ func _storebot(delta: float) -> void:
 			GameState.request("skip_prep")
 		return
 	var c := StoreRules.front(s)
+	if bool(s.get("shutter", false)) and (c.is_empty() or not c.get("disguised", false)):
+		GameState.request("shutter")  # the aswang left: open up again
+		return
 	if c.is_empty():
+		return
+	if c.get("disguised", false) and not _args.has("serve-aswang"):
+		if not bool(s.get("shutter", false)):
+			GameState.request("shutter")
 		return
 	if c.state == "waiting":
 		for pid in c.order:

@@ -57,6 +57,38 @@ static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 	return clampf(base, 4.0, 12.0) * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25)
 
 
+## Disguised aswang: from day 2 a "customer" may be an aswang in disguise (pale, red eyes, twitchy, creepy
+## lines). Roll down the steel shutter (s.shutter) and it gives up and leaves after SHUTTER_LEAVE_SEC.
+## Serve it, or let it wait at the window until its patience runs out, and it reveals its true form:
+## the store takes damage (weaker tonight) and every customer in line runs away.
+const SHUTTER_LEAVE_SEC := 4.0
+const REVEAL_STORE_DMG := 40
+const REVEAL_REP := 10
+
+
+static func disguise_chance(day: int) -> float:
+	return 0.0 if day < 2 else minf(0.18, 0.07 + 0.01 * day)
+
+
+static func toggle_shutter(s: Dictionary) -> bool:
+	s.shutter = not bool(s.get("shutter", false))
+	s.shutter_t = 0.0
+	return s.shutter
+
+
+## The aswang at the front shows its true form. Returns how many customers fled.
+static func reveal(s: Dictionary) -> int:
+	s.store_hp = maxi(1, int(s.get("store_hp", STORE_HP_MAX)) - REVEAL_STORE_DMG)
+	_rep(s, -REVEAL_REP)
+	var fled: int = s.queue.size() - 1
+	s.log.angry = int(s.log.angry) + fled
+	s.tray = {}
+	s.cashier = 0
+	s.queue.clear()
+	s.log.revealed = int(s.log.get("revealed", 0)) + 1
+	return fled
+
+
 ## Advances the day clock, customer patience and spawning. Returns event strings for effects.
 static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[String]:
 	var events: Array[String] = []
@@ -70,11 +102,24 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 		if not c.is_empty():
 			s.queue.append(c)
 			events.append("arrive")
+	var shut := bool(s.get("shutter", false))
+	if shut:
+		s.shutter_t = float(s.get("shutter_t", 0.0)) + dt
+		var f0 := front(s)
+		if not f0.is_empty() and f0.get("disguised", false) and float(s.shutter_t) >= SHUTTER_LEAVE_SEC:
+			_leave(s, 0, false)
+			s.log.shooed = int(s.log.get("shooed", 0)) + 1
+			_rep(s, 2)
+			events.append("aswang_left")
 	for i in range(s.queue.size() - 1, -1, -1):
 		var c: Dictionary = s.queue[i]
 		if c.state == "paying":
 			continue
-		c.patience -= dt * (1.0 if i == 0 else 0.5)
+		c.patience -= dt * (1.0 if i == 0 else 0.5) * (1.5 if shut else 1.0)
+		if c.patience <= 0.0 and c.get("disguised", false) and i == 0:
+			reveal(s)
+			events.append("aswang_reveal")
+			break
 		if c.patience <= 0.0:
 			_leave(s, i, false)
 			s.log.angry += 1
@@ -118,7 +163,12 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		"patience": 40.0 + 10.0 * lines, "max_patience": 40.0 + 10.0 * lines, "served_at": 0.0,
 	}
 	s.next_id += 1
-	c.suki = CustomerTalk.is_suki(s, c.name)
+	if rng.randf() < disguise_chance(int(s.day)) or bool(s.get("force_aswang", false)):
+		s.force_aswang = false
+		c.disguised = true
+		c.pay = "cash"
+		c.paid = cash_tendered(total, rng)
+	c.suki = CustomerTalk.is_suki(s, c.name) and not c.get("disguised", false)
 	if c.suki:
 		c.patience = float(c.patience) * CustomerTalk.SUKI_PATIENCE
 		c.max_patience = c.patience
@@ -200,6 +250,11 @@ static func handover(s: Dictionary, peer: int) -> String:
 		return "busy"
 	if c.get("claimed", false) and peer != -1:
 		return "staff"  # the tindera is already serving this customer
+	if bool(s.get("shutter", false)):
+		return "shutter"
+	if c.get("disguised", false):
+		reveal(s)
+		return "revealed"
 	if not tray_matches(s.tray, c.order):
 		_rep(s, -2)
 		return "wrong"

@@ -100,7 +100,7 @@ static func _tindera(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Ar
 	var c := StoreRules.front(s)
 	var job: Dictionary = s.get("tindera_job", {})
 	if job.is_empty():
-		if c.is_empty() or c.state != "waiting" or c.get("claimed", false) or int(s.cashier) != 0 \
+		if c.is_empty() or c.state != "waiting" or c.get("claimed", false) or c.get("disguised", false) or int(s.cashier) != 0 \
 				or not s.tray.is_empty() or player_busy(s):
 			s.serve_t = 0.0
 			return ev
