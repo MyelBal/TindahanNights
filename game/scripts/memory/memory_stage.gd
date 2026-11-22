@@ -27,7 +27,7 @@ var her: Node3D
 var him: Node3D
 var _pen: Node3D
 var _bike: Node3D
-var _hearts: Array[Label3D] = []
+var _hearts: Array[Sprite3D] = []
 var _t := 0.0
 var _cam_goal := Transform3D()
 
@@ -64,17 +64,14 @@ func _ready() -> void:
 	_face(him, "him")
 	_bike = _bike_model()
 	add_child(_bike)
+	var heart_tex := _heart_texture()
 	for i in 8:
-		var h := Label3D.new()
-		h.text = "♥"
-		h.font_size = 64
-		h.modulate = Color("ff5c93")
-		h.outline_modulate = Color("ffd1e0")
-		h.outline_size = 6
-		h.pixel_size = 0.004
-		h.fixed_size = false
-		h.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS  # stays crisp under depth of field
+		var h := Sprite3D.new()
+		h.texture = heart_tex
+		h.pixel_size = 0.006
 		h.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		h.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		h.shaded = false
 		h.visible = false
 		add_child(h)
 		_hearts.append(h)
@@ -471,6 +468,21 @@ func _animate_classmates(delta: float) -> void:
 				var bite := maxf(0.0, sin(ph * 0.9))
 				arm_r.rotation.x = -0.4 - bite * 1.9
 				head.rotation.x = -bite * 0.1
+
+
+## A soft pink heart drawn into a small texture (the game font has no heart glyph).
+static func _heart_texture() -> ImageTexture:
+	var n := 48
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for x in n:
+		for y in n:
+			var u := (float(x) + 0.5) / n * 2.6 - 1.3
+			var v := 1.2 - (float(y) + 0.5) / n * 2.6
+			var f := pow(u * u + v * v - 1.0, 3.0) - u * u * v * v * v
+			if f <= 0.0:
+				var c := Color("ff5c93").lerp(Color("ffd1e0"), clampf(v * 0.5, 0.0, 0.45))
+				img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 
 func _shot(from: Vector3, at: Vector3) -> void:
