@@ -184,6 +184,15 @@ func _use() -> void:
 
 
 ## Auto-jump check: something solid right ahead at shin height, nothing at head height (a step or curb).
+## Equip an owned gun (hotbar click or 1-4).
+func switch_gun(g: String) -> void:
+	if _owned().has(g) and gun != g:
+		gun = g
+		ammo = int(_gun_stats().mag)
+		reload_t = 0.0
+		Snd.play(self, "click", null, -6.0)
+
+
 func _step_ahead(dir: Vector3) -> bool:
 	if dir.length() < 0.1:
 		return false
@@ -342,7 +351,7 @@ func _local_control(delta: float) -> void:
 	if Input.is_action_just_pressed("reload") and reload_t <= 0.0 and ammo < int(st.mag):
 		reload_t = float(st.reload)
 	for i in GunRules.ORDER.size():
-		if Input.is_key_pressed(KEY_1 + i) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
+		if not build_mode and Input.is_key_pressed(KEY_1 + i) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
 			gun = GunRules.ORDER[i]
 			ammo = int(_gun_stats().mag)
 			reload_t = 0.0

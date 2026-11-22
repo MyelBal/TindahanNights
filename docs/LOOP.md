@@ -48,8 +48,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 
 ## Backlog (priority order)
 - [ ] **USER REQUEST 2026-11-22 #3:**
-  - [ ] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
-  - [ ] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
+  - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
+  - [x] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
   - [ ] Overtime: if a night drags on, arrows on screen point to the last 2-3 creatures holding it up; if they are not cleared by the deadline there is a penalty, and the next wave waits until they are cleared.
   - [ ] Disguised aswang customers: now and then a "customer" is obviously not human (pale skin, glowing eyes, odd walk). Press a button to roll down the store's steel shutter and wait for it to leave. Serving it means it reveals its true form, damages the store and scares customers (reputation).
 - [ ] **USER REQUEST 2026-11-22 #2 (work after #1; quick wins first):**
@@ -218,6 +218,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: CombatHud (heart + red HP bar with damage trail, ammo pips, reload bar, skill tiles with cooldown sweeps and key badges), Icons (code-drawn icon set), hotbar (guns; towers in build mode), tower hologram that snaps to free pads. New flag `--holo=TYPE`.
 - 2026-11-22: memory chapter 1 rework (wide golden-hour classroom, armchairs, classmates, cinematic gaze and dialogue). Memory env: Filmic, warm fog, desaturation, soft glow.
 - 2026-11-22: bodega rack with printed product boxes (Catalog.box_model), first-person arms (FPArms: reach, lift, carry, push into shelf). Night opens in build mode with a mode button; rotating minimap option; jump, auto-jump, sprint. New flags `--carry=PID`, `--map-rotate`.
 - 2026-11-22: tindera rework (claims an order only when players are idle and the tray is empty, walks shelf by shelf with her own basket, window, payment; player handover blocked on her order; items go back if the customer leaves). New flag `--hire=tindera,restocker`.
@@ -314,3 +315,5 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - VoxelMesher.build_chunks makes a new material per call. Anything that needs the see-through hole must share one material (`material_override`).
 - Euler gotcha: never re-read `rotation.x` past +/-90 degrees to decide on a tween; Godot reads it back flipped (x, y=pi, z=pi). Track state with a meta flag.
 - Memory screenshots: `--solo --memory --autopay --testsave --shot-at=T`. The log line shows `step=` and `line=`. About t=8 classroom, 18 pen, 24 gaze, 27 approach, 31-38 talk.
+- Controls added from code under a CanvasLayer: use `set_anchors_and_offsets_preset`, not `set_anchors_preset` (size stayed 0).
+- World `_input` clicks must skip when `gui_get_hovered_control()` is set or the hotbar has the point.

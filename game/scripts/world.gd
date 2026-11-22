@@ -122,6 +122,7 @@ func _ready() -> void:
 	_store_ui = StoreUI.new()
 	add_child(_store_ui)
 	_store_ui.mode_pressed.connect(func() -> void: set_build_mode(not _build_mode))
+	_store_ui.combat.slot_pressed.connect(_hotbar_slot)
 	_store_ui.modal_changed.connect(func(open: bool) -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(open)
@@ -202,6 +203,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_lane_arrows()
+	_update_holo()
 	if _in_game and not is_instance_valid(_me):
 		_me = _players.get_node_or_null(str(Net.my_id())) as Player
 		if _me:
@@ -361,6 +363,82 @@ var _exp_hover_id := ""
 
 
 var _lane_arrows := {}  # lane -> Node3D
+var _holo: Node3D
+var _holo_type := ""
+var _holo_pad := -1
+var _holo_mat: StandardMaterial3D
+
+
+## Hotbar slot (click or 1-4): a tower to place in build mode, otherwise a gun.
+func _hotbar_slot(i: int) -> void:
+	if i < 0 or i > 3:
+		return
+	if _build_mode:
+		var t: String = TowerRules.ORDER[i]
+		_set_holo("" if _holo_type == t else t)
+	elif is_instance_valid(_me):
+		_me.switch_gun(GunRules.ORDER[i])
+
+
+## A see-through hologram of the chosen tower follows the cursor, snapping onto the nearest free pad
+## (green) or floating red where it cannot be built. A ring shows its range.
+func _set_holo(type: String) -> void:
+	if _holo:
+		_holo.queue_free()
+		_holo = null
+	_holo_type = type
+	_holo_pad = -1
+	_store_ui.combat.selected_tower = type
+	if type == "":
+		return
+	_holo = TowerModels.build(type, 1).root
+	if _holo_mat == null:
+		_holo_mat = StandardMaterial3D.new()
+		_holo_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_holo_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_holo_mat.no_depth_test = false
+	for mi in _holo.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).material_override = _holo_mat
+		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	var rng := float(TowerRules.stats(type, 1).range)
+	tm.inner_radius = rng - 0.06
+	tm.outer_radius = rng
+	tm.rings = 48
+	ring.mesh = tm
+	ring.material_override = _holo_mat
+	ring.position.y = 0.05
+	ring.scale.y = 0.15
+	_holo.add_child(ring)
+	add_child(_holo)
+
+
+func _update_holo() -> void:
+	if _holo == null or not is_instance_valid(_rig) or _rig.camera == null:
+		return
+	var mp := get_viewport().get_mouse_position()
+	var cam := _rig.camera
+	var o := cam.project_ray_origin(mp)
+	var n := cam.project_ray_normal(mp)
+	if absf(n.y) < 0.001:
+		return
+	var p := o + n * (-o.y / n.y)
+	_holo_pad = -1
+	var best := 2.2
+	for i in _towers.pads.size():
+		if GameState.s.towers.has(str(i)):
+			continue
+		var d := Vector2(_towers.pads[i].x - p.x, _towers.pads[i].z - p.z).length()
+		if d < best:
+			best = d
+			_holo_pad = i
+	var ok := _holo_pad >= 0 and int(GameState.s.money) >= TowerRules.build_cost(_holo_type)
+	if _holo_pad >= 0:
+		p = _towers.pads[_holo_pad]
+	_holo.global_position = Vector3(p.x, 0.0, p.z)
+	var pulse := 0.45 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
+	_holo_mat.albedo_color = Color(0.45, 1.0, 0.85, pulse) if ok else Color(1.0, 0.35, 0.35, pulse)
 
 
 ## Bakes a navigation mesh of the town from its solid colliders (in the background), so creatures can
@@ -727,6 +805,7 @@ func set_build_mode(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
 	if not _build_mode:
 		_towers.select(-1)
+		_set_holo("")
 	_store_ui.show_mode(_build_mode, GameState.s.phase == "night")
 
 
@@ -737,8 +816,14 @@ func _input(event: InputEvent) -> void:
 		if event.keycode == KEY_B:
 			set_build_mode(not _build_mode)
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_ESCAPE and _holo_type != "":
+			_set_holo("")
+			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE and _build_mode:
 			set_build_mode(false)
+			get_viewport().set_input_as_handled()
+		elif _build_mode and event.keycode >= KEY_1 and event.keycode <= KEY_4:
+			_hotbar_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")
@@ -748,6 +833,18 @@ func _input(event: InputEvent) -> void:
 			_toggle_full_map()
 			get_viewport().set_input_as_handled()
 	elif _build_mode and event is InputEventMouseButton and event.pressed:
+		# Clicks on buttons and the hotbar belong to the UI, not the world.
+		if get_viewport().gui_get_hovered_control() != null or _store_ui.combat.hotbar_has_point(event.position):
+			return
+		if _holo_type != "":
+			if event.button_index == MOUSE_BUTTON_LEFT and _holo_pad >= 0:
+				GameState.request("build", [_holo_pad, _holo_type])
+				if int(GameState.s.money) < TowerRules.build_cost(_holo_type) * 2:
+					_set_holo("")
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				_set_holo("")
+			get_viewport().set_input_as_handled()
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			var hit := _towers.pick(_rig.camera, event.position)
 			if hit.kind != "":
@@ -1108,6 +1205,10 @@ func _run_test_flags() -> void:
 		if _args.has("carry"):
 			get_tree().create_timer(float(_args.get("carry-at", "3"))).timeout.connect(func() -> void:
 				GameState.request("grab", [str(_args["carry"])]))
+		if _args.has("holo"):
+			get_tree().create_timer(float(_args.get("holo-at", "29"))).timeout.connect(func() -> void:
+				set_build_mode(true)
+				_set_holo(str(_args["holo"])))
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}
@@ -1240,4 +1341,4 @@ func _save_shot(path: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	var en := get_node_or_null("Enemies")
-	print("SHOT saved ", path, " step=", GameState.s.get("memory", {}).get("step", ""), " line=", GameState.s.get("memory", {}).get("line", 0), " mouse_mode=", Input.mouse_mode, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)
+	print("SHOT saved ", path, " hud=", _store_ui.combat.visible, " ", _store_ui.combat.size, " ", _store_ui.combat.player, " step=", GameState.s.get("memory", {}).get("step", ""), " line=", GameState.s.get("memory", {}).get("line", 0), " mouse_mode=", Input.mouse_mode, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)

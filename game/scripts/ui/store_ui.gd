@@ -20,6 +20,7 @@ var _skip: Button
 var _mode: Button
 var _mode_hint: Label
 var _hp_label: Label
+var combat: CombatHud
 var _center: Label
 var _top: Label
 var _prompt: Label
@@ -86,7 +87,7 @@ func _ready() -> void:
 	add_child(_skip)
 	_mode = UiKit.button("", GOLD, "lg")
 	_mode.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_mode.position = Vector2(-150, -150)
+	_mode.position = Vector2(-150, -176)
 	_mode.custom_minimum_size = Vector2(300, 0)
 	_mode.focus_mode = Control.FOCUS_NONE
 	_mode.visible = false
@@ -94,13 +95,16 @@ func _ready() -> void:
 	add_child(_mode)
 	_mode_hint = _label("", 18, CREAM)
 	_mode_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_mode_hint.position = Vector2(-300, -186)
+	_mode_hint.position = Vector2(-300, -226)
 	_mode_hint.custom_minimum_size = Vector2(600, 0)
 	_mode_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mode_hint.visible = false
 	add_child(_mode_hint)
 	_night_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_night_hud)
+	combat = CombatHud.new()
+	combat.visible = false
+	add_child(combat)
 	_hp_label = _label("", 24, GREEN)
 	_hp_label.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_hp_label.position = Vector2(24, -140)
@@ -124,7 +128,9 @@ func _process(_d: float) -> void:
 	_night_hud.visible = night or exped
 	if exped:
 		_night_hud.text = "EXPEDITION   Found ₱%d   [F] chests, lots for sale   HOME portal = next day" % int(GameState.s.expedition.coins)
-	_hp_label.visible = night and is_instance_valid(player)
+	_hp_label.visible = false  # replaced by the graphic CombatHud
+	combat.visible = night and is_instance_valid(player)
+	combat.player = player if is_instance_valid(player) else null
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
 	_prompt.visible = not night
 	_center.text = ""
@@ -210,7 +216,7 @@ func _refresh() -> void:
 	if s.phase in ["day", "summary"]:
 		_goal.position.y = 76 if carrying != "" else 48
 	else:
-		_goal.position.y = get_viewport().get_visible_rect().size.y - 168  # above the HP / gun lines
+		_goal.position.y = get_viewport().get_visible_rect().size.y - 214  # above the vitals panel
 	_goal.visible = s.phase != "memory"
 	var c := StoreRules.front(s)
 	_order.visible = s.phase == "day" and not c.is_empty()
@@ -499,8 +505,9 @@ func _open_payment(c: Dictionary) -> void:
 
 ## Night mode switch: build mode (pointer, click glowing pads) or fight mode (crosshair, shoot).
 func show_mode(build: bool, night: bool) -> void:
+	combat.build = build
 	_mode.visible = night
-	_mode_hint.visible = night and build
+	_mode_hint.visible = false  # the hotbar shows the build hint
 	if build:
 		_mode.text = "Fight mode  [B]"
 		UiKit.paint(_mode, Color("ff8a8a"), 20)
