@@ -121,6 +121,7 @@ func _ready() -> void:
 	add_child(_store)
 	_store_ui = StoreUI.new()
 	add_child(_store_ui)
+	_store_ui.mode_pressed.connect(func() -> void: set_build_mode(not _build_mode))
 	_store_ui.modal_changed.connect(func(open: bool) -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(open)
@@ -567,6 +568,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		return
 	if name == "memory_end":
 		_set_memory(false)
+	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
+		set_build_mode(false)
 	if name == "mem_pen_hit":
 		Snd.play(self, "coin", null, -8.0)
 	elif name == "mem_fall":
@@ -583,6 +586,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		set_build_mode(false)
 	if name == "night_start":
 		_set_night(true)
+		# Nights open in build mode (pointer + buttons); the first wave switches to fight mode (crosshair).
+		(func() -> void: set_build_mode(true)).call_deferred()
 		if _args.has("spawn") and multiplayer.is_server():
 			for i in 3:
 				get_tree().create_timer(1.0 + i * 0.6).timeout.connect(_night._spawn.bind(str(_args["spawn"]), "east"))
@@ -720,6 +725,7 @@ func set_build_mode(on: bool) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
 	if not _build_mode:
 		_towers.select(-1)
+	_store_ui.show_mode(_build_mode, GameState.s.phase == "night")
 
 
 func _input(event: InputEvent) -> void:

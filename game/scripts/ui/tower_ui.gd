@@ -34,7 +34,7 @@ func _ready() -> void:
 
 
 func set_build_mode(on: bool) -> void:
-	_banner.visible = on
+	_banner.visible = false  # the store HUD shows the build-mode hint and the mode button now
 
 
 func show_for(kind: String, pad: int) -> void:

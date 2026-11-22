@@ -4,6 +4,7 @@ extends CanvasLayer
 ## e-wallet phone, utang listahan, toasts, the end-of-day summary with wholesale buying, and the night screen.
 
 signal modal_changed(open: bool)
+signal mode_pressed
 
 const CREAM := Color("fff4d6")
 const PLUM := Color("2b1d2e")
@@ -16,6 +17,8 @@ var my_id := 1
 var player: Player
 var _night_hud: Label
 var _skip: Button
+var _mode: Button
+var _mode_hint: Label
 var _hp_label: Label
 var _center: Label
 var _top: Label
@@ -81,6 +84,21 @@ func _ready() -> void:
 	_skip.focus_mode = Control.FOCUS_NONE
 	_skip.pressed.connect(func() -> void: GameState.request("skip_prep"))
 	add_child(_skip)
+	_mode = UiKit.button("", GOLD, "lg")
+	_mode.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_mode.position = Vector2(-150, -150)
+	_mode.custom_minimum_size = Vector2(300, 0)
+	_mode.focus_mode = Control.FOCUS_NONE
+	_mode.visible = false
+	_mode.pressed.connect(func() -> void: mode_pressed.emit())
+	add_child(_mode)
+	_mode_hint = _label("", 18, CREAM)
+	_mode_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_mode_hint.position = Vector2(-300, -186)
+	_mode_hint.custom_minimum_size = Vector2(600, 0)
+	_mode_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_mode_hint.visible = false
+	add_child(_mode_hint)
 	_night_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_night_hud)
 	_hp_label = _label("", 24, GREEN)
@@ -477,6 +495,19 @@ func _open_payment(c: Dictionary) -> void:
 		"utang": _modal = _utang_panel(c)
 	add_child(_modal)
 	modal_changed.emit(true)
+
+
+## Night mode switch: build mode (pointer, click glowing pads) or fight mode (crosshair, shoot).
+func show_mode(build: bool, night: bool) -> void:
+	_mode.visible = night
+	_mode_hint.visible = night and build
+	if build:
+		_mode.text = "Fight mode  [B]"
+		UiKit.paint(_mode, Color("ff8a8a"), 20)
+		_mode_hint.text = "BUILD MODE: click a glowing pad to place a tower, click a tower to upgrade it"
+	else:
+		_mode.text = "Build mode  [B]"
+		UiKit.paint(_mode, GOLD, 20)
 
 
 func has_modal() -> bool:
