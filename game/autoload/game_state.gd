@@ -87,6 +87,9 @@ func _process(delta: float) -> void:
 		return
 	if s.phase == "memory":
 		_memory_tick(delta)
+	for e in StaffRules.tick(s, delta * speed, _rng):
+		_emit(e, {})
+		_dirty = true
 	for e in StoreRules.tick(s, delta * speed, _rng):
 		_emit(e, {})
 		_dirty = true
@@ -144,6 +147,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
 		"pet":
 			r = {"result": PetRules.pet(s, args[0]), "pid": args[0]}
+		"hire":
+			r = {"result": StaffRules.hire(s, args[0]), "who": args[0]}
 		"tier_up":
 			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name}
 		"gun_buy":

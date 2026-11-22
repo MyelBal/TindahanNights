@@ -299,7 +299,9 @@ static func net_today(s: Dictionary) -> int:
 static func next_day(s: Dictionary) -> void:
 	s.day += 1
 	s.date.d += 1
+	var left := StaffRules.pay_wages(s)
 	start_day(s)
+	s.log.staff_left = left
 
 
 static func _finish_sale(s: Dictionary, c: Dictionary) -> int:

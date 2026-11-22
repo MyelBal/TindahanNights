@@ -749,7 +749,7 @@ func _storebot(delta: float) -> void:
 		return
 	_storebot_t = 0.7 / maxf(1.0, GameState.speed * 0.5)
 	var s := GameState.s
-	if s.phase == "summary" and _args.has("autopay"):
+	if s.phase == "summary" and _args.has("autopay") and not _args.has("hold"):
 		GameState.request("continue")
 		return
 	if s.phase == "dawn" and _args.has("autopay"):

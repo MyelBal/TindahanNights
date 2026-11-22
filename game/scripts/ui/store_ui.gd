@@ -224,6 +224,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("Day %d — The sari-sari store is open!" % data.day, GOLD)
 			for pid in GameState.s.log.get("unlocked", []):
 				toast("New product: %s! A free box from the supplier." % Catalog.info(pid).name, GREEN)
+			for who in GameState.s.log.get("staff_left", []):
+				toast("%s left: you could not pay the wage." % StaffRules.STAFF[who].name, RED)
 			for pid in GameState.s.log.get("pets_new", []):
 				var pinfo: Dictionary = PetRules.PETS[pid]
 				toast("A new friend! %s the %s moved in. %s" % [pinfo.name, String(pinfo.kind).to_lower(), pinfo.perk], ROSE)
@@ -290,6 +292,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Not enough money!", RED)
 				"sell":
 					toast("Sold for ₱%d" % data.refund, GOLD)
+				"hire":
+					if data.result == "ok":
+						toast("%s joined the store!" % StaffRules.STAFF[data.who].name, GREEN)
+					elif data.result == "money":
+						toast("Not enough money!", RED)
 				"tier_up":
 					if data.result == "ok":
 						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))
@@ -591,6 +598,22 @@ func _open_summary() -> void:
 	right.add_child(_money_label)
 	_shop_box = VBoxContainer.new()
 	right.add_child(_shop_box)
+	right.add_child(_label("Staff", 22, GOLD))
+	for who in StaffRules.ORDER:
+		var info: Dictionary = StaffRules.STAFF[who]
+		var hired: bool = s.get("staff", {}).get(who, false)
+		var srow := HBoxContainer.new()
+		srow.add_theme_constant_override("separation", 10)
+		var sl := _label("%s, %s  (₱%d/day)" % [info.name, info.role, info.wage], 16, CREAM if hired else Color("c9bfa8"))
+		sl.custom_minimum_size = Vector2(270, 0)
+		srow.add_child(sl)
+		var hb := _button("Hired" if hired else "Hire ₱%d" % info.hire, Color("cfc4b5") if hired else Color("f2c14e"))
+		hb.disabled = hired
+		hb.custom_minimum_size = Vector2(130, 36)
+		hb.add_theme_font_size_override("font_size", 15)
+		hb.pressed.connect(func() -> void: GameState.request("hire", [who]))
+		srow.add_child(hb)
+		right.add_child(srow)
 	right.add_child(_label("Armory (guns, shared)", 22, GOLD))
 	_armory_box = VBoxContainer.new()
 	right.add_child(_armory_box)
@@ -745,7 +768,10 @@ func _button(text: String, color: Color) -> Button:
 	hv.bg_color = color.lightened(0.15)
 	b.add_theme_stylebox_override("hover", hv)
 	b.add_theme_stylebox_override("pressed", hv)
+	var dis := sb.duplicate()
+	dis.bg_color = color.lerp(Color("6b6470"), 0.6)
+	b.add_theme_stylebox_override("disabled", dis)
 	b.add_theme_color_override("font_color", PLUM)
 	b.add_theme_color_override("font_hover_color", PLUM)
-	b.add_theme_color_override("font_disabled_color", Color(PLUM, 0.6))
+	b.add_theme_color_override("font_disabled_color", Color("2b1d2e", 0.85))
 	return b

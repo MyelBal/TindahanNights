@@ -38,6 +38,7 @@ const DECOR := [
 
 var _pets := {}          # pid -> PetActor
 var _tier_shown := 0
+var _staff := {}         # who -> Node3D
 var _decor: Node3D
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
@@ -325,6 +326,30 @@ func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:
 	_decor.add_child(mi)
 
 
+func _make_staff(who: String) -> Node3D:
+	var root := Node3D.new()
+	var look := CharacterBuilder.random_look(777 if who == "tindera" else 4242)
+	look.shirt = Color("d8352f") if who == "tindera" else Color("3a7bd5")
+	look.skirt = who == "tindera"
+	look.long_hair = who == "tindera"
+	var m := CharacterBuilder.build_look(look)
+	m.scale = Vector3.ONE * 1.2
+	root.add_child(m)
+	var tag := Label3D.new()
+	tag.text = "%s (%s)" % [StaffRules.STAFF[who].name, StaffRules.STAFF[who].role]
+	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	tag.font_size = 22
+	tag.outline_size = 6
+	tag.pixel_size = 0.005
+	tag.position = Vector3(0, 2.5, 0)
+	tag.modulate = Color("ffd166")
+	root.add_child(tag)
+	root.position = Vector3(1.9, 0, -5.4) if who == "tindera" else Vector3(1.2, 0, -9.0)
+	root.rotation.y = 0.0 if who == "tindera" else PI * 0.5
+	add_child(root)
+	return root
+
+
 func pet_love(pid: String) -> void:
 	if _pets.has(pid):
 		(_pets[pid] as PetActor).love()
@@ -362,6 +387,13 @@ func _refresh() -> void:
 				_tray_node.add_child(m)
 				k += 1
 	_sync_customers(s)
+	for who in s.get("staff", {}):
+		var on: bool = s.staff[who]
+		if on and not _staff.has(who):
+			_staff[who] = _make_staff(who)
+		elif not on and _staff.has(who):
+			_staff[who].queue_free()
+			_staff.erase(who)
 	if int(s.get("store_tier", 1)) != _tier_shown:
 		_build_tier_decor(int(s.get("store_tier", 1)))
 	for pid in s.get("pets", {}):
