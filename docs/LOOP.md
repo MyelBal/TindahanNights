@@ -47,6 +47,16 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-22 #2 (work after #1; quick wins first):**
+  - [ ] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
+  - [ ] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
+  - [ ] Sprint (hold Shift? Shift is dash: use hold Ctrl? decide; keep dash on tap) and Space jump with auto-jump over small steps; proper physics.
+  - [ ] Icons across the UI: settings gear, reload, gun, heart, coin, build, skip, map, and so on (drawn in code or OFL/CC0 icons).
+  - [ ] Memory chapter 1 polish: no walking through chairs (widen the classroom aisle); dialogue camera cuts to whoever is speaking (shot/reverse shot, not face to face); a proper pen spin (tilted pen rotating around the fingers); natural idle gestures, blinking, talking animation. Slight realism, on par with the reference look.
+  - [ ] Petting: the first-person arm reaches to the pet's head; only within reach ("Get closer to pet"). Pet your partner too, with dynamic reactions (resting, excited, worried, sad, lovey, happy, clingy, teary eyes), different for him and her.
+  - [ ] Blueprints and materials: unlock towers (and guns, vehicles) with blueprints bought in the shop or found in chests. Rarity: common, rare, epic, legendary, mythical. Further expeditions give better odds.
+  - [ ] Bike unlocked after memory chapter 1 through a bike shop (costs money); both players ride faster. Later vehicles from rarity drops: motorbike, sportbike, sportcar.
+  - [ ] Geography: high and low ground, a lake with water, slopes. Auto-jump over small steps.
 - [ ] **USER REQUEST 2026-11-22 (top priority; work these in order, commit each):**
   - [x] Hits slow creatures by damage share instead of knocking them back (walis sweep keeps knockback). GunRules.hit_slow, tested.
   - [x] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
