@@ -77,8 +77,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Build phase 2:30 (150 s) with an on-screen Skip button (and N). Move or remove the fences near the store so players can circle it freely.
   - [x] Tindera: walks to shelves and the window and fills orders herself (no instant sale). Never sells the order the player is picking (tray not empty or a player is at the counter).
   - [x] Bodega: shelf racks with a custom-printed box per product (label art). First-person arms reach and lift the box; the box shows carried at the bottom of the view with the arms; it vanishes when the shelf is restocked.
-  - [ ] Lock-on and aim mode (toggle: Ctrl): locks the creature nearest the cursor, the character takes an aiming pose, the camera zooms over the shoulder and follows the target. Tab or a new cursor direction switches target.
-  - [ ] Gun models per gun (pistol, SMG, shotgun, rifle) in the hands; bullets leave from the muzzle.
+  - [x] Lock-on and aim mode (toggle: Ctrl): locks the creature nearest the cursor, the character takes an aiming pose, the camera zooms over the shoulder and follows the target. Tab or a new cursor direction switches target.
+  - [x] Gun models per gun (pistol, SMG, shotgun, rifle) in the hands; bullets leave from the muzzle.
   - [x] Towers turn to face and follow their current target all the time (not only when firing); per-level skins stay on brand.
   - [ ] Bigger home map with hidden edges; only render what is near or visible (visibility ranges, culling) so it stays smooth.
 - [x] **T1. Real tower defense.** Done 2026-11-22 (follow-ups in T1b).
@@ -226,6 +226,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: gun models per gun (CharacterBuilder.gun_mesh: pistol, SMG with long mag, wooden twin-barrel shotgun, scoped rifle), bullets leave the muzzle; lock-on with Ctrl (nearest to cursor within 22 m, Tab next), two-handed aim stance, camera zooms and frames the target, red brackets with the creature's name. New flag `--lock-at=S`.
 - 2026-11-22: petting: arm strokes the pet's head, only within 1.7 m ("Get closer"); pat your partner (ReactionRules: happy, excited, lovey, clingy, worried, teary, resting; lines differ for him and her; reaction pose + bubble synced to both). Fixed-size name tags. New flag `--pat-at=S`.
 - 2026-11-22: tower plinth design (stone rim, line-colored trim ring glowing from level 2, rune plate, gold level studs) on every tower; towers track their target continuously on every peer (cosmetic). Harder default balance.
 - 2026-11-22 (user): music was nearly silent (generated peaks ~0.15 at -15 dB): loops now normalized to 0.8 peak, played at -7 dB, crossfaded over two players. Cash register uses drawn PH coins and bills (Peso: 1, 5 scalloped, 10, 20 two-tone, 50 red, 100 violet, 200 green, 500 yellow, 1000 blue) incl. what the customer paid with; ₱500 added to change. Order card shows only after the customer reaches the window and greets (StoreInterior.front_ready, 1.6 s). Creature attack animation (wind-up, lunge, slam, claw arc, hit recoil).

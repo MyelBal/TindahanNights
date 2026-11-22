@@ -204,6 +204,8 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_lane_arrows()
+	if is_instance_valid(_me) and _rig:
+		_rig.focus = _me.lock_target if is_instance_valid(_me.lock_target) else null
 	_update_holo()
 	if _in_game and not is_instance_valid(_me):
 		_me = _players.get_node_or_null(str(Net.my_id())) as Player
@@ -841,6 +843,12 @@ func _input(event: InputEvent) -> void:
 		elif _build_mode and event.keycode >= KEY_1 and event.keycode <= KEY_4:
 			_hotbar_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_CTRL and not _build_mode and not _fps_on and is_instance_valid(_me):
+			_me.toggle_lock()
+		elif event.keycode == KEY_TAB and is_instance_valid(_me) and _me.lock_target != null:
+			_me.lock_target = null
+			_me.toggle_lock()
+			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")
 		elif event.keycode == KEY_M:
@@ -1201,6 +1209,12 @@ func _parse_args() -> void:
 
 
 func _run_test_flags() -> void:
+	if _args.has("lock-at"):
+		get_tree().create_timer(float(_args["lock-at"])).timeout.connect(func() -> void:
+			if is_instance_valid(_me):
+				var en := get_node_or_null("Enemies")
+				if en and en.get_child_count() > 0:
+					_me.lock_target = en.get_child(0))
 	if _args.has("pat-at"):
 		get_tree().create_timer(float(_args["pat-at"])).timeout.connect(func() -> void:
 			for p2 in _players.get_children():

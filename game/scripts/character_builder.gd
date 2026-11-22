@@ -252,3 +252,42 @@ static func register_model() -> Node3D:
 	_mesh(root, m)
 	root.scale = Vector3.ONE * 0.6
 	return root
+
+
+## A distinct voxel gun per type, built along -Y like the arm (barrel tip at the lowest y).
+## Returns [mesher, muzzle_y] (muzzle_y in voxels).
+static func gun_mesh(gun: String, l: Dictionary) -> Array:
+	var m := VoxelMesher.new()
+	var body: Color = l.gun
+	var dark := Color(body).darkened(0.35)
+	var acc: Color = l.accent
+	var tip := -7
+	match gun:
+		"smg":
+			_fill(m, Vector3i(-1, -8, -1), Vector3i(1, 0, 1), body)          # body
+			_fill(m, Vector3i(0, -11, 0), Vector3i(0, -9, 0), dark)          # short barrel
+			_fill(m, Vector3i(-1, -4, 2), Vector3i(0, -2, 5), dark)          # long magazine
+			_fill(m, Vector3i(-1, 0, 2), Vector3i(1, 1, 3), dark)            # grip
+			_fill(m, Vector3i(-1, -8, -2), Vector3i(1, -8, -2), acc)          # stripe
+			tip = -12
+		"shotgun":
+			_fill(m, Vector3i(-1, -14, -1), Vector3i(1, 0, 0), Color("6b4a2f"))  # wooden body
+			_fill(m, Vector3i(-1, -15, -1), Vector3i(1, -2, -1), dark)         # twin barrels
+			_fill(m, Vector3i(-1, -8, 1), Vector3i(1, -5, 1), Color("8a5a32"))  # pump
+			_fill(m, Vector3i(-1, 0, 1), Vector3i(1, 3, 2), Color("6b4a2f"))    # stock
+			tip = -16
+		"rifle":
+			_fill(m, Vector3i(-1, -10, -1), Vector3i(1, 0, 1), body)
+			_fill(m, Vector3i(0, -18, 0), Vector3i(0, -11, 0), dark)          # long barrel
+			_fill(m, Vector3i(-1, -7, -3), Vector3i(1, -3, -2), Color("20242c")) # scope
+			m.add(Vector3i(0, -7, -3), acc)
+			_fill(m, Vector3i(-1, 0, 1), Vector3i(1, 4, 2), dark)             # stock
+			tip = -19
+		_:
+			_fill(m, Vector3i(-1, -6, -1), Vector3i(1, 0, 1), body)
+			_fill(m, Vector3i(-1, -1, 2), Vector3i(1, 0, 3), dark)
+			m.add(Vector3i(0, -3, -2), acc)
+	_fill(m, Vector3i(-1, tip, -1), Vector3i(1, tip, 1), acc)   # glowing muzzle ring
+	if l.bow:
+		m.add(Vector3i(2, -3, 0), acc)
+	return [m, tip]

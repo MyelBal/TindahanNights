@@ -57,6 +57,11 @@ var build_mode := false
 var fps_cam: Camera3D
 var fp_arms: FPArms
 var hover_point := Vector3.INF
+var _gun_shown := ""
+var _muzzle: Node3D
+## Lock-on (Ctrl): the creature the aim and camera follow.
+var lock_target: Node3D
+var aiming := false
 var _pat_target: StaticBody3D
 var _react: Label3D
 var _react_t := 0.0
@@ -486,7 +491,7 @@ func _local_control(delta: float) -> void:
 		else:
 			ammo -= 1
 			_cooldown = 1.0 / float(st.rate)
-			var origin := global_position + Vector3(0, 1.0, 0) + _aim * 0.7
+			var origin := muzzle_point()
 			var world := get_tree().current_scene
 			world.request_shoot.rpc_id(1, origin, _aim, gun)
 
@@ -518,8 +523,69 @@ func _rebuild_model() -> void:
 	_model = CharacterBuilder.build(look_id if look_id != "" else "him")
 	_model.scale = Vector3.ONE * MODEL_SCALE
 	add_child(_model)
+	_gun_shown = ""
+	_refresh_gun()
 	_model.visible = not (fps and is_multiplayer_authority())
 	_model.rotation.y = aim_yaw
+
+
+## Swap the gun mesh in the hand to the equipped gun (every peer: `gun` is synced).
+func _refresh_gun() -> void:
+	if _model == null or gun == _gun_shown:
+		return
+	var holder := _model.get_node_or_null("Torso/ArmR/Gun") as Node3D
+	if holder == null:
+		return
+	_gun_shown = gun
+	for c in holder.get_children():
+		c.queue_free()
+	var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
+	var r := CharacterBuilder.gun_mesh(gun, lk)
+	for mesh in (r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		holder.add_child(mi)
+	_muzzle = Node3D.new()
+	_muzzle.position = Vector3(0, float(r[1]) * CharacterBuilder.V, 0)
+	holder.add_child(_muzzle)
+
+
+## Where bullets leave: the gun's muzzle (falls back to chest height in front of the player).
+func muzzle_point() -> Vector3:
+	if is_instance_valid(_muzzle) and _muzzle.is_inside_tree() and _model.visible:
+		var p := _muzzle.global_position
+		if p.distance_to(global_position) < 2.5:
+			return p
+	return global_position + Vector3(0, 1.0, 0) + _aim * 0.7
+
+
+## Ctrl: lock onto the creature nearest the cursor (within 28 m), or let go.
+func toggle_lock() -> void:
+	if is_instance_valid(lock_target):
+		lock_target = null
+		return
+	var cam := get_viewport().get_camera_3d()
+	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+	if cam == null or enemies == null:
+		return
+	var mp := get_viewport().get_mouse_position()
+	var best: Node3D = null
+	var bd := 260.0
+	for e: Node3D in enemies.get_children():
+		if not e.visible or e.global_position.distance_to(global_position) > 22.0 or cam.is_position_behind(e.global_position):
+			continue
+		var d := cam.unproject_position(e.global_position + Vector3(0, 1.0, 0)).distance_to(mp)
+		if d < bd:
+			bd = d
+			best = e
+	lock_target = best
+	if best:
+		Snd.play(self, "click", null, -4.0)
+
+
+func _lock_valid() -> bool:
+	return is_instance_valid(lock_target) and lock_target.visible and lock_target.get("health") != null \
+		and not lock_target.health.is_dead() and lock_target.global_position.distance_to(global_position) < 32.0
 
 
 func _set_flash(v: float) -> void:
@@ -556,6 +622,14 @@ func _animate(delta: float) -> void:
 	arm_l.rotation.z = -0.08
 	var arm_r := torso.get_node("ArmR") as Node3D
 	arm_r.rotation.x = (-PI * 0.5 - 0.35 * _recoil) if not store_hours else (s * 0.55 * _walk)
+	_refresh_gun()
+	aiming = is_instance_valid(lock_target)
+	if aiming and not store_hours:
+		# Two-handed aiming stance: left hand supports the gun, slight crouch.
+		arm_l.rotation.x = -PI * 0.5 - 0.1
+		arm_l.rotation.z = 0.45
+		torso.rotation.x = 0.12 - 0.06 * _recoil
+		_model.position.y = -0.04
 	arm_r.position.z = -0.06 * _recoil
 	var head := torso.get_node("Head") as Node3D
 	head.rotation.z = -s * 0.05 * _walk
@@ -576,6 +650,11 @@ func _update_aim() -> void:
 		if target:
 			_aim = PlayerMotion.aim_direction(global_position, target.global_position, _aim)
 		return
+	if _lock_valid():
+		_aim = PlayerMotion.aim_direction(global_position, lock_target.global_position, _aim)
+		return
+	elif lock_target != null:
+		lock_target = null
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:
 		var w := _rig().to_world(stick)

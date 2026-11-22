@@ -22,6 +22,9 @@ var _pitch_goal := 52.0
 var _dist_goal := 23.0
 var _dragging := false
 var _shake := 0.0
+## Set by the world while the local player is locked on: zoom in and frame the target.
+var focus: Node3D
+var _zoom_k := 0.0
 
 
 func _ready() -> void:
@@ -84,8 +87,12 @@ func _process(delta: float) -> void:
 		var k := 1.0 - exp(-10.0 * delta)
 		yaw = lerpf(yaw, _yaw_goal, k)
 		pitch = lerpf(pitch, _pitch_goal, k)
-		distance = lerpf(distance, _dist_goal, k)
+		var aim_on := is_instance_valid(focus)
+		_zoom_k = move_toward(_zoom_k, 1.0 if aim_on else 0.0, delta * 3.0)
+		distance = lerpf(distance, lerpf(_dist_goal, maxf(DIST_MIN * 0.75, _dist_goal * 0.55), _zoom_k), k)
 		var goal := target.get_global_transform_interpolated().origin
+		if aim_on:
+			goal = goal.lerp(focus.global_position, 0.18 * _zoom_k)
 		global_position = global_position.lerp(goal, 1.0 - exp(-FOLLOW_SPEED * delta))
 	else:
 		yaw += delta * 3.0

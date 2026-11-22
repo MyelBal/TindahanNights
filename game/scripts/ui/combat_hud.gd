@@ -111,6 +111,7 @@ func _draw() -> void:
 	if not is_instance_valid(player):
 		return
 	_draw_stragglers()
+	_draw_lock()
 	_draw_floats()
 	var f := get_theme_default_font()
 	var x := 24.0
@@ -206,6 +207,31 @@ func _draw_stragglers() -> void:
 		draw_colored_polygon(PackedVector2Array([tip, at - dir * 10.0 + side, at - dir * 4.0, at - dir * 10.0 - side]), Color(RED, pulse))
 		var dist := int(e.global_position.distance_to(me.global_position))
 		draw_string(f, at - dir * 30.0 - Vector2(20, -6), "%dm" % dist, HORIZONTAL_ALIGNMENT_CENTER, 40, 14, CREAM)
+
+
+## Lock-on brackets around the locked creature, with its name.
+func _draw_lock() -> void:
+	var t = player.get("lock_target")
+	var cam := get_viewport().get_camera_3d()
+	if t == null or not is_instance_valid(t) or cam == null:
+		draw_string(get_theme_default_font(), Vector2(size.x - 520, size.y - 30), "[Ctrl] lock on   [Tab] next target", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(CREAM, 0.6))
+		return
+	var p: Vector3 = (t as Node3D).global_position + Vector3(0, 1.1, 0)
+	if cam.is_position_behind(p):
+		return
+	var c := cam.unproject_position(p)
+	var r := 34.0 + sin(Time.get_ticks_msec() * 0.01) * 3.0
+	var col := Color("ff5c5c")
+	for sx in [-1, 1]:
+		for sy in [-1, 1]:
+			var corner := c + Vector2(sx * r, sy * r)
+			draw_line(corner, corner - Vector2(sx * 12, 0), col, 3.0)
+			draw_line(corner, corner - Vector2(0, sy * 12), col, 3.0)
+	draw_circle(c, 3.0, col)
+	var nm := FolkloreModels.display_name(str(t.get("type")))
+	draw_string_outline(get_theme_default_font(), c + Vector2(-80, -r - 10), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 15, 5, Ornate.INK)
+	draw_string(get_theme_default_font(), c + Vector2(-80, -r - 10), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 15, CREAM)
+	draw_string(get_theme_default_font(), Vector2(size.x - 520, size.y - 30), "LOCKED  [Ctrl] release   [Tab] next target", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
 
 
 func _key_badge(center_top: Vector2, key: String) -> void:
