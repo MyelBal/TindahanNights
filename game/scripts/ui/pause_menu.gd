@@ -119,6 +119,12 @@ func _settings_page() -> void:
 		if w and w.has_method("set_quality"):
 			w.set_quality(on))
 	_page.add_child(q)
+	var mm := CheckButton.new()
+	mm.text = "Minimap turns with you"
+	mm.button_pressed = game.minimap_rotate
+	mm.add_theme_font_size_override("font_size", 18)
+	mm.toggled.connect(func(on: bool) -> void: game.minimap_rotate = on)
+	_page.add_child(mm)
 	var fs := CheckButton.new()
 	fs.text = "Fullscreen"
 	fs.button_pressed = DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN

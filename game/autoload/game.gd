@@ -44,6 +44,10 @@ var sfx_volume := 0.9:
 		sfx_volume = v
 		_bus_volume("SFX", v)
 		_save("audio", "sfx", v)
+var minimap_rotate := false:
+	set(v):
+		minimap_rotate = v
+		_save("video", "minimap_rotate", v)
 var mouse_sens := 1.0:
 	set(v):
 		mouse_sens = v
@@ -97,6 +101,7 @@ func _ready() -> void:
 		mouse_sens = cfg.get_value("input", "mouse_sens", 1.0)
 		high_quality = cfg.get_value("video", "high_quality", true)
 		tutorial_seen = cfg.get_value("player", "tutorial_seen", false)
+		minimap_rotate = cfg.get_value("video", "minimap_rotate", false)
 		if cfg.get_value("video", "fullscreen", false):
 			fullscreen = true
 	for action in KEYS:

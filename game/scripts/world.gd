@@ -1101,6 +1101,8 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
+		if _args.has("map-rotate"):
+			set_meta("map_rotate", true)  # test only: never saved to the player's settings
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}

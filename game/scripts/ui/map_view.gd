@@ -1,6 +1,7 @@
 class_name MapView
 extends Control
-## Map drawn from live game data. "mini": circular, north-up, centered on you, bottom-right corner.
+## Map drawn from live game data. "mini": circular, centered on you, bottom-right corner; north-up, or
+## (Settings: "Minimap turns with you") rotated so the way you are looking is always up.
 ## "full": the whole barangay with a legend. Click the minimap to open the full map.
 ## Marks: store (gold), lanes (brown), tower pads (grey) and towers (by type), enemies (red),
 ## players (arrows: you = cream, partner = pink).
@@ -22,6 +23,7 @@ var mode := "mini"
 var world: Node
 var radius_px := 104.0
 var meters := 15.0  # minimap shows this many meters from center to edge
+var _turn := 0.0    # screen rotation applied to world offsets (0 = north up)
 
 
 func _ready() -> void:
@@ -52,7 +54,19 @@ func _me() -> Node3D:
 
 ## World XZ -> screen point.
 func _to_px(p: Vector3, origin: Vector3, scale: float) -> Vector2:
-	return _center() + Vector2(p.x - origin.x, p.z - origin.z) * scale
+	return _center() + (Vector2(p.x - origin.x, p.z - origin.z) * scale).rotated(_turn)
+
+
+## Rotation that puts the camera's forward direction at the top of the minimap.
+func _heading_turn() -> float:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return 0.0
+	var f := -cam.global_transform.basis.z
+	var fwd := Vector2(f.x, f.z)
+	if fwd.length() < 0.01:
+		return 0.0
+	return Vector2(0, -1).angle() - fwd.angle()
 
 
 func _draw() -> void:
@@ -61,10 +75,13 @@ func _draw() -> void:
 	var mini := mode == "mini"
 	var origin := Vector3.ZERO
 	var scale := 0.0
+	_turn = 0.0
 	if mini:
 		var me := _me()
 		if me:
 			origin = me.global_position
+		if bool(get_tree().root.get_node("Game").get("minimap_rotate")) or world.get_meta("map_rotate", false):
+			_turn = _heading_turn()
 		scale = radius_px / meters
 		draw_circle(_center(), radius_px + 6.0, Color(PLUM, 0.9))
 		draw_circle(_center(), radius_px, Color("1f2b1f", 0.92))
@@ -135,7 +152,7 @@ func _draw() -> void:
 			if not inside.call(pt):
 				continue
 			var yaw: float = p.get("aim_yaw") if p.get("aim_yaw") != null else 0.0
-			var dir := Vector2(sin(yaw), cos(yaw))
+			var dir := Vector2(sin(yaw), cos(yaw)).rotated(_turn)
 			var c := CREAM if p.name == str(multiplayer.get_unique_id()) else ROSE
 			var tip := pt + dir * 9.0
 			var left := pt + dir.rotated(2.5) * 6.0
@@ -143,7 +160,9 @@ func _draw() -> void:
 			draw_colored_polygon(PackedVector2Array([tip, left, pt - dir * 2.0, right]), c)
 	if mini:
 		draw_arc(_center(), radius_px, 0, TAU, 64, GOLD, 3.0)
-		draw_string(get_theme_default_font(), _center() + Vector2(-5, -radius_px + 16), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+		var npos := _center() + Vector2(0, -1).rotated(_turn) * (radius_px - 12.0)
+		draw_circle(npos, 9.0, PLUM)
+		draw_string(get_theme_default_font(), npos + Vector2(-5, 5), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 	else:
 		_legend()
 
@@ -154,12 +173,16 @@ func _clip(p: Vector2, lim: float) -> Vector2:
 
 
 func _rect(r: Rect2, origin: Vector3, scale: float, c: Color, mini: bool, lim: float) -> void:
-	var a := _to_px(Vector3(r.position.x, 0, r.position.y), origin, scale)
-	var b := _to_px(Vector3(r.end.x, 0, r.end.y), origin, scale)
-	var rect := Rect2(a, b - a)
-	if mini and rect.get_center().distance_to(_center()) > lim:
+	var pts := PackedVector2Array([
+		_to_px(Vector3(r.position.x, 0, r.position.y), origin, scale),
+		_to_px(Vector3(r.end.x, 0, r.position.y), origin, scale),
+		_to_px(Vector3(r.end.x, 0, r.end.y), origin, scale),
+		_to_px(Vector3(r.position.x, 0, r.end.y), origin, scale),
+	])
+	var mid := (pts[0] + pts[2]) * 0.5
+	if mini and mid.distance_to(_center()) > lim:
 		return
-	draw_rect(rect, c)
+	draw_colored_polygon(pts, c)
 
 
 func _legend() -> void:
