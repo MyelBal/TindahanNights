@@ -142,14 +142,12 @@ func test_tick_runs_night_and_emits_signals() -> void:
 	var total: int = d.queue.size()
 	assert_true(d.running)
 	assert_eq(d.tick(0.5).size(), 0, "nothing before first delay")
-	for i in 2000:
+	for i in 3000:
 		d.tick(0.1)
+		if d.alive > 0 and d.overtime > 1.0:
+			d.enemy_died()  # players clear each wave a moment after it is fully out
 	assert_eq(spawns.size(), total)
 	assert_eq(waves_seen, [1, 2, 3])
-	assert_eq(d.alive, total)
-	assert_eq(cleared.size(), 0, "not cleared while enemies alive")
-	for i in total:
-		d.enemy_died()
 	assert_eq(cleared, [1])
 	assert_true(not d.running)
 	d.free()
@@ -200,4 +198,28 @@ func test_hp_multiplier_only_after_authored_nights() -> void:
 	var d := _make()
 	var q: Array = d.build_spawn_queue(4, 2, 1)
 	assert_true(q.size() > 0)
+	d.free()
+
+
+
+func test_next_wave_waits_and_overtime_fines() -> void:
+	var d := _make()
+	var waves_seen: Array = []
+	var fines: Array = []
+	d.wave_started.connect(func(n): waves_seen.append(n))
+	d.overtime_fine.connect(func(a): fines.append(a))
+	d.start_night(1, 2, 3)
+	for i in 600:
+		d.tick(0.1)  # nobody kills anything for 60 s
+	assert_eq(waves_seen, [1], "wave 2 waits for wave 1 to be cleared")
+	assert_true(d.overtime > 20.0)
+	assert_eq(fines.size(), WaveDirector.fines_after(d.overtime))
+	assert_eq(WaveDirector.fines_after(10.0), 0)
+	assert_eq(WaveDirector.fines_after(30.0), 1)
+	assert_eq(WaveDirector.fines_after(46.0), 2)
+	while d.alive > 0:
+		d.enemy_died()
+	for i in 200:
+		d.tick(0.1)
+	assert_true(waves_seen.has(2), "cleared: the next wave comes")
 	d.free()

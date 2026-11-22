@@ -1,5 +1,6 @@
 class_name StoreUI
 extends CanvasLayer
+const WaveDirector := preload("res://scripts/wave_director.gd")
 ## Everything the player reads during the store day: top bar, look prompt, order card, cash register,
 ## e-wallet phone, utang listahan, toasts, the end-of-day summary with wholesale buying, and the night screen.
 
@@ -250,7 +251,7 @@ func _refresh() -> void:
 		_close_modal()
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
-		var hearts := int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX))
+		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
 		_night_hud.text = "Night %d   Wave %d/%d   Store %s %d   Defeated %d   +₱%d" % [s.day, n.wave, n.waves,
 			"♥".repeat(hearts) + "♡".repeat(10 - hearts), s.store_hp, n.kills, n.bounty]
 		var boss_line := ""
@@ -264,6 +265,10 @@ func _refresh() -> void:
 					boss_line = "\n%s   %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(30 - segs)]
 					break
 		_night_hud.text += boss_line
+		var ot := int(n.get("overtime", 0))
+		if ot >= 5:
+			var left := WaveDirector.OVERTIME_GRACE - ot
+			_night_hud.text += ("\nOVERTIME  Clear the last creatures!  Fine in %ds" % int(left)) if left > 0 else ("\nOVERTIME  -₱%d every %ds until they are cleared" % [WaveDirector.OVERTIME_FINE, int(WaveDirector.OVERTIME_EVERY)])
 		if int(n.get("prep", 0)) > 0:
 			_night_hud.text += "\nBUILD PHASE  %d:%02d   [B] build towers   [N] start now\n%s" % [int(n.prep) / 60, int(n.prep) % 60, n.get("preview", "")]
 		_skip.visible = int(n.get("prep", 0)) > 0
@@ -306,6 +311,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"kill":
 			if int(data.by) == my_id:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
+		"overtime_fine":
+			toast("Overtime fine: -₱%d" % int(data.amount), RED)
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
 		"chapter_done":

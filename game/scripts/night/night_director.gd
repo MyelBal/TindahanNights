@@ -52,6 +52,11 @@ func start(night: int, players: int) -> void:
 		var horde: bool = w - 1 < wl.size() and bool(wl[w - 1].get("horde", false))
 		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves, "horde": horde}))
 	_waves.night_cleared.connect(func(_n: int) -> void: _finish())
+	_waves.overtime_fine.connect(func(amount: int) -> void:
+		var paid := mini(amount, int(GameState.s.money))
+		GameState.s.money = int(GameState.s.money) - paid
+		GameState.s.night.fines = int(GameState.s.night.get("fines", 0)) + paid
+		GameState.host_event("overtime_fine", {"amount": paid}))
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
 	var counts := {}
 	var lanes := {}
@@ -78,7 +83,16 @@ var _guard_t := 0.0
 var _hp_mult := 1.0
 
 
+var _ot_sent := -1
+
+
 func _process(delta: float) -> void:
+	if _waves and _running:
+		var ot := int(_waves.overtime)
+		if ot != _ot_sent:
+			_ot_sent = ot
+			GameState.s.night.overtime = ot
+			GameState.touch()
 	if _running and _prep <= 0.0:
 		_guard_t -= delta
 		var slow := PetRules.guard_slow(GameState.s)

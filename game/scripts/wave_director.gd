@@ -19,6 +19,12 @@ const FIRST_DELAY_SEC := 3.0
 const WAVE_GAP_SEC := 10.0
 ## Spawn times are jittered by +/- this fraction of interval_sec (deterministic per seed).
 const JITTER := 0.2
+## A new wave never starts while creatures of the last one are alive. Once a wave's spawns are done and
+## creatures linger, the night is in OVERTIME: after OVERTIME_GRACE seconds a fine is charged every
+## OVERTIME_EVERY seconds until they are cleared.
+const OVERTIME_GRACE := 30.0
+const OVERTIME_EVERY := 15.0
+const OVERTIME_FINE := 20
 ## Player-count factors. 2 or more players use the base counts from the JSON.
 const SOLO_FACTOR := 0.7
 
@@ -183,12 +189,33 @@ func stop() -> void:
 	queue.clear()
 
 
+## Seconds the night has been held up by lingering creatures (0 when not held).
+var overtime := 0.0
+signal overtime_fine(amount: int)
+
+
+## Fines charged after `t` seconds of overtime.
+static func fines_after(t: float) -> int:
+	if t < OVERTIME_GRACE:
+		return 0
+	return 1 + int((t - OVERTIME_GRACE) / OVERTIME_EVERY)
+
+
 ## Advance the night clock. Emits wave_started / spawn_requested for each due entry
 ## and returns those entries. Emits night_cleared when nothing is left.
 func tick(delta: float) -> Array[Dictionary]:
 	var due: Array[Dictionary] = []
 	if not running:
 		return due
+	# Hold the clock while the current wave is fully spawned but not cleared.
+	var wave_done := queue.is_empty() or int(queue[0]["wave"]) != current_wave
+	if wave_done and alive > 0 and current_wave > 0:
+		var before := fines_after(overtime)
+		overtime += delta
+		for i in fines_after(overtime) - before:
+			overtime_fine.emit(OVERTIME_FINE)
+		return due
+	overtime = 0.0
 	elapsed += delta
 	while not queue.is_empty() and float(queue[0]["delay"]) <= elapsed:
 		var e: Dictionary = queue.pop_front()

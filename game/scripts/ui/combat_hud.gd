@@ -75,6 +75,7 @@ func _bar_input(e: InputEvent) -> void:
 func _draw() -> void:
 	if not is_instance_valid(player):
 		return
+	_draw_stragglers()
 	var f := get_theme_default_font()
 	var x := 24.0
 	var y := size.y - 168.0
@@ -127,6 +128,52 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * frac)), Color(0, 0, 0, 0.45))
 			draw_string(f, r.position + Vector2(0, 30), "%.0f" % ceilf(float(sk[2])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, CREAM)
 		_key_badge(Vector2(r.position.x + r.size.x * 0.5, r.end.y + 2), sk[1])
+
+
+## Overtime: red arrows at the screen edge (or over them, when on screen) pointing at the last creatures.
+func _draw_stragglers() -> void:
+	if int(GameState.s.get("night", {}).get("overtime", 0)) < 5:
+		return
+	var w := get_tree().current_scene
+	var enemies := w.get_node_or_null("Enemies") if w else null
+	var cam := get_viewport().get_camera_3d()
+	if enemies == null or cam == null:
+		return
+	var f := get_theme_default_font()
+	var me: Node3D = player
+	var list := []
+	for e in enemies.get_children():
+		if e.visible and e.get("health") and not e.health.is_dead():
+			list.append(e)
+	list.sort_custom(func(a, b): return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+	var center := size * 0.5
+	var pulse := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.01)
+	for i in mini(3, list.size()):
+		var e: Node3D = list[i]
+		var p3 := e.global_position + Vector3(0, 1.4, 0)
+		var behind := cam.is_position_behind(p3)
+		var sp := cam.unproject_position(p3)
+		if behind:
+			sp = center - (sp - center) * 10.0
+		var margin := 60.0
+		var on := not behind and Rect2(Vector2(margin, margin), size - Vector2(margin, margin) * 2).has_point(sp)
+		var dir := (sp - center).normalized() if sp.distance_to(center) > 1.0 else Vector2.UP
+		var at := sp
+		if not on:
+			# Where the ray from the screen center toward the creature leaves the safe frame.
+			var lo := Vector2(margin, margin + 60)
+			var hi := size - Vector2(margin, margin + 90)
+			var tx := INF if absf(dir.x) < 0.001 else ((hi.x if dir.x > 0 else lo.x) - center.x) / dir.x
+			var ty := INF if absf(dir.y) < 0.001 else ((hi.y if dir.y > 0 else lo.y) - center.y) / dir.y
+			at = center + dir * minf(absf(tx), absf(ty))
+		else:
+			at = sp + Vector2(0, -34)
+			dir = Vector2.DOWN
+		var tip := at + dir * 26.0
+		var side := dir.orthogonal() * 17.0
+		draw_colored_polygon(PackedVector2Array([tip, at - dir * 10.0 + side, at - dir * 4.0, at - dir * 10.0 - side]), Color(RED, pulse))
+		var dist := int(e.global_position.distance_to(me.global_position))
+		draw_string(f, at - dir * 30.0 - Vector2(20, -6), "%dm" % dist, HORIZONTAL_ALIGNMENT_CENTER, 40, 14, CREAM)
 
 
 func _key_badge(center_top: Vector2, key: String) -> void:

@@ -666,6 +666,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_set_night(true)
 		# Nights open in build mode (pointer + buttons); the first wave switches to fight mode (crosshair).
 		(func() -> void: set_build_mode(true)).call_deferred()
+		if _args.has("store-hp") and multiplayer.is_server():
+			GameState.s.store_hp = int(_args["store-hp"])
 		if _args.has("spawn") and multiplayer.is_server():
 			for i in 3:
 				get_tree().create_timer(1.0 + i * 0.6).timeout.connect(_night._spawn.bind(str(_args["spawn"]), "east"))
@@ -1292,7 +1294,7 @@ func _storebot(delta: float) -> void:
 		for i in _towers.pads.size():
 			if not s.towers.has(str(i)):
 				var t: String = kinds[i % kinds.size()]
-				if int(s.money) >= TowerRules.build_cost(t) + 200:
+				if not _args.has("no-towers") and int(s.money) >= TowerRules.build_cost(t) + 200:
 					GameState.request("build", [i, t])
 					return
 		for key in s.towers:
