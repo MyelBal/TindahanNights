@@ -68,6 +68,8 @@ func _build_chunk(c: Vector2i) -> void:
 				var col: Color
 				if y == top - 1:
 					col = Color("cdbb8c") if lake or h < 0.0 else grass[absi(hash(Vector2i(vx / 3, vz / 3))) % grass.size()]
+					if TerrainRules.on_trail(x, z):
+						col = Color("8a6b4a") if (vx + vz) % 3 else Color("7d5f40")   # dirt trail
 				else:
 					col = Color("7a5a3e").darkened(0.06 * ((y + vx) % 2))
 				m.add(Vector3i(vx, y, vz), col)

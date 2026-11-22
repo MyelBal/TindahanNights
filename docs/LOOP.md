@@ -12,6 +12,7 @@ A Christmas 2026 gift (deadline **Dec 25**, feature-complete **Dec 18**). A co-o
 It should feel like home, battlefield and keepsake, with reward and challenge at every step. Full spec: `docs/design.md` (read the "v2 scope" section). Phase plan: `docs/superpowers/plans/2026-11-22-master-plan.md`.
 
 ## User rules (must follow)
+- **GPU safety (after a driver crash on 2026-11-22): read docs/LIMITS.md.** Test runs are capped at 60 FPS and low quality by default (`--hq` only when a screenshot must show the real look), one game window at a time except the once-per-commit online regression, short runs, headless tests for logic.
 - **Never trigger permission prompts and never run destructive commands.** Do not delete files outside the repo or %APPDATA%, do not touch system settings. The user is away and cannot click Allow.
 - **English-first game.** All UI and common game terms in English (Day 1, Wave 1, Exit, Shop...). Filipino only for names of things: sari-sari store, tindahan, bodega, utang/listahan, creature names, customer names, store tiers. The game font has no emoji, so use none.
 - Free tools and libraries only. Prefer proven free libraries over building from scratch when they fit Godot 4.7.

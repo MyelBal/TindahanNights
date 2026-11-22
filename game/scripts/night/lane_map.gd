@@ -12,6 +12,28 @@ const LANES := {
 }
 
 
+## How far out in the hills creatures start before walking down to a lane's first point.
+const APPROACH := 18.0
+
+
+## The trail start for a lane: out beyond the town edge, in line with the lane's first leg.
+static func approach_point(lane: String) -> Vector3:
+	var p := path(lane)
+	var out := (p[0] - p[1])
+	out.y = 0.0
+	return p[0] + out.normalized() * APPROACH
+
+
+## Distance (XZ) from `pos` to the nearest approach trail (hill start to lane start).
+static func dist_to_trails(pos: Vector3) -> float:
+	var best := INF
+	for lane in LANES:
+		var a := approach_point(lane)
+		var b: Vector3 = path(lane)[0]
+		best = minf(best, seg_dist(Vector2(pos.x, pos.z), Vector2(a.x, a.z), Vector2(b.x, b.z)))
+	return best
+
+
 static func path(lane: String) -> PackedVector3Array:
 	return PackedVector3Array(LANES.get(lane, LANES["north"]))
 

@@ -1212,6 +1212,15 @@ func _parse_args() -> void:
 		_args[kv[0]] = kv[1] if kv.size() > 1 else ""
 	if _args.has("testsave") or _args.has("storebot") or _args.has("shot"):
 		GameState.save_path = "user://save_test.dat"
+	# GPU safety (docs/LIMITS.md): automated test runs are capped and light unless --hq is given.
+	var testing := false
+	for k in ["shot", "storebot", "bot", "testsave", "quit-at", "log"]:
+		if _args.has(k):
+			testing = true
+	if testing:
+		Engine.max_fps = 60
+		if not _args.has("hq"):
+			_args["low"] = ""
 
 
 func _run_test_flags() -> void:

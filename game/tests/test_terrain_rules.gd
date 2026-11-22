@@ -24,3 +24,13 @@ func test_lake_is_below_water() -> void:
 	assert_true(TerrainRules.in_lake(c.x, c.y))
 	assert_true(TerrainRules.height(c.x, c.y) < TerrainRules.WATER_Y)
 	assert_true(not TerrainRules.in_lake(0, 0))
+
+
+
+func test_trails_from_the_hills_are_level() -> void:
+	for lane in LaneMap.LANES:
+		var a := LaneMap.approach_point(lane)
+		assert_true(TerrainRules.outside(a.x, a.z) > 10.0, lane + " starts out in the hills")
+		var mid := a.lerp(LaneMap.path(lane)[0], 0.5)
+		assert_eq(TerrainRules.height(mid.x, mid.z), 0.0)
+		assert_true(TerrainRules.on_trail(mid.x, mid.z))

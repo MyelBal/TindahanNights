@@ -40,6 +40,10 @@ static func height(x: float, z: float) -> float:
 	var o := outside(x, z)
 	if o <= 0.0:
 		return 0.0
+	# Creature trails stay level so they can walk in from the hills.
+	var trail := LaneMap.dist_to_trails(Vector3(x, 0, z))
+	if trail < 2.0:
+		return 0.0
 	var lake := Vector2(x, z).distance_to(LAKE_C)
 	if lake < LAKE_R:
 		var depth := clampf((LAKE_R - lake) / 4.0, 0.0, 1.0)
@@ -47,8 +51,13 @@ static func height(x: float, z: float) -> float:
 	var ramp := clampf(o / BLEND, 0.0, 1.0)
 	var shore := clampf((lake - LAKE_R) / 6.0, 0.0, 1.0)   # flatten near the lake
 	var n := (_n().get_noise_2d(x, z) * 0.5 + 0.5)
-	var h := n * MAX_HILL * ramp * ramp * shore
+	var trail_ease := clampf((trail - 2.0) / 5.0, 0.0, 1.0)
+	var h := n * MAX_HILL * ramp * ramp * shore * trail_ease
 	return snappedf(h, STEP)
+
+
+static func on_trail(x: float, z: float) -> bool:
+	return outside(x, z) > 0.0 and LaneMap.dist_to_trails(Vector3(x, 0, z)) < 1.2
 
 
 static func in_ring(x: float, z: float) -> bool:

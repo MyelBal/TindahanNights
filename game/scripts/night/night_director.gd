@@ -131,13 +131,15 @@ func stop() -> void:
 
 func _spawn(type: String, lane: String) -> void:
 	var p := LaneMap.path(lane)
+	var start := LaneMap.approach_point(lane)
 	var z := ZOMBIE_SCENE.instantiate()
 	z.type = type
-	z.path = p.slice(1, p.size() - 1) if type != "flyer" else PackedVector3Array()
+	# Walk down the hill trail to the lane, then follow it.
+	z.path = p.slice(0, p.size() - 1) if type != "flyer" else PackedVector3Array()
 	z.store_pos = p[p.size() - 1]
-	var dir := (p[1] - p[0]).normalized()
+	var dir := (p[0] - start).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
-	z.position = p[0] + side * _rng.randf_range(-0.6, 0.6)
+	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
 	z.hp_mult = _hp_mult
 	z.killed.connect(_on_killed)
