@@ -54,7 +54,7 @@ static func start_day(s: Dictionary) -> void:
 ## Seconds between customers: busier with reputation and later days.
 static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 	var base: float = 11.0 - s.rep * 0.05 - (s.day - 1) * 0.6
-	return clampf(base, 4.0, 12.0) * rng.randf_range(0.8, 1.25)
+	return clampf(base, 4.0, 12.0) * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25)
 
 
 ## Advances the day clock, customer patience and spawning. Returns event strings for effects.
@@ -104,7 +104,7 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 	for i in lines:
 		var pid: String = avail[rng.randi() % avail.size()]
 		order[pid] = int(order.get(pid, 0)) + rng.randi_range(1, 2 if pid != "bigas" else 1)
-	var total := order_total(order)
+	var total := int(round(order_total(order) * float(StoreTiers.tier(s).price)))
 	var roll := rng.randf()
 	var pay := "cash"
 	var fake_chance := clampf(0.2 + s.day * 0.05, 0.2, 0.45)

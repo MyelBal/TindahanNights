@@ -290,6 +290,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Not enough money!", RED)
 				"sell":
 					toast("Sold for ₱%d" % data.refund, GOLD)
+				"tier_up":
+					if data.result == "ok":
+						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))
+					elif data.result == "rep":
+						toast("Your reputation is not high enough yet.", RED)
 				"pet":
 					if data.result == "bond_up":
 						toast("%s loves you more! Bond %d/5" % [PetRules.PETS[data.pid].name, PetRules.bond(GameState.s, data.pid)], ROSE)
@@ -572,7 +577,16 @@ func _open_summary() -> void:
 	right.add_theme_constant_override("separation", 8)
 	right.custom_minimum_size = Vector2(420, 0)
 	h.add_child(right)
-	right.add_child(_label("Restock from supplier (bodega)", 24, GOLD))
+	var cur := StoreTiers.tier(s)
+	var nt := StoreTiers.next_tier(s)
+	right.add_child(_label("Your store: %s" % cur.name, 22, GOLD))
+	if not nt.is_empty():
+		var ok: bool = int(s.rep) >= int(nt.rep) and int(s.money) >= int(nt.cost)
+		var ub := _button("Upgrade to %s  ₱%d  (rep %d)" % [nt.name, nt.cost, nt.rep], Color("7df9ff") if ok else Color("8a8f99"))
+		ub.disabled = not ok
+		ub.pressed.connect(func() -> void: GameState.request("tier_up"))
+		right.add_child(ub)
+	right.add_child(_label("Restock from supplier (bodega)", 22, GOLD))
 	_money_label = _label("", 22, CREAM)
 	right.add_child(_money_label)
 	_shop_box = VBoxContainer.new()

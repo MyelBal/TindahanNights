@@ -705,6 +705,9 @@ func _run_test_flags() -> void:
 			GameState.s.date.d = int(_args["day"])
 			StoreRules.start_day(GameState.s)
 			GameState.touch()
+		if _args.has("tier"):
+			GameState.s.store_tier = int(_args["tier"])
+			GameState.touch()
 		if _args.has("memory"):
 			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
 	elif _args.has("host"):

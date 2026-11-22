@@ -37,6 +37,8 @@ const DECOR := [
 ]
 
 var _pets := {}          # pid -> PetActor
+var _tier_shown := 0
+var _decor: Node3D
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
 var _crate_labels := {}
@@ -267,6 +269,62 @@ func set_fridge(open: bool) -> void:
 	tw.tween_property(_fridge_hinge, "rotation:y", -1.9 if open else 0.0, 0.45)
 
 
+## Storefront and interior touches per tier (sign board, color band, extras). Replaces the old ones.
+func _build_tier_decor(t: int) -> void:
+	var celebrate := _tier_shown > 0 and t > _tier_shown
+	_tier_shown = t
+	if _decor:
+		_decor.queue_free()
+	_decor = Node3D.new()
+	add_child(_decor)
+	var info: Dictionary = StoreTiers.TIERS[t - 1]
+	var town_sign := get_parent().get_node_or_null("StoreSign") as Label3D
+	if town_sign:
+		town_sign.visible = t == 1
+	if t > 1:
+		_panel(Vector3(0, 2.88, -3.69), Vector3(9.4, 0.78, 0.06), info.board)
+		_panel(Vector3(0, 2.45, -3.68), Vector3(9.4, 0.12, 0.07), info.band)
+		var l := Label3D.new()
+		l.text = info.sign
+		l.font_size = 96
+		l.outline_size = 14
+		l.pixel_size = 0.0075
+		l.modulate = info.text
+		l.position = Vector3(0, 2.9, -3.64)
+		_decor.add_child(l)
+		# Fluorescent tubes inside.
+		for x in [-2.5, 0.0, 2.5]:
+			_panel(Vector3(x, 3.35, -8.0), Vector3(0.1, 0.06, 3.0), Color("f4fbff"), true)
+	if t >= 3:
+		_panel(Vector3(-5.07, 1.6, -6.0), Vector3(0.06, 0.5, 4.0), info.band)
+		_panel(Vector3(5.07, 1.6, -9.0), Vector3(0.06, 0.5, 4.0), info.band)
+	if t >= 4:
+		_panel(Vector3(0, 2.32, -3.67), Vector3(9.4, 0.1, 0.07), Color("2fa84f"))
+		_panel(Vector3(0, 2.2, -3.66), Vector3(9.4, 0.1, 0.07), Color("d8352f"))
+		_panel(Vector3(-1.4, 1.15, -4.5), Vector3(0.35, 0.3, 0.3), Color("3a3f4b"))  # coffee machine
+		_panel(Vector3(-1.4, 1.33, -4.38), Vector3(0.2, 0.06, 0.05), Color("7ee081"), true)
+		for i in 4:
+			_panel(Vector3(0.6 + i * 0.09, 1.05, -4.55), Vector3(0.06, 0.06, 0.32), Color("c8552f"))  # hotdog roller
+	if celebrate:
+		Snd.play(self, "evolve", Vector3(0, 2, -4))
+
+
+func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = c
+	if glow:
+		mat.emission_enabled = true
+		mat.emission = c
+		mat.emission_energy_multiplier = 2.5
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	_decor.add_child(mi)
+
+
 func pet_love(pid: String) -> void:
 	if _pets.has(pid):
 		(_pets[pid] as PetActor).love()
@@ -304,6 +362,8 @@ func _refresh() -> void:
 				_tray_node.add_child(m)
 				k += 1
 	_sync_customers(s)
+	if int(s.get("store_tier", 1)) != _tier_shown:
+		_build_tier_decor(int(s.get("store_tier", 1)))
 	for pid in s.get("pets", {}):
 		if not _pets.has(pid):
 			var p := PetActor.new()

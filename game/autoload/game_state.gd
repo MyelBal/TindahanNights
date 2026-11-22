@@ -144,6 +144,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
 		"pet":
 			r = {"result": PetRules.pet(s, args[0]), "pid": args[0]}
+		"tier_up":
+			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name}
 		"gun_buy":
 			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
 		"gun_up":
