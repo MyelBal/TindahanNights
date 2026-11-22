@@ -1,0 +1,285 @@
+class_name TutorialUI
+extends CanvasLayer
+## "How to play": illustrated pages built from real screenshots of the game (res://tutorial/*.jpg).
+## A contents list on the left, the picture and the explanation on the right, keys drawn as keycaps.
+## Opens from the title screen, the pause menu, and once automatically on the first new game.
+## Left/Right (or A/D) turn pages, Esc closes. Works while the game is paused.
+
+signal closed
+
+## [title, picture, text]. In the text, {W} becomes a keycap.
+const PAGES := [
+	["Welcome to Tindahan Nights", "title",
+		"Run a little sari-sari store together, then defend it from folklore creatures at night.\n\n"
+		+ "[b]Every day goes like this:[/b]\n"
+		+ "1. [color=#ffd166]Day[/color]: serve customers in first person.\n"
+		+ "2. [color=#ffd166]Closing time[/color]: count the money and shop.\n"
+		+ "3. [color=#c9bfff]Night[/color]: build towers and fight in third person.\n"
+		+ "4. [color=#ff9ad5]Dawn[/color]: explore the forest beyond the portal, then sleep.\n\n"
+		+ "Pick [b]Him[/b] or [b]Her[/b] on the title screen. Play solo, or host and let your partner join."],
+	["Moving and the camera", "fight",
+		"{W}{A}{S}{D} move.   [b]Mouse[/b] looks and aims.\n\n"
+		+ "[b]Outside (third person):[/b]\n"
+		+ "{Q} / {E} rotate the camera around you.\n"
+		+ "Hold the [b]middle mouse button and drag[/b] to tilt and turn the view.\n"
+		+ "[b]Mouse wheel[/b] zooms in and out.\n\n"
+		+ "{Esc} pauses (settings, campaign, this guide).   {F2} FPS counter.   {F3} graphics quality."],
+	["Serving customers", "serve",
+		"Customers line up outside the window. The one in front shows their [b]order card[/b] (top right): items, total and how they pay.\n\n"
+		+ "The little bar over each head is their [b]patience[/b]. Too slow and they leave angry, and your reputation drops.\n\n"
+		+ "Happy customers sometimes leave a tip. Serve the same person happily on 3 different days and they become your [color=#ff9ad5]suki[/color]: a regular who waits longer and tips more."],
+	["Picking the order", "shelf",
+		"Look at a shelf: the prompt at the center tells you what it holds.\n\n"
+		+ "[b]Left click[/b] takes one item and puts it on the tray on the counter. Repeat until every line of the order card is green.\n\n"
+		+ "Clicked the wrong thing? Click the [b]tray[/b] to put the last item back.\n\n"
+		+ "When the order is complete, click the [b]window[/b] to hand it over. Then the customer pays."],
+	["Cash and change", "cash",
+		"The cash register shows the [b]Total[/b] and what they [b]Paid[/b].\n\n"
+		+ "Change = Paid minus Total. Click the coins and bills to count it out, [b]Undo[/b] fixes a mistake, then press [b]Give change[/b].\n\n"
+		+ "[color=#ff8a8a]Too little[/color]: they complain and you count again.\n"
+		+ "[color=#ffd166]Too much[/color]: they happily take it, and the extra is your loss.\n"
+		+ "Exactly right: ka-ching, and often a tip."],
+	["E-wallet receipts", "ewallet",
+		"Some customers pay with [b]GPera[/b] or [b]Mayamaya Pay[/b]. Compare their phone with the list on the left:\n"
+		+ "amount, sent to [b]Tindahan Natin[/b], the store number, [b]today's date[/b], and a 13-digit reference.\n\n"
+		+ "Anything wrong (or a strange logo)? Press [b]It's fake![/b]. Accepting a fake loses the sale; refusing a real one angers the customer.\n\n"
+		+ "[b]Utang:[/b] a customer may ask to owe you. Writing it in the listahan counts as a loss today; saying no costs a little reputation."],
+	["Restocking", "stock",
+		"Empty shelves mean customers cannot get what they want.\n\n"
+		+ "Walk to the [b]bodega[/b] (the storeroom at the back), click a [b]box[/b] to carry it, then click the shelf with the same product to fill it.\n\n"
+		+ "Cold drinks live in the [b]fridge[/b]: click its door to open it.\n\n"
+		+ "Running low on boxes? Buy more from the supplier at closing time."],
+	["Closing time: Results", "results",
+		"At 6 PM the store closes and the Results board shows sales, tips and losses.\n\n"
+		+ "Here you spend your money:\n"
+		+ "- [b]Restock[/b]: buy boxes for tomorrow.\n"
+		+ "- [b]Upgrade the store[/b]: Dale, then Osev, then Sebin Evelyn (needs money and reputation).\n"
+		+ "- [b]Staff[/b]: a tindera serves, a restocker fills shelves (they take a daily wage).\n"
+		+ "- [b]Armory[/b]: guns, upgrades and armor, shared by both of you.\n\n"
+		+ "Press [b]Close the store, Night[/b] when you are ready."],
+	["Night: build your defense", "build",
+		"Night starts with a [b]25 second build phase[/b]. Red [color=#ff6b6b]INCOMING[/color] arrows show which paths the creatures will use, and the top line says what is coming.\n\n"
+		+ "Press {B} for build mode, then click a glowing [b]pad[/b] beside a path and choose a tower:\n"
+		+ "[b]Turret[/b] (fast), [b]Albularyo Tower[/b] (magic splash), [b]Lantaka Cannon[/b] (heavy splash), [b]Asin Shrine[/b] (slows everything near it).\n\n"
+		+ "{N} starts the night early. Every creature you defeat pays a bounty."],
+	["Towers: upgrade and evolve", "tower",
+		"Click any tower to see its range circle, stats and its own damage numbers.\n\n"
+		+ "- [b]Upgrade[/b] to level 2.\n"
+		+ "- At level 3 it [b]EVOLVES[/b]: pick one of two forms, each with a different power.\n"
+		+ "- [b]Target[/b] chooses who it shoots: first in line, strongest, or nearest.\n"
+		+ "- [b]Sell[/b] gives back 70%.\n\n"
+		+ "Cannons cannot hit flying creatures, so mix your towers."],
+	["Fighting the creatures", "creatures",
+		"[b]Left click[/b] shoots.   {R} reloads.   {1} - {4} switch guns.\n"
+		+ "{V} walis sweep (knocks back).   {Shift} dash.   {H} heal pulse (heals your partner too).\n\n"
+		+ "[b]Aswang[/b] walk, [b]Tiyanak[/b] run, [b]Kapre[/b] hit hard, the [b]Manananggal[/b] flies straight over the houses. Bosses wear crowns and have a health bar at the top.\n\n"
+		+ "If you go down, your partner holds {F} next to you to revive you. Keep the store's hearts above zero until dawn!"],
+	["Dawn and the expedition", "expedition",
+		"At dawn the store is repaired and a glowing [b]EXPEDITION[/b] portal opens. Walk into it.\n\n"
+		+ "In the endless forest:\n"
+		+ "- {F} opens glowing [b]chests[/b]. The further out, the more coins.\n"
+		+ "- {F} at a [b]LOT FOR SALE[/b] opens a branch store that pays you every morning. {F} at your branch upgrades it.\n"
+		+ "- Watch out: creatures ambush explorers.\n\n"
+		+ "Walk into the [b]HOME[/b] portal to sleep and start the next day."],
+	["Pets, map and campaign", "campaign",
+		"[b]Pets[/b] move into the store over the first days. Click them to pet them (3 times a day) and their bond grows, with perks for the store and help at night.\n\n"
+		+ "{M} (or a click on the round minimap) opens the map: red dots are creatures, the gold square is your store.\n\n"
+		+ "The green line under the top bar is your [b]campaign chapter[/b]. Finish its goal for a reward. {Esc} then [b]Campaign[/b] lists them all."],
+	["Playing together", "map",
+		"One player presses [b]Host a game[/b]; the title screen shows their address. The other types it and presses [b]Join partner[/b].\n\n"
+		+ "Over the internet, install the free [b]Tailscale[/b] app on both laptops and use the address it shows (see docs/play-online.md).\n\n"
+		+ "You share one wallet, one store and one save. The host's game saves every morning and at closing time; [b]Continue[/b] on the title screen picks it up.\n\n"
+		+ "That's everything. Have fun, and look after each other!"],
+]
+
+const KEYCAP := "[bgcolor=#ffd166][color=#2b1d2e][b] %s [/b][/color][/bgcolor]"
+
+var page := 0
+var _root: Control
+var _title: Label
+var _pic: TextureRect
+var _body: RichTextLabel
+var _count: Label
+var _toc: VBoxContainer
+var _prev: Button
+var _next: Button
+
+
+func _ready() -> void:
+	layer = 30
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_build()
+	visible = false
+
+
+func open(at := 0) -> void:
+	visible = true
+	_show(at)
+
+
+func close() -> void:
+	visible = false
+	closed.emit()
+
+
+## "{W}" -> keycap BBCode.
+static func keycaps(text: String) -> String:
+	var out := ""
+	var i := 0
+	while i < text.length():
+		var c := text[i]
+		if c == "{":
+			var j := text.find("}", i)
+			if j > i:
+				out += KEYCAP % text.substr(i + 1, j - i - 1)
+				i = j + 1
+				continue
+		out += c
+		i += 1
+	return out
+
+
+func _build() -> void:
+	_root = Control.new()
+	_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.06, 0.03, 0.07, 0.86)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_root.add_child(dim)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 40)
+	_root.add_child(margin)
+	var panel := UiKit.panel(UiKit.GOLD, UiKit.PLUM, 24)
+	margin.add_child(panel)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 14)
+	panel.add_child(outer)
+	# Header
+	var head := HBoxContainer.new()
+	outer.add_child(head)
+	head.add_child(UiKit.label("HOW TO PLAY", 30, UiKit.GOLD, false))
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(sp)
+	_count = UiKit.label("", 18, UiKit.CREAM.darkened(0.2), false)
+	head.add_child(_count)
+	var x := UiKit.button("Close", UiKit.CREAM, "sm")
+	x.pressed.connect(close)
+	head.add_child(x)
+	# Body: contents list + page
+	var mid := HBoxContainer.new()
+	mid.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	mid.add_theme_constant_override("separation", 22)
+	outer.add_child(mid)
+	var toc_scroll := ScrollContainer.new()
+	toc_scroll.custom_minimum_size = Vector2(270, 0)
+	toc_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	mid.add_child(toc_scroll)
+	_toc = VBoxContainer.new()
+	_toc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toc.add_theme_constant_override("separation", 4)
+	toc_scroll.add_child(_toc)
+	for i in PAGES.size():
+		var b := Button.new()
+		b.text = "%d. %s" % [i + 1, PAGES[i][0]]
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.flat = true
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(_show.bind(i))
+		_toc.add_child(b)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 10)
+	mid.add_child(right)
+	_title = UiKit.label("", 28, UiKit.CREAM, false)
+	right.add_child(_title)
+	var row := HBoxContainer.new()
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 22)
+	right.add_child(row)
+	var frame := PanelContainer.new()
+	var fs := StyleBoxFlat.new()
+	fs.bg_color = Color("140d16")
+	fs.set_corner_radius_all(8)
+	fs.set_border_width_all(3)
+	fs.border_color = UiKit.GOLD.darkened(0.3)
+	fs.set_content_margin_all(4)
+	frame.add_theme_stylebox_override("panel", fs)
+	var aspect := AspectRatioContainer.new()
+	aspect.ratio = 16.0 / 9.0
+	aspect.stretch_mode = AspectRatioContainer.STRETCH_WIDTH_CONTROLS_HEIGHT
+	aspect.alignment_vertical = AspectRatioContainer.ALIGNMENT_BEGIN
+	aspect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	aspect.size_flags_stretch_ratio = 1.7
+	row.add_child(aspect)
+	aspect.add_child(frame)
+	_pic = TextureRect.new()
+	_pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_pic.custom_minimum_size = Vector2(400, 300)
+	frame.add_child(_pic)
+	_body = RichTextLabel.new()
+	_body.bbcode_enabled = true
+	_body.fit_content = false
+	_body.scroll_active = true
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_body.add_theme_font_size_override("normal_font_size", 18)
+	_body.add_theme_font_size_override("bold_font_size", 18)
+	_body.add_theme_color_override("default_color", UiKit.CREAM)
+	_body.add_theme_constant_override("line_separation", 5)
+	row.add_child(_body)
+	# Footer
+	var foot := HBoxContainer.new()
+	foot.alignment = BoxContainer.ALIGNMENT_CENTER
+	foot.add_theme_constant_override("separation", 16)
+	outer.add_child(foot)
+	_prev = UiKit.button("< Back", UiKit.CREAM, "md")
+	_prev.custom_minimum_size.x = 180
+	_prev.pressed.connect(func() -> void: _show(page - 1))
+	foot.add_child(_prev)
+	_next = UiKit.button("Next >", UiKit.GOLD, "md")
+	_next.custom_minimum_size.x = 220
+	_next.pressed.connect(func() -> void:
+		if page >= PAGES.size() - 1:
+			close()
+		else:
+			_show(page + 1))
+	foot.add_child(_next)
+	foot.add_child(UiKit.label("Arrow keys turn pages, Esc closes", 15, UiKit.CREAM.darkened(0.35), false))
+
+
+func _show(i: int) -> void:
+	page = clampi(i, 0, PAGES.size() - 1)
+	var p: Array = PAGES[page]
+	_title.text = p[0]
+	var path := "res://tutorial/%s.jpg" % p[1]
+	_pic.texture = load(path) if ResourceLoader.exists(path) else null
+	_body.text = keycaps(p[2])
+	_body.scroll_to_line(0)
+	_count.text = "Page %d of %d   " % [page + 1, PAGES.size()]
+	_prev.disabled = page == 0
+	_next.text = "Got it!" if page == PAGES.size() - 1 else "Next >"
+	for j in _toc.get_child_count():
+		var b := _toc.get_child(j) as Button
+		var on := j == page
+		b.add_theme_color_override("font_color", UiKit.GOLD if on else UiKit.CREAM.darkened(0.3))
+		b.add_theme_color_override("font_hover_color", UiKit.GOLD.lightened(0.2))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventKey) or not event.pressed:
+		return
+	match event.keycode:
+		KEY_ESCAPE:
+			close()
+		KEY_RIGHT, KEY_D:
+			if page < PAGES.size() - 1:
+				_show(page + 1)
+		KEY_LEFT, KEY_A:
+			_show(page - 1)
+		_:
+			return
+	get_viewport().set_input_as_handled()

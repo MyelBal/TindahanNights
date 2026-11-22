@@ -9,6 +9,7 @@ signal continue_host_pressed
 signal join_pressed(address: String)
 signal leave_pressed
 signal pause_pressed
+signal tutorial_pressed
 
 const CREAM := Color("fff4d6")
 const PLUM := Color("2b1d2e")
@@ -233,6 +234,9 @@ func _build_menu() -> void:
 	_menu_status = _label("", 18, ROSE)
 	_menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	col.add_child(_menu_status)
+	var how := _button("How to play", Color("8fd3c7"))
+	how.pressed.connect(func() -> void: tutorial_pressed.emit())
+	col.add_child(how)
 	var ips := Net.local_addresses()
 	var hint := "Your address: %s" % (", ".join(ips) if ips.size() > 0 else "no network")
 	col.add_child(_label(hint, 16))

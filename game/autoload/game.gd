@@ -34,6 +34,16 @@ var volume := 0.8:
 		volume = v
 		AudioServer.set_bus_volume_db(0, linear_to_db(maxf(v, 0.0001)))
 		_save("audio", "volume", v)
+var music_volume := 0.7:
+	set(v):
+		music_volume = v
+		_bus_volume("Music", v)
+		_save("audio", "music", v)
+var sfx_volume := 0.9:
+	set(v):
+		sfx_volume = v
+		_bus_volume("SFX", v)
+		_save("audio", "sfx", v)
 var mouse_sens := 1.0:
 	set(v):
 		mouse_sens = v
@@ -49,6 +59,19 @@ var fullscreen := false:
 		_save("video", "fullscreen", v)
 
 
+## True once the player has opened "How to play" (it opens by itself before the very first game).
+var tutorial_seen := false:
+	set(v):
+		tutorial_seen = v
+		_save("player", "tutorial_seen", v)
+
+
+func _bus_volume(bus: String, v: float) -> void:
+	var i := AudioServer.get_bus_index(bus)
+	if i >= 0:
+		AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
+
+
 func _save(section: String, key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
@@ -57,12 +80,23 @@ func _save(section: String, key: String, value: Variant) -> void:
 
 
 func _ready() -> void:
+	for bus in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	# Root-window themes do not pass through CanvasLayers, so brand the default theme itself.
+	var base := ThemeDB.get_project_theme() if ThemeDB.get_project_theme() else ThemeDB.get_default_theme()
+	base.merge_with(UiKit.theme())
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		my_look = cfg.get_value("player", "look", "him")
 		volume = cfg.get_value("audio", "volume", 0.8)
+		music_volume = cfg.get_value("audio", "music", 0.7)
+		sfx_volume = cfg.get_value("audio", "sfx", 0.9)
 		mouse_sens = cfg.get_value("input", "mouse_sens", 1.0)
 		high_quality = cfg.get_value("video", "high_quality", true)
+		tutorial_seen = cfg.get_value("player", "tutorial_seen", false)
 		if cfg.get_value("video", "fullscreen", false):
 			fullscreen = true
 	for action in KEYS:

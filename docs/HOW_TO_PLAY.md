@@ -1,6 +1,6 @@
 # Tindahan Nights: How to Play
 
-Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.md` (Tailscale).
+Run `export/TindahanNights.exe`. New here? Click **How to play** on the title screen (it also opens by itself before your first game, and it's in the Esc menu). To play online together, see `docs/play-online.md` (Tailscale).
 
 ## The loop
 1. **Day: your sari-sari store (first person).**
@@ -48,6 +48,7 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
 | F2 / F3 | FPS counter / quality |
 
 ## Make it yours (no coding)
+- **Music:** drop your own .ogg tracks in. See `docs/ASSETS.md` for file names and free sources.
 - **Memory lines:** edit `game/data/memory_chapter1.json` (classroom lines, dialogue, montage, bike scene, ending).
 - **Your voice:** record lines on your phone and save them as `game/voice/memory_01.ogg` (and so on). See `game/voice/README.md`.
 - **Photos:** `game/photos/memory_01.png` and so on. See `game/photos/README.md`.

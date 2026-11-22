@@ -123,3 +123,105 @@ static func label(text: String, size: int, color := CREAM, outline := true, wrap
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.custom_minimum_size = Vector2(200, 0)
 	return l
+
+
+## The global theme (set on the root window): branded sliders, toggles, text fields, tooltips, scrollbars,
+## and a default look for any plain Button. Fonts still come from the project theme (Fredoka).
+static func theme() -> Theme:
+	var t := Theme.new()
+	var track := _flat(PLUM.lightened(0.14), 6)
+	track.content_margin_top = 5
+	track.content_margin_bottom = 5
+	var fill := _flat(GOLD, 6)
+	fill.content_margin_top = 5
+	fill.content_margin_bottom = 5
+	t.set_stylebox("slider", "HSlider", track)
+	t.set_stylebox("grabber_area", "HSlider", fill)
+	t.set_stylebox("grabber_area_highlight", "HSlider", _flat(GOLD.lightened(0.15), 6))
+	t.set_icon("grabber", "HSlider", _circle(24, CREAM, GOLD.darkened(0.35)))
+	t.set_icon("grabber_highlight", "HSlider", _circle(26, Color.WHITE, GOLD))
+	t.set_icon("grabber_disabled", "HSlider", _circle(24, MUTED, MUTED.darkened(0.3)))
+	for state in ["checked", "checked_disabled"]:
+		t.set_icon(state, "CheckButton", _pill(true))
+	for state in ["unchecked", "unchecked_disabled"]:
+		t.set_icon(state, "CheckButton", _pill(false))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		t.set_color(k, "CheckButton", CREAM)
+	var empty := StyleBoxEmpty.new()
+	for st in ["normal", "hover", "pressed", "focus", "hover_pressed"]:
+		t.set_stylebox(st, "CheckButton", empty)
+	var field := _flat(Color("1a111c"), 6)
+	field.border_color = Color(GOLD, 0.55)
+	field.border_width_bottom = 3
+	field.content_margin_left = 12
+	field.content_margin_right = 12
+	field.content_margin_top = 8
+	field.content_margin_bottom = 8
+	t.set_stylebox("normal", "LineEdit", field)
+	var focus := field.duplicate() as StyleBoxFlat
+	focus.border_color = GOLD
+	focus.set_border_width_all(2)
+	focus.border_width_bottom = 3
+	t.set_stylebox("focus", "LineEdit", focus)
+	t.set_color("font_color", "LineEdit", CREAM)
+	t.set_color("font_placeholder_color", "LineEdit", Color(CREAM, 0.45))
+	t.set_color("caret_color", "LineEdit", GOLD)
+	t.set_color("selection_color", "LineEdit", Color(GOLD, 0.35))
+	var tip := panel_style(GOLD, PLUM, 10)
+	tip.shadow_size = 6
+	t.set_stylebox("panel", "TooltipPanel", tip)
+	t.set_color("font_color", "TooltipLabel", CREAM)
+	for bar in ["VScrollBar", "HScrollBar"]:
+		t.set_stylebox("scroll", bar, _flat(Color(PLUM.lightened(0.1), 0.8), 4))
+		t.set_stylebox("grabber", bar, _flat(Color(GOLD, 0.55), 4))
+		t.set_stylebox("grabber_highlight", bar, _flat(GOLD, 4))
+		t.set_stylebox("grabber_pressed", bar, _flat(GOLD.lightened(0.2), 4))
+	var probe := button("", CREAM)
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		t.set_stylebox(st, "Button", probe.get_theme_stylebox(st))
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		t.set_color(k, "Button", PLUM)
+	probe.free()
+	return t
+
+
+static func _flat(c: Color, r: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = c
+	sb.set_corner_radius_all(r)
+	sb.anti_aliasing = true
+	return sb
+
+
+## Anti-aliased filled circle with a ring, as a texture (slider grabber).
+static func _circle(d: int, fill: Color, ring: Color) -> ImageTexture:
+	var img := Image.create(d, d, false, Image.FORMAT_RGBA8)
+	var c := Vector2(d, d) * 0.5
+	var r := d * 0.5 - 1.0
+	for x in d:
+		for y in d:
+			var dist := Vector2(x + 0.5, y + 0.5).distance_to(c)
+			var a := clampf(r - dist + 0.5, 0.0, 1.0)
+			var col := ring if dist > r - 3.0 else fill
+			img.set_pixel(x, y, Color(col, a))
+	return ImageTexture.create_from_image(img)
+
+
+## Toggle switch pill: gold with a knob on the right when on, dark with the knob on the left when off.
+static func _pill(on: bool) -> ImageTexture:
+	var w := 48
+	var h := 26
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var bg := GOLD if on else PLUM.lightened(0.25)
+	var knob := Vector2(w - h * 0.5, h * 0.5) if on else Vector2(h * 0.5, h * 0.5)
+	for x in w:
+		for y in h:
+			var p := Vector2(x + 0.5, y + 0.5)
+			var q := Vector2(clampf(p.x, h * 0.5, w - h * 0.5), h * 0.5)
+			var a := clampf(h * 0.5 - 0.5 - p.distance_to(q) + 0.5, 0.0, 1.0)
+			var col := bg
+			var kd := p.distance_to(knob)
+			if kd < h * 0.5 - 3.0:
+				col = CREAM if on else MUTED.lightened(0.3)
+			img.set_pixel(x, y, Color(col, a))
+	return ImageTexture.create_from_image(img)

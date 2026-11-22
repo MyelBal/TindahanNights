@@ -182,8 +182,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Store visual tiers (paint, lights, sign) bought at the summary.
   - [x] A day-start radio jingle (synth).
   - Balance the economy: day 1 profit is too high, about ₱1500. Aim for about ₱400–700.
-- [ ] **M. Music and ambience** (CC0): calm day, tense night, warm memory theme.
-- [ ] **Accessibility and settings:** mouse sensitivity, volume, quality (F3 already toggles quality).
+- [x] **M. Music per area.** Done 2026-11-22: generated title, day, night, forest and memory loops; Music and SFX buses; drop-in tracks from user://music/<name>.ogg or res://music/ (docs/ASSETS.md). Still open: drop-in untested with a real .ogg file.
+- [x] **Settings.** Master, music and SFX volume, mouse sensitivity, quality, fullscreen, keycap Controls page. Done 2026-11-22.
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
@@ -192,6 +192,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 (user request): How to play: 14 illustrated pages from real screenshots, on the title screen and in pause, auto-opens before the first game. Global branded theme (sliders, toggles, fields, tooltips, scrollbars) merged into the default theme. Music per area. docs/GDLC.md and docs/ASSETS.md. Customer bubbles now fixed size on screen. New flags `--tutorial=N`, `--pause-page=settings|controls|campaign`.
 - 2026-11-22: customer talk and suki regulars, morning jingle, campaign chapter "Suki". Fixed a non-English toast ("sa istante").
 - 2026-11-22: Manananggal flyer, lane warning arrows, creature gallery tool. New flags `--keep-prep`, `--night-tp=X,Z`, `--spawn=TYPE`.
 - 2026-11-22: branches on forest lots (BranchRules, morning payout, campaign chapter "Second home"). New flags `--exp-lot`, `--buy-lots`.
@@ -276,3 +277,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - To screenshot a creature: `--storebot --autopay --keep-prep --spawn=TYPE --night-tp=18,2.5 --shot-at=28.8 --burst=4 --no-dof`. Towers kill it within seconds, so shoot right after the spawn. Use `game/tools/creature_gallery.gd` to judge models.
 - `--shot-at` counts scene time, while the log's `t=` counts engine time. The engine clock runs about 2 s ahead.
 - English-first check: grep UI strings for Filipino phrases (`sa `, `po`, `muna`, `salamat`) after adding text. Names of things are fine.
+- A theme on the root Window does not reach Controls under a CanvasLayer. Merge into `ThemeDB.get_default_theme()` (Game._ready) instead.
+- Tutorial pictures are real screenshots in game/tutorial/*.jpg (1120x630, quality 0.86). When the UI changes a lot, re-capture with the recipes in this log and the scratch tojpg script.
+- Never mention the memories in the tutorial (test_tutorial checks this). They stay a surprise.

@@ -20,14 +20,17 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for i in POOL:
 		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
 		add_child(p)
 		_players.append(p)
 		var p3 := AudioStreamPlayer3D.new()
+		p3.bus = "SFX"
 		p3.max_distance = 40.0
 		p3.unit_size = 6.0
 		add_child(p3)
 		_players3d.append(p3)
 	_music = AudioStreamPlayer.new()
+	_music.bus = "Music"
 	_music.volume_db = -14.0
 	add_child(_music)
 	_build_sfx()
@@ -58,7 +61,9 @@ func play(name: String, at: Variant = null, volume_db := 0.0, pitch_jitter := 0.
 		p.play()
 
 
-## "day", "night" or "" (silence). Loops are generated on a worker thread the first time.
+## Music per area: "title", "day", "night", "forest" (expedition), "memory", or "" (silence).
+## Your own track wins if it exists: user://music/<name>.ogg (drop-in, no re-export) or res://music/<name>.ogg.
+## Otherwise a loop is generated on a worker thread the first time.
 func music(name: String) -> void:
 	if name == _music_name:
 		return
@@ -69,9 +74,30 @@ func music(name: String) -> void:
 	if _streams.has("music_" + name):
 		_start_music(name)
 		return
+	var own := _own_track(name)
+	if own:
+		_streams["music_" + name] = own
+		_start_music(name)
+		return
 	_tasks.append(WorkerThreadPool.add_task(func() -> void:
 		var w := _make_music(name)
 		_music_ready.call_deferred(name, w)))
+
+
+static func _own_track(name: String) -> AudioStream:
+	var user_path := "user://music/%s.ogg" % name
+	if FileAccess.file_exists(user_path):
+		var st := AudioStreamOggVorbis.load_from_file(user_path)
+		if st:
+			st.loop = true
+			return st
+	var res_path := "res://music/%s.ogg" % name
+	if ResourceLoader.exists(res_path):
+		var st2 = load(res_path)
+		if st2 is AudioStreamOggVorbis:
+			st2.loop = true
+		return st2
+	return null
 
 
 func _music_ready(name: String, w: AudioStreamWAV) -> void:
@@ -191,8 +217,16 @@ func _wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
 	return w
 
 
-## 16-bar loops. Day: warm plucked pentatonic over soft chords. Night: low drone, heartbeat drum, eerie bells.
+## 8-bar loops. Day: warm plucked pentatonic over soft chords. Night: low drone, heartbeat drum, eerie bells.
+## Title: music-box waltz. Forest: bamboo marimba with wood blocks and bird calls. Memory: slow warm piano.
 func _make_music(name: String) -> AudioStreamWAV:
+	match name:
+		"title":
+			return _make_title()
+		"forest":
+			return _make_forest()
+		"memory":
+			return _make_memory()
 	var bpm := 92.0 if name == "day" else 70.0
 	var beat := 60.0 / bpm
 	var bars := 8
@@ -224,6 +258,79 @@ func _make_music(name: String) -> AudioStreamWAV:
 			if rng.randf() < 0.6:
 				var f: float = [659.3, 698.5, 830.6, 987.8][rng.randi() % 4]
 				_add(out, int((bar * 4 + 2.5) * beat * RATE), _tone(f, f, beat * 2.0, "sine", 0.035, 0.01, beat * 1.8))
+	return _wav(out, true)
+
+
+func _blank(bars: int, beats_per_bar: int, beat: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(bars * beats_per_bar * beat * RATE))
+	return out
+
+
+## Music box in 3/4: bell melody over a soft arpeggio (C, Am, F, G).
+func _make_title() -> AudioStreamWAV:
+	var beat := 60.0 / 84.0
+	var out := _blank(8, 3, beat)
+	var chords := [[261.6, 329.6, 392.0], [220.0, 261.6, 329.6], [174.6, 220.0, 261.6], [196.0, 246.9, 293.7]]
+	var melody := [[784.0, 659.3, 784.0], [880.0, 784.0, 659.3], [698.5, 659.3, 587.3], [587.3, 659.3, 784.0],
+		[784.0, 880.0, 1046.5], [987.8, 880.0, 784.0], [698.5, 880.0, 784.0], [659.3, 587.3, 523.3]]
+	for bar in 8:
+		var ch: Array = chords[bar % 4]
+		for b in 3:
+			var t0 := int((bar * 3 + b) * beat * RATE)
+			_add(out, t0, _tone(ch[b] * 0.5, ch[b] * 0.5, beat * 1.5, "sine", 0.06, 0.01, beat * 1.3))
+			var f: float = melody[bar][b]
+			_add(out, t0, _tone(f, f, beat * 1.2, "sine", 0.06, 0.002, beat * 1.1))
+			_add(out, t0, _tone(f * 2.0, f * 2.0, beat * 0.6, "sine", 0.015, 0.002, beat * 0.5))
+	return _wav(out, true)
+
+
+## Forest: bamboo marimba (D minor pentatonic), wood blocks, a shaker, and bird calls.
+func _make_forest() -> AudioStreamWAV:
+	var beat := 60.0 / 104.0
+	var out := _blank(8, 4, beat)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2412
+	var scale := [293.7, 349.2, 392.0, 440.0, 523.3, 587.3]
+	var bass := [146.8, 146.8, 174.6, 130.8]
+	for bar in 8:
+		var b0: float = bass[bar % 4]
+		_add(out, int(bar * 4 * beat * RATE), _tone(b0, b0, beat * 1.6, "tri", 0.09, 0.004, beat * 1.4))
+		_add(out, int((bar * 4 + 2) * beat * RATE), _tone(b0 * 1.5, b0 * 1.5, beat * 1.2, "tri", 0.06, 0.004, beat))
+		for s8 in 8:
+			var t := int((bar * 4 + s8 * 0.5) * beat * RATE)
+			if rng.randf() < 0.62:
+				var f: float = scale[rng.randi() % scale.size()]
+				_add(out, t, _tone(f, f, beat * 0.35, "sine", 0.08, 0.001, beat * 0.3))
+				_add(out, t, _tone(f * 4.0, f * 4.0, 0.03, "sine", 0.02, 0.001, 0.025))
+			if s8 % 2 == 1:
+				_add(out, t, _tone(0, 0, 0.04, "noise", 0.025, 0.001, 0.035))
+		if bar % 2 == 1:
+			_add(out, int((bar * 4 + 1.5) * beat * RATE), _tone(880, 840, 0.05, "sine", 0.06, 0.001, 0.04))
+			_add(out, int((bar * 4 + 3) * beat * RATE), _tone(700, 650, 0.05, "sine", 0.05, 0.001, 0.04))
+		if rng.randf() < 0.5:
+			var bt := int((bar * 4 + rng.randf_range(0.5, 3.5)) * beat * RATE)
+			_add(out, bt, _tone(2600, 3400, 0.09, "sine", 0.025, 0.003, 0.07))
+			_add(out, bt + int(0.12 * RATE), _tone(3000, 3800, 0.08, "sine", 0.02, 0.003, 0.06))
+	return _wav(out, true)
+
+
+## Memory: slow warm piano-like chords (F, C, Dm, Bb) with a sparse melody.
+func _make_memory() -> AudioStreamWAV:
+	var beat := 60.0 / 66.0
+	var out := _blank(8, 4, beat)
+	var chords := [[174.6, 220.0, 261.6], [130.8, 196.0, 261.6], [146.8, 174.6, 220.0], [116.5, 146.8, 174.6]]
+	var melody := [698.5, 659.3, 587.3, 523.3, 587.3, 659.3, 523.3, 440.0]
+	for bar in 8:
+		var ch: Array = chords[bar % 4]
+		for i in ch.size():
+			var f: float = ch[i]
+			var t := int((bar * 4 + i * 0.5) * beat * RATE)
+			_add(out, t, _tone(f, f, beat * 3.5, "sine", 0.05, 0.004, beat * 3.3))
+			_add(out, t, _tone(f * 2.0, f * 2.0, beat * 2.0, "sine", 0.015, 0.004, beat * 1.8))
+		var m: float = melody[bar]
+		_add(out, int((bar * 4 + 2) * beat * RATE), _tone(m, m, beat * 1.8, "sine", 0.055, 0.003, beat * 1.6))
+		_add(out, int((bar * 4 + 2) * beat * RATE), _tone(m * 2.0, m * 2.0, beat * 0.8, "sine", 0.012, 0.003, beat * 0.7))
 	return _wav(out, true)
 
 

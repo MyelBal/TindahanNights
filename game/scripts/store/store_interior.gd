@@ -487,16 +487,18 @@ func _make_customer(c: Dictionary) -> Node3D:
 	bubble.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	bubble.font_size = 36
 	bubble.outline_size = 10
-	bubble.pixel_size = 0.005
+	bubble.pixel_size = 0.0011
+	bubble.fixed_size = true  # same on-screen size near the window or far away
 	bubble.position = Vector3(0, 2.35, 0)
 	bubble.modulate = Color("fff4d6")
 	root.add_child(bubble)
 	var bar := Label3D.new()
 	bar.name = "Patience"
 	bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	bar.font_size = 20
+	bar.font_size = 26
 	bar.outline_size = 6
-	bar.pixel_size = 0.004
+	bar.pixel_size = 0.0009
+	bar.fixed_size = true
 	bar.position = Vector3(0, 2.15, 0)
 	root.add_child(bar)
 	root.set_meta("seed", int(c.seed))
@@ -504,9 +506,10 @@ func _make_customer(c: Dictionary) -> Node3D:
 	var name_tag := Label3D.new()
 	name_tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	name_tag.text = ("♥ Suki  " + c.name) if c.get("suki", false) else c.name
-	name_tag.font_size = 22
+	name_tag.font_size = 30
 	name_tag.outline_size = 6
-	name_tag.pixel_size = 0.004
+	name_tag.pixel_size = 0.0009
+	name_tag.fixed_size = true
 	name_tag.position = Vector3(0, 2.55, 0)
 	name_tag.modulate = Color("ffd166")
 	root.add_child(name_tag)

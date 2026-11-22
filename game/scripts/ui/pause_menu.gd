@@ -5,6 +5,7 @@ extends CanvasLayer
 
 signal resume
 signal quit_to_menu
+signal tutorial_pressed
 
 const PLUM := Color("2b1d2e")
 const GOLD := Color("ffd166")
@@ -66,6 +67,7 @@ func _main_page() -> void:
 	_clear()
 	_page.add_child(_title("PAUSED"))
 	_page.add_child(_btn("Resume", GOLD, close))
+	_page.add_child(_btn("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit()))
 	_page.add_child(_btn("Campaign", Color("c9f2b0"), _campaign_page))
 	_page.add_child(_btn("Settings", CREAM, _settings_page))
 	_page.add_child(_btn("Controls", CREAM, _controls_page))
@@ -103,6 +105,8 @@ func _settings_page() -> void:
 	var game := get_tree().root.get_node("Game")
 	_page.add_child(_title("SETTINGS"))
 	_page.add_child(_slider("Master volume", 0.0, 1.0, game.volume, func(v: float) -> void: game.volume = v))
+	_page.add_child(_slider("Music", 0.0, 1.0, game.music_volume, func(v: float) -> void: game.music_volume = v))
+	_page.add_child(_slider("Sound effects", 0.0, 1.0, game.sfx_volume, func(v: float) -> void: game.sfx_volume = v))
 	_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v))
 	var q := CheckButton.new()
 	q.text = "High quality graphics (F3)"
@@ -128,14 +132,36 @@ func _settings_page() -> void:
 func _controls_page() -> void:
 	_clear()
 	_page.add_child(_title("CONTROLS"))
-	for line in ["WASD  Move", "Mouse  Aim / look", "Left click  Shoot / use", "F  Interact / revive partner",
-			"B  Build mode (night)", "N  Start the night early (host)", "Q / E or middle drag  Rotate camera",
-			"Mouse wheel  Zoom", "M  Map", "Esc  Pause", "F2  FPS counter    F3  Quality"]:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 6)
+	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
+			["R", "Reload"], ["1 - 4", "Switch gun"], ["V", "Walis sweep"], ["Shift", "Dash"], ["H", "Heal pulse"],
+			["B", "Build mode (night)"], ["N", "Start night early (host)"], ["Q / E", "Rotate camera"],
+			["Middle drag", "Tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
+		var key := PanelContainer.new()
+		var ks := StyleBoxFlat.new()
+		ks.bg_color = GOLD
+		ks.set_corner_radius_all(5)
+		ks.border_color = GOLD.darkened(0.4)
+		ks.border_width_bottom = 3
+		ks.content_margin_left = 8
+		ks.content_margin_right = 8
+		key.add_theme_stylebox_override("panel", ks)
+		var kl := Label.new()
+		kl.text = row[0]
+		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		kl.add_theme_font_size_override("font_size", 15)
+		kl.add_theme_color_override("font_color", PLUM)
+		key.add_child(kl)
+		grid.add_child(key)
 		var l := Label.new()
-		l.text = line
-		l.add_theme_font_size_override("font_size", 17)
+		l.text = row[1]
+		l.add_theme_font_size_override("font_size", 16)
 		l.add_theme_color_override("font_color", CREAM)
-		_page.add_child(l)
+		grid.add_child(l)
+	_page.add_child(grid)
 	_page.add_child(_btn("Back", GOLD, _main_page))
 
 

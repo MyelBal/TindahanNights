@@ -8,6 +8,7 @@ extends Node3D
 ##   --pause-at=S                    open the pause menu after S seconds (solo)
 ##   --exp-lot / --buy-lots          with --expedition: stand at a lot / buy lots automatically
 ##   --keep-prep --night-tp=X,Z --spawn=TYPE   night debug: keep build phase, stand at X,Z, spawn 3 of TYPE (east)
+##   --tutorial=N                    open How to play at page N
 ##   --money=N                       start with N pesos (solo)
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
@@ -132,17 +133,21 @@ func _ready() -> void:
 	add_child(_rig)
 	_hud = Hud.new()
 	add_child(_hud)
-	_hud.solo_pressed.connect(_start_solo)
-	_hud.host_pressed.connect(_start_host)
+	_tutorial = TutorialUI.new()
+	add_child(_tutorial)
+	_hud.tutorial_pressed.connect(_open_tutorial)
+	_hud.solo_pressed.connect(_first_time.bind(_start_solo))
+	_hud.host_pressed.connect(_first_time.bind(_start_host))
 	_hud.continue_solo_pressed.connect(_start_solo.bind(true))
 	_hud.continue_host_pressed.connect(_start_host.bind(true))
-	_hud.join_pressed.connect(_start_join)
+	_hud.join_pressed.connect(func(addr: String) -> void: _first_time(_start_join.bind(addr)))
 	_hud.leave_pressed.connect(_leave.bind(""))
 	_pause = PauseMenu.new()
 	add_child(_pause)
 	_pause.quit_to_menu.connect(_leave.bind(""))
+	_pause.tutorial_pressed.connect(_open_tutorial)
 	_hud.pause_pressed.connect(func() -> void:
-		if not _pause.is_open():
+		if not _pause.is_open() and not _tutorial.visible:
 			_pause.open())
 	var map_layer := CanvasLayer.new()
 	map_layer.layer = 6
@@ -179,6 +184,7 @@ func _ready() -> void:
 	if _args.has("fullmap"):
 		get_tree().create_timer(float(_args.get("shot-at", "4")) - 0.5).timeout.connect(_toggle_full_map)
 	_hud.show_menu()
+	Snd.music(self, "title")
 	Snd.music(self, "day")
 	var testing := false
 	for k in ["solo", "host", "join", "shot", "storebot"]:
@@ -349,6 +355,21 @@ var _exp_hover_id := ""
 
 
 var _lane_arrows := {}  # lane -> Node3D
+var _tutorial: TutorialUI
+
+
+func _open_tutorial(at := 0) -> void:
+	Game.tutorial_seen = true
+	_tutorial.open(at)
+
+
+## The very first time a game is started, show "How to play" first; the game starts when it closes.
+func _first_time(start: Callable) -> void:
+	if Game.tutorial_seen or not _args.is_empty():
+		start.call()
+		return
+	_open_tutorial()
+	_tutorial.closed.connect(func() -> void: start.call(), CONNECT_ONE_SHOT)
 
 
 ## Red chevrons at each lane mouth, shown during the build phase for the lanes this night uses.
@@ -485,7 +506,7 @@ func _set_memory(on: bool) -> void:
 	if on:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		set_build_mode(false)
-		Snd.music(self, "day")
+		Snd.music(self, "memory")
 	else:
 		_store_ui.visible = true
 
@@ -547,7 +568,8 @@ func _apply_phase(move: bool) -> void:
 	_store_ui.show_store(true)
 	_hud.set_reticle(not day)
 	_store.set_pet_mode(null if day else _players.get_node_or_null("1"))
-	Snd.music(self, "day" if day else "night")
+	var phase: String = GameState.s.phase
+	Snd.music(self, "day" if day else ("forest" if phase == "expedition" else ("title" if phase == "dawn" else "night")))
 	if day != _fps_on:
 		_fps_on = day
 		_me.set_fps(day)
@@ -1025,6 +1047,8 @@ func _run_test_flags() -> void:
 			GameState.s.date.d = int(_args["day"])
 			StoreRules.start_day(GameState.s)
 			GameState.touch()
+		if _args.has("tutorial"):
+			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
 		if _args.has("chapter"):
