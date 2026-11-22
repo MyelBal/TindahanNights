@@ -100,7 +100,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Ammo HUD and reload animation.
   - Gun shop at dusk (buy and upgrade guns with day money and kill bounty).
   - Rules in a `GunRules` static class with tests.
-- [ ] **T3. Enemy tiers.**
+- [x] **T3. Enemy tiers.** Done 2026-11-22: elites; Aswang Matriarch, Kapre Lord, Tikbalang King with abilities, crowns and a boss bar.
+- [ ] ~~T3 original~~
   - Normal, elite (glowing aura, +HP), and named bosses with distinct looks and abilities: Boss Aswang (fast lunge, summons tiyanak), Boss Kapre (smoke cloud, tree slam), Tikbalang king.
   - Boss health bar at the top of the screen.
 - [x] **H. Night defense core.** Done 2026-11-22. Leftovers moved to H2.
@@ -172,6 +173,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22 ~6:30am: T3 enemy tiers.
 - 2026-11-22 ~6am: K pets (PetRules tested, PetActor voxel cat, dog and chick).
 - 2026-11-22 ~5-6am: L memory chapter 1 (classroom pen spin, approach, montage, bike lesson, Good friends).
   - Test saves now go to user://save_test.dat via --testsave, or automatically with --storebot or --shot, so the real save is never touched.
