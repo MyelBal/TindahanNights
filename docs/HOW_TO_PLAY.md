@@ -17,7 +17,7 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
    - Buy and upgrade guns and armor.
 3. **Night: tower defense (third person).**
    - The build phase lasts 25 s. Press **B** and click glowing pads to build towers; **N** starts the night early.
-   - **Towers:** Turret, Albularyo Tower, Lantaka Cannon, Asin Shrine. Level 3 **EVOLVES** them: Plasma Gatling, Anito Spirit, Meteor Mortar, Holy Spring.
+   - **Towers:** Turret, Albularyo Tower, Lantaka Cannon, Asin Shrine. Level 3 **EVOLVES** them, and you pick one of two forms: Plasma Gatling or Sumpit Sniper, Anito Spirit or Babaylan Flame, Meteor Mortar or Lantaka Battery, Holy Spring or Bawang Ward.
    - Click a tower to see its range, stats and damage numbers, change its target mode, upgrade/evolve it, or sell it.
    - Creatures follow the dirt paths. Kill bounties pay for towers.
    - **Bosses:** Kapre Lord (night 2), Aswang Matriarch and Tikbalang King (night 3).

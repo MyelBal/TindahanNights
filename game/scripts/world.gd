@@ -5,6 +5,7 @@ extends Node3D
 ## Test flags (after `--` on the command line):
 ##   --solo | --host | --join=ADDR   start immediately
 ##   --bot                           local player walks and shoots by itself
+##   --money=N                       start with N pesos (solo)
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
 ##   --quit-at=SEC                   quit after SEC seconds
@@ -906,6 +907,9 @@ func _run_test_flags() -> void:
 			GameState.s.date.d = int(_args["day"])
 			StoreRules.start_day(GameState.s)
 			GameState.touch()
+		if _args.has("money"):
+			GameState.s.money = int(_args["money"])
+			GameState.touch()
 		if _args.has("tier"):
 			GameState.s.store_tier = int(_args["tier"])
 			GameState.touch()
@@ -978,11 +982,14 @@ func _storebot(delta: float) -> void:
 		for key in s.towers:
 			var tw: Dictionary = s.towers[key]
 			var c := TowerRules.upgrade_cost(tw.type, int(tw.level))
-			if c > 0 and int(s.money) >= c + 200:
-				GameState.request("upgrade", [int(key)])
+			if c > 0 and int(s.money) >= c + 200 and int(tw.level) < int(_args.get("tower-cap", "3")):
+				GameState.request("upgrade", [int(key), "b" if int(key) % 2 == 1 or _args.has("branch-b") else "a"])
 				return
 		if _args.has("select"):
 			_towers.select(int(_args["select"]))
+			if _args.has("near-pad") and is_instance_valid(_me):
+				_me.teleport(_towers.pads[int(_args["select"])] + Vector3(4.5, 0, 4.5))
+				_me.bot = false
 		GameState.request("skip_prep")
 		return
 	var c := StoreRules.front(s)

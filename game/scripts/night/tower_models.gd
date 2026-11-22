@@ -7,8 +7,15 @@ extends RefCounted
 const V := 0.0625
 
 
-static func build(type: String, level: int) -> Dictionary:
+static func build(type: String, level: int, branch := "a") -> Dictionary:
 	var r := {"root": Node3D.new(), "head": null, "muzzle": null, "spin": []}
+	if level >= 3 and branch == "b":
+		match type:
+			"turret": _sniper(r)
+			"wizard": _babaylan(r)
+			"cannon": _battery(r)
+			_: _bawang(r)
+		return r
 	match type:
 		"turret": _turret(r, level)
 		"wizard": _wizard(r, level)
@@ -236,5 +243,110 @@ static func _salt(r: Dictionary, level: int) -> void:
 			_glow(head, Vector3(0, 6 + i * 4, 0), Vector3(2.5 - i * 0.6, 3, 2.5 - i * 0.6), Color("bff4ff"), 6.0)
 	else:
 		_glow(head, Vector3(0, 0, 0), Vector3(3, 0.6, 3), Color("fff8e8"), 1.5)
+	r.head = head
+	r.muzzle = head
+
+
+## Signature glow color of an evolved form (burst and UI accents).
+static func evolve_color(type: String, branch: String) -> Color:
+	if branch == "b":
+		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f")}.get(type, Color.WHITE)
+	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Evolve branch B
+
+## Sumpit Sniper: a tall bamboo lookout with one very long blowgun and a green-lit scope.
+static func _sniper(r: Dictionary) -> void:
+	var m := VoxelMesher.new()
+	for p in [Vector2i(-4, -4), Vector2i(3, -4), Vector2i(-4, 3), Vector2i(3, 3)]:
+		_box(m, Vector3i(p.x, 0, p.y), Vector3i(p.x, 18, p.y), Color("b08a55"), 0.2)   # bamboo stilts
+	for y in [6, 12]:
+		_box(m, Vector3i(-4, y, -4), Vector3i(3, y, -4), Color("8a6a3e"))
+		_box(m, Vector3i(-4, y, 3), Vector3i(3, y, 3), Color("8a6a3e"))
+	_box(m, Vector3i(-6, 19, -6), Vector3i(5, 20, 5), Color("7a5134"))                  # platform
+	for y in range(26, 30):
+		_box(m, Vector3i(-7 + (y - 26), y, -7 + (y - 26)), Vector3i(6 - (y - 26), y, 6 - (y - 26)), Color("c9a35b"), 0.2)  # nipa roof
+	for c in [Vector2i(-6, -6), Vector2i(5, -6), Vector2i(-6, 5), Vector2i(5, 5)]:
+		_box(m, Vector3i(c.x, 21, c.y), Vector3i(c.x, 25, c.y), Color("7a5134"))
+	_mesh(r.root, m)
+	var head := _node(r.root, Vector3(0, 22, 0))
+	var hm := VoxelMesher.new()
+	_box(hm, Vector3i(-2, 0, -2), Vector3i(1, 2, 1), Color("3a3f4b"))
+	_box(hm, Vector3i(-1, 1, 2), Vector3i(0, 1, 22), Color("d6b46a"))                     # blowgun
+	for z in range(4, 22, 5):
+		_box(hm, Vector3i(-1, 1, z), Vector3i(0, 1, z), Color("7a5134"))
+	_box(hm, Vector3i(-1, 3, 0), Vector3i(0, 4, 6), Color("20242c"))                       # scope
+	_mesh(head, hm)
+	_glow(head, Vector3(-0.5, 3.5, 6.4), Vector3(1.6, 1.6, 0.4), Color("9dff6a"), 6.0)
+	_glow(head, Vector3(-0.5, 1.5, 22.5), Vector3(1.2, 1.2, 0.6), Color("9dff6a"), 5.0)
+	r.spin.append(_ring(r.root, 0.55, 20.5 * V, Color("9dff6a")))
+	r.head = head
+	r.muzzle = _node(head, Vector3(-0.5, 1.5, 23))
+
+
+## Babaylan Flame: a red-roofed shrine tower crowned with a floating fire and two ember rings.
+static func _babaylan(r: Dictionary) -> void:
+	var m := VoxelMesher.new()
+	_cyl(m, 5.5, 0, 22, Color("6e5a4c"), 0.25)
+	for y in range(4, 22, 6):
+		_cyl(m, 5.8, y, y, Color("b8862f"))                                              # gold bands
+	_cyl(m, 7.5, 23, 24, Color("3b2220"))
+	for y in range(25, 31):
+		_cyl(m, 7.5 - (y - 25) * 1.2, y, y, Color("a8322a"), 0.15)                        # red roof
+	_box(m, Vector3i(5, 10, -1), Vector3i(6, 18, 0), Color("ff8a2a"))                     # banner
+	_mesh(r.root, m)
+	var head := _node(r.root, Vector3(0, 36, 0))
+	_glow(head, Vector3.ZERO, Vector3(5, 5, 5), Color("ff8a2a"), 6.0)
+	_glow(head, Vector3(0, 4, 0), Vector3(3, 4, 3), Color("ffd166"), 6.0)
+	_glow(head, Vector3(0, 7.5, 0), Vector3(1.4, 3, 1.4), Color("fff1b0"), 6.0)
+	r.spin.append(_ring(head, 0.5, 0.0, Color("ff8a2a")))
+	r.spin.append(_ring(r.root, 0.75, 1.0, Color("ffd166")))
+	r.head = head
+	r.muzzle = head
+
+
+## Lantaka Battery: a stone fort with three bronze barrels side by side and red-hot bands.
+static func _battery(r: Dictionary) -> void:
+	var m := VoxelMesher.new()
+	var bronze := Color("b8862f")
+	_box(m, Vector3i(-8, 0, -8), Vector3i(7, 6, 7), Color("6e6a63"), 0.25)
+	for x in range(-8, 8, 3):
+		_box(m, Vector3i(x, 7, -8), Vector3i(x + 1, 8, -8), Color("6e6a63"))
+		_box(m, Vector3i(x, 7, 7), Vector3i(x + 1, 8, 7), Color("6e6a63"))
+	_mesh(r.root, m)
+	var head := _node(r.root, Vector3(0, 8, 0))
+	var hm := VoxelMesher.new()
+	_box(hm, Vector3i(-8, 0, -4), Vector3i(7, 2, 3), Color("4b3121"))                    # carriage
+	for bx in [-5, 0, 5]:
+		for z in range(-3, 14):
+			for x in range(-2, 3):
+				for y in range(3, 7):
+					if Vector2(x, y - 4.5).length() <= 2.1:
+						hm.add(Vector3i(bx + x, y, z), bronze if z % 4 != 0 else bronze.lightened(0.25))
+	_mesh(head, hm)
+	for bx in [-5, 0, 5]:
+		_glow(head, Vector3(bx, 4.5, 14.2), Vector3(2.4, 2.4, 0.4), Color("e0412f"), 5.0)
+		_glow(head, Vector3(bx, 7.2, 4), Vector3(1.0, 0.4, 3), Color("ff6a1a"), 4.0)
+	r.head = head
+	r.muzzle = _node(head, Vector3(0, 4.5, 14))
+
+
+## Bawang Ward: a wide garlic-braid altar with a big ring of glowing bulbs circling it.
+static func _bawang(r: Dictionary) -> void:
+	var m := VoxelMesher.new()
+	_box(m, Vector3i(-8, 0, -8), Vector3i(7, 3, 7), Color("d9cbb0"), 0.15)
+	_cyl(m, 3.5, 4, 5, Color("f7f5ef"))
+	for c in [Vector2i(-8, -8), Vector2i(7, -8), Vector2i(-8, 7), Vector2i(7, 7)]:
+		for y in range(4, 20):
+			m.add(Vector3i(c.x, y, c.y), Color("7a5134"))
+		for y in range(6, 19, 2):
+			m.add(Vector3i(c.x + (1 if c.x < 0 else -1), y, c.y), Color("f3ecd8"))     # garlic braids
+	_mesh(r.root, m)
+	var head := _node(r.root, Vector3(0, 7, 0))
+	_glow(head, Vector3.ZERO, Vector3(5, 1, 5), Color("b6ff8f"), 4.0)
+	_glow(head, Vector3(0, 4, 0), Vector3(2.5, 3, 2.5), Color("f3ecd8"), 3.0)
+	r.spin.append(_ring(r.root, 1.3, 0.9, Color("f3ecd8")))
+	r.spin.append(_ring(r.root, 1.0, 1.5, Color("b6ff8f")))
 	r.head = head
 	r.muzzle = head

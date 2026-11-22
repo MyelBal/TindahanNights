@@ -101,15 +101,16 @@ func _tower_panel() -> void:
 		_build_cards()
 		return
 	var lv := int(t.level)
-	var st := TowerRules.stats(t.type, lv)
+	var br := TowerRules.branch_of(t)
+	var st := TowerRules.stats(t.type, lv, br)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 24)
 	_panel.add_child(h)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(420, 0)
 	h.add_child(left)
-	left.add_child(_text("%s   %s" % [TowerRules.display_name(t.type, lv), "★".repeat(lv) + "☆".repeat(3 - lv)], 24, GOLD if lv < 3 else Color("7df9ff")))
-	var stats := "Damage %d   Rate %.1f/s   Range %.1f m   DPS %d" % [int(st.dmg), float(st.rate), float(st.range), int(TowerRules.dps(t.type, lv))]
+	left.add_child(_text("%s   %s" % [TowerRules.display_name(t.type, lv, br), "★".repeat(lv) + "☆".repeat(3 - lv)], 24, GOLD if lv < 3 else TowerModels.evolve_color(t.type, br)))
+	var stats := "Damage %d   Rate %.1f/s   Range %.1f m   DPS %d" % [int(st.dmg), float(st.rate), float(st.range), int(TowerRules.dps(t.type, lv, br))]
 	left.add_child(_text(stats, 17, CREAM))
 	var extra := []
 	if st.has("splash"): extra.append("Splash %.1f m" % float(st.splash))
@@ -127,17 +128,34 @@ func _tower_panel() -> void:
 	right.custom_minimum_size = Vector2(440, 0)
 	h.add_child(right)
 	var cost := TowerRules.upgrade_cost(t.type, lv)
-	if cost > 0:
-		var next := lv + 1
-		var label := ("EVOLVE into %s" % TowerRules.display_name(t.type, next)) if next == 3 else "Upgrade to level 2"
-		right.add_child(_text("Next: DPS %d -> %d" % [int(TowerRules.dps(t.type, lv)), int(TowerRules.dps(t.type, next))], 16, CREAM))
+	if cost > 0 and lv == 2:
 		var ok := int(GameState.s.money) >= cost
-		var b := _button("%s  ₱%d" % [label, cost], (Color("7df9ff") if next == 3 else GOLD) if ok else Color("7a6f68"))
+		right.add_child(_text("EVOLVE: pick one form  (₱%d)" % cost, 16, CREAM))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		right.add_child(row)
+		for b_id in ["a", "b"]:
+			var col := VBoxContainer.new()
+			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(col)
+			var nm := TowerRules.display_name(t.type, 3, b_id)
+			var b := _button("%s\nDPS %d   Range %.0f m" % [nm, int(TowerRules.dps(t.type, 3, b_id)), float(TowerRules.stats(t.type, 3, b_id).range)],
+				TowerModels.evolve_color(t.type, b_id).lerp(CREAM, 0.35) if ok else Color("7a6f68"))
+			b.custom_minimum_size = Vector2(0, 58)
+			b.tooltip_text = TowerRules.blurb(t.type, b_id)
+			b.disabled = not ok
+			b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad, b_id]))
+			col.add_child(b)
+			col.add_child(_text(TowerRules.blurb(t.type, b_id), 13, CREAM.darkened(0.15), true))
+	elif cost > 0:
+		right.add_child(_text("Next: DPS %d -> %d" % [int(TowerRules.dps(t.type, lv)), int(TowerRules.dps(t.type, lv + 1))], 16, CREAM))
+		var ok := int(GameState.s.money) >= cost
+		var b := _button("Upgrade to level 2  ₱%d" % cost, GOLD if ok else Color("7a6f68"))
 		b.disabled = not ok
 		b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad]))
 		right.add_child(b)
 	else:
-		right.add_child(_text("Fully evolved", 18, Color("7df9ff")))
+		right.add_child(_text("Fully evolved: " + TowerRules.blurb(t.type, br), 16, TowerModels.evolve_color(t.type, br)))
 	var mode := _button("Target: %s" % TowerRules.MODE_NAMES[t.get("mode", "first")], Color("bfe3ef"))
 	mode.pressed.connect(func() -> void: GameState.request("tmode", [_pad]))
 	right.add_child(mode)

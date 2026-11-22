@@ -8,6 +8,7 @@ const ENEMIES_PATH := "Enemies"
 var pad := 0
 var type := "turret"
 var level := 1
+var branch := "a"
 var dealt := 0  # damage dealt (host)
 var _st: Dictionary
 var _head: Node3D
@@ -18,19 +19,25 @@ var _freeze_cd := 0.0
 var _t := 0.0
 
 
-func setup(pad_index: int, t: String, lv: int) -> void:
+func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
 	pad = pad_index
 	type = t
+	branch = br
 	_set_level(lv, false)
+
+
+## Level passed to effects: 4 = evolved branch B (its own colors).
+func _fx_lv() -> int:
+	return 4 if level >= 3 and branch == "b" else level
 
 
 func _set_level(lv: int, celebrate: bool) -> void:
 	level = lv
-	_st = TowerRules.stats(type, level)
+	_st = TowerRules.stats(type, level, branch)
 	for c in get_children():
 		if c.name == "Model":
 			c.queue_free()
-	var r := TowerModels.build(type, level)
+	var r := TowerModels.build(type, level, branch)
 	var model: Node3D = r.root
 	model.name = "Model"
 	add_child(model)
@@ -42,12 +49,13 @@ func _set_level(lv: int, celebrate: bool) -> void:
 		var tw := model.create_tween()
 		tw.tween_property(model, "scale", Vector3.ONE * (1.25 if level == 3 else 1.1), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(model, "scale", Vector3.ONE, 0.2)
-		_burst(global_position + Vector3(0, 1.0, 0), Color("ffd166") if level < 3 else Color("7df9ff"), 18 if level < 3 else 40)
+		_burst(global_position + Vector3(0, 1.0, 0), Color("ffd166") if level < 3 else TowerModels.evolve_color(type, branch), 18 if level < 3 else 40)
 		Snd.play(self, "evolve" if level == 3 else "build", global_position)
 
 
-func set_level(lv: int) -> void:
-	if lv != level:
+func set_level(lv: int, br := "a") -> void:
+	if lv != level or br != branch:
+		branch = br
 		_set_level(lv, true)
 
 
@@ -82,7 +90,7 @@ func _physics_process(delta: float) -> void:
 	match type:
 		"turret":
 			_hit(target, int(_st.dmg), to)
-			fx.rpc("tracer", from, to, level)
+			fx.rpc("tracer", from, to, _fx_lv())
 		"wizard":
 			if _st.has("chain"):
 				var chain := _chain_targets(target, enemies, int(_st.chain))
@@ -92,10 +100,14 @@ func _physics_process(delta: float) -> void:
 					pts.append(e.global_position + Vector3(0, 0.9, 0))
 				fx_chain.rpc(PackedVector3Array(pts))
 			else:
-				fx.rpc("orb", from, to, level)
-				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), 0.0))
+				fx.rpc("orb", from, to, _fx_lv())
+				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 		"cannon":
-			fx.rpc("ball", from, to, level)
+			fx.rpc("ball", from, to, _fx_lv())
+			if _fx_lv() == 4:
+				for k in 2:
+					var off := Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
+					get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: fx.rpc("ball", from, to + off, 4))
 			get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
 
@@ -115,7 +127,7 @@ func _aura() -> void:
 	if hit_any:
 		if pulse_freeze:
 			_freeze_cd = float(_st.freeze_every)
-		fx.rpc("pulse", global_position, global_position, level)
+		fx.rpc("pulse", global_position, global_position, _fx_lv())
 
 
 func _hit(e: Node3D, dmg: int, at: Vector3) -> void:
@@ -172,18 +184,18 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			_head.look_at(flat, Vector3.UP, true)
 	match kind:
 		"tracer":
-			var c := Color("3ff7ff") if lv == 3 else Color("ffd27a")
-			_streak(from, to, c, 0.07 if lv == 3 else 0.05, 0.06)
-			_flash(from, c, 0.14)
-			Snd.play(self, "shoot", from, -12.0 if lv < 3 else -14.0)
+			var c := Color("9dff6a") if lv == 4 else (Color("3ff7ff") if lv == 3 else Color("ffd27a"))
+			_streak(from, to, c, 0.1 if lv == 4 else (0.07 if lv == 3 else 0.05), 0.12 if lv == 4 else 0.06)
+			_flash(from, c, 0.22 if lv == 4 else 0.14)
+			Snd.play(self, "shoot", from, -6.0 if lv == 4 else (-12.0 if lv < 3 else -14.0))
 		"orb":
-			_projectile(from, to, Color("c58bff"), 0.18, 0.3, false)
+			_projectile(from, to, Color("ff8a2a") if lv == 4 else Color("c58bff"), 0.24 if lv == 4 else 0.18, 0.3, false)
 			Snd.play(self, "magic", from, -8.0)
 		"ball":
-			_projectile(from, to, Color("1d1b1f") if lv < 3 else Color("ff6a1a"), 0.22 if lv < 3 else 0.35, 0.55, true)
+			_projectile(from, to, Color("1d1b1f") if lv < 3 else (Color("e0412f") if lv == 4 else Color("ff6a1a")), 0.22 if lv != 3 else 0.35, 0.55, true)
 			_flash(from, Color("ffb347"), 0.25)
 		"pulse":
-			_pulse(from, Color("8fe3ff") if lv == 3 else Color("fff8e8"), float(_st.range))
+			_pulse(from, Color("b6ff8f") if lv == 4 else (Color("8fe3ff") if lv == 3 else Color("fff8e8")), float(_st.range))
 			Snd.play(self, "chime", from, -12.0)
 
 

@@ -139,10 +139,10 @@ func _request(action: String, args: Array) -> void:
 		"build":
 			r = {"result": TowerRules.build(s, int(args[0]), args[1]), "pad": int(args[0]), "type": args[1]}
 		"upgrade":
-			r = {"result": TowerRules.upgrade(s, int(args[0])), "pad": int(args[0])}
+			r = {"result": TowerRules.upgrade(s, int(args[0]), str(args[1]) if args.size() > 1 else "a"), "pad": int(args[0])}
 			var tw: Dictionary = s.towers.get(str(args[0]), {})
 			if not tw.is_empty():
-				r["name"] = TowerRules.display_name(tw.type, int(tw.level))
+				r["name"] = TowerRules.display_name(tw.type, int(tw.level), TowerRules.branch_of(tw))
 		"sell":
 			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
 		"tmode":

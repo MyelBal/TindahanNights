@@ -101,10 +101,11 @@ func _apply() -> void:
 	camera.position = Vector3(0, sin(p) * distance, cos(p) * distance)
 	var s := distance / 23.0
 	var attrs := camera.attributes as CameraAttributesPractical
-	attrs.dof_blur_near_distance = distance - 7.0 * s
-	attrs.dof_blur_near_transition = 5.0 * s
-	attrs.dof_blur_far_distance = distance + 4.0 * s
-	attrs.dof_blur_far_transition = 10.0 * s
+	if attrs:  # null when DOF is off (--no-dof)
+		attrs.dof_blur_near_distance = distance - 7.0 * s
+		attrs.dof_blur_near_transition = 5.0 * s
+		attrs.dof_blur_far_distance = distance + 4.0 * s
+		attrs.dof_blur_far_transition = 10.0 * s
 	if _shake > 0.0:
 		var t := Time.get_ticks_msec() * 0.05
 		camera.position += Vector3(sin(t * 1.7), sin(t * 2.3), cos(t * 1.3)) * _shake * 0.35

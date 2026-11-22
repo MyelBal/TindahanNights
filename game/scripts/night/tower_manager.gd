@@ -101,7 +101,7 @@ func _update_ring() -> void:
 	if selected_pad < 0 or t.is_empty():
 		_ring.visible = false
 		return
-	var r := float(TowerRules.stats(t.type, int(t.level)).range)
+	var r := float(TowerRules.stats(t.type, int(t.level), TowerRules.branch_of(t)).range)
 	_ring.visible = true
 	_ring.position = pads[selected_pad] + Vector3(0, 0.08, 0)
 	_ring.scale = Vector3(r, 1, r)
@@ -147,12 +147,12 @@ func _sync() -> void:
 		if not _towers.has(pad):
 			var tw := Tower.new()
 			tw.name = "Tower_%d" % pad
-			tw.setup(pad, t.type, int(t.level))
+			tw.setup(pad, t.type, int(t.level), TowerRules.branch_of(t))
 			tw.position = pads[pad]
 			add_child(tw)
 			_towers[pad] = tw
 		else:
-			(_towers[pad] as Tower).set_level(int(t.level))
+			(_towers[pad] as Tower).set_level(int(t.level), TowerRules.branch_of(t))
 	for pad in _towers.keys():
 		if not s.towers.has(str(pad)):
 			(_towers[pad] as Tower).queue_free()

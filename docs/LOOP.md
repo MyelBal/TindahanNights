@@ -48,7 +48,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 
 ## Backlog (priority order)
 - [x] **T1. Real tower defense.** Done 2026-11-22 (follow-ups in T1b).
-- [x] **T1b (part).** Target modes and wave preview done 2026-11-22. Still open: evolve branch choice.
+- [x] **T1b.** Target modes, wave preview, and evolve branch choice done 2026-11-22. Level 3 offers 2 forms: Plasma Gatling or Sumpit Sniper, Anito Spirit or Babaylan Flame, Meteor Mortar or Lantaka Battery, Holy Spring or Bawang Ward.
 - [ ] ~~T1b original~~
   - Evolve branch choice (2 options at level 3).
   - Targeting mode toggle (first / strongest / nearest).
@@ -190,6 +190,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: T1b evolve branches (TowerRules.BRANCH_B, 4 new voxel forms, side-by-side EVOLVE cards). Fixed --no-dof crash. New flags --money=N, --tower-cap=N, --branch-b, --near-pad. Dev tool game/tools/tower_gallery.gd.
 - 2026-11-22 (after K2): A2 expedition ambushes. Also fixed: expedition entered from day stayed first person; store hover hint leaked outside. New flag `--exp-walk=M`.
 - 2026-11-22 ~10:30am: K2 pets at night, docs/HOW_TO_PLAY.md.
 - 2026-11-22 ~10am: T1b target modes and wave preview; T2b melee, dash, heal and armor; minimap store badge.
@@ -254,3 +255,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - **Python on Windows defaults to cp1252.** Always run `PYTHONUTF8=1 python` and pass `encoding="utf-8"`. A failed write truncated LOOP.md once.
 - Expedition playtest: `--solo --bot --expedition --exp-walk=30 --day=5 --log --zoom=14 --pitch=50`. Without `--exp-walk` the bot circles inside the 8 m safe zone around HOME and no ambush fires.
 - StoreRules.night_kill needs `s.night`; outside the night use ExpeditionRules.ambush_kill.
+- Judge tower models with  (all forms in one shot). In-game pad shots are blocked by roofs.
+- Bash heredocs that contain GDScript with quotes can break with "unexpected EOF". Write the Python edit script with the Write tool, then run it.
+- In Python edit strings, write the GDScript newline escape as chr(92)+"n". A bare backslash-n becomes a real newline inside a GDScript string literal.

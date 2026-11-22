@@ -75,3 +75,28 @@ func test_target_modes() -> void:
 func test_shooter_ids_never_collide_with_peers() -> void:
 	assert_true(TowerRules.shooter_id(0) < 0)
 	assert_true(TowerRules.shooter_id(7) != TowerRules.shooter_id(8))
+
+
+func test_evolve_branch_b_is_a_different_form() -> void:
+	var s := {"money": 5000, "towers": {}}
+	TowerRules.build(s, 0, "turret")
+	TowerRules.upgrade(s, 0)
+	assert_eq(TowerRules.upgrade(s, 0, "b"), "evolved")
+	var t: Dictionary = s.towers["0"]
+	assert_eq(TowerRules.branch_of(t), "b")
+	assert_eq(TowerRules.display_name("turret", 3, "b"), "Sumpit Sniper")
+	assert_true(TowerRules.stats("turret", 3, "b").range > TowerRules.stats("turret", 3, "a").range)
+	assert_eq(t.spent, 120 + 110 + 320)
+
+
+func test_every_line_has_two_evolutions_and_level_1_2_ignore_branch() -> void:
+	for type in TowerRules.ORDER:
+		assert_true(TowerRules.display_name(type, 3, "a") != TowerRules.display_name(type, 3, "b"))
+		assert_true(TowerRules.dps(type, 3, "b") > TowerRules.dps(type, 2))
+		assert_eq(TowerRules.stats(type, 2, "b"), TowerRules.stats(type, 2))
+		assert_true(TowerRules.blurb(type, "a") != "" and TowerRules.blurb(type, "b") != "")
+	var s := {"money": 5000, "towers": {}}
+	TowerRules.build(s, 1, "salt")
+	TowerRules.upgrade(s, 1)
+	TowerRules.upgrade(s, 1)
+	assert_eq(TowerRules.branch_of(s.towers["1"]), "a")

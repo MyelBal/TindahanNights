@@ -48,6 +48,29 @@ const TOWERS := {
 }
 
 
+## Second EVOLVE branch per tower line (level 3, branch "b"). Branch "a" is levels[2] above.
+const BRANCH_B := {
+	"turret": {"dmg": 80, "rate": 1.1, "range": 15.0, "cost": 320, "evolve": "Sumpit Sniper",
+		"blurb": "One huge dart at long range."},
+	"wizard": {"dmg": 46, "rate": 1.3, "range": 10.0, "splash": 2.8, "burn": 14, "cost": 380, "evolve": "Babaylan Flame",
+		"blurb": "Wide fire splash that keeps burning."},
+	"cannon": {"dmg": 58, "rate": 1.5, "range": 10.5, "splash": 1.8, "cost": 450, "evolve": "Lantaka Battery",
+		"blurb": "Three barrels, fast volleys."},
+	"salt": {"dmg": 14, "rate": 1.0, "range": 7.5, "slow": 0.45, "cost": 280, "evolve": "Bawang Ward",
+		"blurb": "A huge garlic ring that slows and hurts."},
+}
+const BLURB_A := {
+	"turret": "Spins up a storm of plasma.",
+	"wizard": "Lightning chains through 5 creatures.",
+	"cannon": "Giant meteors that set the ground on fire.",
+	"salt": "Holy water that freezes creatures solid.",
+}
+
+
+static func branch_of(t: Dictionary) -> String:
+	return "b" if t.get("branch", "a") == "b" else "a"
+
+
 static func build_cost(type: String) -> int:
 	return int(TOWERS[type].cost)
 
@@ -59,17 +82,23 @@ static func upgrade_cost(type: String, level: int) -> int:
 	return int(TOWERS[type].levels[level].cost)
 
 
-static func stats(type: String, level: int) -> Dictionary:
+static func stats(type: String, level: int, branch := "a") -> Dictionary:
+	if level >= MAX_LEVEL and branch == "b":
+		return BRANCH_B[type]
 	return TOWERS[type].levels[clampi(level, 1, MAX_LEVEL) - 1]
 
 
-static func display_name(type: String, level: int) -> String:
-	var st := stats(type, level)
+static func display_name(type: String, level: int, branch := "a") -> String:
+	var st := stats(type, level, branch)
 	return st.get("evolve", TOWERS[type].name)
 
 
-static func dps(type: String, level: int) -> float:
-	var st := stats(type, level)
+static func blurb(type: String, branch: String) -> String:
+	return BRANCH_B[type].blurb if branch == "b" else BLURB_A[type]
+
+
+static func dps(type: String, level: int, branch := "a") -> float:
+	var st := stats(type, level, branch)
 	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1))
 
 
@@ -131,7 +160,8 @@ static func build(s: Dictionary, pad: int, type: String) -> String:
 	return "ok"
 
 
-static func upgrade(s: Dictionary, pad: int) -> String:
+## `branch` ("a" or "b") picks the evolution when going from level 2 to 3.
+static func upgrade(s: Dictionary, pad: int, branch := "a") -> String:
 	var t: Dictionary = s.towers.get(str(pad), {})
 	if t.is_empty():
 		return "none"
@@ -143,6 +173,8 @@ static func upgrade(s: Dictionary, pad: int) -> String:
 	s.money -= cost
 	t.level = int(t.level) + 1
 	t.spent = int(t.spent) + cost
+	if t.level == MAX_LEVEL:
+		t.branch = "b" if branch == "b" else "a"
 	return "evolved" if t.level == MAX_LEVEL else "ok"
 
 
