@@ -1,0 +1,56 @@
+# Tindahan Nights: How to Play
+
+Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.md` (Tailscale).
+
+## The loop
+1. **Day: your sari-sari store (first person).**
+   - Customers line up at the window with an order card.
+   - Click shelves to put items on the counter, then click the window to hand the order over.
+   - **Cash:** count the change on the register. Too little and they complain; too much is a loss.
+   - **E-wallet (GPera / Mayamaya Pay):** check the phone receipt against the store details. Accepting a fake loses the sale; refusing a real one angers the customer.
+   - **Utang:** write it in the listahan (counts as a loss today) or say no (reputation drops).
+   - **Restock:** carry boxes from the BODEGA to the shelves. The fridge opens with a click.
+   - **Pets:** click Muning (cat), Bantay (dog) and Sisiw (chick) to pet them. Three pets a day grows their bond, and their perks grow with it.
+2. **Closing time: Results.**
+   - Buy stock boxes and upgrade the store tier: Dale, then Osev, then Sebin Evelyn.
+   - Hire Ate Lorna (tindera) and Kuya Ramon (restocker).
+   - Buy and upgrade guns and armor.
+3. **Night: tower defense (third person).**
+   - The build phase lasts 25 s. Press **B** and click glowing pads to build towers; **N** starts the night early.
+   - **Towers:** Turret, Albularyo Tower, Lantaka Cannon, Asin Shrine. Level 3 **EVOLVES** them: Plasma Gatling, Anito Spirit, Meteor Mortar, Holy Spring.
+   - Click a tower to see its range, stats and damage numbers, change its target mode, upgrade/evolve it, or sell it.
+   - Creatures follow the dirt paths. Kill bounties pay for towers.
+   - **Bosses:** Kapre Lord (night 2), Aswang Matriarch and Tikbalang King (night 3).
+4. **Dawn.**
+   - Repairs are paid automatically.
+   - Walk into the glowing EXPEDITION portal, or press its button, to explore the endless forest and open gold chests (they pay more the further out you go). Walk into HOME to start the next day.
+5. **Memories.** After the first night: **"How it started"** (classroom, pen spin, the bike lesson).
+
+## Controls
+| Key | Action |
+|---|---|
+| WASD | Move |
+| Mouse | Aim / look |
+| Left click | Shoot / use |
+| F | Interact, revive your partner (hold), open chests |
+| 1-4 | Switch gun |
+| R | Reload |
+| V | Walis tingting sweep |
+| Shift | Dash |
+| H | Heal pulse (heals your partner too) |
+| B | Build mode (night) |
+| N | Start the night early (host) |
+| Q / E, middle drag, wheel | Rotate, tilt, zoom the camera |
+| M | Map (or click the minimap) |
+| Esc | Pause and settings |
+| F2 / F3 | FPS counter / quality |
+
+## Make it yours (no coding)
+- **Memory lines:** edit `game/data/memory_chapter1.json` (classroom lines, dialogue, montage, bike scene, ending).
+- **Your voice:** record lines on your phone and save them as `game/voice/memory_01.ogg` (and so on). See `game/voice/README.md`.
+- **Photos:** `game/photos/memory_01.png` and so on. See `game/photos/README.md`.
+- **Pet names:** `game/scripts/store/pet_rules.gd`, the `"name"` fields.
+- After editing, re-export with `powershell -ExecutionPolicy Bypass -File tools/export_windows.ps1`.
+
+## Saves
+The host saves automatically every morning and at closing time. The title screen shows **Continue (Day N)**.
