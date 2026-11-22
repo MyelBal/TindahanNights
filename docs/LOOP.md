@@ -48,6 +48,10 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
+  - [ ] End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
+  - [ ] Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
+  - [ ] More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store.
 - [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
   - [x] Study the reference recording (C:/Users/bauti/Videos/Screen Recordings/Screen Recording 2026-11-22 183305.mp4): HUD, skill slots, map border, icons, buttons, HP bar, animation. Match that taste in our brand.
   - [x] Brand the night HUD top bar: store health, night and wave indicators, money, each as a designed widget with icons. Animate: shake on damage, a falling "-₱120" when money is spent (towers, upgrades, fines) and "+₱" when earned.
@@ -216,12 +220,13 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Customer voice bubbles with variety; suki regulars who remember you (3 days with a happy visit: +30% patience, +₱3 tips, ♥ Suki tag).
   - Store visual tiers (paint, lights, sign) bought at the summary.
   - [x] A day-start radio jingle (synth).
-  - Balance the economy: day 1 profit is too high, about ₱1500. Aim for about ₱400–700.
+  - [x] Balance the economy: day 1 profit is too high, about ₱1500. Aim for about ₱400–700. Done 2026-11-22 (₱652, tested).
 - [x] **M. Music per area.** Done 2026-11-22: generated title, day, night, forest and memory loops; Music and SFX buses; drop-in tracks from user://music/<name>.ogg or res://music/ (docs/ASSETS.md). Still open: drop-in untested with a real .ogg file.
 - [x] **Settings.** Master, music and SFX volume, mouse sensitivity, quality, fullscreen, keycap Controls page. Done 2026-11-22.
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-22: Economy: day-1 soft opening (orders of 1 line on day 1, 2 on day 2; customers 30% less often on day 1). Headless whole-day sim (tests/test_economy.gd): day-1 net ₱1271 -> ₱652, day 3 ₱877. In-game bot day 1: ₱500 -> ₱1157. 163 tests.
 - 2026-11-22: Polish: settings toggles (quality, minimap, fullscreen) use one PauseMenu._toggle helper with gold icons and cream text (the minimap toggle had the default color); 160 tests.
 - 2026-11-21: Week 1 foundation:
   - voxel town, tilt-shift look, online ENet co-op, tests

@@ -51,10 +51,11 @@ static func start_day(s: Dictionary) -> void:
 			s.log.unlocked.append(pid)
 
 
-## Seconds between customers: busier with reputation and later days.
+## Seconds between customers: busier with reputation and later days; day 1 is 30% calmer.
 static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 	var base: float = 11.0 - s.rep * 0.05 - (s.day - 1) * 0.6
-	return clampf(base, 4.0, 12.0) * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25)
+	var opening := 1.3 if int(s.day) <= 1 else 1.0  # soft opening: a calmer first day
+	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25)
 
 
 ## Disguised aswang: from day 2 a "customer" may be an aswang in disguise (pale, red eyes, twitchy, creepy
@@ -140,12 +141,18 @@ static func in_stock(s: Dictionary) -> Array[String]:
 	return out
 
 
+## Soft opening: day 1 orders are one product line, day 2 up to two, then up to three. Keeps the first
+## day easy to learn and its income near ₱600 (the free starter stock alone is worth ~₱1400).
+static func max_lines(day: int) -> int:
+	return clampi(day, 1, 3)
+
+
 static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
 	var avail := in_stock(s)
 	if avail.is_empty():
 		return {}
 	var order := {}
-	var lines := rng.randi_range(1, mini(3, avail.size()))
+	var lines := rng.randi_range(1, mini(max_lines(int(s.day)), avail.size()))
 	for i in lines:
 		var pid: String = avail[rng.randi() % avail.size()]
 		order[pid] = int(order.get(pid, 0)) + rng.randi_range(1, 2 if pid != "bigas" else 1)
