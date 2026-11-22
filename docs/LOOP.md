@@ -48,12 +48,12 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
-- [ ] **USER REQUEST 2026-11-23 #6 (top priority):**
+- [x] **USER REQUEST 2026-11-23 #6:** (all five done 2026-11-23; ask the user how the babble sounds)
   - [x] Customer speech as animated subtitles (in and out) with a babble voice timed to each line's length (no real voice-over); the aswang babbles low and raspy. Done 2026-11-23.
   - [x] Aswang customers no longer look like green zombies: normal at first glance, but a little too pale, dark-red eyes with a glint, bruised under-eyes, dusty dark clothes, twitchy. Done 2026-11-23.
   - [x] Fake e-wallet screenshots look obviously fake: scribbled, hand-drawn and hand-written. Done 2026-11-23 (ui/scribble_receipt.gd).
   - [x] (2026-11-23) Change-giving HUD (cash register): redesigned, bigger, animated, with an optional calculator beside it to type into; skipped entirely when the customer pays exact.
-  - [ ] Day-end (closing) summary: full-screen redesign with icons, few colors, clear layout, more useful details, the money highlighted and animated as it is spent (like the night HUD). Good HCI: what matters stands out.
+  - [x] (2026-11-23) Day-end (closing) summary: full-screen redesign with icons, few colors, clear layout, more useful details, the money highlighted and animated as it is spent (like the night HUD). Good HCI: what matters stands out.
 - [ ] **USER REQUEST 2026-11-22 #5 (top priority, after the economy fix):**
   - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
   - [x] (2026-11-23) Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
@@ -232,6 +232,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Closing-time summary is a full-screen SummaryScreen: today's results as a receipt with icons (sales, tips, mistakes, fakes, utang, branch income), earnings counting up in gold, chips (served, angry, fakes caught), reputation stars; a big gold wallet top right that counts and drops "-₱" on every purchase; shop in tabs of cards (Restock, Store & staff, Armory, Garage) with disabled buttons saying what is missing; tonight's lanes and store HP; one main action bottom right. Minimap hidden while it is open.
 - 2026-11-23: Cash register redesign: centered pop-in panel with TOTAL / THEY PAID (bills shown) / YOUR CHANGE tiles (live, pops on each piece), a two-row drawer of bigger coins and bills, a counter where pieces land, Undo / Clear / big Give change; a Calculator beside it (CalcRules, tested; click or type, "Count it out" fills the drawer). Exact cash skips the register entirely (StoreRules.handover returns "exact"; staff and sims handle it). `--cash` test flag. 185 tests.
 - 2026-11-23: Fake e-wallet receipts are a hand-drawn ScribbleReceipt inside the phone (lined paper, wobbly ballpoint boxes, crayon-hatched header, wandering letters, doodled logo, "transacton sucessful!!", smudge, coffee ring); genuine ones keep the clean app look. Subtitles move to the top while a payment panel is open. `--fake-ewallet` test flag.
 - 2026-11-23: Customer subtitles (ui/subtitles.gd: speaker name, typewriter text, slide and fade, the aswang's line red and shivering) with a synthesized babble voice per customer (store/babble.gd plan and timing, tested; Sfx.babble, 3D at the customer). 3D speech bubbles retired. Aswang disguise: pale human tone, dark-red eyes, faint glint. 182 tests.
@@ -318,6 +319,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- A Control added under a CanvasLayer needs `set_anchors_and_offsets_preset(PRESET_FULL_RECT)`; `set_anchors_preset` alone left it at size 0 (no backdrop, content sized to fit). UiKit.paint resets content margins, so re-apply the icon margin after repainting an icon button.
 - A new `class_name` script needs `--headless --import` before a game launch, or world.gd fails to compile and the game hangs past --quit-at. Wrap test launches in `timeout 60`.
 - House labels (world._update_house_labels) were not caught in a screenshot: night timing with --fastday varies run to run. Check them by eye in the M5 beta. Raiders standing at a house hold the wave (overtime and its arrows point at them), which is intended.
 - Seen in a storebot run at day end: repeated "That's not my order!" toasts at 6:00 PM. Likely a storebot artifact; check if it ever happens in real play.

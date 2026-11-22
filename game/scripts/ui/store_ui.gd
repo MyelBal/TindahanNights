@@ -875,198 +875,20 @@ func _utang_panel(c: Dictionary) -> Control:
 
 # ------------------------------------------------------------------ summary & night
 
-var _shop_box: VBoxContainer
-var _armory_box: VBoxContainer
-var _money_label: Label
 
 
 func _open_summary() -> void:
 	_close_modal()
 	_modal_kind = "summary"
-	var s := GameState.s
-	var lg: Dictionary = s.log
-	var p := _panel(Color(PLUM, 0.96))
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.position = Vector2(-470, -400)
-	p.custom_minimum_size = Vector2(940, 0)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 30)
-	p.add_child(h)
-	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
-	left.custom_minimum_size = Vector2(420, 0)
-	h.add_child(left)
-	left.add_child(_label("Day %d — Results" % s.day, 30, GOLD))
-	var lines := [
-		["Sales", int(lg.sales), GREEN], ["Tip", int(lg.tips), GREEN],
-		["Extra change given", -int(lg.lost_change), RED], ["Fake receipts", -int(lg.lost_fake), RED],
-		["Utang (listahan)", -int(lg.utang), GOLD],
-	]
-	var delay := 0.0
-	for ln in lines:
-		var l := _label("%s:  %s₱%d" % [ln[0], "+" if ln[1] >= 0 else "-", absi(ln[1])], 22, ln[2])
-		l.modulate.a = 0.0
-		left.add_child(l)
-		l.create_tween().tween_property(l, "modulate:a", 1.0, 0.3).set_delay(delay)
-		delay += 0.35
-	var net := int(lg.sales) + int(lg.tips) - int(lg.lost_change)
-	var nl := _label("Today's earnings:  ₱%d" % net, 28, CREAM)
-	nl.modulate.a = 0.0
-	left.add_child(nl)
-	nl.create_tween().tween_property(nl, "modulate:a", 1.0, 0.4).set_delay(delay)
-	var rep_d := int(s.rep) - int(lg.rep_start)
-	left.add_child(_label("Served: %d   Left angry: %d   Fakes caught: %d" % [lg.served, lg.angry, lg.caught], 18, CREAM.darkened(0.2)))
-	left.add_child(_label("Reputation: %d (%s%d)" % [s.rep, "+" if rep_d >= 0 else "", rep_d], 18, GREEN if rep_d >= 0 else RED))
-	var right := VBoxContainer.new()
-	right.add_theme_constant_override("separation", 8)
-	right.custom_minimum_size = Vector2(420, 0)
-	h.add_child(right)
-	var cur := StoreTiers.tier(s)
-	var nt := StoreTiers.next_tier(s)
-	right.add_child(_label("Your store: %s" % cur.name, 22, GOLD))
-	if not nt.is_empty():
-		var ok: bool = int(s.rep) >= int(nt.rep) and int(s.money) >= int(nt.cost)
-		var ub := _button("Upgrade to %s  ₱%d  (rep %d)" % [nt.name, nt.cost, nt.rep], Color("7df9ff") if ok else Color("8a8f99"))
-		ub.disabled = not ok
-		ub.pressed.connect(func() -> void: GameState.request("tier_up"))
-		right.add_child(ub)
-	right.add_child(_label("Restock from supplier (bodega)", 22, GOLD))
-	_money_label = _label("", 22, CREAM)
-	right.add_child(_money_label)
-	_shop_box = VBoxContainer.new()
-	right.add_child(_shop_box)
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 10)
-	left.add_child(gap)
-	left.add_child(_label("Staff", 22, GOLD))
-	for who in StaffRules.ORDER:
-		var info: Dictionary = StaffRules.STAFF[who]
-		var hired: bool = s.get("staff", {}).get(who, false)
-		var srow := HBoxContainer.new()
-		srow.add_theme_constant_override("separation", 10)
-		var sl := _label("%s, %s  (₱%d/day)" % [info.name, info.role, info.wage], 16, CREAM if hired else Color("c9bfa8"))
-		sl.custom_minimum_size = Vector2(270, 0)
-		srow.add_child(sl)
-		var hb := _button("Hired" if hired else "Hire ₱%d" % info.hire, Color("cfc4b5") if hired else Color("f2c14e"))
-		hb.disabled = hired
-		hb.custom_minimum_size = Vector2(130, 36)
-		hb.add_theme_font_size_override("font_size", 15)
-		hb.pressed.connect(func() -> void: GameState.request("hire", [who]))
-		srow.add_child(hb)
-		left.add_child(srow)
-	left.add_child(_label("Armory (guns, shared)", 22, GOLD))
-	_armory_box = VBoxContainer.new()
-	left.add_child(_armory_box)
-	var push := Control.new()
-	push.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	right.add_child(push)
-	var go := _button("Close the store → Night" if GameState.is_host() else "Waiting for host...", GOLD)
-	go.disabled = not GameState.is_host()
-	go.pressed.connect(func() -> void: GameState.request("continue"))
-	right.add_child(go)
-	_modal = p
-	add_child(p)
-	_update_summary_shop()
+	_modal = SummaryScreen.new()  # full-screen closing time (results, shop tabs, wallet, close store)
+	add_child(_modal)
 	modal_changed.emit(true)
 
 
+## State changed while the summary is open (something bought): refresh its wallet and cards.
 func _update_summary_shop() -> void:
-	if _shop_box == null or not is_instance_valid(_shop_box):
-		return
-	var s := GameState.s
-	_money_label.text = "Money: ₱%d" % s.money
-	for c in _shop_box.get_children():
-		c.queue_free()
-	for pid in Catalog.ORDER:
-		if Catalog.info(pid).unlock_day > int(s.day) + 1:
-			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		var cost: int = Catalog.info(pid).cost * Catalog.CRATE_UNITS
-		var l := _label("%s  (bodega %d)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))], 18,
-			CREAM if Catalog.info(pid).unlock_day <= int(s.day) else GOLD)
-		l.custom_minimum_size = Vector2(250, 0)
-		row.add_child(l)
-		var b := _button("+1 box ₱%d" % cost, Color("a8d5a2"))
-		b.custom_minimum_size = Vector2(150, 40)
-		b.add_theme_font_size_override("font_size", 17)
-		b.pressed.connect(func() -> void: GameState.request("buy", [pid, 1]))
-		row.add_child(b)
-		_shop_box.add_child(row)
-	# Garage: the bike shop opens after the bike-lesson memory.
-	var gl := _label("Garage", 18, GOLD)
-	_shop_box.add_child(gl)
-	for vid in VehicleRules.ORDER:
-		var v: Dictionary = VehicleRules.VEHICLES[vid]
-		var why := VehicleRules.blocker(s, vid)
-		if why == "shop":
-			_shop_box.add_child(_label("Bike shop opens after a special memory...", 15, CREAM.darkened(0.3)))
-			break
-		var vrow := HBoxContainer.new()
-		vrow.add_theme_constant_override("separation", 10)
-		var mats := ""
-		for m in v.mats:
-			mats += "  %d %s" % [v.mats[m], LootRules.item_name(m)]
-		var vl := _label("%s  x%.2f speed%s" % [v.name, v.speed, mats], 15, CREAM if why != "blueprint" else CREAM.darkened(0.35))
-		vl.custom_minimum_size = Vector2(250, 0)
-		vrow.add_child(vl)
-		var vb: Button
-		match why:
-			"owned":
-				vb = _button("Owned", Color("cfc4b5"))
-				vb.disabled = true
-			"blueprint":
-				vb = _button("Needs blueprint", Color("5a4f63"))
-				vb.disabled = true
-			_:
-				vb = _button("Buy ₱%d" % v.cost, Color("9fd8ff"))
-				vb.disabled = why != ""
-				vb.pressed.connect(func() -> void: GameState.request("vehicle_buy", [vid]))
-		vb.custom_minimum_size = Vector2(150, 34)
-		vb.add_theme_font_size_override("font_size", 14)
-		vrow.add_child(vb)
-		_shop_box.add_child(vrow)
-	if _armory_box and is_instance_valid(_armory_box):
-		for c in _armory_box.get_children():
-			c.queue_free()
-		var at := int(s.get("armor", 0))
-		var arow := HBoxContainer.new()
-		arow.add_theme_constant_override("separation", 10)
-		var al := _label("Armor: %s (-%d%% dmg)" % [GunRules.ARMOR[at].name, int(GunRules.ARMOR[at].reduce * 100)], 17, CREAM)
-		al.custom_minimum_size = Vector2(250, 0)
-		arow.add_child(al)
-		if at < GunRules.ARMOR.size() - 1:
-			var ab := _button("%s ₱%d" % [GunRules.ARMOR[at + 1].name, GunRules.ARMOR[at + 1].cost], Color("c5b8f2"))
-			ab.custom_minimum_size = Vector2(150, 38)
-			ab.add_theme_font_size_override("font_size", 14)
-			ab.pressed.connect(func() -> void: GameState.request("armor_up"))
-			arow.add_child(ab)
-		_armory_box.add_child(arow)
-		for g in GunRules.ORDER:
-			var row := HBoxContainer.new()
-			row.add_theme_constant_override("separation", 10)
-			var owned: bool = s.guns.has(g)
-			var lv: int = int(s.guns[g].level) if owned else 0
-			var l := _label("%s%s  DPS %d" % [GunRules.GUNS[g].name, ("  Lv%d" % lv) if owned else "", int(GunRules.dps(g, maxi(lv, 1)))], 17, CREAM if owned else GOLD)
-			l.custom_minimum_size = Vector2(250, 0)
-			row.add_child(l)
-			var b: Button
-			if not owned and g == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
-				b = _button("Needs blueprint", Color("5a4f63"))
-				b.disabled = true
-			elif not owned:
-				b = _button("Buy ₱%d" % GunRules.GUNS[g].cost, Color("e9d8a6"))
-				b.pressed.connect(func() -> void: GameState.request("gun_buy", [g]))
-			elif GunRules.upgrade_cost(g, lv) > 0:
-				b = _button("Upgrade ₱%d" % GunRules.upgrade_cost(g, lv), Color("a8d5a2"))
-				b.pressed.connect(func() -> void: GameState.request("gun_up", [g]))
-			else:
-				b = _button("Max", Color("cfc4b5"))
-				b.disabled = true
-			b.custom_minimum_size = Vector2(150, 38)
-			b.add_theme_font_size_override("font_size", 16)
-			row.add_child(b)
-			_armory_box.add_child(row)
+	if _modal is SummaryScreen and is_instance_valid(_modal):
+		_modal.refresh()
 
 
 func _open_dawn() -> void:
