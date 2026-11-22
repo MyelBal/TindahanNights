@@ -304,9 +304,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("\"That's not my order!\"", RED)
 					elif data.result == "no_customer":
 						toast("No customer.", CREAM)
+					elif data.result == "staff":
+						toast("Ate Lorna is already serving this customer.", CREAM)
 				"cash":
 					match data.result:
-						"short": toast("\"That's not enough change!\" (kulang ₱%d)" % data.diff, RED)
+						"short": toast("\"That's not enough change!\" (₱%d short)" % data.diff, RED)
 						"over": toast("You gave ₱%d too much change — a loss!" % data.diff, RED)
 						"ok": toast("Ka-ching! Correct change." + (" Tip ₱%d" % data.tip if int(data.tip) > 0 else ""), GREEN)
 				"ewallet":

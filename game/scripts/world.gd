@@ -1095,6 +1095,12 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
+		if _args.has("hire"):
+			if not GameState.s.has("staff"):
+				GameState.s.staff = {}
+			for who in str(_args["hire"]).split(","):
+				GameState.s.staff[who] = true
+			GameState.touch()
 		if _args.has("chapter"):
 			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
 			GameState.touch()

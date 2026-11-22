@@ -114,6 +114,8 @@ func _request(action: String, args: Array) -> void:
 	if peer == 0:
 		peer = 1
 	var r := {}
+	if action in ["take", "return", "handover", "grab", "stock", "cash", "ewallet", "utang"]:
+		s.player_touch = s.clock  # the tindera waits while a player is working
 	match action:
 		"take":
 			r = {"result": StoreRules.take_item(s, args[0]), "pid": args[0]}

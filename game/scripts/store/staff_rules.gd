@@ -1,6 +1,9 @@
 class_name StaffRules
 extends RefCounted
-## Hired help. The tindera serves customers that wait too long; the restocker refills low shelves.
+## Hired help. The tindera serves customers you leave waiting: she claims the order, walks to each shelf,
+## picks the items one by one into her own basket, walks to the window and takes the payment. She never
+## touches an order while a player is working (tray not empty or a store action in the last few seconds),
+## and a claimed order cannot be handed over by a player. The restocker refills low shelves.
 ## Hiring costs a fee; wages are paid every morning (staff leave if you can't pay).
 
 const STAFF := {
@@ -13,6 +16,32 @@ const ORDER := ["tindera", "restocker"]
 const SERVE_AFTER := 6.0
 const RESTOCK_EVERY := 8.0
 const FAKE_SPOT := 0.85
+const PICK_SEC := 1.4      # per item (walk to the shelf and take it)
+const WALK_SEC := 1.6      # from the last shelf to the window
+const PLAYER_IDLE := 5.0   # seconds a player must leave the store alone before she steps in
+const GIVE_UP := 12.0      # waiting on an empty shelf this long: she puts things back and lets go
+
+
+## True while a player touched the store recently (s.player_touch = day clock of the last action).
+static func player_busy(s: Dictionary) -> bool:
+	if not s.has("player_touch"):
+		return false
+	return (float(s.clock) - float(s.player_touch)) * StoreRules.DAY_SECONDS < PLAYER_IDLE
+
+
+## Where the tindera is headed: a product id (its shelf), "window", or "" (her spot at the counter).
+static func tindera_goal(s: Dictionary) -> String:
+	return str(s.get("tindera_job", {}).get("goal", ""))
+
+
+static func _release(s: Dictionary) -> void:
+	var job: Dictionary = s.get("tindera_job", {})
+	for pid in job.get("got", {}):
+		s.shelf[pid] = int(s.shelf.get(pid, 0)) + int(job.got[pid])
+	for c in s.queue:
+		if int(c.id) == int(job.get("id", -1)):
+			c.claimed = false
+	s.tindera_job = {}
 
 
 static func hire(s: Dictionary, who: String) -> String:
@@ -62,20 +91,64 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 					ev.append("staff_restocked")
 					break
 	if staff.get("tindera", false):
-		var c := StoreRules.front(s)
-		if c.is_empty() or c.state != "waiting" or int(s.cashier) != 0:
+		ev.append_array(_tindera(s, dt, rng))
+	return ev
+
+
+static func _tindera(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[String]:
+	var ev: Array[String] = []
+	var c := StoreRules.front(s)
+	var job: Dictionary = s.get("tindera_job", {})
+	if job.is_empty():
+		if c.is_empty() or c.state != "waiting" or c.get("claimed", false) or int(s.cashier) != 0 \
+				or not s.tray.is_empty() or player_busy(s):
 			s.serve_t = 0.0
 			return ev
 		s.serve_t = float(s.get("serve_t", 0.0)) + dt
 		if s.serve_t < SERVE_AFTER:
 			return ev
 		s.serve_t = 0.0
+		var plan := []
 		for pid in c.order:
-			while int(s.tray.get(pid, 0)) < int(c.order[pid]):
-				if StoreRules.take_item(s, pid) != "ok":
-					return ev  # out of stock: she waits for a restock
-		if StoreRules.handover(s, -1) != "paying":
+			for i in int(c.order[pid]):
+				plan.append(pid)
+		c.claimed = true
+		s.tindera_job = {"id": int(c.id), "plan": plan, "got": {}, "t": 0.0, "wait": 0.0, "goal": plan[0]}
+		ev.append("staff_claim")
+		return ev
+	if c.is_empty() or int(c.id) != int(job.id):
+		_release(s)  # the customer left: put everything back
+		return ev
+	job.t = float(job.t) + dt
+	if not job.plan.is_empty():
+		if job.t < PICK_SEC:
 			return ev
+		var pid: String = job.plan[0]
+		if int(s.shelf.get(pid, 0)) > 0:
+			s.shelf[pid] = int(s.shelf[pid]) - 1
+			job.got[pid] = int(job.got.get(pid, 0)) + 1
+			job.plan.pop_front()
+			job.t = 0.0
+			job.wait = 0.0
+			job.goal = job.plan[0] if not job.plan.is_empty() else "window"
+		else:
+			job.wait = float(job.wait) + dt
+			if job.wait > GIVE_UP:
+				_release(s)
+				ev.append("staff_stuck")
+		return ev
+	if job.t < WALK_SEC:
+		return ev
+	# At the window: hand over her basket (the player's own tray is kept aside and put back).
+	var player_tray: Dictionary = s.tray
+	s.tray = job.got.duplicate()
+	c.claimed = false
+	if StoreRules.handover(s, -1) != "paying":
+		s.tray = player_tray
+		_release(s)
+		return ev
+	s.tindera_job = {}
+	if true:
 		match c.pay:
 			"cash":
 				StoreRules.resolve_cash(s, int(c.paid) - int(c.total))
@@ -85,5 +158,6 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 				StoreRules.resolve_ewallet(s, judged)
 			"utang":
 				StoreRules.resolve_utang(s, true)
+		s.tray = player_tray
 		ev.append("staff_served")
 	return ev

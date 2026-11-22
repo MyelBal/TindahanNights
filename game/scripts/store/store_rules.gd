@@ -193,6 +193,8 @@ static func handover(s: Dictionary, peer: int) -> String:
 		return "no_customer"
 	if c.state == "paying":
 		return "busy"
+	if c.get("claimed", false) and peer != -1:
+		return "staff"  # the tindera is already serving this customer
 	if not tray_matches(s.tray, c.order):
 		_rep(s, -2)
 		return "wrong"

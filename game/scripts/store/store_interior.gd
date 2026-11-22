@@ -82,6 +82,7 @@ func _process(delta: float) -> void:
 		if _fridge_close_t <= 0.0 and multiplayer.is_server():
 			set_fridge.rpc(false)
 	_update_customers(delta)
+	_update_staff(delta)
 
 
 # ------------------------------------------------------------------ building
@@ -348,6 +349,47 @@ func _make_staff(who: String) -> Node3D:
 	root.rotation.y = 0.0 if who == "tindera" else PI * 0.5
 	add_child(root)
 	return root
+
+
+const TINDERA_HOME := Vector3(1.9, 0, -5.4)
+const TINDERA_WINDOW := Vector3(0.35, 0, -5.25)
+
+
+## Where the tindera stands to reach a product's shelf (a step out from the shelf face).
+static func shelf_stand(pid: String) -> Vector3:
+	var slot: Dictionary = SLOTS.get(pid, {})
+	if slot.is_empty():
+		return TINDERA_HOME
+	var p: Vector3 = slot.pos + slot.dir * 0.6
+	p.y = 0.0
+	var face: float = slot.face
+	return p + Vector3(sin(face), 0, cos(face)) * 0.75
+
+
+## The tindera walks to the shelf she is picking from, then to the window, then back to her spot.
+func _update_staff(delta: float) -> void:
+	var t: Node3D = _staff.get("tindera")
+	if t == null:
+		return
+	var goal_id := StaffRules.tindera_goal(GameState.s) if GameState.s.get("phase", "") == "day" else ""
+	var goal := TINDERA_HOME
+	if goal_id == "window":
+		goal = TINDERA_WINDOW
+	elif goal_id != "":
+		goal = shelf_stand(goal_id)
+	var to := goal - t.position
+	to.y = 0.0
+	var model := t.get_child(0) as Node3D
+	if to.length() > 0.08:
+		t.position += to.normalized() * minf(to.length(), 2.4 * delta)
+		t.rotation.y = lerp_angle(t.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
+		model.position.y = absf(sin(_t * 11.0)) * 0.05
+	else:
+		var face := PI if goal == TINDERA_WINDOW or goal == TINDERA_HOME else t.rotation.y
+		if goal_id != "" and goal_id != "window":
+			face = float(SLOTS[goal_id].face) + PI
+		t.rotation.y = lerp_angle(t.rotation.y, face, 1.0 - exp(-8.0 * delta))
+		model.position.y = lerp(model.position.y, 0.0, 0.2)
 
 
 ## Day: pets wander the store. Night/dawn/expedition: they follow the given player outside.

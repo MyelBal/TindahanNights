@@ -28,7 +28,7 @@ func test_tindera_serves_a_waiting_customer() -> void:
 		"paid": 50, "state": "waiting", "patience": 99.0, "max_patience": 99.0, "served_at": 0.0})
 	var r := _rng()
 	var ev: Array = []
-	for i in 80:
+	for i in 140:
 		ev.append_array(StaffRules.tick(s, 0.1, r))
 	assert_true(ev.has("staff_served"))
 	assert_true(s.queue.is_empty())
@@ -43,3 +43,59 @@ func test_restocker_refills_low_shelves() -> void:
 	for i in 90:
 		StaffRules.tick(s, 0.1, _rng())
 	assert_eq(s.shelf.kape, 8)
+
+
+
+func _waiting(s: Dictionary) -> void:
+	s.queue.append({"id": 1, "seed": 0, "name": "Totoy", "order": {"kape": 2}, "total": 20, "pay": "cash",
+		"paid": 50, "state": "waiting", "patience": 99.0, "max_patience": 99.0, "served_at": 0.0})
+
+
+func test_tindera_leaves_an_order_alone_while_the_player_picks() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	_waiting(s)
+	StoreRules.take_item(s, "kape")  # the player is picking
+	var r := _rng()
+	for i in 120:
+		StaffRules.tick(s, 0.1, r)
+	assert_eq(s.queue.size(), 1, "she did not sell it")
+	assert_eq(s.tray.kape, 1, "the player's item is untouched")
+	assert_true(s.get("tindera_job", {}).is_empty())
+
+
+func test_tindera_walks_picks_and_blocks_player_handover() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	_waiting(s)
+	var r := _rng()
+	var goals := {}
+	for i in 100:
+		StaffRules.tick(s, 0.1, r)
+		goals[StaffRules.tindera_goal(s)] = true
+		if s.get("tindera_job", {}).size() > 0:
+			assert_eq(StoreRules.handover(s, 1), "staff")
+	assert_true(goals.has("kape") and goals.has("window"), "she walked to the shelf and the window")
+	for i in 60:
+		StaffRules.tick(s, 0.1, r)
+	assert_true(s.queue.is_empty(), "served in the end")
+
+
+func test_tindera_gives_back_items_if_the_customer_leaves() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	_waiting(s)
+	var before := int(s.shelf.kape)
+	var r := _rng()
+	for i in 75:
+		StaffRules.tick(s, 0.1, r)
+	s.queue.clear()
+	StaffRules.tick(s, 0.1, r)
+	assert_eq(int(s.shelf.kape), before)
+	assert_true(s.get("tindera_job", {}).is_empty())
