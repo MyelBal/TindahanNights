@@ -305,6 +305,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- 2026-11-22 online regression (2 players, host bot only, client idle, no towers): night 1 store fell at 251 damage even with the night-1 half-damage rule, because 2 players get full creature counts. Real players build towers; recheck in the M5 beta. If it still falls, give night 1 a free starter turret or more build-phase guidance.
 - The headless test runner has no autoloads. Scripts used by tests must not reference autoload names (`Game`, `Net`, `GameState`) at compile time. Use `get_tree().root.get_node("Game")`, or keep logic in static classes.
 - MultiMesh data is empty under the headless renderer. Test pure scatter math instead.
 - `VoxelMesher.build_chunks` splits parts at the origin into up to 4 chunks: always attach all of them.
