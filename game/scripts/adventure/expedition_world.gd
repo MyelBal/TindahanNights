@@ -11,6 +11,10 @@ var home_portal: Portal
 var _chunks := {}      # Vector2i -> Node3D
 var _chests := {}      # "cx_cz" -> Node3D (lid)
 var _queue: Array[Vector2i] = []
+var _branches := {}    # id -> Node3D (built from GameState.s.branches, survives chunk streaming)
+var _branch_levels := {}
+var _owned_chunks := {}
+var _branch_pos := {}   # id -> Vector2 (local meters)  # Vector2i -> true: chunks taken by a branch (their lot/chest is hidden)
 
 
 func _ready() -> void:
@@ -43,6 +47,12 @@ func begin(seed_in: int) -> void:
 
 func end() -> void:
 	visible = false
+	for b in _branches.values():
+		b.queue_free()
+	_branches.clear()
+	_branch_levels.clear()
+	_owned_chunks.clear()
+	_branch_pos.clear()
 	for c in _chunks.values():
 		c.queue_free()
 	_chunks.clear()
@@ -70,6 +80,65 @@ func stream(player_pos: Vector3) -> void:
 			_chunks[k].queue_free()
 			_chunks.erase(k)
 	_queue = _queue.filter(func(k: Vector2i) -> bool: return (k - cc).length() <= RADIUS + 1.0)
+
+
+## Build or refresh branch stores from the shared state (every peer, every frame; cheap when unchanged).
+func sync_branches(list: Array) -> void:
+	if not visible:
+		return
+	for b in list:
+		var id: String = b.id
+		var lv := int(b.level)
+		if _branch_levels.get(id, 0) == lv:
+			continue
+		var fresh := not _branches.has(id)
+		if not fresh:
+			_branches[id].queue_free()
+		var node := _branch_model(b)
+		add_child(node)
+		_branches[id] = node
+		_branch_levels[id] = lv
+		_branch_pos[id] = Vector2(float(b.x), float(b.z))
+		var k := BranchRules.chunk_of(b)
+		if not _owned_chunks.has(k):
+			_owned_chunks[k] = true
+			if _chunks.has(k):  # rebuild the chunk without its lot marker
+				_chunks[k].queue_free()
+				_chunks.erase(k)
+		if not fresh:
+			node.scale = Vector3.ONE * 0.6
+			node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_BACK)
+
+
+func _near_branch(p: Vector2, r: float) -> bool:
+	for bp in _branch_pos.values():
+		if p.distance_to(bp) < r:
+			return true
+	return false
+
+
+## Lot for sale within range of `pos`: {"cx", "cz", "id"} or {}.
+func lot_near(pos: Vector3, range_m := 3.2) -> Dictionary:
+	var local := pos - position
+	var cc := Vector2i(floori(local.x / ExpeditionRules.CHUNK), floori(local.z / ExpeditionRules.CHUNK))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var k := cc + Vector2i(dx, dz)
+			if _owned_chunks.has(k):
+				continue
+			var f := ExpeditionRules.feature(seed_value, k.x, k.y)
+			if f.kind == "lot" and Vector2(f.pos.x - local.x, f.pos.z - local.z).length() < range_m:
+				return {"cx": k.x, "cz": k.y, "id": f.id}
+	return {}
+
+
+## Id of an owned branch within range of `pos`, or "".
+func branch_near(pos: Vector3, list: Array, range_m := 3.8) -> String:
+	var local := pos - position
+	for b in list:
+		if Vector2(float(b.x) - local.x, float(b.z) - local.z).length() < range_m:
+			return b.id
+	return ""
 
 
 ## Opened chests show their lid flipped open.
@@ -120,7 +189,7 @@ func _build_chunk(k: Vector2i) -> Node3D:
 	for i in rng.randi_range(3, 6):
 		var tx := bx + rng.randi_range(2, n - 3)
 		var tz := bz + rng.randi_range(2, n - 3)
-		if Vector2(tx, tz).length() < 10:
+		if Vector2(tx, tz).length() < 10 or _near_branch(Vector2(tx, tz) * V, 4.5):
 			continue
 		var h := rng.randi_range(5, 9)
 		for y in h:
@@ -141,6 +210,8 @@ func _build_chunk(k: Vector2i) -> Node3D:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(mi)
 	var f := ExpeditionRules.feature(seed_value, k.x, k.y)
+	if _owned_chunks.has(k):
+		f = {"kind": ""}
 	match f.kind:
 		"chest":
 			var chest := _chest_model()
@@ -203,7 +274,7 @@ func _lot_marker(at: Vector3) -> Node3D:
 		post.position = c + Vector3(0, 0.4, 0)
 		root.add_child(post)
 	var l := Label3D.new()
-	l.text = "LOT FOR SALE\n(future branch)"
+	l.text = "LOT FOR SALE\n[F] open a branch"
 	l.font_size = 40
 	l.outline_size = 8
 	l.pixel_size = 0.006
@@ -234,4 +305,67 @@ func _shrine(at: Vector3) -> Node3D:
 	flame.light_energy = 1.8
 	flame.position = Vector3(0, 2.2, 0)
 	root.add_child(flame)
+	return root
+
+
+## A branch store: a small voxel sari-sari with a sign. Level 2 adds an awning and lights,
+## level 3 a second floor and a glowing sign.
+func _branch_model(b: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	root.position = Vector3(float(b.x), 0, float(b.z))
+	var lv := int(b.level)
+	var m := VoxelMesher.new()
+	var wall: Color = [Color("6fb7a8"), Color("f2c14e"), Color("ff9ad5")][(hash(b.id) % 3 + 3) % 3]
+	var floors := 1 if lv < 3 else 2
+	var top := 10 * floors
+	for x in range(-8, 8):
+		for z in range(-6, 6):
+			m.add(Vector3i(x, 0, z), Color("b9a58a"))
+			var edge := x == -8 or x == 7 or z == -6 or z == 5
+			if not edge:
+				continue
+			for y in range(1, top):
+				var window := z == 5 and y >= 3 and y <= 6 and absi(x) <= 4
+				if window:
+					continue
+				m.add(Vector3i(x, y, z), wall.darkened(0.08 if (x + y) % 5 == 0 else 0.0))
+	for y in range(top, top + 4):
+		var inset := y - top
+		for x in range(-9 + inset, 9 - inset):
+			for z in range(-7 + inset, 7 - inset):
+				m.add(Vector3i(x, y, z), Color("c7362f").darkened(0.06 * (inset % 2)))
+	if lv >= 2:
+		for x in range(-8, 8):
+			m.add(Vector3i(x, 7, 6), Color("fff4d6") if x % 2 == 0 else Color("d8352f"))  # awning
+			m.add(Vector3i(x, 7, 7), Color("fff4d6") if x % 2 == 0 else Color("d8352f"))
+	m.add(Vector3i(-3, 3, 4), Color("ffd166"))
+	m.add(Vector3i(2, 3, 4), Color("7ee081"))
+	for mesh in m.build_chunks(0.25, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		root.add_child(mi)
+	var sign := Label3D.new()
+	sign.text = "%s\nLevel %d   +P%d/day" % [b.name, lv, BranchRules.income(lv)]
+	sign.text = sign.text.replace("+P", "+₱")
+	sign.font_size = 44
+	sign.outline_size = 10
+	sign.pixel_size = 0.007
+	sign.modulate = Color("ffd166") if lv == 3 else Color("fff4d6")
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.position = Vector3(0, top * 0.25 + 1.6, 0)
+	root.add_child(sign)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("ffd8a0")
+	lamp.light_energy = 1.0 + 0.6 * lv
+	lamp.omni_range = 5.0
+	lamp.position = Vector3(0, 2.2, 2.4)
+	root.add_child(lamp)
+	var body := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(4, top * 0.25, 3)
+	cs.shape = bs
+	cs.position = Vector3(-0.125, top * 0.125, -0.125)
+	body.add_child(cs)
+	root.add_child(body)
 	return root

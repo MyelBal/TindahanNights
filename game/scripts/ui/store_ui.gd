@@ -95,7 +95,7 @@ func _process(_d: float) -> void:
 	var exped: bool = GameState.s.phase == "expedition"
 	_night_hud.visible = night or exped
 	if exped:
-		_night_hud.text = "EXPEDITION   Found ₱%d   [F] open glowing chests   HOME portal = next day" % int(GameState.s.expedition.coins)
+		_night_hud.text = "EXPEDITION   Found ₱%d   [F] chests, lots for sale   HOME portal = next day" % int(GameState.s.expedition.coins)
 	_hp_label.visible = night and is_instance_valid(player)
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
 	_prompt.visible = not night
@@ -151,6 +151,15 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text = "Cash register"
 		"fridge":
 			_prompt.text = "[Click] Open the fridge (cold drinks)"
+		"lot":
+			if BranchRules.list(s).size() >= BranchRules.MAX:
+				_prompt.text = "LOT FOR SALE   (you already own %d branches)" % BranchRules.MAX
+			else:
+				_prompt.text = "[F] Buy this lot and open a branch   ₱%d   (earns ₱%d every morning)" % [BranchRules.lot_price(s), BranchRules.income(1)]
+		"branch":
+			var b := BranchRules.find(s, pid)
+			var c := BranchRules.upgrade_cost(int(b.get("level", 3)))
+			_prompt.text = ("%s   [F] Upgrade to level %d  ₱%d  (₱%d/day)" % [b.name, int(b.level) + 1, c, BranchRules.income(int(b.level) + 1)]) if c > 0 else "%s   Fully upgraded   ₱%d/day" % [b.get("name", "Branch"), BranchRules.income(3)]
 		"pet":
 			var info: Dictionary = PetRules.PETS[pid]
 			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [info.name, PetRules.bond(s, pid), int(s.pets[pid].today)]
@@ -240,6 +249,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 				toast("New product: %s! A free box from the supplier." % Catalog.info(pid).name, GREEN)
 			for who in GameState.s.log.get("staff_left", []):
 				toast("%s left: you could not pay the wage." % StaffRules.STAFF[who].name, RED)
+			if int(GameState.s.log.get("branch_income", 0)) > 0:
+				toast("Your branches earned ₱%d overnight." % int(GameState.s.log.branch_income), Color("7df9ff"))
 			for pid in GameState.s.log.get("pets_new", []):
 				var pinfo: Dictionary = PetRules.PETS[pid]
 				toast("A new friend! %s the %s moved in. %s" % [pinfo.name, String(pinfo.kind).to_lower(), pinfo.perk], ROSE)
@@ -318,6 +329,21 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"chest":
 					if int(data.coins) > 0:
 						toast("Treasure! +₱%d" % data.coins, GOLD)
+				"buy_lot":
+					match str(data.result):
+						"ok":
+							toast("%s is open! It earns money every morning." % data.name, Color("7df9ff"))
+							Snd.play(self, "evolve", null, -4.0)
+						"money":
+							toast("Not enough money for this lot (₱%d)." % int(data.get("price", 0)), RED)
+						"max":
+							toast("You already own every branch you can run.", RED)
+				"branch_up":
+					if data.result == "ok":
+						toast("Branch upgraded!", GREEN)
+						Snd.play(self, "build", null, -4.0)
+					elif data.result == "money":
+						toast("Not enough money!", RED)
 				"tier_up":
 					if data.result == "ok":
 						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))

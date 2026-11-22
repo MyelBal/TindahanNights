@@ -126,13 +126,14 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Visual references only. Never name or copy the real brands or logos.
   - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
 - [x] **S3. Staff (part 1).** Done 2026-11-22: tindera and restocker with wages (StaffRules tested).
-- [ ] **S3b. Managers and branches.** A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
+- [ ] **S3b. Managers and branches.** Branches done (see A2). Still open: a manager NPC (staff speed, auto-buy stock); branch portals from town. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
 - [ ] **A2. Expedition depth.**
   - [x] Ambushes: folklore creatures hunt explorers (ExpeditionRules.ambush_types/cap/kill, tested), bounty to wallet, toast, cleared on HOME. Done 2026-11-22.
   - Day spirits to fight (wisps).
-  - Buy a LOT FOR SALE to open a branch (S3b).
+  - [x] Buy a LOT FOR SALE to open a branch. Done 2026-11-22: BranchRules (tested), up to 3 branches, levels 1-3, income every morning, voxel branch model in the forest, F to buy and upgrade.
+  - Map pins for branches and chests (map_view has no expedition view yet).
   - Rescue pets out there.
   - Expedition timer and danger at dusk.
   - Map pins for chests.
@@ -191,6 +192,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: branches on forest lots (BranchRules, morning payout, campaign chapter "Second home"). New flags `--exp-lot`, `--buy-lots`.
 - 2026-11-22: night 4+ scaling (nights past 3 repeated night 3 before). C1 campaign chapters. Event log lines now carry `t=` seconds. New flags `--chapter=N`, `--pause-page=campaign`.
 - 2026-11-22: U1b UiKit. Stamped signage buttons (dark lip sinks on press, scale pop, gold focus ring, muted disabled state, auto ink color) and one panel board. Fixed the results screen overflowing 900 px: Staff and Armory moved to the left column. New flag `--pause-at=S`.
 - 2026-11-22: T1b evolve branches (TowerRules.BRANCH_B, 4 new voxel forms, side-by-side EVOLVE cards). Fixed --no-dof crash. New flags --money=N, --tower-cap=N, --branch-b, --near-pad. Dev tool game/tools/tower_gallery.gd.
@@ -267,3 +269,5 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Campaign chapters complete strictly in order. If the storebot serves fewer than 10 customers, chapters 2+ never fire in a regression run; that is not a bug.
 - Test runs with `--storebot`, `--testsave` or `--shot` use `user://save_test.dat`. Any other run overwrites the real save, so always pass `--testsave`.
 - Seen once (2026-11-22): in the online regression the host stopped logging at t=42 and had to be killed (exit 124). Two reruns were clean. If it happens again, investigate a main-thread stall (music WorkerThreadPool?).
+- The headless tests do not load scene scripts. A parse error in expedition_world.gd still passed all tests. Always run one real `--solo` launch and grep for `SCRIPT ERROR` after edits.
+- Never put backticks inside `python -c "..."` in bash: they run as commands. Use a script file written with the Write tool.

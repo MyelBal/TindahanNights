@@ -155,6 +155,17 @@ func _request(action: String, args: Array) -> void:
 				_emit("expedition_start", {"seed": s.expedition.seed})
 		"chest":
 			r = {"coins": ExpeditionRules.open_chest(s, int(args[0]), int(args[1]))} if s.phase == "expedition" else {"coins": 0}
+		"buy_lot":
+			r = {"result": "bad"}
+			if s.phase == "expedition":
+				var f := ExpeditionRules.feature(int(s.expedition.seed), int(args[0]), int(args[1]))
+				if f.kind == "lot":
+					var price := BranchRules.lot_price(s)
+					r = {"result": BranchRules.buy(s, f.id, f.pos), "price": price}
+					if r.result == "ok":
+						r["name"] = BranchRules.find(s, f.id).name
+		"branch_up":
+			r = {"result": BranchRules.upgrade(s, str(args[0])), "id": str(args[0])}
 		"go_home":
 			if s.phase == "expedition":
 				s.phase = "dawn"
@@ -201,6 +212,7 @@ func _leave_dawn() -> void:
 				_emit("memory_start", {"chapter": 1})
 			else:
 				StoreRules.next_day(s)
+				s.log.branch_income = BranchRules.payout(s)
 				save_game()
 				_emit("day_start", {"day": s.day})
 

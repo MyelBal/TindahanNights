@@ -13,6 +13,7 @@ const CHAPTERS := [
 	{"title": "Evolution", "goal": "evolves", "target": 1, "reward": 250, "text": "Evolve %d tower"},
 	{"title": "Little family", "goal": "pets", "target": 3, "reward": 200, "text": "Bond with %d pets"},
 	{"title": "Moving up", "goal": "tier", "target": 2, "reward": 300, "text": "Upgrade the store to Dale"},
+	{"title": "Second home", "goal": "branches", "target": 1, "reward": 300, "text": "Open a branch on a forest lot"},
 	{"title": "Suki", "goal": "served", "target": 100, "reward": 300, "text": "Serve %d customers"},
 	{"title": "Bright lights", "goal": "tier", "target": 3, "reward": 400, "text": "Upgrade the store to Osev"},
 	{"title": "One week together", "goal": "nights", "target": 7, "reward": 500, "text": "Survive %d nights"},
@@ -44,6 +45,8 @@ static func progress(s: Dictionary, goal: String) -> int:
 			return stat(s, "served") + today
 		"towers":
 			return s.get("towers", {}).size()
+		"branches":
+			return s.get("branches", []).size()
 		"tier":
 			return int(s.get("store_tier", 1))
 		"pets":

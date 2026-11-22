@@ -6,6 +6,7 @@ extends Node3D
 ##   --solo | --host | --join=ADDR   start immediately
 ##   --bot                           local player walks and shoots by itself
 ##   --pause-at=S                    open the pause menu after S seconds (solo)
+##   --exp-lot / --buy-lots          with --expedition: stand at a lot / buy lots automatically
 ##   --money=N                       start with N pesos (solo)
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
@@ -314,16 +315,53 @@ func _portal_frame(delta: float) -> void:
 		_ambush_tick(delta, pos)
 		_exp.stream(pos)
 		_exp.sync_opened(GameState.s.expedition.opened)
+		var branches := BranchRules.list(GameState.s)
+		_exp.sync_branches(branches)
+		var lot := _exp.lot_near(pos)
+		var br := _exp.branch_near(pos, branches)
+		var hk := "lot" if not lot.is_empty() else ("branch" if br != "" else "")
+		var hid: String = lot.get("id", br)
+		if hk != _exp_hover_kind or hid != _exp_hover_id:
+			_exp_hover_kind = hk
+			_exp_hover_id = hid
+			_store_ui.set_hover(hk, hid)
 		if pos.distance_to(_exp.home_portal.global_position) < 1.3:
 			_portal_cd = 2.0
 			GameState.request("go_home")
-		elif Input.is_action_just_pressed("interact"):
+		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots"):
 			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
 			if k.x != 9999:
 				GameState.request("chest", [k.x, k.y])
+			elif not lot.is_empty():
+				GameState.request("buy_lot", [lot.cx, lot.cz])
+				_portal_cd = 1.0
+			elif br != "" and Input.is_action_just_pressed("interact"):
+				GameState.request("branch_up", [br])
+				_portal_cd = 0.5
 
 
 var _ambush_t := 15.0
+var _exp_hover_kind := ""
+var _exp_hover_id := ""
+
+
+## Test helper: jump next to the nearest lot for sale (or owned branch) in this expedition.
+func _tp_to_lot() -> void:
+	if not is_instance_valid(_me):
+		return
+	var best := Vector3.INF
+	for b in BranchRules.list(GameState.s):
+		best = Vector3(float(b.x), 0, float(b.z))
+	if best == Vector3.INF:
+		for r in range(1, 6):
+			for cx in range(-r, r + 1):
+				for cz in range(-r, r + 1):
+					var f := ExpeditionRules.feature(int(GameState.s.expedition.seed), cx, cz)
+					if f.kind == "lot" and best == Vector3.INF:
+						best = f.pos
+	if best != Vector3.INF:
+		_me.teleport(ExpeditionRules.ORIGIN + best + Vector3(0, 0, 2.6))
+		_me.bot = false
 
 
 ## Host: now and then, creatures ambush the explorers (more and tougher on later days).
@@ -926,6 +964,8 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "dawn"
 				GameState.request("expedition")
+				if _args.has("exp-lot"):
+					get_tree().create_timer(1.5).timeout.connect(_tp_to_lot)
 				if _args.has("exp-walk"):
 					get_tree().create_timer(1.5).timeout.connect(func() -> void:
 						if is_instance_valid(_me):

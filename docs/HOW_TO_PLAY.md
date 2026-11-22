@@ -23,7 +23,7 @@ Run `export/TindahanNights.exe`. To play online together, see `docs/play-online.
    - **Bosses:** Kapre Lord (night 2), Aswang Matriarch and Tikbalang King (night 3). From night 4 the nights keep growing, with tougher creatures and rotating bosses (two at once from night 6).
 4. **Dawn.**
    - Repairs are paid automatically.
-   - Walk into the glowing EXPEDITION portal, or press its button, to explore the endless forest and open gold chests (they pay more the further out you go). Creatures ambush you out there, with more and tougher ones on later days; each kill pays a bounty. Walk into HOME to start the next day.
+   - Walk into the glowing EXPEDITION portal, or press its button, to explore the endless forest and open gold chests (they pay more the further out you go). Buy a LOT FOR SALE (press F) to open a branch store: it pays you every morning and can be upgraded twice (up to 3 branches). Creatures ambush you out there, with more and tougher ones on later days; each kill pays a bounty. Walk into HOME to start the next day.
 5. **Memories.** After the first night: **"How it started"** (classroom, pen spin, the bike lesson).
 6. **Campaign.** The goal line under the top bar shows your current chapter (13 in all, from "Open for business" to "Forever partners"). Each chapter pays a reward. Esc > Campaign lists them all.
 
