@@ -88,7 +88,10 @@ func _process(_d: float) -> void:
 	if not visible:
 		return
 	var night: bool = GameState.s.phase == "night"
-	_night_hud.visible = night
+	var exped: bool = GameState.s.phase == "expedition"
+	_night_hud.visible = night or exped
+	if exped:
+		_night_hud.text = "EXPEDITION   Found ₱%d   [F] open glowing chests   HOME portal = next day" % int(GameState.s.expedition.coins)
 	_hp_label.visible = night and is_instance_valid(player)
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
 	_prompt.visible = not night
@@ -158,7 +161,7 @@ func _refresh() -> void:
 		return
 	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
 	var carrying: String = s.carrying.get(str(my_id), "")
-	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else "Night"
+	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
 	_top.text = "Day %d   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, when, s.money, stars,
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	var c := StoreRules.front(s)
@@ -189,7 +192,7 @@ func _refresh() -> void:
 		_open_summary()
 	elif s.phase == "dawn" and _modal_kind != "dawn":
 		_open_dawn()
-	elif (s.phase == "day" or s.phase == "night") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
+	elif (s.phase == "day" or s.phase == "night" or s.phase == "expedition") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
 		_close_modal()
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
@@ -297,6 +300,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("%s joined the store!" % StaffRules.STAFF[data.who].name, GREEN)
 					elif data.result == "money":
 						toast("Not enough money!", RED)
+				"chest":
+					if int(data.coins) > 0:
+						toast("Treasure! +₱%d" % data.coins, GOLD)
 				"tier_up":
 					if data.result == "ok":
 						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))
@@ -698,6 +704,10 @@ func _open_dawn() -> void:
 	col.add_child(_label("Bounty: +₱%d" % n.bounty, 24, GREEN))
 	col.add_child(_label("Store repairs: -₱%d" % n.repair, 24, RED if int(n.repair) > 0 else CREAM))
 	col.add_child(_label("Money now: ₱%d" % s.money, 22))
+	var ex := _button("Enter the portal (expedition)" if GameState.is_host() else "Waiting for host...", Color("ff9ad5"))
+	ex.disabled = not GameState.is_host()
+	ex.pressed.connect(func() -> void: GameState.request("expedition"))
+	col.add_child(ex)
 	var go := _button("Open the store" if GameState.is_host() else "Waiting for host...", GOLD)
 	go.disabled = not GameState.is_host()
 	go.pressed.connect(func() -> void: GameState.request("continue"))

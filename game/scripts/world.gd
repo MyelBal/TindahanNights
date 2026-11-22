@@ -35,6 +35,10 @@ var _pause: PauseMenu
 var _mem_stage: MemoryStage
 var _mem_ui: MemoryUI
 var _in_memory := false
+var _exp: ExpeditionWorld
+var _town_portal: Portal
+var _portal_cd := 0.0
+var _flash: ColorRect
 var _minimap: MapView
 var _fullmap: MapView
 var _sky_mat: ProceduralSkyMaterial
@@ -84,6 +88,21 @@ func _ready() -> void:
 	add_child(_night)
 	_night.setup(self)
 	_build_lamps()
+	_exp = ExpeditionWorld.new()
+	add_child(_exp)
+	_town_portal = Portal.new()
+	_town_portal.label = "EXPEDITION"
+	_town_portal.position = Vector3(8.0, 0, 8.5)
+	_town_portal.rotation.y = PI
+	add_child(_town_portal)
+	var fl := CanvasLayer.new()
+	fl.layer = 30
+	_flash = ColorRect.new()
+	_flash.color = Color(1, 1, 1, 0)
+	_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fl.add_child(_flash)
+	add_child(fl)
 	_mem_stage = MemoryStage.new()
 	add_child(_mem_stage)
 	_mem_ui = MemoryUI.new()
@@ -187,6 +206,7 @@ func _process(_delta: float) -> void:
 	_update_see_through(pp)
 	if _in_memory:
 		_memory_frame(_delta)
+	_portal_frame(_delta)
 	if _args.has("storebot") and _in_game:
 		_storebot(_delta)
 	if _fps_label.visible:
@@ -273,6 +293,48 @@ func _memory_frame(delta: float) -> void:
 		})
 
 
+## Portals: the town portal glows at dawn (walk in = expedition); inside, chests and the HOME portal.
+func _portal_frame(delta: float) -> void:
+	var phase: String = GameState.s.phase
+	_town_portal.active = phase == "dawn"
+	_portal_cd -= delta
+	if not is_instance_valid(_me) or _portal_cd > 0.0:
+		return
+	var pos := _me.global_position
+	if phase == "dawn" and pos.distance_to(_town_portal.global_position) < 1.3:
+		_portal_cd = 2.0
+		GameState.request("expedition")
+	elif phase == "expedition":
+		_exp.stream(pos)
+		_exp.sync_opened(GameState.s.expedition.opened)
+		if pos.distance_to(_exp.home_portal.global_position) < 1.3:
+			_portal_cd = 2.0
+			GameState.request("go_home")
+		elif Input.is_action_just_pressed("interact"):
+			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
+			if k.x != 9999:
+				GameState.request("chest", [k.x, k.y])
+
+
+## Teleport with style: white flash, FOV punch, the avatar shrinks out and pops back in.
+func _teleport_fx(to: Vector3) -> void:
+	if not is_instance_valid(_me):
+		return
+	Snd.play(self, "evolve", null, -4.0)
+	Snd.play(self, "zap", null, -6.0)
+	var cam := _rig.camera
+	var tw := create_tween()
+	tw.tween_property(_flash, "color:a", 1.0, 0.25)
+	tw.parallel().tween_property(cam, "fov", 70.0, 0.25)
+	tw.parallel().tween_property(_me, "scale", Vector3(0.1, 1.6, 0.1), 0.25)
+	tw.tween_callback(func() -> void:
+		_me.teleport(to)
+		_rig.global_position = to)
+	tw.tween_property(_me, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
+	tw.parallel().tween_property(cam, "fov", 32.0, 0.6)
+	tw.parallel().tween_property(_flash, "color:a", 0.0, 0.6)
+
+
 func _set_memory(on: bool) -> void:
 	_in_memory = on
 	_players.visible = not on
@@ -291,6 +353,13 @@ func _set_memory(on: bool) -> void:
 
 
 func _on_game_event(name: String, _data: Dictionary) -> void:
+	if name == "expedition_start":
+		_exp.begin(int(_data.seed))
+		var idx := 0 if multiplayer.is_server() else 1
+		_teleport_fx(ExpeditionRules.ORIGIN + Vector3(idx * 1.2 - 0.6, 0, -1.5))
+		return
+	if name == "expedition_end":
+		get_tree().create_timer(0.3).timeout.connect(_exp.end)
 	if name == "memory_start":
 		_set_memory(true)
 		return
@@ -708,6 +777,10 @@ func _run_test_flags() -> void:
 		if _args.has("tier"):
 			GameState.s.store_tier = int(_args["tier"])
 			GameState.touch()
+		if _args.has("expedition"):
+			get_tree().create_timer(2.0).timeout.connect(func() -> void:
+				GameState.s.phase = "dawn"
+				GameState.request("expedition"))
 		if _args.has("memory"):
 			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
 	elif _args.has("host"):

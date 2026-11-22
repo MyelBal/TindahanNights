@@ -1,0 +1,237 @@
+class_name ExpeditionWorld
+extends Node3D
+## The endless forest beyond the portal. Chunks (16 m) stream in around the local player and out again;
+## every peer builds identical chunks from the expedition seed. Chests open once (host-authoritative).
+
+const RADIUS := 3      # chunks kept around the player
+const V := 0.5         # voxel size here (lighter than town)
+
+var seed_value := 0
+var home_portal: Portal
+var _chunks := {}      # Vector2i -> Node3D
+var _chests := {}      # "cx_cz" -> Node3D (lid)
+var _queue: Array[Vector2i] = []
+
+
+func _ready() -> void:
+	name = "Expedition"
+	position = ExpeditionRules.ORIGIN
+	var ground := StaticBody3D.new()
+	ground.collision_layer = 1
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(4000, 1, 4000)
+	cs.shape = bs
+	cs.position = Vector3(0, -0.5, 0)
+	ground.add_child(cs)
+	add_child(ground)
+	home_portal = Portal.new()
+	home_portal.label = "HOME"
+	home_portal.position = Vector3(0, 0, 4)
+	add_child(home_portal)
+	visible = false
+
+
+func begin(seed_in: int) -> void:
+	seed_value = seed_in
+	for c in _chunks.values():
+		c.queue_free()
+	_chunks.clear()
+	_chests.clear()
+	visible = true
+
+
+func end() -> void:
+	visible = false
+	for c in _chunks.values():
+		c.queue_free()
+	_chunks.clear()
+	_chests.clear()
+
+
+## Called every frame with the local player's world position.
+func stream(player_pos: Vector3) -> void:
+	if not visible:
+		return
+	var local := player_pos - position
+	var cc := Vector2i(floori(local.x / ExpeditionRules.CHUNK), floori(local.z / ExpeditionRules.CHUNK))
+	for dx in range(-RADIUS, RADIUS + 1):
+		for dz in range(-RADIUS, RADIUS + 1):
+			var k := cc + Vector2i(dx, dz)
+			if not _chunks.has(k) and not _queue.has(k):
+				_queue.append(k)
+	if not _queue.is_empty():
+		_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(cc) < b.distance_squared_to(cc))
+		var k: Vector2i = _queue.pop_front()
+		if not _chunks.has(k):
+			_chunks[k] = _build_chunk(k)
+	for k in _chunks.keys():
+		if (k - cc).length() > RADIUS + 1.5:
+			_chunks[k].queue_free()
+			_chunks.erase(k)
+	_queue = _queue.filter(func(k: Vector2i) -> bool: return (k - cc).length() <= RADIUS + 1.0)
+
+
+## Opened chests show their lid flipped open.
+func sync_opened(opened: Array) -> void:
+	for id in opened:
+		if _chests.has(id):
+			var lid: Node3D = _chests[id]
+			if lid.rotation.x > -1.0:
+				lid.create_tween().tween_property(lid, "rotation:x", -1.9, 0.4).set_trans(Tween.TRANS_BACK)
+
+
+## Nearest unopened chest within range of `pos`: Vector2i chunk, or (9999, 9999).
+func chest_near(pos: Vector3, opened: Array, range_m := 1.8) -> Vector2i:
+	var local := pos - position
+	var cc := Vector2i(floori(local.x / ExpeditionRules.CHUNK), floori(local.z / ExpeditionRules.CHUNK))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var k := cc + Vector2i(dx, dz)
+			var f := ExpeditionRules.feature(seed_value, k.x, k.y)
+			if f.kind == "chest" and not opened.has(f.id) and Vector2(f.pos.x - local.x, f.pos.z - local.z).length() < range_m:
+				return k
+	return Vector2i(9999, 9999)
+
+
+func _build_chunk(k: Vector2i) -> Node3D:
+	var root := Node3D.new()
+	var m := VoxelMesher.new()
+	var small := VoxelMesher.new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(k.x, k.y, seed_value))
+	var n := int(ExpeditionRules.CHUNK / V)
+	var bx := k.x * n
+	var bz := k.y * n
+	var grass := [Color("4f7d34"), Color("5b8a3a"), Color("679644"), Color("3f6e2c")]
+	for x in n:
+		for z in n:
+			var wx := bx + x
+			var wz := bz + z
+			var g: Color = grass[absi(hash(Vector2i(wx / 3, wz / 3))) % grass.size()]
+			m.add(Vector3i(wx, -1, wz), g)
+			if rng.randf() < 0.05:
+				# Tiny flower (1/8 m voxels): green stem + colored head.
+				var fx := wx * 4 + rng.randi_range(0, 3)
+				var fz := wz * 4 + rng.randi_range(0, 3)
+				small.add(Vector3i(fx, 0, fz), Color("3f7a2c"))
+				small.add(Vector3i(fx, 1, fz), [Color("ff8fb1"), Color("ffd166"), Color("c9a4f5"), Color("f4efe6")][rng.randi() % 4])
+	# trees (not near the portal)
+	for i in rng.randi_range(3, 6):
+		var tx := bx + rng.randi_range(2, n - 3)
+		var tz := bz + rng.randi_range(2, n - 3)
+		if Vector2(tx, tz).length() < 10:
+			continue
+		var h := rng.randi_range(5, 9)
+		for y in h:
+			m.add(Vector3i(tx, y, tz), Color("6b4a2f"))
+		var rad := rng.randf_range(2.2, 3.4)
+		for x in range(-4, 5):
+			for y in range(-3, 4):
+				for z in range(-4, 5):
+					if Vector3(x, y * 1.2, z).length() < rad + rng.randf_range(-0.4, 0.3):
+						m.add(Vector3i(tx + x, h + y, tz + z), grass[rng.randi() % 3].darkened(0.05))
+	for mesh in m.build_chunks(V, 1000):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		root.add_child(mi)
+	for mesh in small.build_chunks(0.125, 1000):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	var f := ExpeditionRules.feature(seed_value, k.x, k.y)
+	match f.kind:
+		"chest":
+			var chest := _chest_model()
+			chest.position = f.pos
+			root.add_child(chest)
+			_chests[f.id] = chest.get_node("Lid")
+		"lot":
+			root.add_child(_lot_marker(f.pos))
+		"shrine":
+			root.add_child(_shrine(f.pos))
+	add_child(root)
+	return root
+
+
+func _chest_model() -> Node3D:
+	var root := Node3D.new()
+	var m := VoxelMesher.new()
+	for x in range(-4, 4):
+		for y in range(0, 4):
+			for z in range(-3, 3):
+				var edge := absi(x * 2 + 1) >= 7 or absi(z * 2 + 1) >= 5
+				m.add(Vector3i(x, y, z), Color("ffd166") if edge else Color("8a5a32"))
+	for mesh in m.build_chunks(0.0625, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		root.add_child(mi)
+	var lid := Node3D.new()
+	lid.name = "Lid"
+	lid.position = Vector3(0, 0.25, -0.19)
+	var lm := VoxelMesher.new()
+	for x in range(-4, 4):
+		for y in range(0, 2):
+			for z in range(0, 6):
+				lm.add(Vector3i(x, y, z), Color("ffd166") if y == 1 else Color("a06a3a"))
+	for mesh in lm.build_chunks(0.0625, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		lid.add_child(mi)
+	root.add_child(lid)
+	var glow := OmniLight3D.new()
+	glow.light_color = Color("ffd166")
+	glow.omni_range = 2.5
+	glow.light_energy = 1.2
+	glow.position = Vector3(0, 0.6, 0)
+	root.add_child(glow)
+	return root
+
+
+func _lot_marker(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = at
+	for c in [Vector3(-2, 0, -2), Vector3(2, 0, -2), Vector3(-2, 0, 2), Vector3(2, 0, 2)]:
+		var post := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.15, 0.8, 0.15)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("9a6a43")
+		bm.material = mat
+		post.mesh = bm
+		post.position = c + Vector3(0, 0.4, 0)
+		root.add_child(post)
+	var l := Label3D.new()
+	l.text = "LOT FOR SALE\n(future branch)"
+	l.font_size = 40
+	l.outline_size = 8
+	l.pixel_size = 0.006
+	l.modulate = Color("fff4d6")
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = Vector3(0, 1.6, 0)
+	root.add_child(l)
+	return root
+
+
+func _shrine(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = at
+	var m := VoxelMesher.new()
+	for x in range(-3, 3):
+		for z in range(-3, 3):
+			for y in range(0, 3):
+				m.add(Vector3i(x, y, z), Color("8d8a83"))
+	for y in range(3, 8):
+		m.add(Vector3i(0, y, 0), Color("b5562f"))
+	for mesh in m.build_chunks(0.25, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		root.add_child(mi)
+	var flame := OmniLight3D.new()
+	flame.light_color = Color("ffb347")
+	flame.omni_range = 4.0
+	flame.light_energy = 1.8
+	flame.position = Vector3(0, 2.2, 0)
+	root.add_child(flame)
+	return root

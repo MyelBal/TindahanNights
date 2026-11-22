@@ -147,6 +147,17 @@ func _request(action: String, args: Array) -> void:
 			r = {"refund": TowerRules.sell(s, int(args[0])), "pad": int(args[0])}
 		"pet":
 			r = {"result": PetRules.pet(s, args[0]), "pid": args[0]}
+		"expedition":
+			if s.phase == "dawn":
+				ExpeditionRules.start(s)
+				_emit("expedition_start", {"seed": s.expedition.seed})
+		"chest":
+			r = {"coins": ExpeditionRules.open_chest(s, int(args[0]), int(args[1]))} if s.phase == "expedition" else {"coins": 0}
+		"go_home":
+			if s.phase == "expedition":
+				s.phase = "dawn"
+				_emit("expedition_end", {"coins": s.expedition.coins})
+				_leave_dawn()
 		"hire":
 			r = {"result": StaffRules.hire(s, args[0]), "who": args[0]}
 		"tier_up":
@@ -172,6 +183,13 @@ func _advance_phase() -> void:
 			save_game()
 			StoreRules.night_start(s, 0)
 			_emit("night_start", {"day": s.day})
+		"dawn":
+			_leave_dawn()
+
+
+## From dawn: the first memory chapter after night 1, otherwise straight into the next day.
+func _leave_dawn() -> void:
+	match "dawn":
 		"dawn":
 			if int(s.day) == 1 and not s.get("memories", []).has(1) and not mem_data.is_empty():
 				MemoryRules.start(s)
