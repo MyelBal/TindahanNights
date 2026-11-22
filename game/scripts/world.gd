@@ -209,9 +209,10 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_update_lane_arrows()
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
-	if is_instance_valid(_me) and _me.global_position.y < -6.0 and GameState.s.get("phase", "") != "expedition":
+	if is_instance_valid(_me) and GameState.s.get("phase", "") != "expedition":
 		var p := _me.global_position
-		_me.teleport(Vector3(p.x, TerrainRules.height(p.x, p.z) + 0.5, p.z))
+		if TerrainRules.outside(p.x, p.z) > 0.0 and p.y < TerrainRules.height(p.x, p.z) - 1.0 or p.y < -6.0:
+			_me.teleport(Vector3(p.x, TerrainRules.height(p.x, p.z) + 0.5, p.z))
 	if is_instance_valid(_me) and _rig:
 		_rig.focus = _me.lock_target if is_instance_valid(_me.lock_target) else null
 	_update_holo()
@@ -225,7 +226,8 @@ func _process(_delta: float) -> void:
 			_apply_phase(true)
 			if _args.has("tp"):
 				var xz: PackedStringArray = _args["tp"].split(",")
-				_me.teleport(Vector3(float(xz[0]), TerrainRules.height(float(xz[0]), float(xz[1])) + 0.2, float(xz[1])))
+				_after_terrain(func() -> void:
+					_me.teleport(Vector3(float(xz[0]), TerrainRules.height(float(xz[0]), float(xz[1])) + 0.2, float(xz[1]))))
 			if _args.has("look-yaw"):
 				_me._look_yaw = deg_to_rad(float(_args["look-yaw"]))
 				_me._look_pitch = deg_to_rad(float(_args.get("look-pitch", "-8")))
@@ -1225,6 +1227,15 @@ func _parse_args() -> void:
 		Engine.max_fps = 60
 		if not _args.has("hq"):
 			_args["low"] = ""
+
+
+## Run `cb` once the outskirts terrain has finished building (right away when there is none).
+func _after_terrain(cb: Callable) -> void:
+	var o := get_node_or_null("Outskirts") as Outskirts
+	if o == null or o.done:
+		cb.call()
+		return
+	get_tree().create_timer(0.2).timeout.connect(func() -> void: _after_terrain(cb))
 
 
 func _run_test_flags() -> void:
