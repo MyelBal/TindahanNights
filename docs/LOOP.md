@@ -53,7 +53,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Revise every card and button against the reference (results board, tower cards, payment modals, title menu).
   - [ ] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
   - [x] Creature attack animations (wind-up, lunge, swipe, recoil).
-  - [ ] Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
+  - [x] (first pass) Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
   - [ ] General gameplay polish pass.
 - [ ] **USER REQUEST 2026-11-22 #3:**
   - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
@@ -331,3 +331,4 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Controls added from code under a CanvasLayer: use `set_anchors_and_offsets_preset`, not `set_anchors_preset` (size stayed 0).
 - World `_input` clicks must skip when `gui_get_hovered_control()` is set or the hotbar has the point.
 - Audio level check: generated music must be normalized; verify `_music.playing` and volume with a small SceneTree script (see the 2026-11-22 entry) since screenshots cannot show audio.
+- spritecast (github.com/Sunghwan0112/spritecast) reviewed 2026-11-22: MIT, but it makes 2D isometric sprites through paid OpenAI and Tripo keys, and it is a Claude Code plugin with hooks. Not a fit for the 3D voxel style; not installed.
