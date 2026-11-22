@@ -217,14 +217,14 @@ func pose(m: Dictionary, delta: float) -> void:
 			var t := float(m.get("t", 0.0))
 			her.position = PLAZA + Vector3(2.5, 0, 6)
 			him.position = PLAZA + Vector3(3.3, 0, 6.4)
-			_shot(PLAZA + Vector3(-6 + t * 0.4, 4.0, 2.0 + t * 0.3), PLAZA + Vector3(2, 1, 8))
+			_shot(PLAZA + Vector3(-1.2 + minf(t, 16.0) * 0.05, 2.3, -0.5 + minf(t, 16.0) * 0.12), PLAZA + Vector3(2.8, 1.0, 7))
 		"bike_intro":
 			_bike.position = PLAZA
 			her.position = PLAZA + Vector3(-0.8, 0, -0.4)
 			him.position = PLAZA + Vector3(0.9, 0, -0.2)
 			her.rotation.y = 0.4
 			him.rotation.y = -0.6
-			_shot(PLAZA + Vector3(-2.8, 1.9, -3.2), PLAZA + Vector3(0, 1.0, 0))
+			_shot(PLAZA + Vector3(-1.6, 1.8, -3.6), PLAZA + Vector3(0, 1.0, 0))
 		"bike":
 			var z := float(m.get("bike", 0.0))
 			var wob := float(m.get("wobble", 0.0))
@@ -235,7 +235,7 @@ func pose(m: Dictionary, delta: float) -> void:
 			him.position = _bike.position + Vector3(0.8 if m.get("steady", false) else 1.6, 0, -0.3)
 			_walk(him, 1.0)
 			_pedal(her, z)
-			_shot(_bike.position + Vector3(-3.6, 2.4, -3.0), _bike.position + Vector3(0, 1.0, 1.5))
+			_shot(_bike.position + Vector3(-1.8, 2.2, -3.6), _bike.position + Vector3(0.2, 1.0, 1.5))
 		"ending", "done":
 			var t := float(m.get("t", 0.0))
 			_bike.position = PLAZA + Vector3(1.6, 0, 22.5)
@@ -626,29 +626,94 @@ func _armchair(m: VoxelMesher, at: Vector3) -> void:
 
 
 func _build_plaza() -> void:
+	# A Filipino neighborhood street (where he taught her to ride): asphalt road with a dashed line,
+	# curbs and sidewalks, rows of painted concrete houses with iron gates and tin roofs, electric posts
+	# with sagging wires, potted plants and a few parked things.
 	var m := VoxelMesher.new()
-	for x in range(-24, 25):
-		for z in range(-12, 110):
-			var path := absi(x) <= 4
-			m.add(Vector3i(x, -1, z), Color("b9a58a") if path else Color("5b8a3a"))
-	for z in range(0, 100, 12):
-		for side in [-14, 14]:
-			_fill(m, Vector3i(side, 0, z), Vector3i(side, 7, z), Color("7a5134"))
-			for x in range(-3, 4):
-				for y in range(-2, 3):
-					for zz in range(-3, 4):
-						if Vector3(x, y, zz).length() < 3.2:
-							m.add(Vector3i(side + x, 9 + y, z + zz), Color("4f8c3a") if (x + y + zz) % 3 else Color("3c7a33"))
-	_fill(m, Vector3i(-12, 0, 30), Vector3i(-7, 1, 31), Color("9a6a43"))  # bench
-	_fill(m, Vector3i(-12, 2, 31), Vector3i(-7, 3, 31), Color("9a6a43"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20151107
+	for x in range(-44, 45):
+		for z in range(-16, 112):
+			var ax := absi(x)
+			var c: Color
+			if ax <= 10:
+				c = Color("4a4d55") if (x + z) % 7 != 0 else Color("50535b")       # asphalt
+				if x == 0 and posmod(z, 8) < 4:
+					c = Color("e9e2c8")                                                 # dashed line
+			elif ax <= 11:
+				c = Color("d9d4c6")                                                     # curb
+			elif ax <= 15:
+				c = Color("bdb6a6") if posmod(x + z, 2) == 0 else Color("c6bfae")      # sidewalk
+			else:
+				c = Color("a99f8c")                                                     # yard concrete
+			m.add(Vector3i(x, -1, z), c)
+	for side in [-1, 1]:
+		_fill(m, Vector3i(11 * side, 0, -16), Vector3i(11 * side, 0, 111), Color("e6e1d2"))  # curb lip
+	var walls := [Color("f1d7a8"), Color("cfe3d6"), Color("f3c7c0"), Color("d8e2ef"), Color("f4e9c9"), Color("e2d0ee")]
+	var roofs := [Color("b5452f"), Color("2f6f8f"), Color("4f7f45"), Color("8a5a3a")]
+	for side in [-1, 1]:
+		var z := -12
+		while z < 104:
+			var w := rng.randi_range(18, 26)
+			var d := rng.randi_range(18, 24)
+			var h := rng.randi_range(12, 18)
+			var x0 := 17 if side > 0 else -17 - d
+			var x1 := x0 + d
+			var wall: Color = walls[rng.randi() % walls.size()]
+			var roof: Color = roofs[rng.randi() % roofs.size()]
+			_fill(m, Vector3i(x0, 0, z), Vector3i(x1, h, z + w), wall)
+			_fill(m, Vector3i(x0, 0, z), Vector3i(x1, 1, z + w), wall.darkened(0.18))       # base trim
+			# Sloped tin roof (ridge along z), slightly overhanging, with ribs.
+			for i in range(0, d / 2 + 2):
+				var y := h + 1 + i / 2
+				var c2: Color = roof if i % 3 else roof.darkened(0.15)
+				_fill(m, Vector3i(x0 - 1 + i, y, z - 1), Vector3i(x0 - 1 + i, y, z + w + 1), c2)
+				_fill(m, Vector3i(x1 + 1 - i, y, z - 1), Vector3i(x1 + 1 - i, y, z + w + 1), c2)
+			# Street-facing wall: door and windows with grilles.
+			var face := x0 if side > 0 else x1
+			var out := -1 if side > 0 else 1
+			var dz := z + 4
+			_fill(m, Vector3i(face + out, 0, dz), Vector3i(face + out, 8, dz + 4), Color("7a5134"))  # door
+			for wz in [z + 11, z + w - 6]:
+				if wz + 4 < z + w:
+					_fill(m, Vector3i(face + out, 4, wz), Vector3i(face + out, 9, wz + 4), Color("2b3a55"))   # window
+					for gz in range(wz, wz + 5, 2):
+						_fill(m, Vector3i(face + out * 2, 4, gz), Vector3i(face + out * 2, 9, gz), Color("2a2a2e"))  # grille
+			# Low fence with an iron gate on the sidewalk side.
+			var fx := 16 if side > 0 else -16
+			for fz in range(z, z + w + 1):
+				var gate := fz >= dz - 1 and fz <= dz + 5
+				if gate:
+					if posmod(fz, 2) == 0:
+						_fill(m, Vector3i(fx, 0, fz), Vector3i(fx, 5, fz), Color("2a2a2e"))
+				else:
+					_fill(m, Vector3i(fx, 0, fz), Vector3i(fx, 3, fz), wall.darkened(0.1))
+			# Potted plants by the fence.
+			if rng.randf() < 0.7:
+				var pz := z + w - 3
+				_fill(m, Vector3i(fx + out * -1, 0, pz), Vector3i(fx + out * -1, 1, pz + 1), Color("b5562f"))
+				_fill(m, Vector3i(fx + out * -1, 2, pz), Vector3i(fx + out * -1, 3, pz + 1), Color("4f8c3a"))
+			z += w + rng.randi_range(3, 6)
+	# Electric posts with wires sagging across the street.
+	for z in range(4, 104, 24):
+		for side in [-1, 1]:
+			_fill(m, Vector3i(13 * side, 0, z), Vector3i(13 * side, 26, z), Color("9a958c"))
+			_fill(m, Vector3i(13 * side - 1, 24, z), Vector3i(13 * side + 1, 24, z), Color("5a564f"))
+		for x in range(-13, 14):
+			var sag := int(round(2.0 * (1.0 - pow(x / 13.0, 2.0))))
+			m.add(Vector3i(x, 23 - sag, z), Color("1d1c20"))
+	# A parked tricycle-ish cart and a basketball ring on one side.
+	_fill(m, Vector3i(-14, 0, 58), Vector3i(-13, 12, 58), Color("6a6a70"))
+	_fill(m, Vector3i(-13, 12, 57), Vector3i(-10, 15, 57), Color("f4f4f4"))
+	_fill(m, Vector3i(-10, 12, 56), Vector3i(-9, 12, 58), Color("d8352f"))
 	_vox(m, PLAZA)
 	var sign := Label3D.new()
-	sign.text = "MEETUP SPOT"
+	sign.text = "Purok 4"
 	sign.font_size = 56
 	sign.modulate = Color("ffd166")
 	sign.outline_size = 10
 	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	sign.position = PLAZA + Vector3(-2.5, 2.6, 7)
+	sign.position = PLAZA + Vector3(-3.4, 2.4, 7)
 	add_child(sign)
 
 
