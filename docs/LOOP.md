@@ -53,11 +53,12 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [ ] Overtime: if a night drags on, arrows on screen point to the last 2-3 creatures holding it up; if they are not cleared by the deadline there is a penalty, and the next wave waits until they are cleared.
   - [ ] Disguised aswang customers: now and then a "customer" is obviously not human (pale skin, glowing eyes, odd walk). Press a button to roll down the store's steel shutter and wait for it to leave. Serving it means it reveals its true form, damages the store and scares customers (reputation).
 - [ ] **USER REQUEST 2026-11-22 #2 (work after #1; quick wins first):**
-  - [ ] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
-  - [ ] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
-  - [ ] Sprint (hold Shift? Shift is dash: use hold Ctrl? decide; keep dash on tap) and Space jump with auto-jump over small steps; proper physics.
+  - [x] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
+  - [x] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
+  - [x] Sprint (hold Shift? Shift is dash: use hold Ctrl? decide; keep dash on tap) and Space jump with auto-jump over small steps; proper physics.
   - [ ] Icons across the UI: settings gear, reload, gun, heart, coin, build, skip, map, and so on (drawn in code or OFL/CC0 icons).
-  - [ ] Memory chapter 1 polish: no walking through chairs (widen the classroom aisle); dialogue camera cuts to whoever is speaking (shot/reverse shot, not face to face); a proper pen spin (tilted pen rotating around the fingers); natural idle gestures, blinking, talking animation. Slight realism, on par with the reference look.
+  - [x] (2026-11-22, mostly) Memory chapter 1 polish. Done: wide golden-hour classroom (19 x 14 m), Philippine armchairs with writing tablets, 20 classmates (writing, chatting, eating), him in the back row two columns from her, gaze shot through the gaps with focus on her, aisle walk, cut to sitting side by side, speaker cuts, few lip flaps, blinking, breathing, pen spinning at her fingers. Still open: plaza and bike scenes on the same level of polish; a heart artifact sometimes shows as a dark blob under DOF.
+  - [ ] ~~Memory chapter 1 polish (original):~~ no walking through chairs (widen the classroom aisle); dialogue camera cuts to whoever is speaking (shot/reverse shot, not face to face); a proper pen spin (tilted pen rotating around the fingers); natural idle gestures, blinking, talking animation. Slight realism, on par with the reference look.
   - [ ] Petting: the first-person arm reaches to the pet's head; only within reach ("Get closer to pet"). Pet your partner too, with dynamic reactions (resting, excited, worried, sad, lovey, happy, clingy, teary eyes), different for him and her.
   - [ ] Blueprints and materials: unlock towers (and guns, vehicles) with blueprints bought in the shop or found in chests. Rarity: common, rare, epic, legendary, mythical. Further expeditions give better odds.
   - [ ] Bike unlocked after memory chapter 1 through a bike shop (costs money); both players ride faster. Later vehicles from rarity drops: motorbike, sportbike, sportcar.
@@ -217,6 +218,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: memory chapter 1 rework (wide golden-hour classroom, armchairs, classmates, cinematic gaze and dialogue). Memory env: Filmic, warm fog, desaturation, soft glow.
 - 2026-11-22: bodega rack with printed product boxes (Catalog.box_model), first-person arms (FPArms: reach, lift, carry, push into shelf). Night opens in build mode with a mode button; rotating minimap option; jump, auto-jump, sprint. New flags `--carry=PID`, `--map-rotate`.
 - 2026-11-22: tindera rework (claims an order only when players are idle and the tray is empty, walks shelf by shelf with her own basket, window, payment; player handover blocked on her order; items go back if the customer leaves). New flag `--hire=tindera,restocker`.
 - 2026-11-22: navmesh pathing (baked in 0.44 s, async) with stuck sidestep; boss hordes every 3rd extra night; 2:30 build phase with a Skip button; store ring cleared (fences, crates, sacks, pots moved).
@@ -311,3 +313,4 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Never mention the memories in the tutorial (test_tutorial checks this). They stay a surprise.
 - VoxelMesher.build_chunks makes a new material per call. Anything that needs the see-through hole must share one material (`material_override`).
 - Euler gotcha: never re-read `rotation.x` past +/-90 degrees to decide on a tween; Godot reads it back flipped (x, y=pi, z=pi). Track state with a meta flag.
+- Memory screenshots: `--solo --memory --autopay --testsave --shot-at=T`. The log line shows `step=` and `line=`. About t=8 classroom, 18 pen, 24 gaze, 27 approach, 31-38 talk.

@@ -5,9 +5,22 @@ extends Node3D
 
 const ROOM := Vector3(300, 0, 0)
 const PLAZA := Vector3(300, 0, 40)
-const HER_DESK := Vector3(303.1, 0, 0.0)
-const HIM_DESK := Vector3(301.0, 0, 2.6)
+## Seats face the chalkboard (-Z). Columns (x) and rows (z) in room meters; row 0 is the front.
+const COLS := [-6.5, -3.9, -1.3, 1.3, 3.9, 6.5]
+const ROWS := [-2.5, -0.2, 2.1, 4.4]
+const KID_SCALE := 0.85
+const HER_SEAT := Vector2i(5, 1)    # by the window
+const HIM_SEAT := Vector2i(3, 3)    # back row, two columns from her
+const SIDE_SEAT := Vector2i(4, 1)   # the empty seat beside her, where he sits to talk
+const SIT_Y := 0.06
+const HER_DESK := Vector3(306.5, 0, -0.2)
+const HIM_DESK := Vector3(301.3, 0, 4.4)
 const V := 0.25
+## He walks down the aisle between the chair columns (never through a chair) to stand beside her desk.
+const AISLE_X := 302.6
+## A spare chair pulled up beside her desk: where he sits to talk.
+const TALK_SPOT := Vector3(305.3, 0, -0.2)
+const CV := 0.0625  # character voxel size (face parts)
 
 var cam: Camera3D
 var her: Node3D
@@ -31,21 +44,36 @@ func _ready() -> void:
 	_pen = Node3D.new()
 	var pm := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.02, 0.02, 0.2)
+	bm.size = Vector3(0.028, 0.028, 0.26)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("2a5bd5")
 	bm.material = mat
 	pm.mesh = bm
 	_pen.add_child(pm)
-	(her.get_node("Torso/ArmR") as Node3D).add_child(_pen)
-	_pen.position = Vector3(0, -0.5, 0.05)
+	var cap := MeshInstance3D.new()
+	var cb := BoxMesh.new()
+	cb.size = Vector3(0.034, 0.034, 0.06)
+	var cmat := StandardMaterial3D.new()
+	cmat.albedo_color = Color("f4f4f4")
+	cb.material = cmat
+	cap.mesh = cb
+	cap.position = Vector3(0, 0, 0.11)
+	_pen.add_child(cap)
+	add_child(_pen)
+	_face(her, "her")
+	_face(him, "him")
 	_bike = _bike_model()
 	add_child(_bike)
 	for i in 8:
 		var h := Label3D.new()
 		h.text = "♥"
 		h.font_size = 64
-		h.modulate = Color("ff7aa8")
+		h.modulate = Color("ff5c93")
+		h.outline_modulate = Color("ffd1e0")
+		h.outline_size = 6
+		h.pixel_size = 0.004
+		h.fixed_size = false
+		h.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS  # stays crisp under depth of field
 		h.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		h.visible = false
 		add_child(h)
@@ -58,11 +86,50 @@ func _ready() -> void:
 	attrs.dof_blur_far_transition = 8.0
 	attrs.dof_blur_amount = 0.08
 	cam.attributes = attrs
+	cam.environment = _memory_env()
 	add_child(cam)
+	_golden = DirectionalLight3D.new()
+	_golden.light_color = Color("ffb56b")
+	_golden.light_energy = 1.6
+	_golden.shadow_enabled = true
+	_golden.rotation_degrees = Vector3(-14, 72, 0)  # low sun through the window wall (+X)
+	_golden.visible = false
+	add_child(_golden)
+	_build_classmates()
+
+
+var _golden: DirectionalLight3D
+
+
+## Golden-hour memory grade: warm haze, soft bloom, slightly faded colors.
+func _memory_env() -> Environment:
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("f2c38f")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("ffd9b0")
+	e.ambient_light_energy = 0.45
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	e.tonemap_exposure = 0.92
+	e.glow_enabled = true
+	e.glow_intensity = 0.45
+	e.glow_bloom = 0.15
+	e.glow_hdr_threshold = 1.0
+	e.fog_enabled = true
+	e.fog_light_color = Color("ffcf9e")
+	e.fog_density = 0.012
+	e.fog_sky_affect = 0.0
+	e.ssao_enabled = true
+	e.adjustment_enabled = true
+	e.adjustment_brightness = 1.04
+	e.adjustment_contrast = 1.06
+	e.adjustment_saturation = 0.82
+	return e
 
 
 func activate(on: bool) -> void:
 	visible = on
+	_golden.visible = on
 	if on:
 		cam.make_current()
 
@@ -73,45 +140,79 @@ func pose(m: Dictionary, delta: float) -> void:
 	_t += delta
 	var step: String = m.get("step", "title")
 	var classroom := step in ["title", "classroom", "pen", "gaze", "approach", "talk"]
-	her.rotation.y = PI * 0.5 if classroom else 0.0
+	for c in _classmates:
+		(c.node as Node3D).visible = classroom
+	if classroom:
+		_animate_classmates(delta)
+	else:
+		_stand(her)
+		_stand(him)
+		her.rotation.y = 0.0
 	_bike.visible = not classroom
 	_pen.visible = classroom
 	# Pen spins faster as she lands more beats.
-	_pen.rotation.y += delta * (6.0 + float(m.get("pen", 0)) * 4.0)
+	_pen_angle += delta * (6.0 + float(m.get("pen", 0)) * 4.0)
 	_walk(her, 0.0)
 	_walk(him, 0.0)
+	var speaker := _speaker(m) if step == "talk" else ""
 	for h in _hearts:
 		h.visible = false
 	match step:
 		"title":
-			her.position = HER_DESK
-			him.position = HIM_DESK
-			_shot(ROOM + Vector3(-3.5, 2.6, 4.5), ROOM + Vector3(1.5, 1.0, -0.5))
+			_seat(her, HER_SEAT)
+			_seat(him, HIM_SEAT)
+			var t0 := float(m.get("t", 0.0))
+			_focus(0.0)
+			_shot(ROOM + Vector3(-8.6 + t0 * 0.18, 3.1, -5.3), ROOM + Vector3(2.0, 0.7, 2.0))
 		"classroom", "pen":
-			her.position = HER_DESK
-			him.position = HIM_DESK
+			_seat(her, HER_SEAT)
+			_seat(him, HIM_SEAT)
 			var t := float(m.get("t", 0.0))
-			_shot(HER_DESK + Vector3(1.0 + sin(t * 0.2) * 0.15, 1.65, 2.1), HER_DESK + Vector3(0.1, 1.2, 0))
+			# Close on her hands and the pen, her face looking down at it.
+			_focus(1.15)
+			_shot(HER_DESK + Vector3(-1.15 - sin(t * 0.25) * 0.08, 1.3, -1.35), HER_DESK + Vector3(0.0, 0.88, -0.4))
 		"gaze":
-			her.position = HER_DESK
-			him.position = HIM_DESK
-			him.rotation.y = atan2(HER_DESK.x - HIM_DESK.x, HER_DESK.z - HIM_DESK.z)
-			_shot(HIM_DESK + Vector3(-0.9, 1.9, 1.7), HER_DESK + Vector3(0, 1.2, 0))
-			_show_hearts(HIM_DESK + Vector3(0, 2.4, 0), float(m.get("gaze", 0.0)))
+			_seat(her, HER_SEAT)
+			_seat(him, HIM_SEAT)
+			var g := float(m.get("t", 0.0))
+			# His eyes from the back row, slowly finding her through the gaps between classmates.
+			var eye := HIM_DESK + Vector3(0.6 + sin(g * 0.35) * 0.08, 1.45, -0.15)
+			var her_head := HER_DESK + Vector3(0, 1.02, 0)
+			_focus(eye.distance_to(her_head))
+			_shot(eye, eye.lerp(her_head, minf(1.0, 0.75 + g * 0.06)) + Vector3(0, -0.05, 0))
+			_show_hearts(HER_DESK + Vector3(0, 1.9, 0), float(m.get("gaze", 0.0)))
 		"approach":
-			her.position = HER_DESK
+			_seat(her, HER_SEAT)
+			_stand(him)
+			_focus(0.0)
 			var a := float(m.get("approach", 0.0))
-			var goal := HER_DESK + Vector3(-0.9, 0, 0.6)
-			him.position = HIM_DESK.lerp(goal, a)
-			him.rotation.y = atan2(goal.x - HIM_DESK.x, goal.z - HIM_DESK.z)
+			var path := [HIM_DESK, Vector3(AISLE_X, 0, HIM_DESK.z), Vector3(AISLE_X, 0, TALK_SPOT.z), TALK_SPOT]
+			var p := _along(path, a)
+			var ahead := _along(path, minf(1.0, a + 0.05))
+			him.position = p
+			if ahead.distance_to(p) > 0.001:
+				him.rotation.y = lerp_angle(him.rotation.y, atan2(ahead.x - p.x, ahead.z - p.z), 1.0 - exp(-10.0 * delta))
 			_walk(him, 1.0 if a < 1.0 and a > 0.0 else 0.0)
-			_shot(him.position + Vector3(-2.2, 2.2, 2.6), him.position.lerp(HER_DESK, 0.5) + Vector3(0, 1.2, 0))
+			_shot(him.position + Vector3(-2.4, 2.3, 2.4), him.position.lerp(HER_DESK, 0.5) + Vector3(0, 1.1, 0))
 		"talk":
-			her.position = HER_DESK
-			her.rotation.y = -PI * 0.75
-			him.position = HER_DESK + Vector3(-0.9, 0, 0.6)
-			him.rotation.y = atan2(0.9, -0.6)
-			_shot(HER_DESK + Vector3(-0.4, 1.55, 2.9), HER_DESK + Vector3(-0.45, 1.2, 0.3))
+			# Cut: sitting side by side, turned toward each other.
+			_seat(her, HER_SEAT)
+			_seat(him, SIDE_SEAT)
+			him.position = TALK_SPOT + Vector3(0, SIT_Y, 0)
+			her.rotation.y = lerp_angle(her.rotation.y, -PI * 0.5, 1.0 - exp(-4.0 * delta))
+			him.rotation.y = lerp_angle(him.rotation.y, PI * 0.5, 1.0 - exp(-4.0 * delta))
+			_focus(0.0)
+			# From the chalkboard side, cutting to favor whoever is talking.
+			var talker := him if speaker == "him" else her
+			var mid := (her.position + him.position) * 0.5
+			var along := (talker.position - mid)
+			along.y = 0.0
+			along = along.normalized()
+			var from := mid + Vector3(0, 0, -1.45) - along * 0.75 + Vector3(0, 1.5, 0)
+			if speaker != _last_speaker:
+				_last_speaker = speaker
+				_cut = true
+			_shot(from, talker.position + Vector3(0, 1.0, 0))
 		"montage":
 			var t := float(m.get("t", 0.0))
 			her.position = PLAZA + Vector3(2.5, 0, 6)
@@ -145,7 +246,231 @@ func pose(m: Dictionary, delta: float) -> void:
 			her.rotation.z = 0.0
 			_shot(PLAZA + Vector3(0, 1.5 + t * 0.35, 25.5 + t * 0.25), PLAZA + Vector3(0, 1.3, 22))
 			_show_hearts(PLAZA + Vector3(0, 2.6, 22), minf(1.0, t / 3.0))
-	cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-3.0 * delta))
+	if _cut:
+		_cut = false
+		cam.global_transform = _cam_goal
+	else:
+		cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-3.0 * delta))
+	_animate_people(step, speaker, delta)
+
+
+var _pen_angle := 0.0
+var _last_speaker := ""
+var _cut := false
+var _faces := {}   # puppet -> {lids: Array[Node3D], mouth: Node3D, blink: float}
+
+
+## Who says the current dialogue line ("him" / "her").
+func _speaker(m: Dictionary) -> String:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs == null:
+		return ""
+	var talk: Array = gs.mem_data.get("talk", [])
+	var i := int(m.get("line", 0))
+	return str(talk[i].get("speaker", "")) if i >= 0 and i < talk.size() else ""
+
+
+## Point along a polyline for a 0..1 amount.
+static func _along(pts: Array, amount: float) -> Vector3:
+	var total := 0.0
+	for i in range(1, pts.size()):
+		total += (pts[i] as Vector3).distance_to(pts[i - 1])
+	var d := clampf(amount, 0.0, 1.0) * total
+	for i in range(1, pts.size()):
+		var seg := (pts[i] as Vector3).distance_to(pts[i - 1])
+		if d <= seg or i == pts.size() - 1:
+			return (pts[i - 1] as Vector3).lerp(pts[i], clampf(d / maxf(seg, 0.001), 0.0, 1.0))
+		d -= seg
+	return pts[pts.size() - 1]
+
+
+func _face_each_other(delta: float) -> void:
+	var k := 1.0 - exp(-6.0 * delta)
+	her.rotation.y = lerp_angle(her.rotation.y, atan2(him.position.x - her.position.x, him.position.z - her.position.z), k)
+	him.rotation.y = lerp_angle(him.rotation.y, atan2(her.position.x - him.position.x, her.position.z - him.position.z), k)
+
+
+## Eyelids (for blinking) and an open mouth (for talking) on a puppet's head.
+func _face(p: Node3D, look: String) -> void:
+	var head := p.get_node("Torso/Head") as Node3D
+	var skin: Color = CharacterBuilder.LOOKS[look].skin
+	var lids: Array[Node3D] = []
+	for ex in [-4, 2]:
+		var lid := _quad(head, Vector3((ex + 1) * CV, 4.5 * CV, 6 * CV + 0.003), Vector3(2 * CV + 0.004, 3 * CV + 0.004, 0.004), skin.darkened(0.08))
+		lid.visible = false
+		lids.append(lid)
+	var mouth := _quad(head, Vector3(0, 1.5 * CV, 6 * CV + 0.003), Vector3(2 * CV, 1.6 * CV, 0.004), Color("5a1f22"))
+	mouth.visible = false
+	_faces[p] = {"lids": lids, "mouth": mouth, "blink": randf_range(1.0, 3.0), "closed": 0.0}
+
+
+func _quad(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> Node3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = c
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+## Breathing, blinking, talking mouths, hand gestures on spoken lines, and the pen in her fingers.
+func _animate_people(step: String, speaker: String, delta: float) -> void:
+	for p: Node3D in [her, him]:
+		var f: Dictionary = _faces.get(p, {})
+		if f.is_empty():
+			continue
+		var torso := p.get_node("Torso") as Node3D
+		torso.scale.y = 1.0 + sin(_t * 1.9 + (0.0 if p == her else 1.3)) * 0.012
+		f.blink = float(f.blink) - delta
+		if f.blink <= 0.0:
+			f.closed = 0.13
+			f.blink = randf_range(2.2, 4.5)
+		f.closed = float(f.closed) - delta
+		for lid: Node3D in f.lids:
+			lid.visible = float(f.closed) > 0.0
+		var talking := (speaker == "him" and p == him) or (speaker == "her" and p == her)
+		(f.mouth as Node3D).visible = talking and _lip_open()
+		var head := p.get_node("Torso/Head") as Node3D
+		if talking:
+			head.rotation.x = sin(_t * 2.2) * 0.035
+			var arm := p.get_node("Torso/ArmL") as Node3D
+			arm.rotation.x = lerpf(arm.rotation.x, -1.0 + sin(_t * 1.4) * 0.12, 0.1)
+		elif step == "talk":
+			head.rotation.x = lerpf(head.rotation.x, -0.05, 0.1)
+			head.rotation.z = sin(_t * 0.9 + 0.5) * 0.06
+			(p.get_node("Torso/ArmL") as Node3D).rotation.x = lerpf((p.get_node("Torso/ArmL") as Node3D).rotation.x, 0.0, 0.1)
+	# Pen: her forearms rest on the desk, the pen spins on a tilted axis at her right fingertips, and
+	# (until he talks to her) she watches it.
+	_pen.visible = step in ["title", "classroom", "pen", "gaze", "approach"]
+	if _pen.visible:
+		var arm_r := her.get_node("Torso/ArmR") as Node3D
+		var arm_l := her.get_node("Torso/ArmL") as Node3D
+		arm_r.rotation = Vector3(-1.45, 0, 0.12)
+		arm_l.rotation = Vector3(-1.5, 0, -0.1)
+		(her.get_node("Torso/Head") as Node3D).rotation.x = 0.32 + sin(_t * 0.7) * 0.03
+		var hand := arm_r.global_transform * Vector3(0, -8 * CV, 0.02)
+		var axis := Vector3(0.25, 1.0, 0.15).normalized()
+		_pen.global_position = hand + Vector3(0, 0.05, 0)
+		_pen.global_basis = Basis(axis, _pen_angle) * Basis(Vector3.RIGHT, 0.1)
+
+
+## Lip flaps: a few quick ones at the start of each spoken line, then still (no overacting).
+func _lip_open() -> bool:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	var t := float(gs.s.get("memory", {}).get("t", 0.0)) if gs else 0.0
+	return t < 1.3 and fmod(t, 0.26) < 0.12
+
+
+func _seat_pos(seat: Vector2i) -> Vector3:
+	return ROOM + Vector3(COLS[seat.x], SIT_Y, ROWS[seat.y] + 0.03)
+
+
+## Sit a puppet on a seat facing the chalkboard: legs forward, hips on the chair.
+func _seat(p: Node3D, seat: Vector2i) -> void:
+	p.position = _seat_pos(seat)
+	if p.get_meta("seated", false) == false:
+		p.rotation.y = PI
+	p.set_meta("seated", true)
+	(p.get_node("LegL") as Node3D).rotation.x = -1.45
+	(p.get_node("LegR") as Node3D).rotation.x = -1.45
+
+
+func _stand(p: Node3D) -> void:
+	if p.get_meta("seated", false):
+		p.set_meta("seated", false)
+		p.position.y = 0.0
+		(p.get_node("LegL") as Node3D).rotation.x = 0.0
+		(p.get_node("LegR") as Node3D).rotation.x = 0.0
+
+
+## Depth of field: focus at `dist` meters (near and far blur), or 0 for the usual soft far blur.
+func _focus(dist: float) -> void:
+	var at := cam.attributes as CameraAttributesPractical
+	if dist <= 0.0:
+		at.dof_blur_near_enabled = false
+		at.dof_blur_far_distance = 9.0
+		at.dof_blur_far_transition = 8.0
+		at.dof_blur_amount = 0.08
+	else:
+		at.dof_blur_near_enabled = true
+		at.dof_blur_near_distance = maxf(0.2, dist - 0.9)
+		at.dof_blur_near_transition = 0.8
+		at.dof_blur_far_distance = dist + 0.6
+		at.dof_blur_far_transition = 1.5
+		at.dof_blur_amount = 0.16
+
+
+# ------------------------------------------------------------------ classmates
+
+var _classmates: Array = []   # {node, kind: "write" | "chat" | "eat" | "sit", phase}
+
+
+## Classmates fill most seats (a few left empty so he can see her through the gaps); a few stand
+## and chat, one eats merienda, the rest write or look around.
+func _build_classmates() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20140601
+	var empty := [HER_SEAT, HIM_SEAT, SIDE_SEAT, Vector2i(4, 2), Vector2i(3, 1), Vector2i(1, 3)]
+	for c in COLS.size():
+		for r in ROWS.size():
+			if Vector2i(c, r) in empty:
+				continue
+			var p := _classmate(rng)
+			_seat(p, Vector2i(c, r))
+			_classmates.append({"node": p, "kind": "write" if rng.randf() < 0.55 else "sit", "phase": rng.randf() * TAU})
+	# Two friends chatting in the front aisle, one eating by the board, one at the chalkboard.
+	var stand := [[Vector3(-5.4, 0, 1.0), 0.9, "chat"], [Vector3(-4.7, 0, 0.75), -2.2, "chat"],
+		[Vector3(-2.6, 0, -4.3), 0.3, "eat"], [Vector3(2.5, 0, -5.35), PI, "write"]]
+	for st in stand:
+		var p := _classmate(rng)
+		p.position = ROOM + st[0]
+		p.rotation.y = st[1]
+		_classmates.append({"node": p, "kind": st[2], "phase": rng.randf() * TAU})
+		if st[2] == "eat":
+			var bread := Catalog.build_model("pandesal")
+			bread.scale = Vector3.ONE * 0.8
+			(p.get_node("Torso/ArmR") as Node3D).add_child(bread)
+			bread.position = Vector3(0, -0.5, 0.06)
+
+
+func _classmate(rng: RandomNumberGenerator) -> Node3D:
+	var look := CharacterBuilder.random_look(rng.randi())
+	look.no_gun = true
+	var p := CharacterBuilder.build_look(look)
+	p.scale = Vector3.ONE * KID_SCALE * rng.randf_range(0.92, 1.02)
+	add_child(p)
+	return p
+
+
+func _animate_classmates(delta: float) -> void:
+	for c in _classmates:
+		var p: Node3D = c.node
+		var ph: float = c.phase + _t
+		var head := p.get_node("Torso/Head") as Node3D
+		var arm_r := p.get_node("Torso/ArmR") as Node3D
+		var arm_l := p.get_node("Torso/ArmL") as Node3D
+		match c.kind:
+			"write":
+				arm_r.rotation.x = -1.35 + sin(ph * 6.0) * 0.05
+				arm_r.rotation.z = sin(ph * 3.0) * 0.06
+				arm_l.rotation.x = -1.45
+				head.rotation.x = 0.28
+			"sit":
+				head.rotation.y = sin(ph * 0.4) * 0.5
+				arm_r.rotation.x = -1.4
+				arm_l.rotation.x = -1.4
+			"chat":
+				head.rotation.x = sin(ph * 2.0) * 0.05
+				arm_l.rotation.x = -0.5 + sin(ph * 1.6) * 0.35
+				arm_r.rotation.x = -0.2 + sin(ph * 1.1) * 0.15
+			"eat":
+				var bite := maxf(0.0, sin(ph * 0.9))
+				arm_r.rotation.x = -0.4 - bite * 1.9
+				head.rotation.x = -bite * 0.1
 
 
 func _shot(from: Vector3, at: Vector3) -> void:
@@ -181,7 +506,7 @@ func _pedal(p: Node3D, z: float) -> void:
 
 func _puppet(look: String) -> Node3D:
 	var m := CharacterBuilder.build(look)
-	m.scale = Vector3.ONE  # younger selves: a bit smaller than in the store
+	m.scale = Vector3.ONE * KID_SCALE  # younger selves: a bit smaller than in the store
 	var gun := m.get_node_or_null("Torso/ArmR/Gun")
 	if gun:
 		gun.visible = false
@@ -208,44 +533,49 @@ func _build_classroom() -> void:
 	var m := VoxelMesher.new()
 	var wall := Color("d9e7c8")       # pale green classroom wall
 	var trim := Color("b9c9a6")
-	# floor (grey-and-cream tiles), walls x -24..19, z -16..15 (voxels), height 13
-	for x in range(-24, 20):
-		for z in range(-16, 16):
+	# A big, airy room: floor x -40..36, z -24..32 voxels (about 19 x 14 m), walls 4 m high.
+	for x in range(-40, 37):
+		for z in range(-24, 33):
 			m.add(Vector3i(x, -1, z), Color("cfc8b8") if posmod(x / 2 + z / 2, 2) == 0 else Color("e6e0d2"))
-	for y in range(0, 13):
+	for y in range(0, 16):
 		var c := trim if y < 4 else wall
-		for x in range(-24, 20):
-			m.add(Vector3i(x, y, -16), c)
-		for z in range(-16, 16):
-			m.add(Vector3i(-24, y, z), c)
-			# Window wall (+x): openings with jalousie slats
-			var opening := y >= 4 and y <= 10 and posmod(z, 8) >= 2 and posmod(z, 8) <= 6
+		for x in range(-40, 37):
+			m.add(Vector3i(x, y, -24), c)
+			var door := x >= -36 and x <= -31 and y < 10
+			if not door:
+				m.add(Vector3i(x, y, 32), c)
+		for z in range(-24, 33):
+			m.add(Vector3i(-40, y, z), c)
+			# Window wall (+x): tall openings with jalousie slats
+			var opening := y >= 4 and y <= 12 and posmod(z, 9) >= 2 and posmod(z, 9) <= 7
 			if not opening:
-				m.add(Vector3i(19, y, z), c)
+				m.add(Vector3i(36, y, z), c)
 			elif posmod(y, 2) == 0:
-				m.add(Vector3i(19, y, z), Color("e9f0f5"))
-	# chalkboard on the back wall
-	_fill(m, Vector3i(-14, 4, -15), Vector3i(8, 10, -15), Color("2f5d43"))
-	_fill(m, Vector3i(-15, 3, -15), Vector3i(9, 3, -14), Color("8a5a3a"))
-	# teacher's table
-	_fill(m, Vector3i(-6, 0, -11), Vector3i(3, 3, -9), Color("7a5134"))
-	# armchairs (seat + writing arm), 3 rows x 5
-	for row in 3:
-		for col in 5:
-			var ox := -18 + col * 7
-			var oz := -4 + row * 6
-			_fill(m, Vector3i(ox, 1, oz), Vector3i(ox + 2, 1, oz + 2), Color("9a6a43"))
-			_fill(m, Vector3i(ox, 2, oz + 2), Vector3i(ox + 2, 4, oz + 2), Color("9a6a43"))
-			_fill(m, Vector3i(ox + 2, 2, oz - 1), Vector3i(ox + 3, 2, oz + 1), Color("b07a46"))
-			_fill(m, Vector3i(ox, 0, oz), Vector3i(ox, 0, oz), Color("3a3f4b"))
-			_fill(m, Vector3i(ox + 2, 0, oz + 2), Vector3i(ox + 2, 0, oz + 2), Color("3a3f4b"))
-	# wall fan
-	_fill(m, Vector3i(-23, 9, 4), Vector3i(-23, 11, 6), Color("f4f4f4"))
+				m.add(Vector3i(36, y, z), Color("e9f0f5"))
+	# chalkboard on the front wall, teacher's table before it
+	_fill(m, Vector3i(-18, 4, -23), Vector3i(14, 11, -23), Color("2f5d43"))
+	_fill(m, Vector3i(-19, 3, -23), Vector3i(15, 3, -22), Color("8a5a3a"))
+	_fill(m, Vector3i(-6, 0, -19), Vector3i(4, 3, -17), Color("7a5134"))
+	# wall fans
+	_fill(m, Vector3i(-39, 11, 0), Vector3i(-39, 13, 2), Color("f4f4f4"))
+	_fill(m, Vector3i(-39, 11, 18), Vector3i(-39, 13, 20), Color("f4f4f4"))
 	_vox(m, ROOM)
-	for z in [0.5, 2.5, -1.5]:
+	# Classic Philippine classroom armchairs: varnished orange-brown wood, writing tablet on the right arm,
+	# metal legs. One per seat, plus the spare chair pulled up beside her.
+	var chairs := VoxelMesher.new()
+	for c in COLS.size():
+		for r in ROWS.size():
+			_armchair(chairs, _seat_pos(Vector2i(c, r)) - ROOM)
+	_armchair(chairs, TALK_SPOT - ROOM)
+	for mesh in chairs.build_chunks(CV, 4096):
+		var cmi := MeshInstance3D.new()
+		cmi.mesh = mesh
+		cmi.position = ROOM
+		add_child(cmi)
+	for z in [-5.0, -2.75, -0.5, 1.75, 4.0, 6.25]:
 		var glow := MeshInstance3D.new()
 		var q := BoxMesh.new()
-		q.size = Vector3(0.05, 1.6, 1.2)
+		q.size = Vector3(0.05, 2.1, 1.4)
 		var mat := StandardMaterial3D.new()
 		mat.emission_enabled = true
 		mat.emission = Color("eaf6ff")
@@ -253,21 +583,46 @@ func _build_classroom() -> void:
 		mat.albedo_color = Color("eaf6ff")
 		q.material = mat
 		glow.mesh = q
-		glow.position = ROOM + Vector3(4.95, 1.9, z)
+		glow.position = ROOM + Vector3(9.2, 2.1, z + 0.4)
 		add_child(glow)
 	var sun := OmniLight3D.new()
-	sun.position = ROOM + Vector3(3.5, 2.4, 0.5)
+	sun.position = ROOM + Vector3(6.0, 3.0, 1.0)
 	sun.light_color = Color("fff1d6")
-	sun.light_energy = 2.0
-	sun.omni_range = 9.0
+	sun.light_energy = 2.2
+	sun.omni_range = 16.0
 	sun.shadow_enabled = true
 	add_child(sun)
 	var board := Label3D.new()
 	board.text = "Group Project:\nSong Cover Video"
 	board.font_size = 48
 	board.modulate = Color("f4f4f4")
-	board.position = ROOM + Vector3(-1.5, 1.85, -3.72)
+	board.position = ROOM + Vector3(-1.0, 2.0, -5.7)
 	add_child(board)
+
+
+## One armchair centered at `at` (room meters, floor level), facing the chalkboard (-Z); the sitter's
+## right is +X. Built in 1/16 m voxels.
+func _armchair(m: VoxelMesher, at: Vector3) -> void:
+	var o := Vector3i(int(round(at.x / CV)), 0, int(round(at.z / CV)))
+	var wood := Color("c8743a")
+	var wood_dark := Color("a85c2c")
+	var metal := Color("3a3f4b")
+	# Legs (metal), seat at about 0.44 m.
+	for lx in [-3, 3]:
+		for lz in [-3, 3]:
+			_fill(m, o + Vector3i(lx, 0, lz), o + Vector3i(lx, 6, lz), metal)
+	_fill(m, o + Vector3i(-3, 2, -3), o + Vector3i(3, 2, -3), metal)    # foot bar
+	_fill(m, o + Vector3i(-4, 7, -4), o + Vector3i(3, 7, 4), wood)        # seat
+	# Backrest: two slats between posts.
+	_fill(m, o + Vector3i(-4, 8, 4), o + Vector3i(-4, 14, 4), wood_dark)
+	_fill(m, o + Vector3i(3, 8, 4), o + Vector3i(3, 14, 4), wood_dark)
+	_fill(m, o + Vector3i(-4, 10, 4), o + Vector3i(3, 11, 4), wood)
+	_fill(m, o + Vector3i(-4, 13, 4), o + Vector3i(3, 14, 4), wood)
+	# Writing tablet on the right arm: post at the back, wide board reaching forward at about 0.7 m.
+	_fill(m, o + Vector3i(4, 7, 2), o + Vector3i(4, 10, 2), metal)
+	_fill(m, o + Vector3i(4, 7, -3), o + Vector3i(4, 10, -3), metal)
+	_fill(m, o + Vector3i(1, 11, -8), o + Vector3i(6, 11, 3), wood)
+	_fill(m, o + Vector3i(1, 11, -8), o + Vector3i(6, 11, -8), wood_dark)
 
 
 func _build_plaza() -> void:
