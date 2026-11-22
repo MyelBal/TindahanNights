@@ -366,6 +366,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("The shutter is down. Press G to open it.", CREAM)
 					elif data.result == "staff":
 						toast("Ate Lorna is already serving this customer.", CREAM)
+				"handover":
+					if data.result == "exact":
+						toast("Exact amount, no change needed. Ka-ching!", GREEN)
 				"cash":
 					match data.result:
 						"short": toast("\"That's not enough change!\" (₱%d short)" % data.diff, RED)
@@ -585,81 +588,169 @@ func _close_modal() -> void:
 func _cash_panel(c: Dictionary) -> Control:
 	_given = 0
 	_given_stack.clear()
-	var p := _panel(Color(PLUM, 0.95))
-	p.set_anchors_preset(Control.PRESET_CENTER)
-	p.position = Vector2(-380, -250)
-	p.custom_minimum_size = Vector2(760, 0)
+	# Full-width register: the deal on top, the drawer and the counter in the middle, the calculator right.
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var root := HBoxContainer.new()
+	root.add_theme_constant_override("separation", 18)
+	center.add_child(root)
+	var p := _panel(PLUM)
+	p.custom_minimum_size = Vector2(800, 0)
+	root.add_child(p)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
+	col.add_theme_constant_override("separation", 14)
 	p.add_child(col)
-	col.add_child(_label("CASH REGISTER  ·  %s" % c.name, 26, GOLD))
-	# What they handed over, drawn as the real bills/coins.
-	var paid_row := HBoxContainer.new()
-	paid_row.add_theme_constant_override("separation", 10)
-	paid_row.add_child(_label("Total ₱%d    They paid ₱%d with" % [c.total, c.paid], 20))
+	var head := HBoxContainer.new()
+	head.add_child(_label("CASH REGISTER", 30, GOLD))
+	var who := _label(c.name, 22, CREAM.darkened(0.15))
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(who)
+	col.add_child(head)
+	# The deal: three tiles. Only "your change" is live; the change due is for you to work out.
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 12)
+	tiles.add_child(_tile("TOTAL", "₱%d" % c.total, CREAM, null))
+	var paid := HBoxContainer.new()
+	paid.add_theme_constant_override("separation", 6)
 	for v in Peso.breakdown(int(c.paid)):
-		var pc := Peso.button(v, 0.8)
+		var pc := Peso.button(v, 0.62)
 		pc.disabled = true
-		paid_row.add_child(pc)
-	col.add_child(paid_row)
-	col.add_child(_label("Count the change from the drawer. How much do you give back?", 16, CREAM.darkened(0.2)))
-	# The drawer: coins on the left, bills on the right.
+		paid.add_child(pc)
+	tiles.add_child(_tile("THEY PAID", "₱%d" % c.paid, CREAM, paid))
+	_given_label = Label.new()
+	var change_tile := _tile("YOUR CHANGE", "₱0", GREEN, null, true)
+	tiles.add_child(change_tile)
+	col.add_child(tiles)
+	# The drawer: coins on top, bills below, bigger and easy to hit.
 	var drawer := PanelContainer.new()
 	var ds := StyleBoxFlat.new()
 	ds.bg_color = Color("3a2a1e")
-	ds.set_corner_radius_all(8)
+	ds.set_corner_radius_all(12)
 	ds.border_color = Ornate.LINE
 	ds.set_border_width_all(2)
-	ds.set_content_margin_all(12)
+	ds.set_content_margin_all(14)
 	drawer.add_theme_stylebox_override("panel", ds)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	drawer.add_child(row)
-	for u in StoreRules.CHANGE_UNITS:
-		var b := Peso.button(u)
-		b.pressed.connect(func() -> void:
-			_given += u
-			_given_stack.append(u)
-			Snd.play(self, "coin" if Peso.is_coin(u) else "click", null, -8.0)
-			_refresh_given())
-		row.add_child(b)
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	drawer.add_child(rows)
+	rows.add_child(_label("DRAWER  ·  click to count out the change", 15, CREAM.darkened(0.3), false))
+	for want_coin in [true, false]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 14)
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		for u in StoreRules.CHANGE_UNITS:
+			if Peso.is_coin(u) != want_coin:
+				continue
+			var b := Peso.button(u, 1.15)
+			b.pressed.connect(func() -> void: _add_piece(u))
+			row.add_child(b)
+		rows.add_child(row)
 	col.add_child(drawer)
-	# Counted so far: the pieces laid out on the counter.
-	var counted := HBoxContainer.new()
-	counted.add_theme_constant_override("separation", 12)
-	_given_label = _label("Change: ₱0", 28, GREEN)
-	_given_label.custom_minimum_size = Vector2(200, 0)
-	counted.add_child(_given_label)
+	# The counter: pieces you have counted so far drop onto it.
+	var counter := PanelContainer.new()
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color("c9a27a")
+	cs.set_corner_radius_all(10)
+	cs.set_content_margin_all(8)
+	counter.add_theme_stylebox_override("panel", cs)
 	_given_tray = Control.new()
-	_given_tray.custom_minimum_size = Vector2(500, 56)
+	_given_tray.custom_minimum_size = Vector2(760, 70)
 	_given_tray.draw.connect(func() -> void:
-		var x := 0.0
+		var x := 6.0
+		if _given_stack.is_empty():
+			_given_tray.draw_string(_given_tray.get_theme_default_font(), Vector2(10, 42), "Counter: nothing yet",
+				HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("6b4a2f"))
 		for v in _given_stack:
-			var sz := Peso.size_of(v, 0.7)
-			Peso.draw(_given_tray, v, Rect2(Vector2(x, (56 - sz.y) * 0.5), sz))
-			x += sz.x * (0.55 if Peso.is_coin(v) else 0.5)
-			if x > 470:
+			var sz := Peso.size_of(v, 0.8)
+			Peso.draw(_given_tray, v, Rect2(Vector2(x, (70 - sz.y) * 0.5), sz))
+			x += sz.x * (0.6 if Peso.is_coin(v) else 0.45)
+			if x > 720:
 				break)
-	counted.add_child(_given_tray)
-	col.add_child(counted)
+	counter.add_child(_given_tray)
+	col.add_child(counter)
 	var act := HBoxContainer.new()
 	act.add_theme_constant_override("separation", 12)
-	var undo := _button("Undo", Color("cfc4b5"))
+	var undo := UiKit.button("Undo", Color("cfc4b5"), "md")
 	undo.pressed.connect(func() -> void:
 		if not _given_stack.is_empty():
 			_given -= _given_stack.pop_back()
 			_refresh_given())
 	act.add_child(undo)
-	var give := _button("Give change", GOLD)
+	var clear := UiKit.button("Clear", Color("cfc4b5"), "md")
+	clear.pressed.connect(func() -> void:
+		_given = 0
+		_given_stack.clear()
+		_refresh_given())
+	act.add_child(clear)
+	var give := UiKit.button("Give change", GOLD, "lg")
+	give.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	give.pressed.connect(func() -> void: GameState.request("cash", [_given]))
 	act.add_child(give)
 	col.add_child(act)
-	return p
+	# Optional help: a calculator (click or type).
+	var calc := Calculator.new()
+	calc.count_out.connect(func(amount: int) -> void:
+		_given = 0
+		_given_stack.clear()
+		for v in Peso.breakdown(amount):
+			if v in StoreRules.CHANGE_UNITS:
+				_given += v
+				_given_stack.append(v)
+		Snd.play(self, "coin", null, -6.0)
+		_refresh_given())
+	calc.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	root.add_child(calc)
+	# Pop in: fade and grow from 94% (centered by the CenterContainer).
+	root.modulate.a = 0.0
+	root.scale = Vector2(0.94, 0.94)
+	root.resized.connect(func() -> void: root.pivot_offset = root.size * 0.5)
+	root.ready.connect(func() -> void:
+		var tw := root.create_tween().set_parallel(true)
+		tw.tween_property(root, "modulate:a", 1.0, 0.2)
+		tw.tween_property(root, "scale", Vector2.ONE, 0.28).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT))
+	return center
+
+
+## A labelled number tile for the register. `live` tiles hold _given_label (your change).
+func _tile(title: String, value: String, color: Color, extra: Control, live := false) -> Control:
+	var t := PanelContainer.new()
+	var ts := StyleBoxFlat.new()
+	ts.bg_color = PLUM.darkened(0.3)
+	ts.set_corner_radius_all(12)
+	ts.set_content_margin_all(12)
+	if live:
+		ts.border_color = Color(GREEN, 0.7)
+		ts.set_border_width_all(2)
+	t.add_theme_stylebox_override("panel", ts)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	t.add_child(v)
+	v.add_child(_label(title, 14, CREAM.darkened(0.35), false))
+	var big := _given_label if live else Label.new()
+	big.text = value
+	big.add_theme_font_size_override("font_size", 40)
+	big.add_theme_color_override("font_color", color)
+	big.pivot_offset = Vector2(0, 24)
+	v.add_child(big)
+	if extra:
+		v.add_child(extra)
+	return t
+
+
+func _add_piece(u: int) -> void:
+	_given += u
+	_given_stack.append(u)
+	Snd.play(self, "coin" if Peso.is_coin(u) else "click", null, -8.0)
+	_refresh_given()
 
 
 func _refresh_given() -> void:
-	_given_label.text = "Change: ₱%d" % _given
+	_given_label.text = "₱%d" % _given
+	_given_label.scale = Vector2(1.18, 1.18)
+	_given_label.create_tween().tween_property(_given_label, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK)
 	_given_tray.queue_redraw()
 
 

@@ -183,8 +183,15 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 	if c.suki:
 		c.patience = float(c.patience) * CustomerTalk.SUKI_PATIENCE
 		c.max_patience = c.patience
+	var forced_cash := bool(s.get("force_cash", false))  # test flag --cash: a cash customer who needs change
+	if forced_cash:
+		s.force_cash = false
+		pay = "cash"
+		c.pay = "cash"
 	if pay == "cash":
 		c.paid = cash_tendered(total, rng)
+		if forced_cash and int(c.paid) == total:
+			c.paid = int(ceil((total + 1) / 100.0)) * 100
 	elif pay == "ewallet":
 		var tells := 0
 		if rng.randf() < fake_chance:
@@ -275,6 +282,10 @@ static func handover(s: Dictionary, peer: int) -> String:
 	c.state = "paying"
 	c.served_at = s.clock
 	s.cashier = peer
+	# Paid the exact amount in cash: nothing to count, the sale is done.
+	if c.pay == "cash" and int(c.get("paid", -1)) == int(c.total):
+		resolve_cash(s, 0)
+		return "exact"
 	return "paying"
 
 

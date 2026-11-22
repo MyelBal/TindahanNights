@@ -36,7 +36,10 @@ static func simulate_day(s: Dictionary, rng_seed: int) -> Dictionary:
 				s.shelf[pid] = int(s.shelf.get(pid, 0)) + move
 			for i in int(c.order[pid]):
 				StoreRules.take_item(s, pid)
-		if StoreRules.handover(s, 1) != "paying":
+		var hand := StoreRules.handover(s, 1)
+		if hand == "exact":
+			continue
+		if hand != "paying":
 			StoreRules._return_tray(s)
 			StoreRules._leave(s, 0, false)
 			continue

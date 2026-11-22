@@ -68,7 +68,7 @@ func say(speaker: String, text: String, aswang := false, mood := "") -> void:
 	var vp := get_viewport_rect().size
 	# Bottom of the screen, or near the top while a payment panel covers the middle.
 	var modal: bool = get_parent() != null and get_parent().has_method("has_modal") and get_parent().has_modal()
-	_base_pos = Vector2((vp.x - _panel.size.x) * 0.5, 84.0 if modal else vp.y - _panel.size.y - 150.0)
+	_base_pos = Vector2((vp.x - _panel.size.x) * 0.5, 66.0 if modal else vp.y - _panel.size.y - 150.0)
 	_panel.position = _base_pos + Vector2(0, 18)
 	var type_sec := Babble.duration(text, aswang)
 	if _tween:

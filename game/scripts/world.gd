@@ -1337,6 +1337,8 @@ func _run_test_flags() -> void:
 			GameState.s.force_aswang = true
 		if _args.has("fake-ewallet"):
 			GameState.s.force_fake = true
+		if _args.has("cash"):
+			GameState.s.force_cash = true
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}

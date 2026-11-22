@@ -143,7 +143,13 @@ static func _tindera(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Ar
 	var player_tray: Dictionary = s.tray
 	s.tray = job.got.duplicate()
 	c.claimed = false
-	if StoreRules.handover(s, -1) != "paying":
+	var hand := StoreRules.handover(s, -1)
+	if hand == "exact":  # paid exact cash: already done
+		s.tindera_job = {}
+		s.tray = player_tray
+		ev.append("staff_served")
+		return ev
+	if hand != "paying":
 		s.tray = player_tray
 		_release(s)
 		return ev
