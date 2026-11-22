@@ -114,6 +114,16 @@ static func hp_mult(n: int, authored: int) -> float:
 	return 1.0 + 0.12 * maxi(0, n - authored)
 
 
+## Share of creature damage the store takes: the first nights are gentler, so a new player who has not
+## learned towers yet does not lose the store (night 1 half, night 2 three quarters, full after).
+static func store_dmg_mult(n: int) -> float:
+	if n <= 1:
+		return 0.5
+	if n == 2:
+		return 0.75
+	return 1.0
+
+
 func night_count() -> int:
 	if nights.is_empty():
 		load_waves()

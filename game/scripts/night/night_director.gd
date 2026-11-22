@@ -45,6 +45,7 @@ func start(night: int, players: int) -> void:
 	_waves.load_waves()
 	var n := maxi(1, night)
 	_hp_mult = _waves.hp_mult(n, _waves.night_count())
+	_store_mult = _waves.store_dmg_mult(n)
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:
 		GameState.s.night.wave = w
@@ -81,6 +82,7 @@ func start(night: int, players: int) -> void:
 
 var _guard_t := 0.0
 var _hp_mult := 1.0
+var _store_mult := 1.0
 
 
 var _ot_sent := -1
@@ -175,7 +177,7 @@ func _on_killed(type: String, by: int) -> void:
 func _on_hit_store(dmg: int) -> void:
 	if not _running:
 		return
-	var fell := StoreRules.night_store_hit(GameState.s, dmg)
+	var fell := StoreRules.night_store_hit(GameState.s, maxi(1, int(round(dmg * _store_mult))))
 	GameState.touch()
 	GameState.host_event("store_hit", {"hp": GameState.s.store_hp})
 	if fell:

@@ -227,6 +227,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - zombie and wave logic (not wired in)
   - memory data and dialog, placeholder TTS voice
   - Tailscale guide, Windows export
+- 2026-11-22: Night-1 balance check (4 bot runs, bot builds no towers): one store loss at 252 damage. First nights are now gentler on the store: WaveDirector.store_dmg_mult (night 1 half, night 2 three quarters), tested.
 - 2026-11-22: GPU driver crash (0x116) during heavy testing; docs/LIMITS.md written, test runs now capped 60 FPS + low quality by default. Creatures walk in from the hills on level dirt trails (LaneMap.approach_point, 18 m out). Memory hearts are drawn heart sprites (font has no heart glyph).
 - 2026-11-22 (user): memory montage and bike lesson moved from the park to a Filipino neighborhood street (asphalt with dashed line, curbs, sidewalks, painted concrete houses with tin roofs, doors, grilled windows, iron gates, potted plants, electric posts with sagging wires, basketball ring, "Purok 4" sign). Cameras kept on the road.
 - 2026-11-22: outskirts: TerrainRules (tested) hills in 0.5 m steps around the flat town out to 62 m, a lake (south-west) with water, trees; Outskirts builds 3 chunks/frame with trimesh collision and 70 m visibility ranges; 300 m meadow plane; edge walls moved to 62 m. FPS unchanged (165). New flags `--tp-at=S --tp2=X,Z`, `--no-outskirts`. Open: lanes still start at the town edge (creatures appear at 21.6 m); balance check (bot-only night 1 lost the store once after the harder pass).

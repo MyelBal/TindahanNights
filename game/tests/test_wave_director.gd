@@ -223,3 +223,11 @@ func test_next_wave_waits_and_overtime_fines() -> void:
 		d.tick(0.1)
 	assert_true(waves_seen.has(2), "cleared: the next wave comes")
 	d.free()
+
+
+func test_first_nights_are_gentle_on_the_store() -> void:
+	var W = load("res://scripts/wave_director.gd")
+	assert_almost(W.store_dmg_mult(1), 0.5, 0.001)
+	assert_almost(W.store_dmg_mult(2), 0.75, 0.001)
+	assert_almost(W.store_dmg_mult(3), 1.0, 0.001)
+	assert_almost(W.store_dmg_mult(9), 1.0, 0.001)
