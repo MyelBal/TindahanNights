@@ -10,6 +10,8 @@ const SNAPSHOT_EVERY := 0.2
 var s: Dictionary = StoreRules.new_game()
 ## Debug only (--fastday=N): speeds up the day clock and customers.
 var speed := 1.0
+var mem_data: Dictionary = {}
+var _mem_inputs := {}   # role -> {inputs, peer, at}
 var _rng := RandomNumberGenerator.new()
 var _since_sync := 0.0
 var _dirty := false
@@ -17,6 +19,9 @@ var _dirty := false
 
 func _ready() -> void:
 	_rng.randomize()
+	var f := FileAccess.open("res://data/memory_chapter1.json", FileAccess.READ)
+	if f:
+		mem_data = JSON.parse_string(f.get_as_text())
 	Net.peer_joined.connect(func(id: int) -> void:
 		if multiplayer.is_server():
 			_snapshot.rpc_id(id, s))
@@ -26,7 +31,8 @@ func is_host() -> bool:
 	return multiplayer.is_server()
 
 
-const SAVE_PATH := "user://save.dat"
+## Tests use --testsave so they never touch the real save.
+var save_path := "user://save.dat"
 
 
 ## Host only: start a new game, or continue the saved one, and open the store for the day.
@@ -48,7 +54,7 @@ func begin(continue_save := false) -> void:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return FileAccess.file_exists(save_path)
 
 
 ## Day number of the save, or 0.
@@ -60,7 +66,7 @@ func save_day() -> int:
 
 
 func load_save() -> Dictionary:
-	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(save_path, FileAccess.READ)
 	if f == null:
 		return StoreRules.new_game()
 	var v = f.get_var()
@@ -71,7 +77,7 @@ func load_save() -> Dictionary:
 func save_game() -> void:
 	if not is_host():
 		return
-	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var f := FileAccess.open(save_path, FileAccess.WRITE)
 	if f:
 		f.store_var(s)
 
@@ -79,11 +85,13 @@ func save_game() -> void:
 func _process(delta: float) -> void:
 	if not is_host() or s.phase == "menu":
 		return
+	if s.phase == "memory":
+		_memory_tick(delta)
 	for e in StoreRules.tick(s, delta * speed, _rng):
 		_emit(e, {})
 		_dirty = true
 	_since_sync += delta
-	if _dirty or (s.phase == "day" and _since_sync >= SNAPSHOT_EVERY):
+	if _dirty or (s.phase in ["day", "memory"] and _since_sync >= (0.1 if s.phase == "memory" else SNAPSHOT_EVERY)):
 		_since_sync = 0.0
 		_dirty = false
 		_snapshot.rpc(s)
@@ -156,9 +164,61 @@ func _advance_phase() -> void:
 			StoreRules.night_start(s, 0)
 			_emit("night_start", {"day": s.day})
 		"dawn":
-			StoreRules.next_day(s)
-			save_game()
-			_emit("day_start", {"day": s.day})
+			if int(s.day) == 1 and not s.get("memories", []).has(1) and not mem_data.is_empty():
+				MemoryRules.start(s)
+				_mem_inputs.clear()
+				_emit("memory_start", {"chapter": 1})
+			else:
+				StoreRules.next_day(s)
+				save_game()
+				_emit("day_start", {"day": s.day})
+
+
+## Debug: jump straight into memory chapter 1 (host).
+func debug_memory() -> void:
+	if is_host():
+		MemoryRules.start(s)
+		_mem_inputs.clear()
+		_emit("memory_start", {"chapter": 1})
+
+
+## Any peer: send this frame's memory inputs for `role` ("him"/"her"). The host resolves role clashes.
+func send_mem_input(role: String, inputs: Dictionary) -> void:
+	_mem_input.rpc_id(1, role, inputs)
+
+
+@rpc("any_peer", "call_local", "unreliable_ordered")
+func _mem_input(role: String, inputs: Dictionary) -> void:
+	if not is_host():
+		return
+	var peer := multiplayer.get_remote_sender_id()
+	if peer == 0:
+		peer = 1
+	var now := Time.get_ticks_msec()
+	var other := "her" if role == "him" else "him"
+	var holder: Dictionary = _mem_inputs.get(role, {})
+	if not holder.is_empty() and int(holder.peer) != peer and now - int(holder.at) < 1000:
+		role = other  # both picked the same look: the second player takes the other part
+	_mem_inputs[role] = {"inputs": inputs, "peer": peer, "at": now}
+
+
+func _memory_tick(delta: float) -> void:
+	var now := Time.get_ticks_msec()
+	var inputs := {}
+	for role in ["her", "him"]:
+		var h: Dictionary = _mem_inputs.get(role, {})
+		inputs[role] = h.inputs if not h.is_empty() and now - int(h.at) < 1000 else MemoryRules.ai_inputs(role, s.memory)
+	var ev := MemoryRules.tick(s, delta, inputs, mem_data)
+	if ev != "":
+		_emit("mem_" + ev, {})
+	if s.memory.step == "done":
+		if not s.has("memories"):
+			s.memories = []
+		s.memories.append(int(s.memory.chapter))
+		StoreRules.next_day(s)
+		save_game()
+		_emit("memory_end", {})
+		_emit("day_start", {"day": s.day})
 
 
 ## Host helpers for systems that change state outside a request (night director, timers).

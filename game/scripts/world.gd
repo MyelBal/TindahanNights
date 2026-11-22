@@ -32,6 +32,9 @@ var _towers: TowerManager
 var _tower_ui: TowerUI
 var _build_mode := false
 var _pause: PauseMenu
+var _mem_stage: MemoryStage
+var _mem_ui: MemoryUI
+var _in_memory := false
 var _minimap: MapView
 var _fullmap: MapView
 var _sky_mat: ProceduralSkyMaterial
@@ -81,6 +84,11 @@ func _ready() -> void:
 	add_child(_night)
 	_night.setup(self)
 	_build_lamps()
+	_mem_stage = MemoryStage.new()
+	add_child(_mem_stage)
+	_mem_ui = MemoryUI.new()
+	_mem_ui.data = GameState.mem_data
+	add_child(_mem_ui)
 	_store = StoreInterior.new()
 	add_child(_store)
 	_store_ui = StoreUI.new()
@@ -177,6 +185,8 @@ func _process(_delta: float) -> void:
 			pp.append(p.get_global_transform_interpolated().origin)
 	_grass.set_player_positions(pp)
 	_update_see_through(pp)
+	if _in_memory:
+		_memory_frame(_delta)
 	if _args.has("storebot") and _in_game:
 		_storebot(_delta)
 	if _fps_label.visible:
@@ -251,9 +261,51 @@ func _apply_night(t: float) -> void:
 		(l.get_meta("bulb") as StandardMaterial3D).emission_energy_multiplier = 4.0 * t
 
 
+func _memory_frame(delta: float) -> void:
+	var m: Dictionary = GameState.s.get("memory", {})
+	_mem_stage.pose(m, delta)
+	_mem_ui.show_state(m)
+	if not _args.has("autopay"):
+		GameState.send_mem_input(_mem_ui.role, {
+			"w": Input.is_action_pressed("move_up"), "a": Input.is_action_pressed("move_left"),
+			"d": Input.is_action_pressed("move_right"), "f": Input.is_action_pressed("interact"),
+			"q": Input.is_action_just_pressed("cam_left"), "e": Input.is_action_just_pressed("cam_right"),
+		})
+
+
+func _set_memory(on: bool) -> void:
+	_in_memory = on
+	_players.visible = not on
+	_mem_stage.activate(on)
+	_mem_ui.visible = on
+	_mem_ui.role = get_tree().root.get_node("Game").my_look
+	_minimap.visible = not on and _in_game
+	_store_ui.visible = not on
+	_hud.set_reticle(false)
+	if on:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		set_build_mode(false)
+		Snd.music(self, "day")
+	else:
+		_store_ui.visible = true
+
+
 func _on_game_event(name: String, _data: Dictionary) -> void:
+	if name == "memory_start":
+		_set_memory(true)
+		return
+	if name == "memory_end":
+		_set_memory(false)
+	if name == "mem_pen_hit":
+		Snd.play(self, "coin", null, -8.0)
+	elif name == "mem_fall":
+		Snd.play(self, "thud")
+	elif name == "mem_bike_done" or name == "mem_done":
+		Snd.play(self, "dawn")
 	if _args.has("storebot"):
 		print("EVENT ", name, " ", _data if name != "result" else "", " day=", GameState.s.day, " money=", GameState.s.money, " phase=", GameState.s.phase)
+	if (name == "day_start" or name == "night_start") and _in_memory:
+		_set_memory(false)
 	if name == "day_start" or name == "night_start":
 		_apply_phase(true)
 	if name == "day_start":
@@ -268,7 +320,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 
 ## Day = first person inside the store; night = third person outside. `move` teleports the local player.
 func _apply_phase(move: bool) -> void:
-	if not is_instance_valid(_me):
+	if not is_instance_valid(_me) or _in_memory:
 		return
 	var day: bool = GameState.s.phase in ["day", "summary"]
 	var idx := 0 if multiplayer.is_server() else 1
@@ -632,6 +684,8 @@ func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		_args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	if _args.has("testsave") or _args.has("storebot") or _args.has("shot"):
+		GameState.save_path = "user://save_test.dat"
 
 
 func _run_test_flags() -> void:
@@ -643,6 +697,8 @@ func _run_test_flags() -> void:
 		Game.my_look = _args["look"]
 	if _args.has("solo"):
 		_start_solo()
+		if _args.has("memory"):
+			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
 	elif _args.has("host"):
 		_start_host()
 	elif _args.has("join"):

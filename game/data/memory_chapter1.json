@@ -1,0 +1,36 @@
+{
+	"_note": "Memory chapter 1. Edit any text here to use your own words; no code changes needed. 'speaker' is him or her.",
+	"title": "Memory 1",
+	"subtitle": "How it started",
+	"classroom": [
+		"A classroom. An ordinary afternoon.",
+		"She sat by the window, spinning a pen between her fingers like it was nothing.",
+		"And I couldn't stop watching."
+	],
+	"pen_prompt": "Spin the pen! Press Q and E when the ring flashes.",
+	"gaze_prompt": "Hold F... she's kind of cute.",
+	"approach_prompt": "Walk over to her. Hold W.",
+	"talk": [
+		{"speaker": "him", "text": "Uhm... hey. How do you do that? Can you teach me?"},
+		{"speaker": "her", "text": "This? ...Sure. It's easy. Watch."},
+		{"speaker": "him", "text": "...It is NOT easy."},
+		{"speaker": "her", "text": "Hahaha. Again. Slowly this time."}
+	],
+	"montage": [
+		"That was the first move. We didn't get close right away.",
+		"For months, we barely talked.",
+		"But somehow, we kept ending up in the same group for school projects.",
+		"Then came the song cover video."
+	],
+	"bike_intro": [
+		"I always rode my bike to our meetup spot.",
+		"She couldn't ride one. So I said I'd teach her."
+	],
+	"bike_prompt_rider": "Hold W to pedal. A and D to keep your balance.",
+	"bike_prompt_helper": "Stay close and hold F to steady the bike.",
+	"bike_cheer": ["Don't look down! Look ahead!", "You've got this!", "I'm holding it, I'm holding it!"],
+	"bike_fall": ["Oops! Again!", "Almost! One more time."],
+	"ending": "That day, we became good friends.",
+	"ending_title": "Good friends.",
+	"reward_money": 300
+}
