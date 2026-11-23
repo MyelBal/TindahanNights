@@ -6,6 +6,11 @@ extends Node3D
 const V := 0.0625
 ## Walkable store floor (meters): behind the counter area and the aisle.
 const AREA := Rect2(-3.8, -10.2, 7.4, 4.9)
+## The west wing (Dale and up): see PetLife.WING_SPOTS / DOOR_IN / DOOR_OUT / WING_HUB.
+const WING_SPOTS := PetLife.WING_SPOTS
+const DOOR_IN := PetLife.DOOR_IN
+const DOOR_OUT := PetLife.DOOR_OUT
+const WING_HUB := PetLife.WING_HUB
 
 var pid := "cat"
 ## "store" = wander inside; "follow" = trail `follow_target` outside at night.
@@ -28,6 +33,7 @@ var _pats: Array = []
 var _angry_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _acc_shown := "-"
+var _route: Array = []        # waypoints on the way to _goal (doorway, wing hub)
 var _store_act := "wander"    # in the store: wander, nap, beg (paws up at a player), scratch (cat)
 var _zzz: Label3D
 var _acc_anchor := Vector3.ZERO   # top of the head (body space)
@@ -155,12 +161,35 @@ func _process(delta: float) -> void:
 			"nap":
 				_goal = position
 			_:
-				_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
+				if StoreTiers.has_wing(GameState.s) and _rng.randf() < 0.3:
+					_goal = WING_SPOTS[_rng.randi() % WING_SPOTS.size()] + Vector3(_rng.randf_range(-0.2, 0.2), 0, _rng.randf_range(-0.2, 0.2))
+				else:
+					_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
+		_plan_route()
 		return
 	var speed := 0.9 if pid in ["dog", "queenchie"] else (0.6 if pid == "cat" else 0.45)
-	position += to.normalized() * minf(to.length(), speed * delta)
-	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
+	var tgt: Vector3 = _goal if _route.is_empty() else _route[0]
+	var mv := tgt - position
+	mv.y = 0.0
+	if not _route.is_empty() and mv.length() < 0.12:
+		_route.pop_front()
+		return
+	position += mv.normalized() * minf(mv.length(), speed * delta)
+	rotation.y = lerp_angle(rotation.y, atan2(mv.x, mv.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+## Waypoints between the shop floor and the west wing (its doorway, then the front of its aisle).
+func _plan_route() -> void:
+	_route.clear()
+	var from_wing := position.x < -5.0
+	var to_wing := _goal.x < -5.0
+	if from_wing and position.z < -6.3:
+		_route.append(WING_HUB)
+	if from_wing != to_wing:
+		_route.append_array([DOOR_OUT, DOOR_IN] if from_wing else [DOOR_IN, DOOR_OUT])
+	if to_wing and _goal.z < -6.3:
+		_route.append(WING_HUB)
 
 
 ## Posing at an activity spot: curled up asleep with Zz's, paws up begging (hearts), or scratching the wall.

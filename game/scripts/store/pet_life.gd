@@ -10,6 +10,12 @@ const RAGE_PATS := 15      # this many pats...
 const RAGE_WINDOW := 10.0  # ...within this many seconds makes a pet grumpy
 const RAGE_SEC := 6.0      # for this long
 const ACTIVITIES := ["walk", "walk", "run", "sniff", "sit"]
+## The store's west wing (Dale and up): spots pets wander to, reached through its doorway (DOOR_IN then
+## DOOR_OUT) and the hub at the front of its aisle, so they never walk through a wall or a rack.
+const WING_SPOTS := [Vector3(-7.75, 0, -10.6), Vector3(-7.75, 0, -8.6), Vector3(-7.75, 0, -6.6), Vector3(-6.3, 0, -5.4), Vector3(-8.3, 0, -5.3)]
+const DOOR_IN := Vector3(-4.3, 0, -5.4)
+const DOOR_OUT := Vector3(-5.8, 0, -5.4)
+const WING_HUB := Vector3(-7.75, 0, -5.8)
 
 
 ## A spot to wander to around the owner: on a ring between 1 m and ROAM.

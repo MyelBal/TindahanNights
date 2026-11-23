@@ -1584,6 +1584,11 @@ func _run_test_flags() -> void:
 			for who in str(_args["hire"]).split(","):
 				GameState.s.staff[who] = true
 			GameState.touch()
+		if _args.has("full-shelves"):  # test flag: every shelf as full as the tier allows (wing racks show the extra)
+			get_tree().create_timer(1.5).timeout.connect(func() -> void:
+				for pid in GameState.s.shelf:
+					GameState.s.shelf[pid] = StoreTiers.shelf_max(GameState.s)
+				GameState.touch())
 		if _args.has("low-shelves"):  # test flag: every shelf nearly empty (the restocker has work)
 			for pid in GameState.s.shelf:
 				GameState.s.shelf[pid] = mini(int(GameState.s.shelf[pid]), 1)

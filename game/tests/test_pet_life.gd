@@ -59,3 +59,13 @@ func test_store_pets_nap_beg_and_the_cat_scratches() -> void:
 	for k in ["cat:wander", "cat:nap", "cat:beg", "cat:scratch", "chick:nap"]:
 		assert_true(seen.has(k), k)
 	assert_true(not seen.has("chick:scratch") and not seen.has("chick:beg"), "the chick only wanders and naps")
+
+
+
+func test_wing_spots_are_inside_the_wing_and_clear_of_racks() -> void:
+	var racks := [Rect2(-9.1, -11.4, 0.5, 5.6), Rect2(-7.15, -11.4, 0.5, 4.4), Rect2(-5.91, -8.15, 0.62, 1.9)]
+	assert_eq(PetLife.WING_SPOTS.size(), 5)
+	for spot in PetLife.WING_SPOTS:
+		assert_true(spot.x < -5.0 and spot.x > -9.3 and spot.z < -4.5 and spot.z > -12.0, "inside the wing: %s" % spot)
+		for r in racks:
+			assert_true(not r.has_point(Vector2(spot.x, spot.z)), "clear of %s: %s" % [r, spot])
