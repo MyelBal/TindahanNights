@@ -9,7 +9,13 @@ extends Node3D
 ## (the walk home past an acacia and street stalls), alley_gate (the shortcut into the village at dusk).
 
 const BASE := Vector3(600, 0, 0)
-const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate"]
+## Places that are built (each gets its own spot far from the town).
+const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate", "film_court", "house_gate"]
+## Every set name a chapter script may use; some reuse a place in another mood (GEOM).
+const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate",
+	"classroom_rain", "school_gate_rain", "film_court", "house_gate"]
+const GEOM := {"classroom_rain": "classroom", "school_gate_rain": "school_gate"}
+const NARRATE_SEC := 4.0
 const AGE_SCALE := 0.95
 const WALK_FROM := -12.0
 const WALK_TO := 16.0
@@ -35,6 +41,13 @@ var _sky := 0.0           # online class window: 0 morning .. 1 night
 var _cam_goal := Transform3D()
 var _cut := true
 var _mats := {}
+var _crew: Array[Node3D] = []   # cameraman, two actors (chapter 3)
+var _umbrella: Node3D
+var _phone: MeshInstance3D
+var _rain: GPUParticles3D
+var _walk_off := 0.0
+var _grey := 0.0
+var _base := {"bg": Color.WHITE, "amb": Color.WHITE, "sun": Color.WHITE, "energy": 1.0, "amb_e": 0.5}
 
 
 func _ready() -> void:
@@ -59,7 +72,7 @@ func activate(on: bool) -> void:
 
 
 static func origin(set_name: String) -> Vector3:
-	return BASE + Vector3(SETS.find(set_name) * 90.0, 0, 0)
+	return BASE + Vector3(PLACES.find(GEOM.get(set_name, set_name)) * 90.0, 0, 0)
 
 
 # ------------------------------------------------------------------ posing
@@ -78,8 +91,9 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 		_cut = true
 		cam.fov = 45.0
 		for k in _sets:
-			(_sets[k] as Node3D).visible = k == set_name
+			(_sets[k] as Node3D).visible = k == GEOM.get(set_name, set_name)
 		_light_for(set_name)
+		_walk_off = 0.0
 	_set_t += delta
 	var kind: String = b.get("kind", "narrate")
 	var speaker: String = ChapterRules.current_line(data, m).get("speaker", "")
@@ -91,6 +105,11 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 	_scooter.visible = false
 	for ff in _fireflies:
 		ff.visible = false
+	for c in _crew:
+		c.visible = false
+	_umbrella.visible = false
+	_phone.visible = false
+	_apply_weather(str(b.get("weather", "clear")), m, b, delta)
 	var o := origin(set_name)
 	match set_name:
 		"online_class":
@@ -103,6 +122,14 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 			_pose_sidewalk(o, kind, m, speaker)
 		"alley_gate":
 			_pose_alley(o, kind, m, speaker)
+		"classroom_rain":
+			_pose_classroom_rain(o, kind, m)
+		"school_gate_rain":
+			_pose_gate_rain(o)
+		"film_court":
+			_pose_court(o, kind, m, b, delta)
+		"house_gate":
+			_pose_house(o, kind, m, speaker)
 	for p: Node3D in [her, him]:
 		if p.visible and speaker != "" and p == (her if speaker == "her" else him):
 			(p.get_node("Torso/Head") as Node3D).rotation.x = sin(_t * 2.4) * 0.05
@@ -255,6 +282,165 @@ func _pose_alley(o: Vector3, kind: String, m: Dictionary, speaker: String) -> vo
 		_shot(o + Vector3(1.0, 1.5, -14.0) + Vector3(0, 0, 0.3 if speaker == "her" else 0.0), o + Vector3(0, 1.1, -10.5))
 
 
+# ---- chapter 3: The Storm
+
+func _pose_classroom_rain(o: Vector3, kind: String, m: Dictionary) -> void:
+	# Same room, grey light. She sits by the window, head low; he is two seats away, smiling at his phone.
+	_sit(her, o + Vector3(-1.0, 0, 1.6), PI)
+	_sit(him, o + Vector3(2.0, 0, 1.6), PI)
+	(her.get_node("Torso/Head") as Node3D).rotation.x = 0.35
+	(her.get_node("Torso/ArmL") as Node3D).rotation.x = -1.35
+	(her.get_node("Torso/ArmR") as Node3D).rotation.x = -1.35
+	var arm := him.get_node("Torso/ArmR") as Node3D
+	arm.rotation.x = -1.75
+	(him.get_node("Torso/Head") as Node3D).rotation.x = 0.4
+	_phone.visible = true
+	_phone.global_transform = Transform3D(him.global_basis, him.global_transform * Vector3(0.12, 0.98, 0.3))
+	if kind == "look":
+		var look := float(m.get("meter", 0.0))
+		var head := her.get_node("Torso/Head") as Node3D
+		head.rotation = Vector3(0.12, -1.15 * look, 0)
+		cam.fov = lerpf(cam.fov, 38.0, 0.05)
+		_shot(o + Vector3(-1.7, 1.35, 2.7), o + Vector3(2.0, 0.95, 1.4))
+	else:
+		_shot(o + Vector3(0.6 + _set_t * 0.04, 3.2, 6.6), o + Vector3(0.4, 0.8, 1.2))
+
+
+func _pose_gate_rain(o: Vector3) -> void:
+	# She walks out of the gate with her friend under one umbrella, head down; his place by the gate is empty.
+	him.visible = false
+	var f := _friends[0]
+	f.visible = true
+	var x := 0.5 - _set_t * 0.55
+	_stand_at(her, o + Vector3(x, 0.12, 2.6), -PI * 0.5)
+	_stand_at(f, o + Vector3(x, 0.12, 2.0), -PI * 0.5)
+	_walk_cycle(her, 0.6, 0.0)
+	_walk_cycle(f, 0.6, 0.5)
+	(her.get_node("Torso/Head") as Node3D).rotation.x = 0.4
+	(her.get_node("Torso/ArmL") as Node3D).rotation.x = -1.9  # a hand over her eyes
+	(f.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-0.3, 0, -1.3)  # arm around her
+	(f.get_node("Torso/ArmR") as Node3D).rotation.x = -2.6     # holding the umbrella up
+	_umbrella.visible = true
+	_umbrella.position = o + Vector3(x, 1.0, 2.3)
+	_shot(o + Vector3(x - 3.5, 1.6, 8.5), o + Vector3(x - 0.8, 1.1, 2.4))
+
+
+func _pose_court(o: Vector3, kind: String, m: Dictionary, b: Dictionary, delta: float) -> void:
+	# Under the covered court: he directs, the cameraman films two actors. Out in the rain past the court's
+	# edge, she walks away with her friend under the umbrella.
+	_stand_at(him, o + Vector3(0.2, 0, 3.2), PI)
+	(him.get_node("Torso/ArmL") as Node3D).rotation.x = -1.1   # the script in his hand
+	var cm: Node3D = _crew[0]
+	cm.visible = true
+	_stand_at(cm, o + Vector3(-1.3, 0, 2.2), PI)
+	(cm.get_node("Torso/ArmR") as Node3D).rotation.x = -2.6
+	(cm.get_node("Torso/ArmL") as Node3D).rotation.x = -1.4
+	for i in 2:
+		var a: Node3D = _crew[i + 1]
+		a.visible = true
+		_stand_at(a, o + Vector3(-0.7 + i * 1.4, 0, -1.4), PI * 0.5 if i == 0 else -PI * 0.5)
+		(a.get_node("Torso/ArmR") as Node3D).rotation.x = -0.5 + sin(_t * 2.0 + i) * 0.25
+	var f := _friends[0]
+	var leaving := kind in ["look", "freeze"]
+	f.visible = leaving
+	her.visible = leaving
+	if leaving:
+		_walk_off += delta
+		var p := o + Vector3(13.5 + _walk_off * 0.15, 0, 1.0 + _walk_off * 0.55)
+		_stand_at(her, p, 0.3)
+		_stand_at(f, p + Vector3(0.6, 0, 0), 0.3)
+		_walk_cycle(her, 0.6, 0.0)
+		_walk_cycle(f, 0.6, 0.5)
+		(her.get_node("Torso/Head") as Node3D).rotation.x = 0.4
+		_umbrella.visible = true
+		_umbrella.position = p + Vector3(0.3, 1.0, 0)
+	var actors := o + Vector3(0, 1.0, -1.4)
+	match kind:
+		"look":
+			var look := float(m.get("meter", 0.0))
+			(him.get_node("Torso/Head") as Node3D).rotation.y = -1.2 * look
+			var target := actors.lerp(her.position + Vector3(0, 1.0, 0), look)
+			_shot(o + Vector3(-0.6, 1.6, 6.2), target)
+		"freeze":
+			var t := float(m.get("t", 0.0))
+			(him.get_node("Torso/Head") as Node3D).rotation.y = -1.2
+			if t < float(b.get("sec", 6.0)) * 0.5:
+				_shot(o + Vector3(1.15, 1.2, 2.1), o + Vector3(0.2, 1.1, 3.2))   # his face, still
+			else:
+				_shot(o + Vector3(0.6, 1.5, 3.9), her.position + Vector3(0, 0.8, 0)) # what he sees
+		_:
+			_shot(o + Vector3(7.5 - _set_t * 0.1, 3.6, 11.0), o + Vector3(0, 1.0, 0.5))
+
+
+func _pose_house(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	# In front of a house's gate on the next shooting day. They talk face to face, then hold each other.
+	var close := 0.0
+	var idx := int(m.get("beat", 0)) - _set_beat
+	if kind == "together":
+		close = float(m.get("meter", 0.0))
+	elif idx >= 3:
+		close = 1.0
+	var gap := lerpf(0.95, 0.5, close)
+	_stand_at(him, o + Vector3(-gap * 0.5, 0, 1.2), PI * 0.5)
+	_stand_at(her, o + Vector3(gap * 0.5, 0, 1.2), -PI * 0.5)
+	if close > 0.0:
+		for p: Node3D in [him, her]:
+			(p.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-1.0 * close, 0, -0.25 * close)
+			(p.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-1.0 * close, 0, 0.25 * close)
+			(p.get_node("Torso/Head") as Node3D).rotation = Vector3(0.2 * close, 0, (0.25 if p == him else -0.25) * close)
+		her.position.y = sin(_t * 3.0) * 0.008 * close   # sobbing a little
+	else:
+		(her.get_node("Torso/Head") as Node3D).rotation.x = 0.25
+	# the crew rests down the street
+	for i in 3:
+		var c: Node3D = _crew[i]
+		c.visible = true
+		_stand_at(c, o + Vector3(7.0 + i * 0.8, 0, 2.6 - i * 0.3), -PI * 0.6)
+	var last := kind == "narrate" and idx > 0
+	if last:
+		var up := minf(1.0, float(m.get("t", 0.0)) / 8.0)
+		_shot(o + Vector3(0.2, 1.4 + up * 3.0, 4.6 + up * 2.0), o + Vector3(0, 1.0 + up * 0.8, 1.0))
+	elif kind == "dialogue" and speaker != "" and close < 0.5:
+		var from := Vector3(1.5, 1.4, 2.2) if speaker == "him" else Vector3(-1.5, 1.4, 2.2)
+		_shot(o + from, o + Vector3(-0.3 if speaker == "him" else 0.3, 1.05, 1.2))
+	else:
+		_shot(o + Vector3(0.6, 1.5, 4.6 - close * 0.6), o + Vector3(0, 0.95, 1.2))
+
+
+# ------------------------------------------------------------------ weather
+
+## Weather per beat ("clear", "overcast", "rain", "clearing"): greys the set's light and lets it rain.
+func _apply_weather(w: String, m: Dictionary, b: Dictionary, delta: float) -> void:
+	var grey := 0.0
+	match w:
+		"rain":
+			grey = 1.0
+		"overcast":
+			grey = 0.8
+		"clearing":
+			var total := float(b.get("sec", NARRATE_SEC)) * maxi(1, (b.get("lines", []) as Array).size())
+			grey = clampf(1.0 - float(m.get("t", 0.0)) / (total * 0.6), 0.0, 1.0) * 0.8
+	_grey = grey if _cut else lerpf(_grey, grey, 1.0 - exp(-3.0 * delta))
+	var g := _grey
+	_env.background_color = (_base.bg as Color).lerp(Color("5f6977"), g)
+	_env.fog_light_color = _env.background_color
+	_env.ambient_light_color = (_base.amb as Color).lerp(Color("a2acba"), g)
+	_sun.light_color = (_base.sun as Color).lerp(Color("b8c2cf"), g)
+	_sun.light_energy = lerpf(float(_base.energy), 0.12, g)
+	_sun.shadow_enabled = g < 0.45   # an overcast sky casts no hard shadows
+	_env.ambient_light_energy = lerpf(float(_base.amb_e), 0.75, g)
+	_env.adjustment_saturation = lerpf(0.88, 0.55, g)
+	_rain.emitting = w == "rain" or (w == "clearing" and g > 0.55)
+	# Rain falls outdoors only: beside the classroom's windows, past the covered court's roof.
+	match GEOM.get(_set, _set):
+		"classroom":
+			_rain.global_position = origin(_set) + Vector3(-17.5, 6, 0)
+		"film_court":
+			_rain.global_position = origin(_set) + Vector3(23.0, 6, 2)
+		_:
+			_rain.global_position = cam.global_position + (-cam.global_basis.z) * 5.0 + Vector3(0, 6, 0)
+
+
 # ------------------------------------------------------------------ puppet helpers
 
 func _reset_limbs(p: Node3D) -> void:
@@ -310,7 +496,7 @@ func _light_for(set_name: String) -> void:
 	var rot := Vector3(-40, 30, 0)
 	var fog := 0.006
 	var amb_e := 0.5
-	match set_name:
+	match GEOM.get(set_name, set_name):
 		"online_class":
 			bg = Color("20243a")
 			amb = Color("c9b7ff")
@@ -336,6 +522,18 @@ func _light_for(set_name: String) -> void:
 			energy = 1.8
 			rot = Vector3(-8, -90, 0)  # low sun at the end of the road (+X)
 			fog = 0.018
+		"house_gate":
+			bg = Color("f2a77a")   # the evening after the rain
+			amb = Color("ffc49a")
+			sun = Color("ffb070")
+			energy = 1.5
+			rot = Vector3(-10, -70, 0)
+			fog = 0.012
+		"film_court":
+			bg = Color("dfe6ee")
+			amb = Color("eef2f6")
+			energy = 1.0
+			rot = Vector3(-50, -30, 0)
 		"alley_gate":
 			bg = Color("2e3463")
 			amb = Color("6f78c0")
@@ -344,6 +542,7 @@ func _light_for(set_name: String) -> void:
 			rot = Vector3(-50, 40, 0)
 			fog = 0.02
 			amb_e = 0.28
+	_base = {"bg": bg, "amb": amb, "sun": sun, "energy": energy, "amb_e": amb_e}
 	_env.background_color = bg
 	_env.ambient_light_color = amb
 	_env.ambient_light_energy = amb_e
@@ -374,7 +573,45 @@ func _ensure_built() -> void:
 		_friends.append(_puppet(fl))
 	_scooter = _scooter_model()
 	add_child(_scooter)
-	for set_name in SETS:
+	for sd in [6021, 3307, 8814]:
+		var cl := CharacterBuilder.random_look(sd)
+		cl.hair = Color("1d1712")
+		_crew.append(_puppet(cl))
+	# the cameraman's camera, on his raised right arm
+	var cam_box := _box(_crew[0].get_node("Torso/ArmR"), Vector3(0, -0.55, 0.05), Vector3(0.18, 0.22, 0.36), Color("2b2b30"))
+	cam_box.rotation.x = PI * 0.5
+	_box(cam_box, Vector3(0, -0.2, 0), Vector3(0.1, 0.1, 0.1), Color("6b6f78"))
+	_umbrella = Node3D.new()
+	_box(_umbrella, Vector3(0, 0.45, 0), Vector3(0.03, 0.9, 0.03), Color("3a3f4b"))
+	_box(_umbrella, Vector3(0, 0.95, 0), Vector3(1.5, 0.08, 1.5), Color("4f7fd0"))
+	_box(_umbrella, Vector3(0, 1.0, 0), Vector3(1.0, 0.08, 1.0), Color("4f7fd0").lightened(0.1))
+	add_child(_umbrella)
+	_phone = _box(self, Vector3.ZERO, Vector3(0.08, 0.14, 0.015), Color("cfe6ff"), 1.5)
+	_rain = GPUParticles3D.new()
+	_rain.amount = 1400
+	_rain.lifetime = 0.9
+	_rain.local_coords = false
+	_rain.visibility_aabb = AABB(Vector3(-14, -12, -14), Vector3(28, 16, 28))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(11, 0.5, 11)
+	pm.direction = Vector3(0.08, -1, 0)
+	pm.spread = 2.0
+	pm.initial_velocity_min = 13.0
+	pm.initial_velocity_max = 16.0
+	pm.gravity = Vector3(0, -9.8, 0)
+	_rain.process_material = pm
+	var drop := BoxMesh.new()
+	drop.size = Vector3(0.012, 0.42, 0.012)
+	var dm := StandardMaterial3D.new()
+	dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	dm.albedo_color = Color(0.85, 0.9, 1.0, 0.35)
+	drop.material = dm
+	_rain.draw_pass_1 = drop
+	_rain.emitting = false
+	add_child(_rain)
+	for set_name in PLACES:
 		var n := Node3D.new()
 		n.name = "Set_" + set_name
 		n.visible = false
@@ -385,6 +622,8 @@ func _ensure_built() -> void:
 	_build_gate(_sets.school_gate, origin("school_gate"))
 	_build_sidewalk(_sets.sidewalk_sunset, origin("sidewalk_sunset"))
 	_build_alley(_sets.alley_gate, origin("alley_gate"))
+	_build_court(_sets.film_court, origin("film_court"))
+	_build_house_gate(_sets.house_gate, origin("house_gate"))
 	for i in 7:
 		var ff := _box(self, Vector3.ZERO, Vector3(0.05, 0.05, 0.05), Color("fff3a0"), 4.0)
 		ff.visible = false
@@ -695,6 +934,81 @@ func _build_alley(n: Node3D, o: Vector3) -> void:
 		var hx := -7.0 + i * 5.0
 		_span(n, o + Vector3(hx, 0, -24), o + Vector3(hx + 4.0, 3.2, -17), hc[i])
 		_span(n, o + Vector3(hx + 1.0, 1.0, -16.99), o + Vector3(hx + 2.0, 2.0, -16.95), Color("ffd27a"), 1.2)
+
+
+func _build_court(n: Node3D, o: Vector3) -> void:
+	# A school covered court: painted concrete floor, a high tin roof on steel posts, hoops at both ends,
+	# bleacher steps along one side, wet ground and the school building beyond.
+	_span(n, o + Vector3(-40, -0.1, -30), o + Vector3(40, 0, 30), Color("6f7768"))
+	_span(n, o + Vector3(-11, -0.05, -7), o + Vector3(11, 0.02, 7), Color("b8a58a"))
+	_span(n, o + Vector3(-9, 0.02, -5.5), o + Vector3(9, 0.03, 5.5), Color("c78a5a"))
+	for z in [-5.5, 5.5]:
+		_span(n, o + Vector3(-9, 0.03, z - 0.04), o + Vector3(9, 0.04, z + 0.04), Color("f4f1ea"))
+	for x in [-9.0, 9.0, 0.0]:
+		_span(n, o + Vector3(x - 0.04, 0.03, -5.5), o + Vector3(x + 0.04, 0.04, 5.5), Color("f4f1ea"))
+	for x in [-10.5, -3.5, 3.5, 10.5]:
+		for z in [-6.8, 6.8]:
+			_span(n, o + Vector3(x - 0.15, 0, z - 0.15), o + Vector3(x + 0.15, 6.5, z + 0.15), Color("2f6f8f"))
+	_span(n, o + Vector3(-11.5, 6.5, -7.5), o + Vector3(11.5, 6.7, 7.5), Color("9aa3ad"))
+	_span(n, o + Vector3(-11.5, 6.7, -0.3), o + Vector3(11.5, 7.3, 0.3), Color("8a939d"))
+	for side in [-1, 1]:
+		var hx: float = 8.6 * side
+		_span(n, o + Vector3(hx - 0.1, 0, -0.1), o + Vector3(hx + 0.1, 3.0, 0.1), Color("3a3f4b"))
+		_box(n, o + Vector3(hx - 0.1 * side, 3.35, 0), Vector3(0.06, 0.9, 1.2), Color("f4f4f4"))
+		_box(n, o + Vector3(hx - 0.4 * side, 3.05, 0), Vector3(0.45, 0.04, 0.45), Color("e85d2a"))
+	for st in 4:
+		_span(n, o + Vector3(-9, 0, -8.0 - st * 0.6), o + Vector3(9, 0.4 + st * 0.4, -7.4 - st * 0.6), Color("c9c2b2"))
+	_span(n, o + Vector3(-16, 0, -22), o + Vector3(16, 8, -13), Color("efe2c2"))
+	for wx in range(-14, 15, 3):
+		_span(n, o + Vector3(wx - 0.8, 2.0, -12.99), o + Vector3(wx + 0.8, 3.6, -12.95), Color("9fc3d8"), 0.15)
+	_sign(n, o + Vector3(0, 6.2, 7.45), "ELECTRUM COLLEGE COVERED COURT", 34, Color("f4f1ea"))
+	# film gear: a light on a stand and the director's folding chair
+	_span(n, o + Vector3(-1.9, 0, 2.6), o + Vector3(-1.85, 1.7, 2.65), Color("3a3f4b"))
+	_box(n, o + Vector3(-1.87, 1.8, 2.6), Vector3(0.4, 0.3, 0.1), Color("fff4d6"), 1.2)
+	_span(n, o + Vector3(1.6, 0.42, 3.4), o + Vector3(2.0, 0.46, 3.8), Color("2b2b30"))
+	_span(n, o + Vector3(1.6, 0.46, 3.78), o + Vector3(2.0, 0.9, 3.82), Color("2b2b30"))
+	_sign(n, o + Vector3(1.8, 0.75, 3.85), "DIRECTOR", 18, Color("f4f1ea"))
+
+
+func _build_house_gate(n: Node3D, o: Vector3) -> void:
+	# A village street after the rain: wet asphalt with puddles, a pebble-stone wall with a tall painted
+	# iron gate, a mango tree leaning over, a streetlight coming on, wires overhead.
+	_span(n, o + Vector3(-30, -0.1, 2.0), o + Vector3(30, 0, 8.0), Color("3f4249"))
+	_span(n, o + Vector3(-30, -0.1, -0.4), o + Vector3(30, 0.08, 2.0), Color("a9a395"))
+	for pz in [Vector2(-3.0, 3.2), Vector2(2.5, 5.1), Vector2(6.0, 2.7), Vector2(-6.5, 6.2)]:
+		_box(n, o + Vector3(pz.x, 0.005, pz.y), Vector3(1.6, 0.01, 0.9), Color("8fa0b8"), 0.3)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3103
+	for side in [-1, 1]:
+		var x0: float = 1.4 * side
+		var x1: float = 14.0 * side
+		_span(n, o + Vector3(minf(x0, x1), 0, -0.6), o + Vector3(maxf(x0, x1), 2.3, -0.3), Color("b8ab96"))
+		for i in 70:
+			var px := rng.randf_range(minf(x0, x1), maxf(x0, x1))
+			var c := Color("a08f78") if i % 2 == 0 else Color("cfc3ae")
+			_box(n, o + Vector3(px, rng.randf_range(0.2, 2.1), -0.28), Vector3(0.18, 0.13, 0.04), c)
+		_span(n, o + Vector3(x0 - 0.25, 0, -0.7), o + Vector3(x0 + 0.25, 2.8, -0.2), Color("e9dcbc"))
+	# the gate: dark green iron bars with two cross bands
+	for gx in range(-12, 13):
+		_span(n, o + Vector3(gx * 0.1 - 0.015, 0, -0.48), o + Vector3(gx * 0.1 + 0.015, 2.4, -0.44), Color("2f4f3a"))
+	_span(n, o + Vector3(-1.2, 1.9, -0.5), o + Vector3(1.2, 2.0, -0.42), Color("2f4f3a"))
+	_span(n, o + Vector3(-1.2, 0.9, -0.5), o + Vector3(1.2, 0.98, -0.42), Color("2f4f3a"))
+	# the house behind the wall
+	_span(n, o + Vector3(-5, 0, -8), o + Vector3(5, 4.6, -1.5), Color("f3c7c0"))
+	_span(n, o + Vector3(-5.3, 4.6, -8.3), o + Vector3(5.3, 4.9, -1.2), Color("8a5a3a"))
+	for wx in [-3.0, 3.0]:
+		_span(n, o + Vector3(wx - 0.6, 1.4, -1.49), o + Vector3(wx + 0.6, 2.4, -1.45), Color("ffd27a"), 0.8)
+	# mango tree leaning over the wall
+	_span(n, o + Vector3(-4.0, 0, -1.6), o + Vector3(-3.6, 3.2, -1.2), Color("5a4430"))
+	for leaf in [Vector3(-3.8, 3.8, -1.2), Vector3(-2.6, 3.5, -0.6), Vector3(-4.8, 3.4, -0.8), Vector3(-3.4, 4.4, -1.6)]:
+		_box(n, o + leaf, Vector3(2.0, 1.2, 1.8), Color("355e2d"))
+	# streetlight and wires
+	_span(n, o + Vector3(3.6, 0, 1.6), o + Vector3(3.8, 5.0, 1.8), Color("8c8c8c"))
+	_span(n, o + Vector3(3.0, 4.9, 1.65), o + Vector3(3.8, 5.0, 1.75), Color("8c8c8c"))
+	_box(n, o + Vector3(3.05, 4.82, 1.7), Vector3(0.3, 0.1, 0.18), Color("fff0c0"), 3.0)
+	_lamp(n, o + Vector3(3.05, 4.4, 1.7), Color("ffd59a"), 1.4, 8.0)
+	for wy in [5.6, 5.9]:
+		_span(n, o + Vector3(-30, wy, 1.69), o + Vector3(30, wy + 0.02, 1.71), Color("2b2b30"))
 
 
 ## Ate's blue scooter: body, seat, front shield and handlebar, two small wheels. Faces +Z.

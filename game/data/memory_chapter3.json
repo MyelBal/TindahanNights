@@ -1,0 +1,60 @@
+{
+  "_note": "Memory chapter 3: The Storm. A draft from his story, told gently, nobody is the villain; rewrite any text in your own words, no code changes needed. speaker is him or her; narration has no speaker. weather per beat: clear, rain, overcast or clearing. Sets: classroom_rain, school_gate_rain, film_court, house_gate.",
+  "title": "Memory 3",
+  "subtitle": "The Storm",
+  "unlock_after_night": 3,
+  "reward_money": 500,
+  "beats": [
+    {"set": "classroom_rain", "kind": "narrate", "weather": "overcast", "lines": [
+      "Then came the exams. And with them, a new friend.",
+      "After that, I was always on my phone."
+    ]},
+    {"set": "classroom_rain", "kind": "look", "role": "her", "sec": 2.0, "weather": "overcast",
+      "prompt": "Look over at him. Hold Q or E.",
+      "lines": [{"speaker": "her", "text": "...He's smiling at his phone again."}]},
+    {"set": "classroom_rain", "kind": "narrate", "weather": "rain", "lines": [
+      "Outside, the sky turned grey. Then the rain came.",
+      "She didn't say a word. But it showed."
+    ]},
+    {"set": "school_gate_rain", "kind": "narrate", "weather": "rain", "lines": [
+      "The day she found out, she left with her friend.",
+      "Under one umbrella. Crying, in the rain."
+    ]},
+    {"set": "film_court", "kind": "narrate", "weather": "rain", "lines": [
+      "That same afternoon we were shooting our class film at the covered court.",
+      "I was the director. The camera and the actors were all waiting for me."
+    ]},
+    {"set": "film_court", "kind": "dialogue", "weather": "rain", "lines": [
+      {"speaker": "him", "text": "Okay, scene four. Quiet on set..."},
+      {"speaker": "him", "text": "Ready... and action!"}
+    ]},
+    {"set": "film_court", "kind": "look", "role": "him", "sec": 2.2, "weather": "rain",
+      "prompt": "Something makes you turn. Hold Q or E to look.",
+      "lines": ["She was leaving. Crying. Trying to hide it."]},
+    {"set": "film_court", "kind": "freeze", "sec": 6.0, "weather": "rain", "lines": [
+      "I wanted to run after her.",
+      "I couldn't do anything."
+    ]},
+    {"set": "house_gate", "kind": "narrate", "weather": "overcast", "lines": [
+      "The next shooting day, in front of a house's gate, we finally talked."
+    ]},
+    {"set": "house_gate", "kind": "dialogue", "weather": "overcast", "lines": [
+      {"speaker": "him", "text": "I'm sorry. I didn't think. I never wanted to hurt you."},
+      {"speaker": "her", "text": "I thought... I thought I was losing you."},
+      {"speaker": "him", "text": "You're not. You never were."},
+      {"speaker": "her", "text": "Then why did it hurt so much?"},
+      {"speaker": "him", "text": "Because it matters. You matter."}
+    ]},
+    {"set": "house_gate", "kind": "together", "sec": 3.0, "weather": "overcast",
+      "prompt": "Hold each other. Both hold F.",
+      "lines": ["We were both crying."]},
+    {"set": "house_gate", "kind": "dialogue", "weather": "overcast", "lines": [
+      {"speaker": "him", "text": "I love you."},
+      {"speaker": "her", "text": "...I love you too."}
+    ]},
+    {"set": "house_gate", "kind": "narrate", "sec": 4.5, "weather": "clearing", "lines": [
+      "The rain stopped. The evening cleared.",
+      "That was the storm. And we came through it together."
+    ]}
+  ]
+}

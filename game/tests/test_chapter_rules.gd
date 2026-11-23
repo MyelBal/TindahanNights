@@ -95,3 +95,34 @@ func test_load_all_finds_chapter_two() -> void:
 	var all := ChapterRules.load_all()
 	assert_true(all.has(2), "chapter 2 script loads")
 	assert_true(not all.has(1), "chapter 1 is the hand-made one")
+
+
+func test_every_chapter_script_is_playable() -> void:
+	var all := ChapterRules.load_all()
+	assert_true(all.has(3), "chapter 3 script loads")
+	for ch in all:
+		var data: Dictionary = all[ch]
+		assert_true(str(data.get("subtitle", "")) != "", "chapter %d has a subtitle" % ch)
+		for b in data.beats:
+			assert_true(b.has("set") and b.has("kind"), "chapter %d: every beat names its set and kind" % ch)
+			assert_true(ChapterStage.SETS.has(str(b.set)), "chapter %d: set %s is built by ChapterStage" % [ch, b.set])
+		var s := {"day": ch, "memories": range(1, ch)}
+		ChapterRules.start(s, ch)
+		var steps := 0
+		while not s.memory.done and steps < 6000:
+			ChapterRules.tick(s, 0.1, {"her": ChapterRules.ai_inputs("her", s.memory, data),
+				"him": ChapterRules.ai_inputs("him", s.memory, data)}, data)
+			steps += 1
+		assert_true(s.memory.done, "chapter %d plays through with the AI (%d steps)" % [ch, steps])
+
+
+func test_storm_chapter_ends_clearing() -> void:
+	var d: Dictionary = ChapterRules.load_all()[3]
+	assert_eq(d.subtitle, "The Storm")
+	assert_eq(str(d.beats[d.beats.size() - 1].weather), "clearing", "the rain stops at the end")
+	var said_love := false
+	for b in d.beats:
+		for l in b.get("lines", []):
+			if l is Dictionary and str(l.text) == "I love you.":
+				said_love = true
+	assert_true(said_love, "he says it out loud once")

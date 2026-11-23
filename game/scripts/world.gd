@@ -724,6 +724,11 @@ func _set_memory(on: bool) -> void:
 	var later := int(GameState.s.get("memory", {}).get("chapter", 1)) >= 2
 	_mem_stage.activate(on and not later)
 	_ch_stage.activate(on and later)
+	# Chapters 2+ light their own sets (weather, time of day): the town's sun and fill stay off meanwhile.
+	for light in ["Sun", "SkyFill"]:
+		var l := get_node_or_null(light) as Light3D
+		if l:
+			l.visible = not (on and later)
 	_mem_ui.visible = on
 	_mem_ui.role = get_tree().root.get_node("Game").my_look
 	_minimap.visible = not on and _in_game
