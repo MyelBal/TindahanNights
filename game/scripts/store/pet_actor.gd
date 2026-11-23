@@ -231,6 +231,14 @@ func _carried_frame(delta: float) -> bool:
 	return false
 
 
+## True when nothing solid (layer 1: buildings, towers, trees, walls) stands between two ground points.
+func _clear_line(a: Vector3, b: Vector3) -> bool:
+	if not is_inside_tree():
+		return true
+	var q := PhysicsRayQueryParameters3D.create(a + Vector3(0, 0.3, 0), b + Vector3(0, 0.3, 0), 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 ## Waypoints between the shop floor and the west wing (its doorway, then the front of its aisle).
 ## Along the store's walkways (StoreNav, the same graph the staff use): onto the nearest walkway, along it,
 ## then to the spot. Never through a shelf or a wall.
@@ -418,7 +426,12 @@ func _follow_life(delta: float) -> void:
 				var act := PetLife.next_activity(_rng)
 				_roam_kind = act.kind
 				_roam_wait = float(act.sec)
-				_roam_goal = PetLife.roam_goal(owner_pos, _rng)
+				# A spot with a clear line from here (no house, tower or tree in the way); else stay put.
+				for tries in 6:
+					var g := PetLife.roam_goal(owner_pos, _rng)
+					if _clear_line(global_position, g):
+						_roam_goal = g
+						break
 		goal = _roam_goal
 		speed = PetLife.move_speed(_roam_kind)
 	var d: Vector3 = goal - global_position
