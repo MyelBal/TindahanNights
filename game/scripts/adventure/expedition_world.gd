@@ -82,6 +82,7 @@ func stream(player_pos: Vector3) -> void:
 		if (k - cc).length() > RADIUS + 1.5:
 			_chunks[k].queue_free()
 			_chunks.erase(k)
+			_chests.erase("%d_%d" % [k.x, k.y])  # its chest went with it (a stale entry crashed the game)
 	_queue = _queue.filter(func(k: Vector2i) -> bool: return (k - cc).length() <= RADIUS + 1.0)
 
 
@@ -108,6 +109,7 @@ func sync_branches(list: Array) -> void:
 			if _chunks.has(k):  # rebuild the chunk without its lot marker
 				_chunks[k].queue_free()
 				_chunks.erase(k)
+				_chests.erase("%d_%d" % [k.x, k.y])
 		if not fresh:
 			node.scale = Vector3.ONE * 0.6
 			node.create_tween().tween_property(node, "scale", Vector3.ONE, 0.4).set_trans(Tween.TRANS_BACK)
@@ -148,6 +150,9 @@ func branch_near(pos: Vector3, list: Array, range_m := 3.8) -> String:
 func sync_opened(opened: Array) -> void:
 	for id in opened:
 		if _chests.has(id):
+			if not is_instance_valid(_chests[id]):
+				_chests.erase(id)
+				continue
 			var lid: Node3D = _chests[id]
 			# Open once. Stay under 90 degrees: past that the euler angles read back flipped and
 			# re-checking the angle every frame made the lid spin.

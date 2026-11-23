@@ -354,6 +354,8 @@ func _portal_frame(delta: float) -> void:
 			_me.global_position = np
 			_me.velocity = Vector3.ZERO
 			pos = np
+		if _args.has("exp-soak"):
+			_soak_tick(delta, pos)
 		_ambush_tick(delta, pos)
 		_exp.stream(pos)
 		_exp.sync_opened(GameState.s.expedition.opened)
@@ -601,6 +603,38 @@ func _tp_to_lot() -> void:
 
 
 ## Host: now and then, creatures ambush the explorers (more and tougher on later days).
+var _soak_t := 0.0
+var _soak_log := 0.0
+
+
+## Test flag --exp-soak: like a player clearing the forest. Every 1.5 s kill every creature in reach and
+## open the nearest chest; every 10 s print memory and object counts (to catch a leak or runaway growth).
+func _soak_tick(delta: float, pos: Vector3) -> void:
+	_soak_t -= delta
+	_soak_log -= delta
+	if _soak_log <= 0.0:
+		_soak_log = 10.0
+		print("SOAK t=%d mem=%.1fMB objects=%d nodes=%d orphans=%d enemies=%d" % [Time.get_ticks_msec() / 1000,
+			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.OBJECT_COUNT),
+			Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT),
+			get_node("Enemies").get_child_count() if has_node("Enemies") else -1])
+	if _soak_t > 0.0:
+		return
+	_soak_t = 1.5
+	var en := get_node_or_null("Enemies")
+	if en:
+		for z in en.get_children():
+			if z.has_method("apply_hit") and z.global_position.distance_to(pos) < 30.0:
+				z.apply_hit(9999, 1, z.global_position)
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			var local := pos - _exp.position
+			var cx := floori(local.x / ExpeditionRules.CHUNK) + dx
+			var cz := floori(local.z / ExpeditionRules.CHUNK) + dz
+			if ExpeditionRules.feature(int(GameState.s.expedition.seed), cx, cz).kind == "chest":
+				GameState.request("chest", [cx, cz])
+
+
 func _ambush_tick(delta: float, pos: Vector3) -> void:
 	if not multiplayer.is_server():
 		return

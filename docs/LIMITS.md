@@ -8,12 +8,16 @@ Read this before running the game for tests. It records what has gone wrong and 
 - **Cause (most likely):** sustained heavy GPU load. The graphics driver stopped responding for more than 2 s and Windows could not reset it. The laptop switches between two GPUs (AMD Radeon 780M and NVIDIA RTX 5050, driver 32.0.16.2101 from October), which makes this more likely.
 - **Not the cause:** the Windows sleep and screen timeouts (sleep keeps apps open and wakes to the lock screen, not the Lenovo logo).
 
-## The machine
+## Incident: CPU at 79°C (2026-11-23, crash hunt)
+- **What happened:** five long game runs back to back (soak tests of 3 to 5 minutes each, plus an export) pushed the CPU (Ryzen 7 260) to 79°C. The user had to raise the cooler to 2800 rpm; it dropped to 46°C. Nothing broke, but this must not happen again.
+- **Cause:** sustained CPU load with no pauses: Godot runs physics, chunk building and the game loop on the CPU even at 60 FPS and low graphics, and each export also loads the CPU.
+
 - Windows 11 laptop (Lenovo), AMD Radeon 780M + NVIDIA GeForce RTX 5050 Laptop GPU.
 - One person's daily computer: a crash closes their apps and can lose their unsaved work.
 - The owner updates drivers themselves (Lenovo Vantage or the NVIDIA app). The agent never changes drivers or system settings.
 
 ## Rules for test runs (from now on)
+0. **Heat budget (CPU and GPU).** At most ONE run longer than 90 s per iteration, and never more than 3 minutes. After any run over 60 s, or after an export, wait at least 2 minutes before the next game launch (do code or docs meanwhile). Never chain more than 3 game launches without a pause. Soak or stress tests: one at a time, the shortest that proves the point (catch the bug in the first minute: log errors, then stop). Prefer headless tests for logic. If the user reports heat, stop all runs at once, check no Godot or TindahanNights process is left running, and continue with code only.
 1. **Test runs are light by default.** Any run with a test flag (`--shot`, `--storebot`, `--bot`, `--testsave`, `--quit-at`, `--log`) caps the frame rate at 60 and uses low graphics quality. The game enforces this (world.gd, `_parse_args`). Pass `--hq` only for the one screenshot that must show the real look.
 2. **One game window at a time**, except the online regression (host + client), and that one runs once per commit, not per edit.
 3. **Short runs.** Use `--quit-at` as soon as the needed moment has passed. Prefer `--fastday`, `--keep-prep`, `--spawn` and friends to get there quickly.
