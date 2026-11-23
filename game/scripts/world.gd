@@ -1536,7 +1536,10 @@ func _run_test_flags() -> void:
 				set_build_mode(false)
 				_set_fps_combat(true))
 		if _args.has("pause-at"):
-			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
+			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(func() -> void:
+				_pause.open()
+				if _args.has("pause-page"):  # test flag: open a pause page (credits, controls, settings, campaign)
+					_pause.call("_%s_page" % str(_args["pause-page"])))
 		if _args.has("map-rotate"):
 			set_meta("map_rotate", true)  # test only: never saved to the player's settings
 		if _args.has("carry"):

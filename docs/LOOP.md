@@ -255,9 +255,10 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Balance the economy: day 1 profit is too high, about ₱1500. Aim for about ₱400–700. Done 2026-11-22 (₱652, tested).
 - [x] **M. Music per area.** Done 2026-11-22: generated title, day, night, forest and memory loops; Music and SFX buses; drop-in tracks from user://music/<name>.ogg or res://music/ (docs/ASSETS.md). Still open: drop-in untested with a real .ogg file.
 - [x] **Settings.** Master, music and SFX volume, mouse sensitivity, quality, fullscreen, keycap Controls page. Done 2026-11-22.
-- [ ] **Final:** credits screen listing every library and asset license.
+- [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: Credits page with the engine and font licenses; controls page updated with the new keys. 231 tests.
 - 2026-11-24: Grass tufts, flowers and bushes on the island's hills and slopes (terrain cache v3, re-baked). 230 tests.
 - 2026-11-24: Store pets nap, beg at players' legs, the cat scratches the wall. 230 tests. Test flag --look-in (turn to face the shop floor).
 - 2026-11-24: Store tiers follow the user's path (PureG, SN Save No, WalkerMart coming soon) and grow outside each tier; bigger store = tougher creatures. 229 tests.

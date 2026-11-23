@@ -71,6 +71,7 @@ func _main_page() -> void:
 	_page.add_child(_btn("Campaign", Color("c9f2b0"), _campaign_page, "flag"))
 	_page.add_child(_btn("Settings", CREAM, _settings_page, "gear"))
 	_page.add_child(_btn("Controls", CREAM, _controls_page, "keys"))
+	_page.add_child(_btn("Credits", Color("ffb3c7"), _credits_page, "heart"))
 	_page.add_child(_btn("Quit to title", Color("e7a18f"), func() -> void:
 		close()
 		quit_to_menu.emit(), "door"))
@@ -119,6 +120,24 @@ func _settings_page() -> void:
 	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
+## Credits: who made it, the engine and the fonts, with their full license texts (scrolls).
+func _credits_page() -> void:
+	_clear()
+	_page.add_child(_title("CREDITS"))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(620, 420)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var l := Label.new()
+	l.text = Credits.text()
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(590, 0)
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", CREAM)
+	scroll.add_child(l)
+	_page.add_child(scroll)
+	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
+
+
 func _controls_page() -> void:
 	_clear()
 	_page.add_child(_title("CONTROLS"))
@@ -127,7 +146,8 @@ func _controls_page() -> void:
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
 	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
-			["R", "Reload"], ["1 - 4", "Switch gun"], ["V", "Walis sweep"], ["Shift", "Dash (tap), sprint (hold)"], ["Space", "Jump"], ["H", "Heal pulse"],
+			["R", "Reload"], ["1 - 4", "Switch gun"], ["1 - 5", "Pick a tower (build mode)"], ["T", "First person (night, forest)"],
+			["C", "Call your pets"], ["Right click", "Pet's accessory (store)"], ["V", "Walis sweep"], ["Shift", "Dash (tap), sprint (hold)"], ["Space", "Jump"], ["H", "Heal pulse"],
 			["B", "Build mode (night)"], ["N", "Start night early (host)"], ["Q / E", "Rotate camera"],
 			["Right drag", "Turn and tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Ctrl / Tab", "Lock on / next"], ["X", "Ride"], ["G", "Shutter"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
 		var key := PanelContainer.new()
