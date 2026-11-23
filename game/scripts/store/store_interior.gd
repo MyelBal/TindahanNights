@@ -298,6 +298,7 @@ func _build_slot(pid: String) -> void:
 	tag.outline_size = 6
 	tag.pixel_size = 0.004
 	tag.no_depth_test = true  # item names always readable, never hidden behind a shelf board
+	tag.visibility_range_end = 7.0  # on top, but only up close (not through the roof from far away)
 	tag.render_priority = 10
 	tag.position = slot.pos + slot.dir * 0.65 + Vector3(0, -0.06, 0.15 if slot.dir.x != 0.0 else 0.0) + (Vector3(0.15, 0, 0) if slot.dir.x == 0.0 else Vector3.ZERO)
 	tag.rotation.y = slot.face
@@ -351,6 +352,7 @@ func _build_crates() -> void:
 		l.outline_size = 6
 		l.pixel_size = 0.0035
 		l.no_depth_test = true  # bodega box names draw on top of the rack in front of them
+		l.visibility_range_end = 7.0  # on top, but only up close (not through the roof from far away)
 		l.render_priority = 10
 		l.position = pos + Vector3(0, 0.5, 0.18)
 		add_child(l)

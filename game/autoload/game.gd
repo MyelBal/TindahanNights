@@ -147,3 +147,39 @@ func _joy_axis(action: String, axis: JoyAxis, value: float) -> void:
 	ev.axis = axis
 	ev.axis_value = value
 	InputMap.action_add_event(action, ev)
+
+
+# ------------------------------------------------------------------ memory capsule (secret)
+
+var _capsule_layer: CanvasLayer
+
+
+## Ctrl+Shift+L anywhere (title screen or in game): the host's secret memory-capsule setup.
+func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_L \
+			and event.ctrl_pressed and event.shift_pressed:
+		open_capsule_editor()
+		get_viewport().set_input_as_handled()
+
+
+func open_capsule_editor() -> void:
+	if _capsule_layer and is_instance_valid(_capsule_layer):
+		return
+	_capsule_layer = CanvasLayer.new()
+	_capsule_layer.layer = 90
+	add_child(_capsule_layer)
+	var ed := CapsuleEditor.new()
+	ed.closed.connect(func() -> void: _capsule_layer.queue_free())
+	_capsule_layer.add_child(ed)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## The opened capsule (chapter 5 and test flag --capsule-view).
+func open_capsule_view() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 90
+	add_child(layer)
+	var v := CapsuleView.new()
+	v.closed.connect(layer.queue_free)
+	layer.add_child(v)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

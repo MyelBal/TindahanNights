@@ -1076,7 +1076,10 @@ func set_quality(high: bool) -> void:
 	_env.ssao_enabled = high
 	_env.ssil_enabled = high
 	_env.volumetric_fog_enabled = high
-	get_viewport().msaa_3d = Viewport.MSAA_4X if high else Viewport.MSAA_DISABLED
+	# MSAA with the screen-space effects (SSAO/SSIL) left black jagged streaks on silhouette edges ("dark
+	# blobs" on roofs and pads). FXAA smooths edges without that.
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if high else Viewport.SCREEN_SPACE_AA_DISABLED
 	get_viewport().scaling_3d_scale = 1.0 if high else 0.77
 	var sun := get_node("Sun") as DirectionalLight3D
 	sun.shadow_blur = 1.4 if high else 0.6
@@ -1412,6 +1415,10 @@ func _run_test_flags() -> void:
 			GameState.s.force_aswang = true
 		if _args.has("fake-ewallet"):
 			GameState.s.force_fake = true
+		if _args.has("capsule-edit"):
+			get_tree().root.get_node("Game").open_capsule_editor()
+		if _args.has("capsule-view"):
+			get_tree().root.get_node("Game").open_capsule_view()
 		if _args.has("cash"):
 			GameState.s.force_cash = true
 		if _args.has("hire"):
