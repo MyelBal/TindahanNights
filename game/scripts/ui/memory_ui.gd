@@ -160,12 +160,12 @@ func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
 		if who != "":
 			_caption.add_theme_color_override("font_color", BLUE if who == "him" else ROSE)
 	var acting: String = b.get("role", "him")
-	var shared := kind in ["walk_together", "together"]
+	var shared := kind in ["walk_together", "together", "tap"]
 	var mine := shared or acting == role
 	match kind:
 		"dialogue":
 			_prompt.text = "[F] next"
-		"hold", "look", "together", "walk_together":
+		"hold", "look", "together", "walk_together", "tap":
 			_prompt.text = str(b.get("prompt", "")) if mine else "Waiting for %s..." % ("him" if acting == "him" else "her")
 			_meter.mode = "bar"
 			_meter.value = float(m.get("meter", 0.0))
@@ -179,7 +179,7 @@ func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
 			_meter.window = Vector2(at / span, (at + width) / span)
 		"choice":
 			if int(m.get("picked", -1)) < 0:
-				_prompt.text = str(b.get("prompt", "")) if mine else "He's thinking of what to say..."
+				_prompt.text = str(b.get("prompt", "")) if mine else ("He's" if acting == "him" else "She's") + " thinking..."
 				_meter.mode = "choice"
 				var labels: Array = []
 				for o in b.get("options", []):

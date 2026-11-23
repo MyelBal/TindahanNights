@@ -14,6 +14,7 @@ extends RefCounted
 ## - timed_press: `role` presses F while a window is open ([at] 2.5 s, [width] 1.2 s); a miss repeats.
 ## - choice:      `role` picks one of options [{label, lines}] with A/D, F to confirm; plays its lines.
 ## - together:    both players hold F at the same time for [sec] (1.5).
+## - tap:         both players tap F (each press counts, team total [taps] 30); lines along the way.
 ## - look:        `role` holds Q or E to turn and look ([sec] 1.5).
 ## - freeze:      no control for [sec] (3); lines narrate the moment.
 
@@ -130,6 +131,22 @@ static func tick(s: Dictionary, dt: float, inputs: Dictionary, data: Dictionary)
 					if int(m.line) >= said.size():
 						return _next(m, data)
 					return "line"
+		"tap":
+			var need := float(b.get("taps", 30))
+			for r in ["her", "him"]:
+				var inp := _role(inputs, r)
+				var down: bool = inp.get("f", false)
+				if down and not bool(m.get("tap_" + r, false)):
+					m.meter = minf(1.0, float(m.meter) + 1.0 / need)
+				m["tap_" + r] = down
+			var tn := lines.size()
+			if tn > 0:
+				var tw := mini(int(float(m.meter) * tn), tn - 1)
+				if tw != int(m.line):
+					m.line = tw
+					return "line"
+			if float(m.meter) >= 1.0:
+				return _next(m, data)
 		"together":
 			var her_f: bool = _role(inputs, "her").get("f", true)
 			var him_f: bool = _role(inputs, "him").get("f", true)
@@ -189,6 +206,8 @@ static func ai_inputs(role: String, m: Dictionary, data: Dictionary) -> Dictiona
 		"walk_together", "together":
 			i.w = true
 			i.f = true
+		"tap":
+			i.f = fmod(t + (0.0 if role == "her" else 0.11), 0.32) < 0.16
 		"hold":
 			i.f = mine
 		"look":

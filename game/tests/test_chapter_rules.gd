@@ -126,3 +126,16 @@ func test_storm_chapter_ends_clearing() -> void:
 			if l is Dictionary and str(l.text) == "I love you.":
 				said_love = true
 	assert_true(said_love, "he says it out loud once")
+
+
+func test_tap_counts_presses_not_holding() -> void:
+	var data := {"beats": [{"set": "x", "kind": "tap", "taps": 4, "lines": []}]}
+	var s := {}
+	ChapterRules.start(s, 4)
+	for i in 10:
+		ChapterRules.tick(s, 0.1, {"her": {"f": true}, "him": {"f": false}}, data)
+	assert_almost(float(s.memory.meter), 0.25, 0.001, "holding F counts once")
+	for i in 3:
+		ChapterRules.tick(s, 0.1, {"her": {"f": false}, "him": {"f": false}}, data)
+		ChapterRules.tick(s, 0.1, {"her": {"f": true}, "him": {"f": true}}, data)
+	assert_true(s.memory.done, "both tapping fills the team total")

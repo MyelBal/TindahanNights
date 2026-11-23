@@ -10,11 +10,16 @@ extends Node3D
 
 const BASE := Vector3(600, 0, 0)
 ## Places that are built (each gets its own spot far from the town).
-const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate", "film_court", "house_gate"]
+const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate", "film_court", "house_gate",
+	"her_home", "cinema", "mall", "food_court"]
 ## Every set name a chapter script may use; some reuse a place in another mood (GEOM).
 const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate",
-	"classroom_rain", "school_gate_rain", "film_court", "house_gate"]
-const GEOM := {"classroom_rain": "classroom", "school_gate_rain": "school_gate"}
+	"classroom_rain", "school_gate_rain", "film_court", "house_gate",
+	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court"]
+const GEOM := {"classroom_rain": "classroom", "school_gate_rain": "school_gate", "her_home_movie": "her_home",
+	"her_home_evening": "her_home"}
+## Sets that reuse a place but have their own light (the rest light like their place).
+const OWN_LIGHT := ["her_home_movie", "her_home_evening"]
 const NARRATE_SEC := 4.0
 const AGE_SCALE := 0.95
 const WALK_FROM := -12.0
@@ -41,7 +46,11 @@ var _sky := 0.0           # online class window: 0 morning .. 1 night
 var _cam_goal := Transform3D()
 var _cut := true
 var _mats := {}
-var _crew: Array[Node3D] = []   # cameraman, two actors (chapter 3)
+var _crew: Array[Node3D] = []   # cameraman, two actors (chapter 3); diners (chapter 4)
+var _dogs: Array[Node3D] = []   # Queenchie, Queenie (chapter 4)
+var _phone2: MeshInstance3D
+var _home_lamp: OmniLight3D
+var _screen_light: OmniLight3D
 var _umbrella: Node3D
 var _phone: MeshInstance3D
 var _rain: GPUParticles3D
@@ -106,7 +115,11 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 	for ff in _fireflies:
 		ff.visible = false
 	for c in _crew:
+		_reset_limbs(c)
 		c.visible = false
+	for d in _dogs:
+		d.visible = false
+	_phone2.visible = false
 	_umbrella.visible = false
 	_phone.visible = false
 	_apply_weather(str(b.get("weather", "clear")), m, b, delta)
@@ -130,6 +143,14 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 			_pose_court(o, kind, m, b, delta)
 		"house_gate":
 			_pose_house(o, kind, m, speaker)
+		"her_home", "her_home_movie", "her_home_evening":
+			_pose_home(o, set_name, kind, m, speaker)
+		"cinema":
+			_pose_cinema(o, kind, m)
+		"mall":
+			_pose_mall(o, kind, m, speaker)
+		"food_court":
+			_pose_food(o, kind, m, speaker)
 	for p: Node3D in [her, him]:
 		if p.visible and speaker != "" and p == (her if speaker == "her" else him):
 			(p.get_node("Torso/Head") as Node3D).rotation.x = sin(_t * 2.4) * 0.05
@@ -280,6 +301,152 @@ func _pose_alley(o: Vector3, kind: String, m: Dictionary, speaker: String) -> vo
 		_shot(o + Vector3(0.6, 1.5 + up * 2.2, -13.2 - up * 1.2), o + Vector3(0, 1.1, -10.5))
 	else:
 		_shot(o + Vector3(1.0, 1.5, -14.0) + Vector3(0, 0, 0.3 if speaker == "her" else 0.0), o + Vector3(0, 1.1, -10.5))
+
+
+# ---- chapter 4: The Sanctuary
+
+## Queenchie and Queenie bounce around a spot (hop, wag, turn), or lie still (asleep).
+func _dog_play(d: Node3D, center: Vector3, i: int, radius := 0.8) -> void:
+	d.visible = true
+	d.scale = Vector3.ONE
+	var a := _t * (0.9 + i * 0.25) + i * 2.4
+	d.position = center + Vector3(cos(a) * radius, absf(sin(_t * 7.0 + i)) * 0.14, sin(a) * radius * 0.6)
+	d.rotation = Vector3(0, a + PI * (0.5 if i == 0 else -0.5) + (PI if i == 1 else 0.0), 0)
+	var tail := d.get_meta("tail") as Node3D
+	if tail:
+		tail.rotation.z = sin(_t * 12.0 + i) * 0.5
+
+
+func _dog_sleep(d: Node3D, on: Node3D) -> void:
+	# On the lap of a puppet sitting on the floor: a little in front of the hips, curled (no wag).
+	d.visible = true
+	d.global_position = on.global_transform * Vector3(0, 0.3, 0.48)
+	d.scale = Vector3.ONE * 0.8
+	d.rotation = Vector3(0, on.rotation.y + PI * 0.5, 0)
+	d.position.y += sin(_t * 1.6) * 0.004
+	var tail := d.get_meta("tail") as Node3D
+	if tail:
+		tail.rotation.z = 0.0
+
+
+## Sit on the floor, legs forward.
+func _sit_floor(p: Node3D, at: Vector3, yaw: float) -> void:
+	p.position = at + Vector3(0, -0.36, 0)
+	p.rotation.y = yaw
+	(p.get_node("LegL") as Node3D).rotation.x = -1.5
+	(p.get_node("LegR") as Node3D).rotation.x = -1.5
+
+
+func _hold_phone(p: Node3D, ph: MeshInstance3D) -> void:
+	(p.get_node("Torso/ArmL") as Node3D).rotation.x = -1.2
+	(p.get_node("Torso/ArmR") as Node3D).rotation.x = -1.2
+	(p.get_node("Torso/Head") as Node3D).rotation.x = 0.35
+	ph.visible = true
+	ph.global_transform = Transform3D(p.global_basis * Basis(Vector3.RIGHT, -0.9), p.global_transform * Vector3(0, 0.78, 0.36))
+
+
+func _pose_home(o: Vector3, set_name: String, kind: String, m: Dictionary, speaker: String) -> void:
+	var idx := int(m.get("beat", 0)) - _set_beat
+	_home_lamp.light_energy = 0.15 if set_name == "her_home_movie" else 0.9
+	if set_name == "her_home_movie":
+		# Movie night on the mat: the laptop glows, the dogs sleep on their laps, they lean together.
+		var lean := float(m.get("meter", 0.0)) if kind == "together" else 0.0
+		_sit_floor(her, o + Vector3(-0.42 + lean * 0.1, 0, 0.55), 0.0)
+		_sit_floor(him, o + Vector3(0.42 - lean * 0.1, 0, 0.55), 0.0)
+		(her.get_node("Torso/Head") as Node3D).rotation.z = -0.35 * lean
+		(him.get_node("Torso/Head") as Node3D).rotation.z = 0.15 * lean
+		_dog_sleep(_dogs[0], her)
+		_dog_sleep(_dogs[1], him)
+		if kind == "together":
+			# Her Ate walks past behind them, eyes front, pretending not to see.
+			_ate.visible = true
+			var ax := -3.0 + float(m.get("t", 0.0)) * 1.4
+			_stand_at(_ate, o + Vector3(ax, 0, -1.0), PI * 0.5)
+			_walk_cycle(_ate, 0.7, 0.0)
+		_shot(o + Vector3(1.1, 1.65, 3.3), o + Vector3(0, 0.45, 0.2))
+		return
+	if set_name == "her_home_evening" or idx <= 1:
+		# He arrives at the door; the dogs jump around him.
+		_stand_at(him, o + Vector3(2.4, 0, 0.9), -PI * 0.5)
+		_stand_at(her, o + Vector3(0.6, 0, 0.7), PI * 0.5)
+		if speaker == "him" or set_name == "her_home_evening":
+			(him.get_node("Torso/ArmR") as Node3D).rotation.x = -0.9 + sin(_t * 6.0) * 0.2
+		_dog_play(_dogs[0], o + Vector3(1.7, 0, 1.0), 0, 0.55)
+		_dog_play(_dogs[1], o + Vector3(1.5, 0, 0.8), 1, 0.75)
+		if set_name == "her_home_evening" and idx > 0:
+			var back := minf(1.0, float(m.get("t", 0.0)) / 5.0)
+			_shot(o + Vector3(1.0, 1.4 + back * 0.6, 4.2 + back * 1.5), o + Vector3(1.4, 0.7, 0.8))
+		else:
+			_shot(o + Vector3(1.2, 1.5, 4.4), o + Vector3(1.4, 0.7, 0.6))
+		return
+	# Mobile Brawlers on the floor mat, side by side; the dogs keep running around them.
+	_sit_floor(her, o + Vector3(-0.42, 0, 0.55), 0.0)
+	_sit_floor(him, o + Vector3(0.42, 0, 0.55), 0.0)
+	_hold_phone(her, _phone2)
+	_hold_phone(him, _phone)
+	if kind == "tap":
+		var shake := sin(_t * 30.0) * 0.06
+		(her.get_node("Torso/ArmR") as Node3D).rotation.x += shake
+		(him.get_node("Torso/ArmL") as Node3D).rotation.x -= shake
+	_dog_play(_dogs[0], o + Vector3(-1.7, 0, 0.6), 0, 0.5)
+	_dog_play(_dogs[1], o + Vector3(1.7, 0, 0.5), 1, 0.5)
+	var push := float(m.get("meter", 0.0)) if kind == "tap" else 0.0
+	_shot(o + Vector3(0.3, 1.6 - push * 0.2, 4.4 - push * 0.7), o + Vector3(0, 0.4, 0.5))
+
+
+func _pose_cinema(o: Vector3, kind: String, m: Dictionary) -> void:
+	# Row two of a dark cinema, lit by the screen; one big popcorn between them.
+	_sit(her, o + Vector3(-0.35, 0.3, 1.0), PI)
+	_sit(him, o + Vector3(0.35, 0.3, 1.0), PI)
+	var flick := 0.5 + 0.5 * sin(_t * 3.1) * sin(_t * 1.7)
+	_screen_light.light_energy = 1.2 + flick * 1.4
+	_screen_light.light_color = Color("7fb0ff").lerp(Color("ff6a6a"), flick * 0.6)
+	(him.get_node("Torso/Head") as Node3D).rotation.y = 0.7   # he watches her, not the movie
+	(her.get_node("Torso/ArmL") as Node3D).rotation.x = -0.9  # a hand in the popcorn
+	if kind == "look":
+		var look := float(m.get("meter", 0.0))
+		(her.get_node("Torso/Head") as Node3D).rotation.y = -0.85 * look
+		_shot(o + Vector3(0.2, 1.75, -2.4), o + Vector3(0, 1.0, 1.0))
+	else:
+		_shot(o + Vector3(1.6 - _set_t * 0.05, 1.8, -2.6), o + Vector3(0, 1.0, 1.0))
+
+
+func _pose_mall(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	if kind == "walk_together":
+		_walked = maxf(_walked, float(m.get("meter", 0.0)))
+	var moving := kind == "walk_together" and float(m.get("meter", 0.0)) < 0.999
+	var x := lerpf(-10.0, 12.0, _walked)
+	_stand_at(her, o + Vector3(x, 0, -0.3), PI * 0.5)
+	_stand_at(him, o + Vector3(x, 0, 0.35), PI * 0.5)
+	if moving:
+		_walk_cycle(her, 1.0, 0.0)
+		_walk_cycle(him, 1.0, 0.4)
+	# holding hands
+	(her.get_node("Torso/ArmR") as Node3D).rotation.z = 0.35
+	(him.get_node("Torso/ArmL") as Node3D).rotation.z = -0.35
+	if speaker != "":
+		(her if speaker == "her" else him).get_node("Torso/Head").rotation.y = -0.5 if speaker == "her" else 0.5
+	_shot(o + Vector3(x + 3.6, 1.6, 3.4), o + Vector3(x, 1.0, 0.0))
+
+
+func _pose_food(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	# Dinner at a food court table; other diners around.
+	_sit(her, o + Vector3(0, 0, -0.6), 0.0)
+	_sit(him, o + Vector3(0, 0, 0.6), PI)
+	for p: Node3D in [her, him]:
+		(p.get_node("Torso/ArmL") as Node3D).rotation.x = -1.2
+		(p.get_node("Torso/ArmR") as Node3D).rotation.x = -1.0 + (sin(_t * 2.5) * 0.15 if p == her else 0.0)
+	for i in 3:
+		var c: Node3D = _crew[i]
+		c.visible = true
+		_reset_limbs(c)
+		_sit(c, o + Vector3(-3.2 + i * 1.1, 0, -2.6 + (i % 2) * 1.2), PI * (0.5 if i % 2 == 0 else -0.5))
+	if kind == "dialogue" and speaker != "":
+		var who := her if speaker == "her" else him
+		var from := Vector3(1.3, 1.55, 2.6) if speaker == "her" else Vector3(-1.3, 1.55, -2.6)
+		_shot(o + from, who.position + Vector3(0, 0.95, 0))
+	else:
+		_shot(o + Vector3(3.3, 2.0, 1.6), o + Vector3(0, 0.8, 0))
 
 
 # ---- chapter 3: The Storm
@@ -496,7 +663,37 @@ func _light_for(set_name: String) -> void:
 	var rot := Vector3(-40, 30, 0)
 	var fog := 0.006
 	var amb_e := 0.5
-	match GEOM.get(set_name, set_name):
+	match set_name if set_name in OWN_LIGHT else GEOM.get(set_name, set_name):
+		"her_home":
+			bg = Color("f4e6d4")
+			amb = Color("fff0dc")
+			sun = Color("fff0d0")
+			energy = 1.0
+			rot = Vector3(-40, 20, 0)
+		"her_home_movie":
+			bg = Color("141a2e")
+			amb = Color("4a5a90")
+			sun = Color("8090c0")
+			energy = 0.05
+			amb_e = 0.25
+		"her_home_evening":
+			bg = Color("f0a070")
+			amb = Color("ffc49a")
+			sun = Color("ffb070")
+			energy = 1.2
+			rot = Vector3(-12, -60, 0)
+		"cinema":
+			bg = Color("0b0b12")
+			amb = Color("3a3f60")
+			energy = 0.0
+			amb_e = 0.2
+		"mall", "food_court":
+			bg = Color("e9e2d6")
+			amb = Color("fff2e0")
+			sun = Color("fff6e8")
+			energy = 0.7
+			amb_e = 0.45
+			rot = Vector3(-70, 10, 0)
 		"online_class":
 			bg = Color("20243a")
 			amb = Color("c9b7ff")
@@ -624,6 +821,18 @@ func _ensure_built() -> void:
 	_build_alley(_sets.alley_gate, origin("alley_gate"))
 	_build_court(_sets.film_court, origin("film_court"))
 	_build_house_gate(_sets.house_gate, origin("house_gate"))
+	_build_her_home(_sets.her_home, origin("her_home"))
+	_build_cinema(_sets.cinema, origin("cinema"))
+	_build_mall(_sets.mall, origin("mall"))
+	_build_food_court(_sets.food_court, origin("food_court"))
+	for which in ["queenchie", "queenie"]:
+		var parts := ShihTzuModel.build(which)
+		var dog: Node3D = parts[0]
+		dog.set_meta("tail", parts[1])
+		dog.visible = false
+		add_child(dog)
+		_dogs.append(dog)
+	_phone2 = _box(self, Vector3.ZERO, Vector3(0.14, 0.08, 0.015), Color("ffd6e6"), 1.5)
 	for i in 7:
 		var ff := _box(self, Vector3.ZERO, Vector3(0.05, 0.05, 0.05), Color("fff3a0"), 4.0)
 		ff.visible = false
@@ -1009,6 +1218,157 @@ func _build_house_gate(n: Node3D, o: Vector3) -> void:
 	_lamp(n, o + Vector3(3.05, 4.4, 1.7), Color("ffd59a"), 1.4, 8.0)
 	for wy in [5.6, 5.9]:
 		_span(n, o + Vector3(-30, wy, 1.69), o + Vector3(30, wy + 0.02, 1.71), Color("2b2b30"))
+
+
+func _build_her_home(n: Node3D, o: Vector3) -> void:
+	# Her home's corner: tiled floor, mint walls, the pastel polka-dot plastic drawers, clothes on a rod, a
+	# white plastic chair, a woven mat on the floor, a low table with the laptop, a stand fan, her bed.
+	for x in range(-7, 7):
+		for z in range(-6, 6):
+			_span(n, o + Vector3(x * 0.5, -0.1, z * 0.5), o + Vector3(x * 0.5 + 0.5, 0, z * 0.5 + 0.5),
+				Color("e9dcc6") if (x + z) % 2 == 0 else Color("f3e9d8"))
+	_span(n, o + Vector3(-3.5, 0, -3.2), o + Vector3(3.5, 2.8, -3.0), Color("cfe8d8"))
+	_span(n, o + Vector3(-3.7, 0, -3.2), o + Vector3(-3.5, 2.8, 3.0), Color("c2dfcd"))
+	_span(n, o + Vector3(3.5, 0, -3.2), o + Vector3(3.7, 2.8, 0.2), Color("c2dfcd"))
+	_span(n, o + Vector3(3.5, 2.1, 0.2), o + Vector3(3.7, 2.8, 1.8), Color("c2dfcd"))
+	_span(n, o + Vector3(3.5, 0, 1.8), o + Vector3(3.7, 2.8, 3.0), Color("c2dfcd"))
+	_span(n, o + Vector3(-3.49, 1.1, -1.2), o + Vector3(-3.45, 2.1, 0.2), Color("bfe3f2"), 0.5)   # window
+	# the polka-dot drawers (two stacks of four)
+	var drawer_cols := [Color("f6b8c8"), Color("b8e6d0"), Color("d6c4f0"), Color("f8e3a0")]
+	for k in 2:
+		var cx := -3.05 + k * 0.56
+		for d in 4:
+			var y0 := 0.05 + d * 0.3
+			var col: Color = drawer_cols[(d + k) % 4]
+			_span(n, o + Vector3(cx - 0.26, y0, -3.0), o + Vector3(cx + 0.26, y0 + 0.28, -2.55), col)
+			for dot in [Vector2(-0.14, 0.08), Vector2(0.02, 0.18), Vector2(0.15, 0.07), Vector2(-0.05, 0.05)]:
+				_box(n, o + Vector3(cx + dot.x, y0 + dot.y, -2.545), Vector3(0.04, 0.04, 0.01), Color("fffaf6"))
+			_box(n, o + Vector3(cx, y0 + 0.14, -2.53), Vector3(0.1, 0.03, 0.03), col.darkened(0.2))
+	# clothes hanging on a rod
+	_span(n, o + Vector3(-1.9, 1.95, -2.9), o + Vector3(0.4, 1.98, -2.86), Color("8c8c8c"))
+	var shirt_cols := [Color("e85d75"), Color("4a90d9"), Color("f5d76e"), Color("f4f1ea"), Color("9b7fd4")]
+	for i in 5:
+		_box(n, o + Vector3(-1.7 + i * 0.45, 1.65, -2.86), Vector3(0.36, 0.55, 0.05), shirt_cols[i])
+	# white plastic chair
+	var white := Color("f2f2ee")
+	_span(n, o + Vector3(2.1, 0.42, -2.5), o + Vector3(2.6, 0.46, -2.0), white)
+	_span(n, o + Vector3(2.1, 0.46, -2.55), o + Vector3(2.6, 0.95, -2.5), white)
+	for lx in [2.12, 2.54]:
+		for lz in [-2.48, -2.06]:
+			_span(n, o + Vector3(lx, 0, lz), o + Vector3(lx + 0.04, 0.42, lz + 0.04), white)
+	# her bed against the back wall (right)
+	_span(n, o + Vector3(0.9, 0, -3.0), o + Vector3(3.4, 0.4, -1.5), Color("8a5a3a"))
+	_span(n, o + Vector3(0.95, 0.4, -2.95), o + Vector3(3.35, 0.55, -1.55), Color("f6b8c8"))
+	_span(n, o + Vector3(1.0, 0.55, -2.9), o + Vector3(1.6, 0.68, -2.0), Color("fffaf6"))
+	# woven mat, low table with the laptop facing the mat
+	for i in 8:
+		_span(n, o + Vector3(-1.2, 0.0, -0.1 + i * 0.18), o + Vector3(1.2, 0.015, 0.08 + i * 0.18),
+			Color("d9b77a") if i % 2 == 0 else Color("c79a5a"))
+	_span(n, o + Vector3(-0.5, 0, 1.45), o + Vector3(0.5, 0.32, 1.85), Color("a06a3a"))
+	_span(n, o + Vector3(-0.22, 0.32, 1.5), o + Vector3(0.22, 0.34, 1.78), Color("3a3f4b"))
+	_span(n, o + Vector3(-0.22, 0.34, 1.76), o + Vector3(0.22, 0.62, 1.78), Color("3a3f4b"))
+	_span(n, o + Vector3(-0.21, 0.35, 1.755), o + Vector3(0.21, 0.61, 1.758), Color("cfe6ff"), 1.6)
+	_lamp(n, o + Vector3(0, 0.6, 1.5), Color("9fc3ff"), 0.9, 3.0)
+	# stand fan
+	_span(n, o + Vector3(-2.85, 0, 0.75), o + Vector3(-2.8, 1.2, 0.8), Color("f2f2ee"))
+	_box(n, o + Vector3(-2.82, 1.3, 0.8), Vector3(0.45, 0.45, 0.12), Color("bfe3f2"))
+	_home_lamp = OmniLight3D.new()
+	_home_lamp.light_color = Color("ffd59a")
+	_home_lamp.omni_range = 7.0
+	_home_lamp.position = o + Vector3(0, 2.5, 0)
+	n.add_child(_home_lamp)
+
+
+func _build_cinema(n: Node3D, o: Vector3) -> void:
+	# Stepped rows of red seats facing a big screen; dark red curtains; the movie on screen.
+	_span(n, o + Vector3(-7, -0.1, -10), o + Vector3(7, 0, 6), Color("1a1418"))
+	for r in 5:
+		var z := r * 1.0
+		var y := r * 0.3
+		_span(n, o + Vector3(-6, 0, z - 0.5), o + Vector3(6, y, z + 0.5), Color("2a2026"))
+		var sx := -4.55
+		while sx < 4.6:
+			_span(n, o + Vector3(sx - 0.25, y + 0.38, z - 0.22), o + Vector3(sx + 0.25, y + 0.46, z + 0.22), Color("8c1f2a"))
+			_span(n, o + Vector3(sx - 0.25, y + 0.46, z + 0.2), o + Vector3(sx + 0.25, y + 1.05, z + 0.28), Color("8c1f2a"))
+			_span(n, o + Vector3(sx - 0.25, y, z - 0.1), o + Vector3(sx + 0.25, y + 0.38, z + 0.1), Color("3a2a30"))
+			sx += 0.7
+	for side in [-1, 1]:
+		_span(n, o + Vector3(6.0 * side - 0.2, 0, -10), o + Vector3(6.0 * side + 0.2, 6, 6), Color("4a1018"))
+	_span(n, o + Vector3(-5.5, 1.0, -9.2), o + Vector3(5.5, 5.4, -9.0), Color("dfe8ff"), 1.4)
+	# the movie: a night city, and the masked hero swinging on a web line
+	for i in 9:
+		var bx := -5.0 + i * 1.2
+		_span(n, o + Vector3(bx, 1.0, -8.98), o + Vector3(bx + 0.9, 1.6 + (i * 37 % 5) * 0.4, -8.97), Color("2a3560"), 0.8)
+	_span(n, o + Vector3(1.0, 3.2, -8.96), o + Vector3(1.03, 5.4, -8.95), Color("f4f4f4"), 1.0)
+	_box(n, o + Vector3(1.0, 3.0, -8.95), Vector3(0.35, 0.5, 0.01), Color("d8352f"), 1.2)
+	_box(n, o + Vector3(1.0, 3.0, -8.94), Vector3(0.2, 0.25, 0.01), Color("2f5fd0"), 1.2)
+	_sign(n, o + Vector3(-2.2, 4.7, -8.9), "THE AMAZING WEB KID", 56, Color("ffe9a0"))
+	# popcorn between the two seats of row two
+	var pc := o + Vector3(0, 0.3 + 0.62, 0.85)
+	_box(n, pc, Vector3(0.2, 0.26, 0.2), Color("f4f1ea"))
+	for i in 3:
+		_box(n, pc + Vector3(-0.07 + i * 0.07, 0, 0.101), Vector3(0.03, 0.26, 0.005), Color("d8352f"))
+	_box(n, pc + Vector3(0, 0.16, 0), Vector3(0.22, 0.08, 0.22), Color("ffe08a"))
+	_screen_light = OmniLight3D.new()
+	_screen_light.omni_range = 14.0
+	_screen_light.position = o + Vector3(0, 3.0, -6.5)
+	n.add_child(_screen_light)
+
+
+func _build_mall(n: Node3D, o: Vector3) -> void:
+	# A bright mall walkway: glossy floor, shop fronts with parody signs, rails over the atrium, ceiling lights.
+	_span(n, o + Vector3(-22, -0.1, -5.5), o + Vector3(26, 0, 3.4), Color("ece6dc"))
+	for x in range(-22, 26, 2):
+		_span(n, o + Vector3(x, 0, -5.5), o + Vector3(x + 0.02, 0.005, 3.4), Color("d9d2c6"))
+	var shops := [["SPUD CORNER", Color("f2b32a")], ["BUBUYOG CHICKEN", Color("d8352f")], ["K-CHICK", Color("2f2f36")],
+		["MOBILE BRAWLERS ARENA", Color("4a3a9a")], ["WEB KID: NOW SHOWING", Color("2f5fd0")], ["BOOKS & BEANS", Color("2f7d4f")],
+		["SARI STYLE", Color("e85d75")]]
+	for i in shops.size():
+		var sx := -18.0 + i * 6.0
+		_span(n, o + Vector3(sx, 0, -6.0), o + Vector3(sx + 5.6, 4.0, -5.5), Color("f6f2ea"))
+		_span(n, o + Vector3(sx + 0.3, 0.1, -5.52), o + Vector3(sx + 5.3, 2.8, -5.48), Color("cfe6f2"), 0.2)
+		_span(n, o + Vector3(sx + 0.2, 3.0, -5.5), o + Vector3(sx + 5.4, 3.7, -5.3), shops[i][1])
+		_sign(n, o + Vector3(sx + 2.8, 3.35, -5.28), shops[i][0], 34, Color("fff8ee"))
+	_span(n, o + Vector3(-22, 4.5, -6), o + Vector3(26, 4.6, 3.4), Color("f6f2ea"))
+	for x in range(-20, 25, 4):
+		_box(n, o + Vector3(x, 4.48, -1.0), Vector3(1.2, 0.04, 0.4), Color("fff8ee"), 2.0)
+	# atrium rail
+	_span(n, o + Vector3(-22, 1.0, 3.2), o + Vector3(26, 1.06, 3.3), Color("b8c2cf"))
+	_span(n, o + Vector3(-22, 0, 3.24), o + Vector3(26, 1.0, 3.26), Color("cfe6f2"), 0.1)
+	for x in [-14.0, -4.0, 6.0, 16.0]:
+		_box(n, o + Vector3(x, 0.3, -4.6), Vector3(0.6, 0.6, 0.6), Color("b06a3a"))
+		_box(n, o + Vector3(x, 0.9, -4.6), Vector3(0.9, 0.8, 0.9), Color("3f7a3a"))
+
+
+func _build_food_court(n: Node3D, o: Vector3) -> void:
+	# A food court: tables and stools, a tray with fries, chicken and drinks, stall counters with menus.
+	_span(n, o + Vector3(-10, -0.1, -8), o + Vector3(10, 0, 6), Color("e6ddd0"))
+	for t in [Vector3(0, 0, 0), Vector3(-3.2, 0, -2.6), Vector3(-1.0, 0, -1.4), Vector3(3.0, 0, -2.2), Vector3(3.2, 0, 1.8)]:
+		_box(n, o + t + Vector3(0, 0.74, 0), Vector3(1.0, 0.05, 0.8), Color("f4f1ea"))
+		_box(n, o + t + Vector3(0, 0.37, 0), Vector3(0.08, 0.74, 0.08), Color("6b6f78"))
+		for zz in [-0.6, 0.6]:
+			_box(n, o + t + Vector3(0, 0.22, zz), Vector3(0.38, 0.44, 0.38), Color("e85d2a"))
+	# the tray on their table
+	_box(n, o + Vector3(0, 0.78, 0), Vector3(0.55, 0.02, 0.38), Color("b5452f"))
+	_box(n, o + Vector3(-0.15, 0.85, 0.05), Vector3(0.1, 0.12, 0.08), Color("d8352f"))
+	for i in 5:
+		_box(n, o + Vector3(-0.19 + i * 0.02, 0.95, 0.05), Vector3(0.012, 0.1, 0.012), Color("f2c94c"))
+	for c in [Vector3(0.08, 0.83, -0.05), Vector3(0.15, 0.83, 0.06), Vector3(0.05, 0.86, 0.08)]:
+		_box(n, o + c, Vector3(0.09, 0.07, 0.07), Color("a9652a"))
+	for d in [Vector3(0.36, 0.86, -0.15), Vector3(-0.36, 0.86, 0.15)]:
+		_box(n, o + d, Vector3(0.07, 0.14, 0.07), Color("f4f1ea"))
+	# stall counters with lit menus
+	var stalls := [["SPUD CORNER", Color("f2b32a")], ["BUBUYOG CHICKEN", Color("d8352f")], ["K-CHICK", Color("2f2f36")],
+		["LOLO'S GRILL", Color("2f7d4f")]]
+	for i in stalls.size():
+		var sx := -7.5 + i * 4.0
+		_span(n, o + Vector3(sx, 0, -7.5), o + Vector3(sx + 3.6, 1.1, -6.8), Color("f6f2ea"))
+		_span(n, o + Vector3(sx, 2.3, -7.6), o + Vector3(sx + 3.6, 3.0, -7.4), stalls[i][1])
+		_sign(n, o + Vector3(sx + 1.8, 2.65, -7.38), stalls[i][0], 30, Color("fff8ee"))
+		_span(n, o + Vector3(sx + 0.3, 1.4, -7.6), o + Vector3(sx + 3.3, 2.2, -7.55), Color("fff0c0"), 0.9)
+	_span(n, o + Vector3(-10, 0, -8.2), o + Vector3(10, 4.0, -7.6), Color("f6f2ea"))
+	for x in range(-8, 9, 4):
+		_box(n, o + Vector3(x, 3.6, -2.0), Vector3(1.2, 0.04, 0.4), Color("fff8ee"), 2.0)
 
 
 ## Ate's blue scooter: body, seat, front shield and handlebar, two small wheels. Faces +Z.

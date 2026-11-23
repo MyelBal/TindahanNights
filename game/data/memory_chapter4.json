@@ -1,0 +1,79 @@
+{
+  "_note": "Memory chapter 4: The Sanctuary. A draft from his story; rewrite any text in your own words, no code changes needed. Brand names are parodies (Mobile Brawlers, The Amazing Web Kid, Spud Corner, Bubuyog Chicken, K-Chick). speaker is him or her; narration has no speaker. Sets: her_home, her_home_movie, cinema, mall, food_court, her_home_evening.",
+  "title": "Memory 4",
+  "subtitle": "The Sanctuary",
+  "unlock_after_night": 4,
+  "reward_money": 600,
+  "beats": [
+    {"set": "her_home", "kind": "narrate", "lines": [
+      "After the storm, her home became our safe place.",
+      "Two little dogs always met me at the door: Queenchie and Queenie."
+    ]},
+    {"set": "her_home", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "Queenchie! Queenie! Look who's here!"},
+      {"speaker": "him", "text": "Hi, girls! Okay, okay, I missed you too."}
+    ]},
+    {"set": "her_home", "kind": "narrate", "lines": [
+      "We played Mobile Brawlers on the floor, side by side, for hours."
+    ]},
+    {"set": "her_home", "kind": "tap", "taps": 36,
+      "prompt": "Ranked match! Both tap F as fast as you can.",
+      "lines": [
+        {"speaker": "her", "text": "Push mid! Push mid!"},
+        {"speaker": "him", "text": "I'm coming, I'm coming!"},
+        {"speaker": "her", "text": "VICTORY! Best duo!"}
+      ]},
+    {"set": "her_home", "kind": "dialogue", "lines": [
+      {"speaker": "him", "text": "Again?"},
+      {"speaker": "her", "text": "Obviously."}
+    ]},
+    {"set": "her_home_movie", "kind": "narrate", "lines": [
+      "At night we watched movies on her laptop.",
+      "The dogs always fell asleep on our laps before the end."
+    ]},
+    {"set": "her_home_movie", "kind": "together", "sec": 3.0,
+      "prompt": "Lean on each other. Both hold F.",
+      "lines": ["Her Ate walked by and pretended not to see us."]},
+    {"set": "cinema", "kind": "narrate", "lines": [
+      "Then came the dates.",
+      "The cinema: The Amazing Web Kid, one big popcorn for two."
+    ]},
+    {"set": "cinema", "kind": "look", "role": "her", "sec": 2.0,
+      "prompt": "Steal a glance at him. Hold Q or E.",
+      "lines": [{"speaker": "her", "text": "...He's watching me instead of the movie."}]},
+    {"set": "mall", "kind": "walk_together", "sec": 9.0,
+      "prompt": "Walk around the mall together. Both hold W.",
+      "lines": [
+        {"speaker": "him", "text": "Fries first, or chicken first?"},
+        {"speaker": "her", "text": "Both. Obviously."},
+        {"speaker": "him", "text": "That's my girl."}
+      ]},
+    {"set": "food_court", "kind": "choice", "role": "her",
+      "prompt": "What's for dinner? A and D to choose, F to pick.",
+      "options": [
+        {"label": "Fries", "lines": [
+          {"speaker": "her", "text": "Spud Corner, sour cream, the biggest size."},
+          {"speaker": "him", "text": "You always finish mine too."}
+        ]},
+        {"label": "Fried chicken", "lines": [
+          {"speaker": "her", "text": "Bubuyog Chicken with extra gravy. Rice on the side."},
+          {"speaker": "him", "text": "Two cups of rice. I know you."}
+        ]},
+        {"label": "Korean chicken", "lines": [
+          {"speaker": "her", "text": "K-Chick! Half soy garlic, half spicy."},
+          {"speaker": "him", "text": "And you'll steal the spicy ones from my side."}
+        ]}
+      ]},
+    {"set": "food_court", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "Do you think we'll still be like this years from now?"},
+      {"speaker": "him", "text": "Like this? No."},
+      {"speaker": "him", "text": "Even better."}
+    ]},
+    {"set": "her_home_evening", "kind": "narrate", "lines": [
+      "And every time, we came back to her place. To the dogs, to the noise, to us."
+    ]},
+    {"set": "her_home_evening", "kind": "narrate", "sec": 5.0, "lines": [
+      "When I'm with you, it feels like home."
+    ]}
+  ]
+}
