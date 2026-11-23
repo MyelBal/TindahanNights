@@ -111,3 +111,65 @@ static func pixelate(img: Image, width := 96) -> Image:
 	var h := maxi(1, int(round(float(img.get_height()) * width / maxf(1.0, img.get_width()))))
 	out.resize(width, h, Image.INTERPOLATE_BILINEAR)
 	return out
+
+
+# ------------------------------------------------------------------ opening and sharing
+
+## The capsule opens by itself at dawn from this day on (once), or when the host opens it from the editor.
+const UNLOCK_DAY := 5
+const CHUNK := 60000
+const REMOTE_DIR := "user://capsule_remote"
+
+
+## True once the host has put something in the capsule (a letter or a photo).
+static func has_content(data: Dictionary) -> bool:
+	return str(data.get("letter", "")).strip_edges() != "" or not (data.get("photos", []) as Array).is_empty()
+
+
+static func should_open(s: Dictionary) -> bool:
+	return int(s.get("day", 0)) >= UNLOCK_DAY and not bool(s.get("capsule_opened", false))
+
+
+## Everything in a capsule folder (capsule.json and its media) as one compressed blob, for sending to the
+## partner's machine. Returns {"blob": PackedByteArray, "raw": int}.
+static func pack(folder := "") -> Dictionary:
+	var f := folder if folder != "" else dir
+	var data := load_data(f)
+	var files := {}
+	for name in data.photos + data.videos:
+		var path := f + "/" + str(name)
+		if FileAccess.file_exists(path):
+			files[str(name)] = FileAccess.get_file_as_bytes(path)
+	var raw := var_to_bytes({"json": JSON.stringify(data), "files": files})
+	return {"blob": raw.compress(FileAccess.COMPRESSION_ZSTD), "raw": raw.size()}
+
+
+## Write a packed capsule into `folder` (the partner's copy). Returns false if the blob is damaged.
+static func unpack(blob: PackedByteArray, raw_size: int, folder: String) -> bool:
+	var raw := blob.decompress(raw_size, FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != raw_size:
+		return false
+	var v = bytes_to_var(raw)
+	if not (v is Dictionary) or not v.has("json"):
+		return false
+	DirAccess.make_dir_recursive_absolute(folder)
+	var jf := FileAccess.open(folder + "/capsule.json", FileAccess.WRITE)
+	if jf == null:
+		return false
+	jf.store_string(str(v.json))
+	jf.close()
+	for name in v.files:
+		var ff := FileAccess.open(folder + "/" + str(name).get_file(), FileAccess.WRITE)
+		if ff:
+			ff.store_buffer(v.files[name])
+	return true
+
+
+## Split a blob into network-sized pieces.
+static func chunks(blob: PackedByteArray, size := CHUNK) -> Array:
+	var out := []
+	var i := 0
+	while i < blob.size():
+		out.append(blob.slice(i, mini(i + size, blob.size())))
+		i += size
+	return out

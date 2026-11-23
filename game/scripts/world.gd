@@ -741,6 +741,13 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_set_memory(false)
 	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
 		set_build_mode(false)
+	# The memory capsule: the host opens it at the first dawn from day 5 (if it was set up); everyone sees it.
+	if name == "dawn" and multiplayer.is_server() and CapsuleRules.should_open(GameState.s) \
+			and CapsuleRules.has_content(CapsuleRules.load_data()):
+		GameState.s.capsule_opened = true
+		get_tree().create_timer(2.5).timeout.connect(func() -> void: GameState.host_event("capsule_open", {}))
+	if name == "capsule_open":
+		get_tree().root.get_node("Game").open_capsule_view()
 	if name == "aswang_reveal":
 		_store.reveal_fx()
 		shake_at(_store.global_position + StoreInterior.QUEUE_POS[0], 0.9, 30.0)
@@ -1362,6 +1369,8 @@ func _after_terrain(cb: Callable) -> void:
 
 
 func _run_test_flags() -> void:
+	if _args.has("capsule-sample"):  # test flag (any mode): use the sample capsule, never the real one
+		CapsuleRules.dir = "user://capsule_sample"
 	if _args.has("tp-at"):
 		get_tree().create_timer(float(_args["tp-at"])).timeout.connect(func() -> void:
 			if is_instance_valid(_me):
@@ -1428,8 +1437,6 @@ func _run_test_flags() -> void:
 			GameState.s.force_aswang = true
 		if _args.has("fake-ewallet"):
 			GameState.s.force_fake = true
-		if _args.has("capsule-sample"):  # test flag: use the sample capsule, never the real one
-			CapsuleRules.dir = "user://capsule_sample"
 		if _args.has("capsule-edit"):
 			get_tree().root.get_node("Game").open_capsule_editor()
 		if _args.has("capsule-view"):

@@ -49,3 +49,37 @@ func test_pixelate_keeps_aspect() -> void:
 	var px := CapsuleRules.pixelate(img, 80)
 	assert_eq(px.get_width(), 80)
 	assert_eq(px.get_height(), 60)
+
+
+func test_opens_once_from_day_five() -> void:
+	assert_true(not CapsuleRules.should_open({"day": 4}))
+	assert_true(CapsuleRules.should_open({"day": 5}))
+	assert_true(not CapsuleRules.should_open({"day": 9, "capsule_opened": true}))
+
+
+func test_pack_chunk_unpack_round_trip() -> void:
+	var src := "user://test_capsule_src"
+	var dst := "user://test_capsule_dst"
+	var d := CapsuleRules.blank()
+	d.letter = "Para sa'yo"
+	var img := Image.create(32, 24, false, Image.FORMAT_RGB8)
+	img.fill(Color("ff7aa8"))
+	DirAccess.make_dir_recursive_absolute(src)
+	img.save_png(src + "/photo_001.png")
+	CapsuleRules.add_media(d, "photo_001.png")
+	CapsuleRules.save(d, src)
+	var p := CapsuleRules.pack(src)
+	var parts := CapsuleRules.chunks(p.blob, 100)
+	var joined := PackedByteArray()
+	for c in parts:
+		joined.append_array(c)
+	assert_eq(joined, p.blob, "chunks join back")
+	assert_true(CapsuleRules.unpack(joined, int(p.raw), dst))
+	var back := CapsuleRules.load_data(dst)
+	assert_eq(back.letter, "Para sa'yo")
+	assert_true(FileAccess.file_exists(dst + "/photo_001.png"), "photo arrived")
+	assert_true(not CapsuleRules.unpack(PackedByteArray([1, 2, 3]), 50, dst), "damaged blob refused")
+	for f in [src + "/photo_001.png", src + "/capsule.json", dst + "/photo_001.png", dst + "/capsule.json"]:
+		DirAccess.remove_absolute(f)
+	DirAccess.remove_absolute(src)
+	DirAccess.remove_absolute(dst)

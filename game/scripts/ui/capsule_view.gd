@@ -149,6 +149,71 @@ func _draw() -> void:
 		draw_circle(Vector2(x - s * 0.5, y), s * 0.55, c)
 		draw_circle(Vector2(x + s * 0.5, y), s * 0.55, c)
 		draw_colored_polygon(PackedVector2Array([Vector2(x - s * 1.05, y + s * 0.15), Vector2(x + s * 1.05, y + s * 0.15), Vector2(x, y + s * 1.25)]), c)
+	# Queenchie and Queenie play along the bottom: run, stop, sit and pant, run back.
+	_pup(_t, h - 46.0, Color("d9a35b"), Color("a8642e"), Color("f6ead2"), true)
+	_pup(_t + 3.7, h - 40.0, Color("1d1a1e"), Color("4a3a30"), Color("9a9aa2"), false)
+
+
+## A fluffy shih tzu drawn in code. Its x follows a run-and-rest cycle along the bottom-left of the screen.
+func _pup(t: float, ground: float, coat: Color, ears: Color, muzzle: Color, heart: bool) -> void:
+	var span := minf(size.x * 0.52, 900.0)
+	var cycle := fmod(t, 10.0)
+	var u := 0.0
+	var running := true
+	if cycle < 4.0:
+		u = cycle / 4.0
+	elif cycle < 5.5:
+		u = 1.0
+		running = false
+	elif cycle < 9.0:
+		u = 1.0 - (cycle - 5.5) / 3.5
+	else:
+		running = false
+	var dir := 1.0 if cycle < 5.5 else -1.0
+	var x := 300.0 + u * span  # clear of the Close button
+	var bounce := absf(sin(t * 14.0)) * 7.0 if running else 0.0
+	var c := Vector2(x, ground - 30.0 - bounce)
+	var zoom := 1.7  # drawn bigger, scaled about the paws
+	draw_set_transform(Vector2(x, ground) * (1.0 - zoom), 0.0, Vector2(zoom, zoom))
+	# Legs (paddle while running).
+	for k in 4:
+		var lx := c.x + (-16.0 + k * 11.0) * dir
+		var sw := sin(t * 14.0 + k * 1.6) * 6.0 if running else 0.0
+		draw_rect(Rect2(lx - 4.0 + sw, c.y + 10.0, 8.0, 18.0 + bounce * 0.3), coat.darkened(0.1))
+	# Fluffy body and tail.
+	for k in 7:
+		draw_circle(c + Vector2((-20.0 + k * 6.0) * dir, sin(k * 1.9) * 3.0), 15.0, coat)
+	draw_circle(c + Vector2(-30.0 * dir, -12.0 + sin(t * 9.0) * 3.0), 10.0, coat.lightened(0.08))
+	# Head: a fur ball with a fringe, hanging ears, cream muzzle, nose, eyes, tongue.
+	var hc := c + Vector2(26.0 * dir, -18.0)
+	for k in 10:
+		var a := TAU * k / 10.0
+		draw_circle(hc + Vector2(cos(a), sin(a)) * 13.0, 9.0, coat)
+	draw_circle(hc, 17.0, coat)
+	for side in [-1.0, 1.0]:
+		draw_circle(hc + Vector2(side * 15.0, 8.0), 9.0, ears)
+	draw_circle(hc + Vector2(6.0 * dir, 6.0), 10.0, muzzle)
+	draw_circle(hc + Vector2(9.0 * dir, 2.0), 3.6, Color("120d0c"))
+	for side in [-1.0, 1.0]:
+		draw_circle(hc + Vector2(dir * 2.0 + side * 7.0, -4.0), 3.0, Color("120d0c"))
+		draw_circle(hc + Vector2(dir * 2.0 + side * 7.0 + 1.0, -5.0), 1.0, Color.WHITE)
+	if not running or fmod(t, 1.2) < 0.6:
+		draw_circle(hc + Vector2(8.0 * dir, 13.0 + absf(sin(t * 10.0)) * 2.0), 4.0, Color("ff8fa8"))  # tongue out, panting
+	if heart:
+		var hp := hc + Vector2(-6.0 * dir, -20.0)
+		draw_circle(hp + Vector2(-4, 0), 5.0, Color("e8433d"))
+		draw_circle(hp + Vector2(4, 0), 5.0, Color("e8433d"))
+		draw_colored_polygon(PackedVector2Array([hp + Vector2(-9, 1), hp + Vector2(9, 1), hp + Vector2(0, 11)]), Color("e8433d"))
+		draw_rect(Rect2(c + Vector2(-8.0, -4.0), Vector2(18.0, 10.0)), Color("c7362f"))  # red harness
+	# Sitting: a little heart pops up.
+	if not running:
+		var rise := fmod(t * 0.9, 1.0)
+		var hp2 := hc + Vector2(0, -36.0 - rise * 26.0)
+		var col := Color(ROSE, 1.0 - rise)
+		draw_circle(hp2 + Vector2(-3, 0), 4.0, col)
+		draw_circle(hp2 + Vector2(3, 0), 4.0, col)
+		draw_colored_polygon(PackedVector2Array([hp2 + Vector2(-7, 1), hp2 + Vector2(7, 1), hp2 + Vector2(0, 9)]), col)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _unhandled_input(event: InputEvent) -> void:

@@ -258,6 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Chapter 5 capsule, part 2: CapsuleRules.pack/unpack/chunks (zstd, 60 KB pieces, tested) and should_open/has_content; GameState sends the host's capsule to a joining partner (verified with a headless host+join pair: 6 photos and the letter arrive in user://capsule_remote, the partner views from there); the capsule opens for both players by itself 2.5 s after the first dawn from day 5 (if the host filled it), or right away from the editor's "Open it now (both)"; Queenchie and Queenie (code-drawn, fluffy, heart headband and harness / grey muzzle) run, sit, pant and pop hearts along the bottom of the capsule. 194 tests.
 - 2026-11-23: Start screen: TitleBackdrop (ui/title_backdrop.gd), a painted animated night scene drawn in code (dusk sky, twinkling stars, moon with halo, three drifting layers of voxel hills, the glowing sari-sari store with string lights and a lit window, him and her with the light and the dark dog, fireflies, red eyes blinking in the hills) with a loading bar fed by the terrain build; 3D rendering is off while the title shows (disable_3d) to save GPU and heat. Capsule editor checked in game with sample data. Exported.
 - 2026-11-23: CapsuleView checked in game with sample data (title, pixel polaroid wall, letter typing on paper, drifting hearts). Capsule folder switchable (CapsuleRules.dir; --capsule-sample uses user://capsule_sample, the real capsule is never touched by tests). Terrain cache files compressed (CACHE_VERSION 2) and old cache folders pruned.
 - 2026-11-23: Dark blobs FIXED (HQ used MSAA 4x with SSAO/SSIL: black jagged streaks on roof and pad edges; now FXAA). Terrain cache verified (hitches 48 -> 2 on the next launch). Memory capsule: CapsuleRules + tests (192 total), CapsuleEditor on Ctrl+Shift+L, CapsuleView. Not exported this iteration (launch budget used).
@@ -357,6 +358,8 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- Online logic can be tested with a HEADLESS host+join pair (`--headless` on both): no windows, no GPU, much lighter than the windowed regression; use it for network features that need no screenshots.
+- GDScript: a local `var k` and a later `for k in ...` in the same function is a parse error that breaks every script depending on it (here the Game autoload). Parse-check new UI scripts before launching.
 - Godot 4 Forward+: MSAA together with SSAO/SSIL gives black jagged artifacts on silhouette edges. Use FXAA (screen_space_aa) instead of MSAA.
 - Shot timers (--shot-at) start about 8 s after the engine clock that EVENT t= uses, and each burst save stalls the game 0.25-0.5 s (animations stretch across frames). Read the `t=` on SHOT lines to match frames to events.
 - Don't draw closing shapes as polygons that can cross the screen edge or meet (triangulation errors): draw strips of rects instead.

@@ -22,6 +22,7 @@ func _ready() -> void:
 	var f := FileAccess.open("res://data/memory_chapter1.json", FileAccess.READ)
 	if f:
 		mem_data = JSON.parse_string(f.get_as_text())
+	Net.peer_joined.connect(_send_capsule)
 	Net.peer_joined.connect(func(id: int) -> void:
 		if multiplayer.is_server():
 			_snapshot.rpc_id(id, s))
@@ -98,6 +99,55 @@ func _process(delta: float) -> void:
 		_since_sync = 0.0
 		_dirty = false
 		_snapshot.rpc(s)
+
+
+# ------------------------------------------------------------------ memory capsule sharing
+
+var _cap_raw := 0
+var _cap_parts: Array = []
+var _cap_got := 0
+
+
+## Host: send the memory capsule (letter, photos, videos) to a partner who just joined, in pieces.
+func _send_capsule(id: int) -> void:
+	if not multiplayer.is_server():
+		return
+	var p := CapsuleRules.pack()
+	var parts := CapsuleRules.chunks(p.blob)
+	print("BREAD capsule send %d bytes in %d parts to %d" % [p.blob.size(), parts.size(), id])
+	_capsule_begin.rpc_id(id, int(p.raw), parts.size())
+	for i in parts.size():
+		_capsule_chunk.rpc_id(id, i, parts[i])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _capsule_begin(raw: int, count: int) -> void:
+	_cap_raw = raw
+	_cap_parts = []
+	_cap_parts.resize(count)
+	_cap_got = 0
+	if count == 0:
+		_capsule_done()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _capsule_chunk(i: int, data: PackedByteArray) -> void:
+	if i < 0 or i >= _cap_parts.size() or _cap_parts[i] != null:
+		return
+	_cap_parts[i] = data
+	_cap_got += 1
+	if _cap_got == _cap_parts.size():
+		_capsule_done()
+
+
+func _capsule_done() -> void:
+	var blob := PackedByteArray()
+	for part in _cap_parts:
+		blob.append_array(part)
+	if CapsuleRules.unpack(blob, _cap_raw, CapsuleRules.REMOTE_DIR):
+		CapsuleRules.dir = CapsuleRules.REMOTE_DIR  # the partner views the host's capsule
+		print("BREAD capsule received")
+	_cap_parts = []
 
 
 ## Any peer: ask the host to do something. Actions: take, return, handover, cash, ewallet, utang,

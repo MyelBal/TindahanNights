@@ -64,6 +64,17 @@ func _ready() -> void:
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(hint)
+	# In a running game the host can open it for both players right now.
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs and gs.is_host() and str(gs.s.get("phase", "menu")) != "menu":
+		var now := UiKit.button("Open it now (both)", ROSE, "lg")
+		now.pressed.connect(func() -> void:
+			_save()
+			gs.s.capsule_opened = true
+			gs.host_event("capsule_open", {})
+			closed.emit()
+			queue_free())
+		foot.add_child(now)
 	var prev := UiKit.button("Preview", Color("8fd3c7"), "lg")
 	prev.pressed.connect(_preview)
 	foot.add_child(prev)
