@@ -698,12 +698,12 @@ func _make_staff(who: String) -> Node3D:
 		var box := MeshInstance3D.new()
 		box.name = "Box"
 		var cb := BoxMesh.new()
-		cb.size = Vector3(0.42, 0.3, 0.32)
+		cb.size = Vector3(0.34, 0.24, 0.26)
 		var cm := StandardMaterial3D.new()
 		cm.albedo_color = Color("c49a62")
 		cb.material = cm
 		box.mesh = cb
-		box.position = Vector3(0, 1.0, 0.35)
+		box.position = Vector3(0, 0.72, 0.36)  # chest height, in front of him
 		box.visible = false
 		root.add_child(box)
 	add_child(root)
