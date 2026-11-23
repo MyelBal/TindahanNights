@@ -778,7 +778,7 @@ func _refresh() -> void:
 			add_child(p)
 			_pets[pid] = p
 			if OS.get_cmdline_user_args().has("--pets-pose"):  # test flag: park the dogs in front of the camera
-				var spot := {"queenchie": Vector3(0.55, 0, -6.6), "dog": Vector3(1.25, 0, -6.9)}
+				var spot := {"queenchie": Vector3(0.35, 0, -7.2), "dog": Vector3(1.25, 0, -7.4)}
 				if spot.has(pid):
 					p.position = spot[pid]
 					p.rotation.y = 0.35 if pid == "queenchie" else -0.35  # facing the camera

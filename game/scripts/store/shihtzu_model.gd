@@ -25,12 +25,12 @@ static func build(which: String) -> Array:
 	var t := VoxelMesher.new()
 	var dark := which == "queenie"
 	# Body: a fluffy ellipsoid, the coat hanging lower at the sides (a skirt over short legs).
-	_blob(m, Vector3(0, 9, -2), Vector3(6.5, 5.5, 9.0), c, 11, 0.5)
+	_blob(m, Vector3(0, 9, -2), Vector3(7.0, 5.5, 8.5), c, 11, 0.5, 3.2)
 	for side in [-1.0, 1.0]:
 		_blob(m, Vector3(side * 5.0, 5.5, -2), Vector3(2.5, 4.5 if not dark else 5.5, 8.0), c, 23, 0.8)
 	# Four stubby paws peeking out under the coat.
-	for p in [Vector3(-3.5, 1.5, 4), Vector3(3.5, 1.5, 4), Vector3(-3.5, 1.5, -7), Vector3(3.5, 1.5, -7)]:
-		_blob(m, p, Vector3(2.0, 2.0, 2.2), {"fur": c.fur2, "fur2": c.fur2, "deep": c.fur}, 31, 0.0)
+	for p in [Vector3(-4, 2, 4), Vector3(4, 2, 4), Vector3(-4, 2, -7), Vector3(4, 2, -7)]:
+		_blob(m, p, Vector3(2.4, 2.6, 2.4), {"fur": c.fur2, "fur2": c.fur2, "deep": c.fur}, 31, 0.0, 3.5)  # stocky paws
 	# Harness around the chest with a little ring on top.
 	if true:  # both wear a harness
 		for x in range(-7, 8):
@@ -42,7 +42,7 @@ static func build(which: String) -> Array:
 		m.add(Vector3i(0, 15, 3), Color("d9d6cf"))
 	# Head: a big round fur ball in front, slightly raised.
 	var hc := Vector3(0, 16, 8)
-	_blob(m, hc, Vector3(8.0, 7.5, 7.0), c, 41, 0.8)
+	_blob(m, hc, Vector3(8.0, 7.0, 6.5), c, 41, 0.8, 2.8)  # a squarish fluffy head
 	# Top-knot (a darker tuft on the crown).
 	_blob(m, hc + Vector3(0, 7.0, -1.0), Vector3(2.5, 2.5, 2.5), {"fur": c.deep, "fur2": c.ears, "deep": c.deep}, 43, 0.6)
 	# Long hanging ears.
@@ -50,7 +50,7 @@ static func build(which: String) -> Array:
 		_blob(m, hc + Vector3(side * 7.5, -3.5, -1.0), Vector3(2.5, 6.0, 3.0), {"fur": c.ears, "fur2": c.deep, "deep": c.ears}, 47, 0.7)
 	# Muzzle with a beard and whiskers fanning sideways.
 	var mz := hc + Vector3(0, -2.5, 6.0)
-	_blob(m, mz, Vector3(4.5, 3.5, 2.5), {"fur": c.muzzle, "fur2": c.muzzle.lightened(0.1), "deep": c.muzzle.darkened(0.12)}, 53, 0.5)
+	_blob(m, mz, Vector3(4.5, 3.2, 2.5), {"fur": c.muzzle, "fur2": c.muzzle.lightened(0.1), "deep": c.muzzle.darkened(0.12)}, 53, 0.5, 2.6)
 	for side in [-1, 1]:
 		for k in 4:
 			m.add(Vector3i(side * (5 + k), int(mz.y) - (k % 2), int(mz.z) - 1), c.muzzle.lightened(0.15))
@@ -85,14 +85,15 @@ static func build(which: String) -> Array:
 
 ## A rounded volume of fur: an ellipsoid with a ragged edge (`fluff` voxels of jitter) and colors mixed from
 ## the coat (lighter on top, deeper underneath) so it reads soft.
-static func _blob(m: VoxelMesher, center: Vector3, radii: Vector3, c: Dictionary, seed_value: int, fluff: float) -> void:
+static func _blob(m: VoxelMesher, center: Vector3, radii: Vector3, c: Dictionary, seed_value: int, fluff: float, boxy := 3.0) -> void:
 	var r := Vector3i(int(ceil(radii.x + fluff)), int(ceil(radii.y + fluff)), int(ceil(radii.z + fluff)))
 	for x in range(-r.x, r.x + 1):
 		for y in range(-r.y, r.y + 1):
 			for z in range(-r.z, r.z + 1):
 				var h := absi(hash(Vector3i(x + seed_value * 7, y, z)))
 				var jitter := (float(h % 100) / 100.0) * fluff
-				var d := Vector3(x / (radii.x + jitter), y / (radii.y + jitter), z / (radii.z + jitter)).length()
+				# A rounded box (superellipsoid, exponent `boxy`): chunky, not a ball; 2 would be a sphere.
+				var d := pow(pow(absf(x / (radii.x + jitter)), boxy) + pow(absf(y / (radii.y + jitter)), boxy) 					+ pow(absf(z / (radii.z + jitter)), boxy), 1.0 / boxy)
 				if d > 1.0:
 					continue
 				var top := clampf((float(y) / maxf(1.0, radii.y)) * 0.5 + 0.5, 0.0, 1.0)
