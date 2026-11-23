@@ -8,10 +8,10 @@ const MAX_BOND := 5
 const PETS_PER_DAY := 3
 const PETS := {
 	# Her real shih tzus: Queenchie (the light one) and Queenie (the dark one).
-	"queenchie": {"name": "Queenchie", "kind": "Shih tzu", "unlock_day": 2, "perk": "Sweet greeter: customers wait longer (+5% patience per bond level)"},
+	"queenchie": {"name": "Queenchie", "kind": "Shih tzu", "unlock_day": 2, "perk": "Sweet greeter: customers wait longer (+5% patience per bond level). At night: dashes at creatures and slows them"},
 	"dog": {"name": "Queenie", "kind": "Shih tzu", "unlock_day": 2, "perk": "Night guard: barks to freeze creatures and slows them at the store walls"},
-	"cat": {"name": "Muning", "kind": "Cat", "unlock_day": 3, "perk": "Lucky tips: +₱1 on every tip per bond level"},
-	"chick": {"name": "Sisiw", "kind": "Chick", "unlock_day": 4, "perk": "Lucky charm: +5% kill bounty per bond level"},
+	"cat": {"name": "Muning", "kind": "Cat", "unlock_day": 3, "perk": "Lucky tips: +₱1 on every tip per bond level. At night: pounces on creatures"},
+	"chick": {"name": "Sisiw", "kind": "Chick", "unlock_day": 4, "perk": "Lucky charm: +5% kill bounty per bond level. At night: chirps to heal players nearby"},
 }
 
 
@@ -57,6 +57,48 @@ static func tip_bonus(s: Dictionary) -> int:
 
 static func bounty_mult(s: Dictionary) -> float:
 	return 1.0 + 0.05 * bond(s, "chick")
+
+
+## Night roles: every pet that follows its owner at night has a job in the fight.
+## - Queenchie "distract": dashes at the nearest creature and slows everything around it.
+## - Queenie "bark": barks to freeze creatures close to her.
+## - Muning (cat) "pounce": leaps at the nearest creature and scratches it.
+## - Sisiw (chick) "cheer": chirps to heal the players near it.
+const FIGHT := {
+	"queenchie": {"role": "distract", "label": "Distract", "range": 8.0, "cooldown": 5.0},
+	"dog": {"role": "bark", "label": "Bark", "range": 4.0, "cooldown": 6.0},
+	"cat": {"role": "pounce", "label": "Pounce", "range": 5.0, "cooldown": 7.0},
+	"chick": {"role": "cheer", "label": "Cheer", "range": 6.0, "cooldown": 10.0},
+}
+
+
+## How strong a pet's night move is at its bond: slow fraction (distract), freeze seconds (bark),
+## damage (pounce) or HP healed (cheer).
+static func fight_power(s: Dictionary, pid: String) -> float:
+	var b := bond(s, pid)
+	match str(FIGHT.get(pid, {}).get("role", "")):
+		"distract":
+			return 0.35 + 0.05 * b
+		"bark":
+			return 0.6 + 0.1 * b
+		"pounce":
+			return 12.0 + 4.0 * b
+		"cheer":
+			return 6.0 + 2.0 * b
+	return 0.0
+
+
+## The index of the closest point within `reach` of `from` (ground distance), or -1.
+static func nearest_within(from: Vector3, points: Array, reach: float) -> int:
+	var best := -1
+	var bd := reach
+	for i in points.size():
+		var p: Vector3 = points[i]
+		var d := Vector2(p.x - from.x, p.z - from.z).length()
+		if d <= bd:
+			bd = d
+			best = i
+	return best
 
 
 ## Slow fraction the dog applies to creatures attacking the store (0 when no dog).

@@ -13,6 +13,7 @@ extends Node3D
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
 ##   --quit-at=SEC                   quit after SEC seconds
+##   --night-now                     (solo) skip the day, start the night
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
@@ -1465,6 +1466,10 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
+		if _args.has("night-now"):  # test flag: skip the day and start the night right away
+			get_tree().create_timer(2.0).timeout.connect(func() -> void:
+				GameState.s.phase = "summary"
+				GameState._advance_phase())
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
 		if _args.has("map-rotate"):

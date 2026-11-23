@@ -173,6 +173,8 @@ func _build_sfx() -> void:
 	_streams.scream = _wav(_mix([_tone(1200, 380, 0.9, "saw", 0.32, 0.01, 0.5), _tone(900, 250, 0.85, "square", 0.12, 0.01, 0.5),
 		_tone(0, 0, 0.9, "noise", 0.3, 0.005, 0.6)]))
 	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
+	_streams.meow = _wav(_mix([_tone(720, 520, 0.28, "tri", 0.3, 0.02, 0.2), _tone(1080, 760, 0.28, "sine", 0.1, 0.02, 0.2)]))
+	_streams.chirp = _wav(_seq([[2400, 0.05], [2900, 0.05], [2600, 0.07]], "sine", 0.22))
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
 
 

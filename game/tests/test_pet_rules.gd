@@ -56,3 +56,21 @@ func test_shih_tzu_models_build_for_both_dogs() -> void:
 				verts += (ch as MeshInstance3D).mesh.get_faces().size()
 		assert_true(verts > 3000, which + " is a detailed model (%d)" % verts)
 		body.free()
+
+
+
+func test_every_pet_has_a_night_role_that_grows_with_bond() -> void:
+	var s := {"day": 5}
+	PetRules.new_day(s)
+	for pid in PetRules.ORDER:
+		assert_true(PetRules.FIGHT.has(pid), pid + " has a night role")
+		var weak := PetRules.fight_power(s, pid)
+		s.pets[pid].bond = 4
+		assert_true(PetRules.fight_power(s, pid) > weak, pid + "'s move grows with bond")
+		assert_true(weak > 0.0)
+
+
+func test_pets_pick_the_nearest_creature_in_reach() -> void:
+	var pts := [Vector3(6, 0, 0), Vector3(2, 5, 1), Vector3(-1, 0, 0.5)]
+	assert_eq(PetRules.nearest_within(Vector3.ZERO, pts, 5.0), 2, "closest on the ground, height ignored")
+	assert_eq(PetRules.nearest_within(Vector3.ZERO, [Vector3(9, 0, 0)], 5.0), -1, "nothing in reach")

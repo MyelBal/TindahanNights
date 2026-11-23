@@ -18,6 +18,8 @@ var _t := 0.0
 var _body: Node3D
 var _tail: Node3D
 var _hearts := 0.0
+var _dash_t := 0.0          # night move: running at a creature (distract, pounce)
+var _dash_to := Vector3.ZERO
 var _heart: Label3D
 
 
@@ -73,12 +75,15 @@ func _process(delta: float) -> void:
 	if mode == "follow" and is_instance_valid(follow_target):
 		var side: Vector3 = {"cat": Vector3(-0.9, 0, -0.6), "dog": Vector3(0.9, 0, -0.6), "queenchie": Vector3(1.4, 0, 0.2), "chick": Vector3(0, 0, -1.2)}.get(pid, Vector3.ZERO)
 		var goal: Vector3 = follow_target.global_position + side
+		if _dash_t > 0.0:
+			_dash_t -= delta
+			goal = _dash_to
 		var d: Vector3 = goal - global_position
 		d.y = 0
 		if d.length() > 6.0:
 			global_position = goal
 		elif d.length() > 0.3:
-			global_position += d.normalized() * minf(d.length(), 5.5 * delta)
+			global_position += d.normalized() * minf(d.length(), (9.0 if _dash_t > 0.0 else 5.5) * delta)
 			rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * delta))
 			_body.position.y = absf(sin(_t * 14.0)) * 0.05
 		_night_ability(delta)
@@ -97,26 +102,86 @@ func _process(delta: float) -> void:
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
 
 
-## Host only: Bantay barks and briefly stuns creatures close to him.
+## Host only: the pet's night move (PetRules.FIGHT) when a creature is in reach and its cooldown is over.
 func _night_ability(delta: float) -> void:
-	if pid != "dog" or not multiplayer.is_server():
+	if not multiplayer.is_server() or not PetRules.FIGHT.has(pid):
 		return
 	_bark_cd -= delta
 	if _bark_cd > 0.0:
 		return
+	var f: Dictionary = PetRules.FIGHT[pid]
+	var power := PetRules.fight_power(GameState.s, pid)
+	var reach := float(f.range)
+	if f.role == "cheer":
+		# Heal the players close by (only when someone is hurt).
+		var healed := false
+		var players := get_tree().current_scene.get_node_or_null("Players")
+		for p in (players.get_children() if players else []):
+			if p.global_position.distance_to(global_position) < reach and int(p.get("hp")) < 100 and not bool(p.get("downed")):
+				p.heal_by.rpc(int(power))
+				healed = true
+		if healed:
+			_bark_cd = float(f.cooldown)
+			act.rpc("cheer", global_position)
+		return
 	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
 	if enemies == null:
 		return
-	var hit := false
+	var list: Array = []
+	var pts: Array = []
 	for e in enemies.get_children():
-		if e.visible and e.global_position.distance_to(global_position) < 4.0:
-			e.apply_status("freeze", 0.0, 0.6 + 0.1 * PetRules.bond(GameState.s, "dog"))
-			hit = true
-	if hit:
-		_bark_cd = 6.0
-		bark.rpc()
+		if e.visible and not e.health.is_dead():
+			list.append(e)
+			pts.append(e.global_position)
+	var i := PetRules.nearest_within(global_position, pts, reach)
+	if i < 0:
+		return
+	var target: Node3D = list[i]
+	_bark_cd = float(f.cooldown)
+	match str(f.role):
+		"bark":
+			for e in list:
+				if e.global_position.distance_to(global_position) < reach:
+					e.apply_status("freeze", 0.0, power)
+		"distract":
+			_dash_to = target.global_position
+			_dash_t = 1.2
+			for e in list:
+				if e.global_position.distance_to(target.global_position) < 2.5:
+					e.apply_status("slow", power, 2.5)
+		"pounce":
+			_dash_to = target.global_position
+			_dash_t = 0.6
+			var owner_id := int(str(follow_target.name)) if is_instance_valid(follow_target) and str(follow_target.name).is_valid_int() else 1
+			target.apply_hit(int(power), owner_id, target.global_position + Vector3(0, 1, 0))
+	act.rpc(str(f.role), target.global_position)
 
 
+## Everyone: the pet's night move as seen and heard (sound, a hop, a little label over the creature).
+@rpc("authority", "call_local", "unreliable")
+func act(role: String, at: Vector3) -> void:
+	if OS.get_cmdline_user_args().has("--log"):
+		print("PETACT ", pid, " ", role, " t=%.1f" % (Time.get_ticks_msec() / 1000.0))
+	var sound: String = {"bark": "bark", "distract": "bark", "pounce": "meow", "cheer": "chirp"}.get(role, "bark")
+	Snd.play(self, sound, global_position, 0.0)
+	love()
+	var word: String = {"bark": "WOOF!", "distract": "Over here!", "pounce": "Pounce!", "cheer": "+HP"}.get(role, "")
+	var l := Label3D.new()
+	l.text = word
+	l.font_size = 40
+	l.outline_size = 8
+	l.modulate = Color("ffd166") if role != "cheer" else Color("7ee081")
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	get_tree().current_scene.add_child(l)
+	l.global_position = (at if role != "cheer" else global_position) + Vector3(0, 1.6, 0)
+	var tw := l.create_tween()
+	tw.tween_property(l, "global_position:y", l.global_position.y + 0.8, 0.9)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.9)
+	tw.tween_callback(l.queue_free)
+
+
+## Old name kept for the dog (other scripts may still call it).
 @rpc("authority", "call_local", "unreliable")
 func bark() -> void:
 	Snd.play(self, "bark", global_position, 0.0)
