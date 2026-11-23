@@ -76,3 +76,13 @@ func test_settings_toggle_has_icon_and_cream_text() -> void:
 	row.free()
 	pm.free()
 
+
+
+func test_eyelids_close_on_an_almond_curve() -> void:
+	var h := 900.0
+	for u in [-1.0, -0.3, 0.0, 0.6, 1.0]:
+		assert_almost(EyeBlink.lid_edge(u, 1.0, h, true), h * 0.5, 0.01)
+		assert_almost(EyeBlink.lid_edge(u, 1.0, h, false), h * 0.5, 0.01)
+	assert_true(EyeBlink.lid_edge(0.0, 0.0, h, true) < 0.0, "open: the top lid is off screen in the middle")
+	assert_true(EyeBlink.lid_edge(1.0, 0.0, h, true) > 0.0, "open: the corners stay shaded (almond eye)")
+	assert_true(EyeBlink.lid_edge(0.0, 0.5, h, true) < EyeBlink.lid_edge(0.0, 0.5, h, false), "half shut: still a gap")

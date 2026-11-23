@@ -129,6 +129,12 @@ func _ready() -> void:
 	var subs := Subtitles.new()
 	subs.name = "Subtitles"
 	_store_ui.add_child(subs)
+	var blink_layer := CanvasLayer.new()  # above every HUD (minimap included): shut eyes cover all
+	blink_layer.layer = 100
+	add_child(blink_layer)
+	var blink := EyeBlink.new()
+	blink.name = "EyeBlink"
+	blink_layer.add_child(blink)
 	_store_ui.mode_pressed.connect(func() -> void: set_build_mode(not _build_mode))
 	_store_ui.combat.slot_pressed.connect(_hotbar_slot)
 	_store_ui.modal_changed.connect(func(open: bool) -> void:
@@ -1534,4 +1540,4 @@ func _save_shot(path: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(path)
 	var en := get_node_or_null("Enemies")
-	print("SHOT saved ", path, " fps=", Engine.get_frames_per_second(), " hud=", _store_ui.combat.visible, " ", _store_ui.combat.size, " ", _store_ui.combat.player, " step=", GameState.s.get("memory", {}).get("step", ""), " line=", GameState.s.get("memory", {}).get("line", 0), " mouse_mode=", Input.mouse_mode, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)
+	print("SHOT saved ", path, " t=%.2f" % (Time.get_ticks_msec() / 1000.0), " fps=", Engine.get_frames_per_second(), " hud=", _store_ui.combat.visible, " ", _store_ui.combat.size, " ", _store_ui.combat.player, " step=", GameState.s.get("memory", {}).get("step", ""), " line=", GameState.s.get("memory", {}).get("line", 0), " mouse_mode=", Input.mouse_mode, " cam=", get_viewport().get_camera_3d().get_path(), " fps=", _fps_on, " me_vis=", _me.visible if is_instance_valid(_me) else false, " me_scale=", _me.scale if is_instance_valid(_me) else Vector3.ZERO, " players=", _players.get_child_count(), " dummy_hp=", _dummy.health.hp, " enemies=", en.get_child_count() if en else -1, " me=", _me.global_position if is_instance_valid(_me) else Vector3.ZERO, " e0=", en.get_child(0).global_position if en and en.get_child_count() > 0 else Vector3.ZERO)

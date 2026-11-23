@@ -169,6 +169,9 @@ func _build_sfx() -> void:
 		_seq([[392, 0.36], [494, 0.36], [587, 0.6]], "sine", 0.16),
 	]))
 	_streams.dawn = _wav(_seq([[523, 0.15], [659, 0.15], [784, 0.15], [1047, 0.5]], "tri", 0.3))
+	# A screech for the aswang's jumpscare: a falling howl over a rasp.
+	_streams.scream = _wav(_mix([_tone(1200, 380, 0.9, "saw", 0.32, 0.01, 0.5), _tone(900, 250, 0.85, "square", 0.12, 0.01, 0.5),
+		_tone(0, 0, 0.9, "noise", 0.3, 0.005, 0.6)]))
 	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
 

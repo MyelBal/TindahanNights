@@ -115,32 +115,96 @@ func _update_shutter() -> void:
 		tw.tween_property(_shutter, "scale:y", 1.0 if down else 0.02, 0.45).set_trans(Tween.TRANS_BOUNCE if down else Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-## The aswang at the window shows its true form: a big creature pops up, screeches and flees.
+## Left unattended, the aswang comes in: the lights flicker, it crawls over the window sill, drops to the
+## floor and lunges at your face with a screech. Your eyes shut (EyeBlink); when they open the creature is
+## gone and the store is a mess (fallen goods, claw marks) for the rest of the day.
 func reveal_fx() -> void:
-	var at := QUEUE_POS[0]
+	# The disguised "customer" was walking away (the queue was cleared): it becomes the creature.
+	var start := QUEUE_POS[0] + Vector3(0, 0, 0.55)
+	for n in _leaving.duplicate():
+		if n.get_meta("disguised", false):
+			start = n.position
+			_leaving.erase(n)
+			n.queue_free()
 	var r := FolkloreModels.build("walker")
 	var m: Node3D = r.model
-	m.position = at
+	m.position = start
 	m.rotation.y = PI
-	m.scale = Vector3.ONE * 0.4
 	add_child(m)
-	(r.arm_l as Node3D).rotation.x = -2.6
-	(r.arm_r as Node3D).rotation.x = -2.6
-	var light := OmniLight3D.new()
-	light.light_color = Color("ff2a2a")
-	light.light_energy = 4.0
-	light.omni_range = 5.0
-	light.position = at + Vector3(0, 1.6, 0)
-	add_child(light)
-	Snd.play(self, "wave", at, 2.0)
-	Snd.play(self, "thud", at, 0.0)
+	Snd.play(self, "wave", start, 2.0)
+	# Lights flicker for the whole scare (the bulb, and the whole view dims in stutters).
+	_flicker_t = 2.4
+	get_tree().call_group("eye_blink", "flicker", 1.4)
 	var tw := m.create_tween()
-	tw.tween_property(m, "scale", Vector3.ONE * 1.7, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(0.9)
-	tw.tween_property(m, "position", at + Vector3(0, 0, 9), 0.8)
-	tw.parallel().tween_property(light, "light_energy", 0.0, 0.8)
-	tw.tween_callback(m.queue_free)
-	tw.tween_callback(light.queue_free)
+	# Climb onto the sill: pitch forward into a crawl, arms reaching.
+	tw.tween_property(m, "position", Vector3(start.x, 1.0, -3.75), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(m, "rotation:x", 1.15, 0.45)
+	tw.parallel().tween_property(r.arm_l, "rotation:x", -2.9, 0.2)
+	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.4, 0.3)
+	tw.tween_property(m, "position", Vector3(start.x * 0.5, 1.05, -4.55), 0.45)
+	tw.parallel().tween_property(r.arm_l, "rotation:x", -1.6, 0.22)
+	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.9, 0.22)
+	# Drop down inside, then lunge at the viewer.
+	tw.tween_property(m, "position", Vector3(start.x * 0.3, 0.0, -5.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(m, "rotation:x", 0.25, 0.2)
+	tw.tween_callback(func() -> void:
+		Snd.play(self, "scream", null, 4.0)
+		Snd.play(self, "thud", null, 0.0))
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var fwd := -cam.global_transform.basis.z
+		fwd.y = 0.0
+		var face := to_local(cam.global_position + fwd.normalized() * 0.75 - Vector3(0, 1.55, 0))  # its head at your eyes
+		m.look_at(cam.global_position - Vector3(0, 1.4, 0), Vector3.UP, true)
+		tw.tween_property(m, "position", face, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(m, "scale", Vector3.ONE * 1.35, 0.16)
+		tw.parallel().tween_property(r.arm_l, "rotation:x", -2.8, 0.1)
+		tw.parallel().tween_property(r.arm_r, "rotation:x", -2.8, 0.1)
+	# Eyes shut; in the dark the creature leaves and the mess appears.
+	tw.tween_callback(func() -> void: get_tree().call_group("eye_blink", "blink", 0.14, 0.8, 0.6))
+	tw.tween_interval(0.2)
+	tw.tween_callback(func() -> void:
+		m.queue_free()
+		_spawn_mess())
+
+
+var _flicker_t := 0.0
+var _mess: Node3D
+var _mess_day := -1
+
+
+## The aftermath, kept until the next day: goods knocked onto the floor, claw marks on the counter.
+func _spawn_mess() -> void:
+	if _mess:
+		_mess.queue_free()
+	_mess = Node3D.new()
+	add_child(_mess)
+	_mess_day = int(GameState.s.get("day", 0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _mess_day * 31 + 7
+	var cols := [Color("c7362f"), Color("f29b20"), Color("6b3f22"), Color("2a1a14"), Color("d9a35b"), Color("3a7bd5")]
+	for i in 16:
+		var b := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(rng.randf_range(0.1, 0.22), rng.randf_range(0.08, 0.2), rng.randf_range(0.08, 0.16))
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = cols[i % cols.size()]
+		bm.material = mat
+		b.mesh = bm
+		b.position = Vector3(rng.randf_range(-3.5, 3.5), 0.06, rng.randf_range(-10.5, -5.2))
+		b.rotation = Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-1.5, 1.5))
+		_mess.add_child(b)
+	for k in 3:  # claw marks on the counter top
+		var cl := MeshInstance3D.new()
+		var cm := BoxMesh.new()
+		cm.size = Vector3(0.6, 0.012, 0.03)
+		var cmat := StandardMaterial3D.new()
+		cmat.albedo_color = Color("5a1414")
+		cm.material = cmat
+		cl.mesh = cm
+		cl.position = Vector3(-0.4 + k * 0.02, 1.012, -4.35 - k * 0.08)
+		cl.rotation.y = 0.35
+		_mess.add_child(cl)
 
 
 func _process(delta: float) -> void:
@@ -149,6 +213,12 @@ func _process(delta: float) -> void:
 		_build_shutter()
 	_update_shutter()
 	_bulb.light_energy = 1.25 + sin(_t * 3.1) * 0.03
+	if _flicker_t > 0.0:  # the aswang scare: the bulb stutters and dies
+		_flicker_t -= delta
+		_bulb.light_energy = 0.0 if randf() < 0.45 else randf_range(0.2, 1.8)
+	if _mess and int(GameState.s.get("day", 0)) != _mess_day:  # cleaned up by the next morning
+		_mess.queue_free()
+		_mess = null
 	if _fridge_open:
 		_fridge_close_t -= delta
 		if _fridge_close_t <= 0.0 and multiplayer.is_server():
@@ -735,7 +805,10 @@ func _sync_customers(s: Dictionary) -> void:
 		if node == null:
 			node = _make_customer(c)
 			_customers[c.id] = node
-		node.set_meta("goal", QUEUE_POS[mini(i, QUEUE_POS.size() - 1)])
+		var goal: Vector3 = QUEUE_POS[mini(i, QUEUE_POS.size() - 1)]
+		if c.get("disguised", false):
+			goal += Vector3(0, 0, 0.55)  # stands back: never pushes its face through the window or shutter
+		node.set_meta("goal", goal)
 		node.set_meta("front", i == 0)
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
