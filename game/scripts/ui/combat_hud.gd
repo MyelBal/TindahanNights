@@ -18,6 +18,8 @@ const GAP := 10.0
 
 var player: Node
 var build := false
+## In the forest the top bar shows the expedition (emblem, HOME compass, finds) instead of the night.
+var expedition := false
 var selected_tower := ""
 var _trail := 100.0
 var _bar: Control
@@ -116,8 +118,11 @@ func _draw() -> void:
 	var f := get_theme_default_font()
 	var x := 24.0
 	var y := size.y - 168.0
-	# --- top bar: night and wave, store health, money
-	_draw_top()
+	# --- top bar: night and wave, store health, money (or the forest's)
+	if expedition:
+		_draw_forest_top()
+	else:
+		_draw_top()
 	# --- vitals panel
 	Ornate.plate(self, Rect2(x - 12, y - 14, 330, 160))
 	# Health
@@ -276,6 +281,69 @@ func _draw_bar() -> void:
 	var title := "BUILD  pick a tower, then click a glowing pad" if build else ""
 	if title != "":
 		_bar.draw_string(f, Vector2(-120, -22), title, HORIZONTAL_ALIGNMENT_CENTER, _bar.size.x + 240, 15, CREAM)
+
+
+## Forest top bar: FOREST emblem | compass to the HOME portal (arrow turns with your view, distance) |
+## money; under the compass, chips for coins found, chests opened and creatures defeated; a pulsing
+## AMBUSH warning while forest creatures are close.
+func _draw_forest_top() -> void:
+	var f := get_theme_default_font()
+	var e: Dictionary = GameState.s.get("expedition", {})
+	var cx := size.x * 0.5
+	var er := Rect2(cx - 430, 18, 170, 52)
+	Ornate.plate(self, er, false)
+	draw_string(f, er.position + Vector2(0, 24), "FOREST", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, Color("8fd3a0"))
+	draw_string(f, er.position + Vector2(0, 43), "DAY %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 13, Color(CREAM, 0.7))
+	# Compass to HOME.
+	var cr := Rect2(cx - 240, 18, 480, 42)
+	Ornate.plate(self, cr, false)
+	var world := get_tree().current_scene
+	var exp_world: Node = world.get("_exp") if world else null
+	var dist := 0.0
+	var ang := 0.0
+	if exp_world and is_instance_valid(player) and exp_world.get("home_portal"):
+		var to: Vector3 = exp_world.home_portal.global_position - player.global_position
+		to.y = 0.0
+		dist = to.length()
+		var cam := get_viewport().get_camera_3d()
+		if cam and dist > 0.1:
+			var fwd := -cam.global_transform.basis.z
+			ang = Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z))
+	var ac := cr.position + Vector2(40, 21)
+	draw_circle(ac, 15.0, Color(Ornate.INK, 0.9))
+	var d := Vector2(0, -1).rotated(ang)
+	draw_colored_polygon(PackedVector2Array([ac + d * 12.0, ac + d.rotated(2.5) * 8.0, ac - d * 3.0, ac + d.rotated(-2.5) * 8.0]), Color("c37bff"))
+	var home_text := "HOME PORTAL  %d m" % int(dist) if dist > 3.0 else "HOME PORTAL  here: walk in to go home"
+	draw_string(f, cr.position + Vector2(66, 27), home_text, HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 80, 16, CREAM)
+	# Finds.
+	var chips := [["coin", "₱%d found" % int(e.get("coins", 0)), GOLD], ["lock", "%d chests" % (e.get("opened", []) as Array).size(), CREAM],
+		["walis", "%d defeated" % int(e.get("kills", 0)), CREAM]]
+	var x := cx - 230.0
+	for ch in chips:
+		var w := 140.0
+		var r := Rect2(x, 66, w, 26)
+		draw_colored_polygon(Ornate.hex(r), Color(Ornate.INK, 0.85))
+		Icons.draw(self, ch[0], Rect2(r.position + Vector2(8, 4), Vector2(18, 18)), ch[2])
+		draw_string(f, r.position + Vector2(30, 18), ch[1], HORIZONTAL_ALIGNMENT_LEFT, w - 34, 13, ch[2])
+		x += w + 10.0
+	# Money (same widget as at night).
+	var mr := Rect2(cx + 260, 22, 150, 34)
+	draw_colored_polygon(Ornate.hex(mr), Color(Ornate.INK, 0.9))
+	Ornate.outline(self, Ornate.hex(mr), Ornate.LINE, 1.6)
+	Icons.draw(self, "coin", Rect2(mr.position + Vector2(10, 4), Vector2(26, 26)), GOLD)
+	draw_string(f, mr.position + Vector2(40, 23), "₱%d" % int(GameState.s.get("money", 0)), HORIZONTAL_ALIGNMENT_LEFT, mr.size.x - 46, 17, GOLD)
+	# Ambush warning.
+	var en := world.get_node_or_null("Enemies") if world else null
+	var near := 0
+	if en and is_instance_valid(player):
+		for z in en.get_children():
+			if z is Node3D and z.visible and z.global_position.distance_to(player.global_position) < 22.0:
+				near += 1
+	if near > 0:
+		var pulse := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.006))
+		var wr := Rect2(cx - 110, 100, 220, 34)
+		draw_colored_polygon(Ornate.hex(wr), Color(RED, 0.85 * pulse))
+		draw_string(f, wr.position + Vector2(0, 24), "AMBUSH!  %d nearby" % near, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x, 17, CREAM)
 
 
 ## Top center: night emblem with wave pips | store health bar (shakes when hit) | money.

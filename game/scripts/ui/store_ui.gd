@@ -137,14 +137,13 @@ func _process(_d: float) -> void:
 		return
 	var night: bool = GameState.s.phase == "night"
 	var exped: bool = GameState.s.phase == "expedition"
-	_night_hud.visible = night or exped
-	if exped:
-		_night_hud.text = "EXPEDITION   Found ₱%d   [F] chests, lots for sale   HOME portal = next day" % int(GameState.s.expedition.coins)
+	_night_hud.visible = night  # the forest has its own top bar in CombatHud
 	_hp_label.visible = false  # replaced by the graphic CombatHud
 	_shut.visible = GameState.s.phase == "day"
 	var down := bool(GameState.s.get("shutter", false))
 	_shut.text = "Open shutter  [G]" if down else "Shutter  [G]"
-	combat.visible = night and is_instance_valid(player)
+	combat.visible = (night or exped) and is_instance_valid(player)
+	combat.expedition = exped
 	combat.player = player if is_instance_valid(player) else null
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
 	_prompt.visible = not night
@@ -227,7 +226,7 @@ func _refresh() -> void:
 	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
 	var carrying: String = s.carrying.get(str(my_id), "")
 	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
-	_top.visible = s.phase != "night"  # the night HUD shows night, money and store
+	_top.visible = s.phase not in ["night", "expedition"]  # CombatHud shows those top bars
 	_top.text = "Day %d   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, when, s.money, stars,
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	_goal.text = CampaignRules.hud_line(s)
