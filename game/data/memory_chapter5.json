@@ -1,0 +1,32 @@
+{
+  "_note": "Memory chapter 5: Happy Monthsarry (Dec 9). The capsule beat opens the memory capsule (letter, photos, videos) that the host sets up with Ctrl+Shift+L. Rewrite any text in your own words, no code changes needed. Set: capsule_garden (a rooftop garden at night under fairy lights, their photos hanging on strings, all the pets playing).",
+  "title": "Memory 5",
+  "subtitle": "Happy Monthsarry",
+  "unlock_after_night": 5,
+  "reward_money": 1000,
+  "beats": [
+    {"set": "capsule_garden", "kind": "narrate", "lines": [
+      "Every day in the store. Every night, side by side.",
+      "Every memory we made, we kept."
+    ]},
+    {"set": "capsule_garden", "kind": "dialogue", "lines": [
+      {"speaker": "him", "text": "Hey. Close your eyes."},
+      {"speaker": "her", "text": "Why? What is it?"},
+      {"speaker": "him", "text": "Just trust me."}
+    ]},
+    {"set": "capsule_garden", "kind": "together", "sec": 2.5,
+      "prompt": "Hold hands. Both hold F.",
+      "lines": ["...Okay. Open them."]},
+    {"set": "capsule_garden", "kind": "capsule", "sec": 12.0,
+      "prompt": "Press F when you're ready to go on."},
+    {"set": "capsule_garden", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "...You made all of this?"},
+      {"speaker": "him", "text": "For you. For us."},
+      {"speaker": "her", "text": "Come here, you."}
+    ]},
+    {"set": "capsule_garden", "kind": "narrate", "sec": 5.0, "lines": [
+      "Happy monthsarry.",
+      "Here's to every day after this one."
+    ]}
+  ]
+}

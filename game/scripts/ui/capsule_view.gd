@@ -18,6 +18,10 @@ var _polaroids: Array[Control] = []
 var _letter: Label
 var _video: VideoStreamPlayer
 var _video_i := 0
+## Shown inside memory chapter 5: no Close button or Esc; a hint to press F appears after `hint_after` s.
+var embedded := false
+var hint_after := 12.0
+var _hint: Label
 
 
 func _ready() -> void:
@@ -74,11 +78,18 @@ func _ready() -> void:
 		_video.finished.connect(_next_video)
 		add_child(_video)
 		_play_video(0)
-	var close := UiKit.button("Close", CREAM, "md")
-	close.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	close.position = Vector2(40, -80)
-	close.pressed.connect(_close)
-	add_child(close)
+	if embedded:
+		_hint = SummaryScreen.text_label("Press F to go on", 22, CREAM)
+		_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		_hint.position = Vector2(40, -70)
+		_hint.modulate.a = 0.0
+		add_child(_hint)
+	else:
+		var close := UiKit.button("Close", CREAM, "md")
+		close.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+		close.position = Vector2(40, -80)
+		close.pressed.connect(_close)
+		add_child(close)
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.6)
 
@@ -130,6 +141,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	for p in _polaroids:
 		p.rotation += sin(_t * 0.8 + float(p.get_meta("phase"))) * 0.0006
+	if _hint and _t > hint_after:
+		_hint.modulate.a = minf(1.0, _hint.modulate.a + delta) * (0.75 + 0.25 * sin(_t * 3.0))
 	queue_redraw()
 
 
@@ -217,7 +230,7 @@ func _pup(t: float, ground: float, coat: Color, ears: Color, muzzle: Color, hear
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if not embedded and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		_close()
 		get_viewport().set_input_as_handled()
 

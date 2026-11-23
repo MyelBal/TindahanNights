@@ -165,6 +165,8 @@ func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
 	match kind:
 		"dialogue":
 			_prompt.text = "[F] next"
+		"capsule":
+			_caption.text = ""
 		"hold", "look", "together", "walk_together", "tap":
 			_prompt.text = str(b.get("prompt", "")) if mine else "Waiting for %s..." % ("him" if acting == "him" else "her")
 			_meter.mode = "bar"

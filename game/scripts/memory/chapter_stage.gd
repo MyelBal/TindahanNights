@@ -11,11 +11,11 @@ extends Node3D
 const BASE := Vector3(600, 0, 0)
 ## Places that are built (each gets its own spot far from the town).
 const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate", "film_court", "house_gate",
-	"her_home", "cinema", "mall", "food_court"]
+	"her_home", "cinema", "mall", "food_court", "capsule_garden"]
 ## Every set name a chapter script may use; some reuse a place in another mood (GEOM).
 const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate",
 	"classroom_rain", "school_gate_rain", "film_court", "house_gate",
-	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court"]
+	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court", "capsule_garden"]
 const GEOM := {"classroom_rain": "classroom", "school_gate_rain": "school_gate", "her_home_movie": "her_home",
 	"her_home_evening": "her_home"}
 ## Sets that reuse a place but have their own light (the rest light like their place).
@@ -51,6 +51,9 @@ var _dogs: Array[Node3D] = []   # Queenchie, Queenie (chapter 4)
 var _phone2: MeshInstance3D
 var _home_lamp: OmniLight3D
 var _screen_light: OmniLight3D
+var _cat: Node3D
+var _chick: Node3D
+var _polaroids: Array[Node3D] = []
 var _umbrella: Node3D
 var _phone: MeshInstance3D
 var _rain: GPUParticles3D
@@ -119,6 +122,8 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 		c.visible = false
 	for d in _dogs:
 		d.visible = false
+	_cat.visible = false
+	_chick.visible = false
 	_phone2.visible = false
 	_umbrella.visible = false
 	_phone.visible = false
@@ -151,6 +156,8 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 			_pose_mall(o, kind, m, speaker)
 		"food_court":
 			_pose_food(o, kind, m, speaker)
+		"capsule_garden":
+			_pose_garden(o, kind, m, speaker)
 	for p: Node3D in [her, him]:
 		if p.visible and speaker != "" and p == (her if speaker == "her" else him):
 			(p.get_node("Torso/Head") as Node3D).rotation.x = sin(_t * 2.4) * 0.05
@@ -449,6 +456,131 @@ func _pose_food(o: Vector3, kind: String, m: Dictionary, speaker: String) -> voi
 		_shot(o + Vector3(3.3, 2.0, 1.6), o + Vector3(0, 0.8, 0))
 
 
+# ---- chapter 5: Happy Monthsarry
+
+func _pose_garden(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	# A rooftop garden at night: they sit on the bench under fairy lights and their photos; all the pets play.
+	var close := float(m.get("meter", 0.0)) if kind == "together" else (1.0 if int(m.get("beat", 0)) - _set_beat >= 3 else 0.0)
+	_sit(her, o + Vector3(-0.38 + close * 0.08, 0, 0.0), 0.0)
+	_sit(him, o + Vector3(0.38 - close * 0.08, 0, 0.0), 0.0)
+	(her.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-0.3 * close, 0, 0.35 * close)
+	(him.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-0.3 * close, 0, -0.35 * close)
+	(her.get_node("Torso/Head") as Node3D).rotation.z = -0.3 * close
+	var beat_i := int(m.get("beat", 0)) - _set_beat
+	if beat_i == 1 and speaker == "him":
+		(him.get_node("Torso/Head") as Node3D).rotation.y = 0.6
+	if beat_i == 1 and speaker == "her":
+		(her.get_node("Torso/ArmL") as Node3D).rotation.x = -2.2   # hands over her eyes
+		(her.get_node("Torso/ArmR") as Node3D).rotation.x = -2.2
+	_dog_play(_dogs[0], o + Vector3(-1.6, 0, 1.4), 0, 0.9)
+	_dog_play(_dogs[1], o + Vector3(1.5, 0, 1.3), 1, 0.8)
+	_cat.visible = true
+	_cat.position = o + Vector3(2.6, 0.92, -1.25)
+	_cat.rotation.y = -0.4 + sin(_t * 0.5) * 0.3
+	var ct := _cat.get_meta("tail") as Node3D
+	if ct:
+		ct.rotation.z = sin(_t * 2.5) * 0.4
+	_chick.visible = true
+	var ca := _t * 0.7
+	_chick.position = o + Vector3(cos(ca) * 0.7 - 0.2, absf(sin(_t * 9.0)) * 0.08, 1.9 + sin(ca) * 0.35)
+	_chick.rotation.y = ca + PI * 0.5
+	for i in _polaroids.size():
+		var p := _polaroids[i]
+		p.rotation.z = sin(_t * 0.9 + i * 0.8) * 0.06
+	match kind:
+		"narrate":
+			if beat_i == 0:
+				var a := minf(1.0, float(m.get("t", 0.0)) / 8.0)
+				_shot(o + Vector3(-4.5 + a * 2.0, 3.6 - a * 1.2, 7.5 - a * 1.5), o + Vector3(0, 1.2, -0.5))
+			else:
+				var up := minf(1.0, float(m.get("t", 0.0)) / 9.0)
+				_shot(o + Vector3(0.4, 1.4 + up * 4.0, 4.0 + up * 3.0), o + Vector3(0, 1.0 + up * 3.0, -2.0))
+		"capsule":
+			_shot(o + Vector3(sin(_t * 0.1) * 3.0, 2.2, 5.0), o + Vector3(0, 1.4, -1.0))
+		_:
+			_shot(o + Vector3(0.6, 1.3, 3.2 - close * 0.4), o + Vector3(0, 0.85, 0))
+
+
+func _build_garden(n: Node3D, o: Vector3) -> void:
+	# Wooden deck, a low parapet with potted plants, a bench, two strings of fairy lights with their photos
+	# clipped on them, lanterns, the moon and city lights far away.
+	_span(n, o + Vector3(-6, -0.1, -3.5), o + Vector3(6, 0, 4.5), Color("8a5a3a"))
+	for x in range(-6, 6):
+		_span(n, o + Vector3(x - 0.01, 0, -3.5), o + Vector3(x + 0.01, 0.005, 4.5), Color("6f4630"))
+	_span(n, o + Vector3(-6, 0, -3.7), o + Vector3(6, 0.9, -3.5), Color("cfc3ae"))
+	for side in [-1, 1]:
+		_span(n, o + Vector3(6.0 * side - 0.1, 0, -3.7), o + Vector3(6.0 * side + 0.1, 0.9, 4.5), Color("cfc3ae"))
+	_span(n, o + Vector3(1.8, 0.9, -1.6), o + Vector3(3.4, 0.92, -0.9), Color("cfc3ae"))   # the cat's ledge
+	_span(n, o + Vector3(1.8, 0, -1.6), o + Vector3(3.4, 0.9, -0.9), Color("b8ab96"))
+	# bench
+	_span(n, o + Vector3(-1.1, 0.4, -0.25), o + Vector3(1.1, 0.46, 0.25), Color("a06a3a"))
+	_span(n, o + Vector3(-1.1, 0.46, -0.32), o + Vector3(1.1, 0.95, -0.26), Color("a06a3a"))
+	for lx in [-1.0, 1.0]:
+		_span(n, o + Vector3(lx - 0.05, 0, -0.25), o + Vector3(lx + 0.05, 0.4, 0.25), Color("3a3f4b"))
+	# plants and lanterns
+	for pp in [Vector3(-5.2, 0, -3.0), Vector3(-3.8, 0, -3.1), Vector3(4.8, 0, -3.0), Vector3(-5.3, 0, 2.5)]:
+		_box(n, o + pp + Vector3(0, 0.25, 0), Vector3(0.5, 0.5, 0.5), Color("b06a3a"))
+		_box(n, o + pp + Vector3(0, 0.75, 0), Vector3(0.8, 0.7, 0.8), Color("3f7a3a"))
+	for lp in [Vector3(-2.2, 0, 0.6), Vector3(2.0, 0, 0.8)]:
+		_box(n, o + lp + Vector3(0, 0.18, 0), Vector3(0.28, 0.36, 0.28), Color("ffcf7a"), 2.0)
+		_lamp(n, o + lp + Vector3(0, 0.4, 0), Color("ffc070"), 0.9, 3.5)
+	# fairy light strings (sagging) with bulbs, and the photos clipped on them
+	var photos: Array = CapsuleRules.load_data().get("photos", [])
+	var k := 0
+	for row in 2:
+		var y0 := 2.6 + row * 0.5
+		var z0 := -2.4 + row * 0.5
+		for i in 25:
+			var u := float(i) / 24.0
+			var x := lerpf(-4.8, 4.8, u)
+			var y := y0 - sin(u * PI) * 0.6
+			_box(n, o + Vector3(x, y, z0), Vector3(0.06, 0.06, 0.06), [Color("fff0c0"), Color("ffb6c8"), Color("bfe3ff")][i % 3], 4.0)
+			if i % 6 == 3:
+				var pol := Node3D.new()
+				pol.position = o + Vector3(x, y - 0.05, z0 + 0.02)
+				_box(pol, Vector3(0, -0.32, 0), Vector3(0.5, 0.6, 0.02), Color("fffdf6"))
+				var face := Sprite3D.new()
+				face.pixel_size = 0.42 / 80.0
+				face.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+				face.position = Vector3(0, -0.28, 0.015)
+				face.shaded = false
+				if k < photos.size():
+					var img := Image.load_from_file(ProjectSettings.globalize_path(CapsuleRules.dir + "/" + str(photos[k])))
+					if img:
+						face.texture = ImageTexture.create_from_image(_square(img, 80))
+				if face.texture == null:
+					var ph := Image.create(80, 80, false, Image.FORMAT_RGBA8)
+					ph.fill([Color("ffb6c8"), Color("bfe3ff"), Color("f8e3a0"), Color("b8e6d0")][k % 4])
+					face.texture = ImageTexture.create_from_image(ph)
+				pol.add_child(face)
+				n.add_child(pol)
+				_polaroids.append(pol)
+				k += 1
+	for side in [-1, 1]:
+		_span(n, o + Vector3(4.85 * side - 0.05, 0, -2.5), o + Vector3(4.85 * side + 0.05, 3.2, -2.3), Color("3a3f4b"))
+	_lamp(n, o + Vector3(0, 2.6, -2.0), Color("ffd59a"), 1.2, 7.0)
+	# the moon and the city far away
+	_box(n, o + Vector3(14, 16, -40), Vector3(5, 5, 0.5), Color("fff4d6"), 2.5)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1209
+	for i in 40:
+		var bx := rng.randf_range(-60, 60)
+		var bh := rng.randf_range(4, 18)
+		_box(n, o + Vector3(bx, bh * 0.5 - 6.0, rng.randf_range(-70, -45)), Vector3(rng.randf_range(3, 7), bh, 3), Color("1a1d33"))
+		for w in 3:
+			_box(n, o + Vector3(bx + rng.randf_range(-1.2, 1.2), rng.randf_range(-5, bh - 6.5), -43.0), Vector3(0.4, 0.3, 0.1), Color("ffd27a"), 0.7)
+	for i in 60:
+		_box(n, o + Vector3(rng.randf_range(-70, 70), rng.randf_range(12, 40), -60), Vector3(0.18, 0.18, 0.1), Color("fffaf0"), 3.0)
+
+
+## A photo cut to a centered square and shrunk to `n` pixels (chunky, like the polaroids in the capsule).
+static func _square(img: Image, n: int) -> Image:
+	var side := mini(img.get_width(), img.get_height())
+	var out := img.get_region(Rect2i((img.get_width() - side) / 2, (img.get_height() - side) / 2, side, side))
+	out.resize(n, n, Image.INTERPOLATE_BILINEAR)
+	return out
+
+
 # ---- chapter 3: The Storm
 
 func _pose_classroom_rain(o: Vector3, kind: String, m: Dictionary) -> void:
@@ -682,6 +814,14 @@ func _light_for(set_name: String) -> void:
 			sun = Color("ffb070")
 			energy = 1.2
 			rot = Vector3(-12, -60, 0)
+		"capsule_garden":
+			bg = Color("161a3a")
+			amb = Color("5a64a8")
+			sun = Color("aab8ff")
+			energy = 0.35
+			amb_e = 0.35
+			rot = Vector3(-35, 150, 0)
+			fog = 0.004
 		"cinema":
 			bg = Color("0b0b12")
 			amb = Color("3a3f60")
@@ -825,6 +965,18 @@ func _ensure_built() -> void:
 	_build_cinema(_sets.cinema, origin("cinema"))
 	_build_mall(_sets.mall, origin("mall"))
 	_build_food_court(_sets.food_court, origin("food_court"))
+	_build_garden(_sets.capsule_garden, origin("capsule_garden"))
+	for kind in ["cat", "chick"]:
+		# Loaded by path: a typed PetActor reference would pull GameState into the headless tests.
+		var parts: Array = load("res://scripts/store/pet_actor.gd")._build(kind)
+		var pet: Node3D = parts[0]
+		pet.set_meta("tail", parts[1])
+		pet.visible = false
+		add_child(pet)
+		if kind == "cat":
+			_cat = pet
+		else:
+			_chick = pet
 	for which in ["queenchie", "queenie"]:
 		var parts := ShihTzuModel.build(which)
 		var dog: Node3D = parts[0]

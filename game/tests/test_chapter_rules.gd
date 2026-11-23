@@ -139,3 +139,21 @@ func test_tap_counts_presses_not_holding() -> void:
 		ChapterRules.tick(s, 0.1, {"her": {"f": false}, "him": {"f": false}}, data)
 		ChapterRules.tick(s, 0.1, {"her": {"f": true}, "him": {"f": true}}, data)
 	assert_true(s.memory.done, "both tapping fills the team total")
+
+
+func test_capsule_beat_waits_for_f_after_its_time() -> void:
+	var data := {"beats": [{"set": "x", "kind": "capsule", "sec": 2.0}]}
+	var s := {}
+	ChapterRules.start(s, 5)
+	ChapterRules.tick(s, 1.0, {"her": {"f": true}, "him": {"f": true}}, data)
+	assert_true(not s.memory.done, "too early: they are still reading")
+	ChapterRules.tick(s, 1.5, {"her": {}, "him": {}}, data)
+	assert_true(not s.memory.done, "nobody pressed F")
+	ChapterRules.tick(s, 0.1, {"her": {"f": true}}, data)
+	assert_true(s.memory.done)
+
+
+func test_square_crop_is_square() -> void:
+	var img := Image.create(120, 60, false, Image.FORMAT_RGBA8)
+	var sq := ChapterStage._square(img, 40)
+	assert_eq(sq.get_size(), Vector2i(40, 40))

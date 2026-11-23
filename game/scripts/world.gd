@@ -368,6 +368,7 @@ func _memory_frame(delta: float) -> void:
 			_ch_stage.pose(m, cdata, delta)
 		if not _args.has("noui"):
 			_mem_ui.show_chapter(m, cdata)
+		_capsule_overlay(str(ChapterRules.beat(cdata, m).get("kind", "")) == "capsule")
 	else:
 		if not _args.has("nopose"):
 			_mem_stage.pose(m, delta)
@@ -718,9 +719,32 @@ func _teleport_fx(to: Vector3) -> void:
 	tw.parallel().tween_property(_flash, "color:a", 0.0, 0.6)
 
 
+var _cap_layer: CanvasLayer
+
+
+## Chapter 5's capsule beat: the capsule (letter, photos, videos) over the scene until someone presses F.
+func _capsule_overlay(on: bool) -> void:
+	if on and _cap_layer == null:
+		_cap_layer = CanvasLayer.new()
+		_cap_layer.layer = 90
+		add_child(_cap_layer)
+		var v := CapsuleView.new()
+		v.embedded = true
+		_cap_layer.add_child(v)
+		GameState.s.capsule_opened = true
+	elif not on and _cap_layer != null:
+		var layer := _cap_layer
+		_cap_layer = null
+		var tw := create_tween()
+		tw.tween_property(layer.get_child(0), "modulate:a", 0.0, 0.6)
+		tw.tween_callback(layer.queue_free)
+
+
 func _set_memory(on: bool) -> void:
 	_in_memory = on
 	_players.visible = not on
+	if not on:
+		_capsule_overlay(false)
 	var later := int(GameState.s.get("memory", {}).get("chapter", 1)) >= 2
 	_mem_stage.activate(on and not later)
 	_ch_stage.activate(on and later)
@@ -761,7 +785,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
 		set_build_mode(false)
 	# The memory capsule: the host opens it at the first dawn from day 5 (if it was set up); everyone sees it.
-	if name == "dawn" and multiplayer.is_server() and CapsuleRules.should_open(GameState.s) \
+	if name == "dawn" and multiplayer.is_server() and CapsuleRules.should_open(GameState.s) and not GameState.chapters.has(5) \
 			and CapsuleRules.has_content(CapsuleRules.load_data()):
 		GameState.s.capsule_opened = true
 		get_tree().create_timer(2.5).timeout.connect(func() -> void: GameState.host_event("capsule_open", {}))

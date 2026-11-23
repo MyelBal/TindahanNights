@@ -14,6 +14,7 @@ extends RefCounted
 ## - timed_press: `role` presses F while a window is open ([at] 2.5 s, [width] 1.2 s); a miss repeats.
 ## - choice:      `role` picks one of options [{label, lines}] with A/D, F to confirm; plays its lines.
 ## - together:    both players hold F at the same time for [sec] (1.5).
+## - capsule:     the memory capsule opens (letter, photos, videos); after [sec] (12) either player's F goes on.
 ## - tap:         both players tap F (each press counts, team total [taps] 30); lines along the way.
 ## - look:        `role` holds Q or E to turn and look ([sec] 1.5).
 ## - freeze:      no control for [sec] (3); lines narrate the moment.
@@ -131,6 +132,10 @@ static func tick(s: Dictionary, dt: float, inputs: Dictionary, data: Dictionary)
 					if int(m.line) >= said.size():
 						return _next(m, data)
 					return "line"
+		"capsule":
+			var any_f2: bool = bool(_role(inputs, "her").get("f", false)) or bool(_role(inputs, "him").get("f", false))
+			if any_f2 and float(m.t) >= float(b.get("sec", 12.0)):
+				return _next(m, data)
 		"tap":
 			var need := float(b.get("taps", 30))
 			for r in ["her", "him"]:
@@ -208,6 +213,8 @@ static func ai_inputs(role: String, m: Dictionary, data: Dictionary) -> Dictiona
 			i.f = true
 		"tap":
 			i.f = fmod(t + (0.0 if role == "her" else 0.11), 0.32) < 0.16
+		"capsule":
+			i.f = t > float(b.get("sec", 12.0)) * 4.0   # an absent partner never rushes the capsule
 		"hold":
 			i.f = mine
 		"look":
