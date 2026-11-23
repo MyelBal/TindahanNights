@@ -839,7 +839,7 @@ func _apply_phase(move: bool) -> void:
 		_me.teleport(StoreInterior.SPAWNS[idx] if day else StoreInterior.NIGHT_EXIT + Vector3(idx * 0.8, 0, 0))
 	_store_ui.show_store(true)
 	_hud.set_reticle(not day)
-	_store.set_pet_mode(null if day else _players.get_node_or_null("1"))
+	_store.set_pet_mode([] if day else _players.get_children())
 	var phase: String = GameState.s.phase
 	Snd.music(self, "day" if day else ("forest" if phase == "expedition" else ("title" if phase == "dawn" else "night")))
 	if day != _fps_on:
@@ -900,7 +900,9 @@ func store_interact(kind: String, pid: String) -> void:
 				return
 			if pet and _me.fp_arms:
 				_me.fp_arms.stroke(pet.global_position + Vector3(0, 0.45, 0))
-			_store.pet_love(pid)
+			if not _store.pet_love(pid):
+				_store_ui.toast("%s is grumpy from all the pats. Give them a minute!" % PetRules.PETS[pid].name, Color("ffb3a8"))
+				return
 			GameState.request("pet", [pid])
 		"partner":
 			var other := _players.get_node_or_null(pid) as Node3D
@@ -994,6 +996,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")
+		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
+			if _store.call_pets(_me.global_position) > 0:
+				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
 		elif event.keycode == KEY_M:
 			_toggle_full_map()
 		elif event.keycode == KEY_ESCAPE and _fullmap.visible:

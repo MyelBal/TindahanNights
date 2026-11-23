@@ -18,13 +18,22 @@ var _t := 0.0
 var _body: Node3D
 var _tail: Node3D
 var _hearts := 0.0
-var _dash_t := 0.0          # night move: running at a creature (distract, pounce)
+var _dash_t := 0.0          # night move: running at a creature (distract, pounce); also "come here"
+var _roam_goal := Vector3.ZERO
+var _roam_kind := "walk"
+var _roam_wait := 0.0
+var _owner_last := Vector3.ZERO
+var _owner_still := 0.0
+var _pats: Array = []
+var _angry_t := 0.0
+var _rng := RandomNumberGenerator.new()
 var _dash_to := Vector3.ZERO
 var _heart: Label3D
 
 
 func setup(kind: String) -> void:
 	pid = kind
+	_rng.randomize()
 	name = "Pet_" + kind
 	var r := _build(kind)
 	_body = r[0]
@@ -54,17 +63,50 @@ func setup(kind: String) -> void:
 	_goal = position
 
 
-func love() -> void:
+## A pat. Returns false (and growls) when the pet is grumpy from too many pats in a row.
+func love() -> bool:
+	if _angry_t > 0.0:
+		_growl()
+		return false
+	if PetLife.pat(_pats, Time.get_ticks_msec() / 1000.0):
+		_angry_t = PetLife.RAGE_SEC
+		_growl()
+		return false
 	_hearts = 1.2
 	_wait = 2.0
 	_body.scale = Vector3(1.15, 0.85, 1.15)
 	create_tween().tween_property(_body, "scale", Vector3.ONE, 0.3).set_trans(Tween.TRANS_BACK)
+	return true
+
+
+func _growl() -> void:
+	_heart.text = "!"
+	_heart.modulate = Color("ff5a4a")
+	_hearts = 1.0
+	Snd.play(self, "bark" if pid in ["dog", "queenchie"] else ("meow" if pid == "cat" else "chirp"), global_position, -6.0)
+
+
+func is_grumpy() -> bool:
+	return _angry_t > 0.0
+
+
+## "Come here!" (the call key): run to `to` and stay a moment.
+func come(to: Vector3) -> void:
+	_dash_to = to
+	_dash_t = 2.5
+	_roam_wait = 3.0
+	_roam_goal = to
 
 
 func _process(delta: float) -> void:
 	_t += delta
 	if _tail:
 		_tail.rotation.z = sin(_t * (9.0 if pid in ["dog", "queenchie"] else 3.0)) * 0.5
+	if _angry_t > 0.0:
+		_angry_t -= delta
+		_body.rotation.z = sin(_t * 40.0) * 0.05   # a grumpy shake
+		if _angry_t <= 0.0:
+			_body.rotation.z = 0.0
 	if _hearts > 0.0:
 		_hearts -= delta
 		_heart.visible = true
@@ -72,20 +114,10 @@ func _process(delta: float) -> void:
 		_heart.modulate.a = clampf(_hearts, 0.0, 1.0)
 	else:
 		_heart.visible = false
+		_heart.text = "♥"
+		_heart.modulate = Color("ff7aa8")
 	if mode == "follow" and is_instance_valid(follow_target):
-		var side: Vector3 = {"cat": Vector3(-0.9, 0, -0.6), "dog": Vector3(0.9, 0, -0.6), "queenchie": Vector3(1.4, 0, 0.2), "chick": Vector3(0, 0, -1.2)}.get(pid, Vector3.ZERO)
-		var goal: Vector3 = follow_target.global_position + side
-		if _dash_t > 0.0:
-			_dash_t -= delta
-			goal = _dash_to
-		var d: Vector3 = goal - global_position
-		d.y = 0
-		if d.length() > 6.0:
-			global_position = goal
-		elif d.length() > 0.3:
-			global_position += d.normalized() * minf(d.length(), (9.0 if _dash_t > 0.0 else 5.5) * delta)
-			rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * delta))
-			_body.position.y = absf(sin(_t * 14.0)) * 0.05
+		_follow_life(delta)
 		_night_ability(delta)
 		return
 	_wait -= delta
@@ -100,6 +132,55 @@ func _process(delta: float) -> void:
 	position += to.normalized() * minf(to.length(), speed * delta)
 	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+## Outside the store: keep up while the owner moves; when the owner stands still, wander nearby on its own
+## (walk, run, sniff, sit); blink back when too far (PetLife).
+func _follow_life(delta: float) -> void:
+	var owner_pos := follow_target.global_position
+	if owner_pos.distance_to(_owner_last) > 0.04:
+		_owner_still = 0.0
+	else:
+		_owner_still += delta
+	_owner_last = owner_pos
+	if PetLife.must_blink(global_position, owner_pos):
+		global_position = owner_pos + Vector3(_rng.randf_range(-1.2, 1.2), 0, _rng.randf_range(-1.2, 1.2))
+		_body.scale = Vector3(0.2, 1.6, 0.2)
+		create_tween().tween_property(_body, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK)
+		_roam_goal = global_position
+		return
+	var side: Vector3 = {"cat": Vector3(-0.9, 0, -0.6), "dog": Vector3(0.9, 0, -0.6), "queenchie": Vector3(1.4, 0, 0.2), "chick": Vector3(0, 0, -1.2)}.get(pid, Vector3.ZERO)
+	var goal: Vector3 = owner_pos + side
+	var speed := 5.5
+	var sitting := false
+	if _dash_t > 0.0:
+		_dash_t -= delta
+		goal = _dash_to
+		speed = 9.0
+	elif _owner_still > 1.5:
+		# Free time: roam around the owner.
+		var to_goal := _roam_goal - global_position
+		to_goal.y = 0
+		if to_goal.length() < 0.25 or _roam_goal.distance_to(owner_pos) > PetLife.ROAM + 1.0:
+			_roam_wait -= delta
+			sitting = _roam_kind in ["sit", "sniff"]
+			if _roam_wait <= 0.0:
+				var act := PetLife.next_activity(_rng)
+				_roam_kind = act.kind
+				_roam_wait = float(act.sec)
+				_roam_goal = PetLife.roam_goal(owner_pos, _rng)
+		goal = _roam_goal
+		speed = PetLife.move_speed(_roam_kind)
+	var d: Vector3 = goal - global_position
+	d.y = 0
+	if d.length() > 0.3 and not sitting:
+		global_position += d.normalized() * minf(d.length(), speed * delta)
+		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * delta))
+		_body.position.y = absf(sin(_t * (14.0 if speed > 2.0 else 9.0))) * (0.05 if speed > 2.0 else 0.03)
+		_body.rotation.x = 0.0
+	else:
+		_body.position.y = lerpf(_body.position.y, -0.03 if _roam_kind == "sit" else 0.0, 0.2)
+		_body.rotation.x = lerpf(_body.rotation.x, 0.28 if _roam_kind == "sniff" else (-0.15 if _roam_kind == "sit" else 0.0), 0.15)
 
 
 ## Host only: the pet's night move (PetRules.FIGHT) when a creature is in reach and its cooldown is over.

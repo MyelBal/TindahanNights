@@ -834,20 +834,37 @@ func _tindera_props(t: Node3D, s: Dictionary) -> void:
 
 
 ## Day: pets wander the store. Night/dawn/expedition: they follow the given player outside.
-func set_pet_mode(follow: Node3D) -> void:
+## Day: pets live in the store. Outside (night, forest): each pet stays with one of `owners` (PetLife).
+func set_pet_mode(owners: Array) -> void:
 	for p: PetActor in _pets.values():
-		if follow:
+		if not owners.is_empty():
 			p.mode = "follow"
-			p.follow_target = follow
+			p.follow_target = owners[PetLife.owner_index(p.pid, owners.size())]
 		elif p.mode != "store":
 			p.mode = "store"
 			p.follow_target = null
 			p.position = Vector3(randf_range(-2.5, 2.5), 0, randf_range(-9.5, -6.0))
 
 
-func pet_love(pid: String) -> void:
+## Returns false when the pet is grumpy (too many pats too fast).
+func pet_love(pid: String) -> bool:
 	if _pets.has(pid):
-		(_pets[pid] as PetActor).love()
+		return (_pets[pid] as PetActor).love()
+	return true
+
+
+## The call key: every pet outside runs to `to`.
+func call_pets(to: Vector3) -> int:
+	var n := 0
+	for p: PetActor in _pets.values():
+		if p.mode == "follow":
+			p.come(to)
+			n += 1
+	return n
+
+
+func pets() -> Array:
+	return _pets.values()
 
 
 func toggle_fridge() -> void:

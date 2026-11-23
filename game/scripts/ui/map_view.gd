@@ -243,6 +243,17 @@ func _expedition_pins(origin: Vector3, scale: float, lim: float, mini: bool) -> 
 
 
 func _players(origin: Vector3, scale: float, inside: Callable) -> void:
+	# Pets outside the store: little colored paws (Queenchie gold, Queenie black, Muning orange, Sisiw yellow).
+	var store = world.get("_store")
+	if store and GameState.s.get("phase", "") != "day":
+		for pet in store.pets():
+			if pet.mode != "follow":
+				continue
+			var pp := _to_px(pet.global_position, origin, scale)
+			if inside.call(pp):
+				var pc: Color = {"queenchie": Color("e7b877"), "dog": Color("2e2729"), "cat": Color("e8954a"), "chick": Color("f5d76e")}.get(pet.pid, CREAM)
+				draw_circle(pp, 3.6, Color(0, 0, 0, 0.5))
+				draw_circle(pp, 2.8, pc)
 	var players := world.get_node_or_null("Players")
 	if players:
 		for p: Node3D in players.get_children():
