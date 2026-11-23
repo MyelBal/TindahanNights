@@ -41,7 +41,8 @@ static func simulate_day(s: Dictionary, rng_seed: int) -> Dictionary:
 			continue
 		if hand != "paying":
 			StoreRules._return_tray(s)
-			StoreRules._leave(s, 0, false)
+			if not s.queue.is_empty():
+				StoreRules._leave(s, 0, false)
 			continue
 		match str(c.pay):
 			"cash":

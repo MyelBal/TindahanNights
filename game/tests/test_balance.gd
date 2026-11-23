@@ -21,11 +21,11 @@ func _night(s: Dictionary) -> void:
 	StoreRules.night_end(s)
 
 
-func test_two_weeks_of_business() -> void:
+func test_three_weeks_of_business_reach_every_tier() -> void:
 	var s := StoreRules.new_game()
 	var tier_day := {}
 	var line := PackedStringArray()
-	for day in 14:
+	for day in 24:
 		if day > 0:
 			StoreRules.next_day(s)
 		Econ.simulate_day(s, 300 + day)
@@ -42,3 +42,5 @@ func test_two_weeks_of_business() -> void:
 	print("BALANCE ", " ".join(line), " | tiers on days ", tier_day)
 	assert_true(tier_day.has(2) and int(tier_day[2]) <= 6, "Dale within the first week")
 	assert_true(tier_day.has(3) and int(tier_day[3]) <= 10, "Osev by day 10")
+	assert_true(tier_day.has(4) and int(tier_day[4]) <= 15, "PureG within about two weeks")
+	assert_true(tier_day.has(5) and int(tier_day[5]) <= 23, "SN Save No in about three weeks")

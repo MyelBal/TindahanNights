@@ -247,7 +247,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Unlocks after night 1.
   - Classroom (window seat, pen-spin rhythm input for her, his "turuan mo ako" approach), then a montage, then a bike lesson co-op mini-game, ending with the title card "Good friends".
   - Use Dialogue Manager 3 (MIT, Godot 4.6+ build) or a small built-in dialog. Hook up `memories.gd` and `memory_dialog.gd`, which already exist.
-- [ ] **Store polish.** Done 2026-11-22: grille (verified clear), customer speech lines (CustomerTalk, tested), suki regulars, morning jingle. Still open: economy balance.
+- [x] **Store polish.** Done 2026-11-22: grille (verified clear), customer speech lines (CustomerTalk, tested), suki regulars, morning jingle. Economy balance 2026-11-24: tests/test_balance.gd plays 24 days through the rules (restock to the tier's shelf size, a branch, nights): tiers land on day 4 (Dale 1500), 9 (Osev 4000), 15 (PureG 5500, was 9000), 23 (SN Save No 7000, was 16000); never in debt. StoreRules._leave ignores a customer who already left.
   - [x] Remove the center grille bar from the line of sight (already clear).
   - [x] Customer voice bubbles with variety; suki regulars who remember you (3 days with a happy visit: +30% patience, +₱3 tips, ♥ Suki tag).
   - Store visual tiers (paint, lights, sign) bought at the summary.
@@ -258,6 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: Economy balance: a 24-day simulation; PureG 5500 and SN Save No 7000 so every tier is reachable in about three weeks. 237 tests.
 - 2026-11-24: Carry pets in the store (P to pick up and put down on the floor, counter or a shelf). 236 tests.
 - 2026-11-24: Pets visit the west wing through its doorway; wing racks seen full of extra stock. 235 tests. Test flag --full-shelves.
 - 2026-11-24: West wing: the store's floor grows at Dale (doorway, racks, coolers), shelves hold 4 more per tier, north-west lanes moved west. 234 tests. Test flag --fp-at=X,Z,YAW.

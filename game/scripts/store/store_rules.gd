@@ -466,6 +466,8 @@ static func _return_tray(s: Dictionary) -> void:
 
 ## Removes queue[i]. Remembers how they left (s.gone[id] = happy) so the store can show a farewell line.
 static func _leave(s: Dictionary, i: int, happy: bool) -> void:
+	if i < 0 or i >= s.queue.size():   # already gone
+		return
 	if i == 0:
 		s.cashier = 0
 	if not s.has("gone"):
