@@ -115,3 +115,48 @@ func test_store_walkways_connect_and_go_through_the_bodega_door() -> void:
 	var to_bodega := StoreNav.path(StoreNav.NODES.counter, StoreNav.NODES.bodega)
 	assert_true(to_bodega.has(StoreNav.NODES.bodega_door), "through the bodega door, not the partition")
 	assert_eq(StoreNav.nearest(Vector3(-3.2, 0, -10.0)), "left_back")
+
+
+
+func _aswang_at_window(s: Dictionary) -> void:
+	s.queue.append({"id": 9, "seed": 0, "name": "Manong", "order": {"kape": 1}, "total": 10, "pay": "cash",
+		"paid": 10, "state": "waiting", "patience": 99.0, "max_patience": 99.0, "served_at": 0.0, "disguised": true})
+
+
+func test_tindera_gets_better_at_spotting_aswang() -> void:
+	assert_true(StaffRules.spot_chance(0) < StaffRules.spot_chance(2))
+	assert_eq(StaffRules.spot_chance(10), 1.0)
+
+
+func test_tindera_shuts_out_an_aswang_she_spots_and_reopens_after() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	s.tindera_seen = 5   # she knows the signs by now
+	_aswang_at_window(s)
+	var r := _rng()
+	var ev: Array = []
+	for i in 30:
+		ev.append_array(StaffRules.tick(s, 0.1, r))
+	assert_true(ev.has("staff_spotted"), "she spotted it")
+	assert_true(bool(s.shutter), "shutter down")
+	assert_true(not s.queue[0].get("claimed", false), "she never serves it")
+	for i in 60:
+		ev.append_array(StoreRules.tick(s, 0.1, r))
+		ev.append_array(StaffRules.tick(s, 0.1, r))
+	assert_true(ev.has("aswang_left"), "it gave up")
+	assert_true(ev.has("staff_open"), "she opened up again")
+	assert_true(not bool(s.shutter))
+
+
+func test_tindera_looks_once_per_aswang() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	_aswang_at_window(s)
+	var r := _rng()
+	for i in 100:
+		StaffRules.tick(s, 0.1, r)
+	assert_eq(int(s.tindera_seen), 1, "one look, one lesson")

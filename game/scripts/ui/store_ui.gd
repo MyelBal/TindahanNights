@@ -342,6 +342,12 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("It was an ASWANG! The store is damaged and your customers ran away.", RED)
 		"aswang_left":
 			toast("The creepy \"customer\" gave up and left. Good call!", GREEN)
+		"staff_spotted":
+			toast("Tindera: \"That's no customer!\" She rolled the shutter down.", GREEN)
+		"staff_missed":
+			toast("Tindera: \"Something's off about this one...\" (she's still learning)", Color("ffd166"))
+		"staff_open":
+			toast("Tindera opened the shutter again.", Color("fff4d6"))
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
 		"chapter_done":

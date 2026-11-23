@@ -33,6 +33,16 @@ const PICK_SEC := 1.4      # per item (walk to the shelf and take it)
 const WALK_SEC := 1.6      # from the last shelf to the window
 const PLAYER_IDLE := 5.0   # seconds a player must leave the store alone before she steps in
 const GIVE_UP := 12.0      # waiting on an empty shelf this long: she puts things back and lets go
+## The tindera learns to spot a disguised aswang: she studies whoever reaches the window for NOTICE_SEC,
+## then catches it with a chance that grows with every aswang she has met (s.tindera_seen), and rolls the
+## steel shutter down herself. Once it has gone, she opens up again.
+const NOTICE_SEC := 2.0
+const SPOT_BASE := 0.35
+const SPOT_PER_SEEN := 0.2
+
+
+static func spot_chance(seen: int) -> float:
+	return minf(1.0, SPOT_BASE + SPOT_PER_SEEN * seen)
 
 
 ## True while a player touched the store recently (s.player_touch = day clock of the last action).
@@ -114,7 +124,36 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 						s.restock_job = {"pid": pid, "t": 0.0}
 						break
 	if staff.get("tindera", false):
+		ev.append_array(_watch_for_aswang(s, dt, rng))
 		ev.append_array(_tindera(s, dt, rng))
+	return ev
+
+
+## The tindera's eye on the window: shutter down for an aswang she spots, back up once it has left.
+static func _watch_for_aswang(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[String]:
+	var ev: Array[String] = []
+	var c := StoreRules.front(s)
+	var shut := bool(s.get("shutter", false))
+	if shut:
+		if bool(s.get("tindera_shut", false)) and (c.is_empty() or not c.get("disguised", false)):
+			StoreRules.toggle_shutter(s)
+			s.tindera_shut = false
+			ev.append("staff_open")
+		return ev
+	if c.is_empty() or not c.get("disguised", false) or float(c.get("walk", 0.0)) > 0.0 or c.get("eyed", false):
+		return ev
+	c.eye_t = float(c.get("eye_t", 0.0)) + dt
+	if float(c.eye_t) < NOTICE_SEC:
+		return ev
+	c.eyed = true
+	var seen := int(s.get("tindera_seen", 0))
+	s.tindera_seen = seen + 1
+	if rng.randf() < spot_chance(seen):
+		StoreRules.toggle_shutter(s)
+		s.tindera_shut = true
+		ev.append("staff_spotted")
+	else:
+		ev.append("staff_missed")
 	return ev
 
 
