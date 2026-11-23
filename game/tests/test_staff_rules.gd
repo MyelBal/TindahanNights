@@ -181,3 +181,23 @@ func test_restocker_leaves_a_shelf_alone_while_it_still_covers_the_orders() -> v
 	assert_eq(StaffRules.restock_pick(s), "kape", "empty: restock")
 	s.bodega.kape = 0
 	assert_eq(StaffRules.restock_pick(s), "", "nothing left in the bodega")
+
+
+
+func test_manager_speeds_up_staff_and_orders_stock() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	assert_eq(StaffRules.speed(s), 1.0)
+	s.money = 5000
+	assert_eq(StaffRules.hire(s, "manager"), "ok")
+	assert_true(StaffRules.speed(s) > 1.0, "staff move faster with a manager")
+	for pid in s.bodega:
+		s.bodega[pid] = 0
+	var before := int(s.money)
+	var spent := StaffRules.manager_order(s)
+	assert_true(spent > 0 and int(s.money) == before - spent, "she ordered stock")
+	assert_true(int(s.money) >= StaffRules.MANAGER_RESERVE, "and kept a reserve")
+	s.money = StaffRules.MANAGER_RESERVE + 10
+	for pid in s.bodega:
+		s.bodega[pid] = 0
+	assert_eq(StaffRules.manager_order(s), 0, "never spends the reserve")

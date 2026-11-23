@@ -187,6 +187,8 @@ func _today_card() -> Control:
 	for who in lg.get("staff_left", []):  # StaffRules.pay_wages: staff who quit (unpaid)
 		var info: Dictionary = StaffRules.STAFF.get(str(who), {})
 		notes.append("%s quit: there was no money for wages this morning." % info.get("name", str(who)))
+	if int(lg.get("manager_order", 0)) > 0:
+		notes.append("Ma'am Cora ordered stock this morning: ₱%d." % int(lg.manager_order))
 	for n in lg.get("new_suki", []):
 		notes.append("%s is now your suki!" % n)
 	for n in notes:

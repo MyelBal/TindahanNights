@@ -197,7 +197,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Visual references only. Never name or copy the real brands or logos.
   - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
 - [x] **S3. Staff (part 1).** Done 2026-11-22: tindera and restocker with wages (StaffRules tested).
-- [ ] **S3b. Managers and branches.** Branches done (see A2). Still open: a manager NPC (staff speed, auto-buy stock); branch portals from town. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
+- [ ] **S3b. Managers and branches.** Branches done (see A2). Manager done 2026-11-24: Ma'am Cora (hire 600, wage 120) makes the tindera and restocker 35% faster and orders crates every morning up to a full shelf at the tier, keeping a 300 reserve (StaffRules.speed/manager_order, tested); she stands in the aisle with a clipboard; the summary notes her order. Still open: branch portals from town. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
 - [ ] **A2. Expedition depth.**
@@ -258,6 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: Manager (Ma'am Cora): faster staff, morning stock orders. 238 tests.
 - 2026-11-24: Economy balance: a 24-day simulation; PureG 5500 and SN Save No 7000 so every tier is reachable in about three weeks. 237 tests.
 - 2026-11-24: Carry pets in the store (P to pick up and put down on the floor, counter or a shelf). 236 tests.
 - 2026-11-24: Pets visit the west wing through its doorway; wing racks seen full of extra stock. 235 tests. Test flag --full-shelves.

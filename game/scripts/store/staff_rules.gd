@@ -11,8 +11,37 @@ const STAFF := {
 		"desc": "Serves customers you leave waiting. Usually spots fake receipts."},
 	"restocker": {"name": "Kuya Ramon", "role": "Restocker", "hire": 200, "wage": 60,
 		"desc": "Refills low shelves from the bodega."},
+	"manager": {"name": "Ma'am Cora", "role": "Manager", "hire": 600, "wage": 120,
+		"desc": "Keeps the staff moving faster and orders stock every morning."},
 }
-const ORDER := ["tindera", "restocker"]
+const ORDER := ["tindera", "restocker", "manager"]
+## With a manager the tindera and restocker work this much faster.
+const MANAGER_SPEED := 1.35
+## Money the manager never spends on her morning order.
+const MANAGER_RESERVE := 300
+
+
+static func speed(s: Dictionary) -> float:
+	return MANAGER_SPEED if bool(s.get("staff", {}).get("manager", false)) else 1.0
+
+
+## The manager's morning order: crates for every product whose bodega and shelf together hold less than a
+## full shelf at this tier, as long as the money stays above MANAGER_RESERVE. Returns what she spent.
+static func manager_order(s: Dictionary) -> int:
+	if not bool(s.get("staff", {}).get("manager", false)):
+		return 0
+	var spent := 0
+	for pid in Catalog.unlocked(int(s.day)):
+		var guard := 0
+		while int(s.bodega.get(pid, 0)) + int(s.shelf.get(pid, 0)) < StoreTiers.shelf_max(s) and guard < 10:
+			guard += 1
+			var cost: int = Catalog.info(pid).cost * Catalog.CRATE_UNITS
+			if int(s.money) - cost < MANAGER_RESERVE:
+				break
+			if not StoreRules.buy_crates(s, pid, 1):
+				break
+			spent += cost
+	return spent
 ## The restocker's trip: seconds to reach the bodega, then seconds to carry the box to the shelf.
 const RESTOCK_FETCH := 2.4
 const RESTOCK_CARRY := 2.6
@@ -128,6 +157,7 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 	var staff: Dictionary = s.get("staff", {})
 	if s.phase != "day" or staff.is_empty():
 		return ev
+	dt *= speed(s)   # a manager keeps everyone moving
 	if staff.get("restocker", false):
 		var rj: Dictionary = s.get("restock_job", {})
 		if not rj.is_empty():

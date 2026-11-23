@@ -878,12 +878,16 @@ func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:
 	_decor.add_child(mi)
 
 
+## Where the manager stands: by the shelves, watching the floor.
+const MANAGER_SPOT := Vector3(-1.9, 0, -6.4)
+
+
 func _make_staff(who: String) -> Node3D:
 	var root := Node3D.new()
-	var look := CharacterBuilder.random_look(777 if who == "tindera" else 4242)
-	look.shirt = Color("d8352f") if who == "tindera" else Color("3a7bd5")
-	look.skirt = who == "tindera"
-	look.long_hair = who == "tindera"
+	var look := CharacterBuilder.random_look({"tindera": 777, "restocker": 4242, "manager": 909}.get(who, 1))
+	look.shirt = {"tindera": Color("d8352f"), "restocker": Color("3a7bd5"), "manager": Color("2f5d43")}.get(who, Color.WHITE)
+	look.skirt = who != "restocker"
+	look.long_hair = who != "restocker"
 	var m := CharacterBuilder.build_look(look)
 	m.scale = Vector3.ONE * 1.2
 	root.add_child(m)
@@ -896,8 +900,20 @@ func _make_staff(who: String) -> Node3D:
 	tag.position = Vector3(0, 2.5, 0)
 	tag.modulate = Color("ffd166")
 	root.add_child(tag)
-	root.position = TINDERA_HOME if who == "tindera" else StoreNav.NODES.restocker
-	root.rotation.y = 0.0 if who == "tindera" else PI * 0.5
+	root.position = TINDERA_HOME if who == "tindera" else (StoreNav.NODES.restocker if who == "restocker" else MANAGER_SPOT)
+	root.rotation.y = 0.0 if who != "restocker" else PI * 0.5
+	if who == "manager":
+		# A clipboard in her hands: she keeps the list of what to order.
+		var board := MeshInstance3D.new()
+		var cb := BoxMesh.new()
+		cb.size = Vector3(0.26, 0.34, 0.03)
+		var cm := StandardMaterial3D.new()
+		cm.albedo_color = Color("c49a62")
+		cb.material = cm
+		board.mesh = cb
+		board.position = Vector3(0.0, 1.05, 0.32)
+		board.rotation.x = -0.6
+		root.add_child(board)
 	if who == "tindera":
 		# A woven basket held in front, filled with what she picks, and her checklist above her head.
 		var basket := Node3D.new()

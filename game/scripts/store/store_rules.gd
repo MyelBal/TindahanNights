@@ -435,6 +435,7 @@ static func next_day(s: Dictionary) -> void:
 	var left := StaffRules.pay_wages(s)
 	start_day(s)
 	s.log.staff_left = left
+	s.log.manager_order = StaffRules.manager_order(s)
 	# Branches pay every morning, whichever way the day was reached (dawn or the end of a memory chapter).
 	s.log.branch_income = BranchRules.payout(s)
 
