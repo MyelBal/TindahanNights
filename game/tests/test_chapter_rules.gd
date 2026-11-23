@@ -76,3 +76,22 @@ func test_chapter_due_after_its_night() -> void:
 	assert_eq(ChapterRules.chapter_due({"day": 2, "memories": [1]}, [2, 3]), 2)
 	assert_eq(ChapterRules.chapter_due({"day": 2, "memories": [1, 2]}, [2, 3]), 0, "3 waits for day 3")
 	assert_eq(ChapterRules.chapter_due({"day": 3, "memories": []}, [2]), 0, "chapter 1 first")
+
+
+func test_ai_partner_finishes_a_chapter_alone() -> void:
+	var s := {"day": 2, "memories": [1]}
+	ChapterRules.start(s, 2)
+	var data := _data()
+	var steps := 0
+	while not s.memory.done and steps < 4000:
+		ChapterRules.tick(s, 0.1, {"her": ChapterRules.ai_inputs("her", s.memory, data),
+			"him": ChapterRules.ai_inputs("him", s.memory, data)}, data)
+		steps += 1
+	assert_true(s.memory.done, "AI alone plays chapter 2 through (%d steps)" % steps)
+	assert_eq(s.memory.step, "done")
+
+
+func test_load_all_finds_chapter_two() -> void:
+	var all := ChapterRules.load_all()
+	assert_true(all.has(2), "chapter 2 script loads")
+	assert_true(not all.has(1), "chapter 1 is the hand-made one")

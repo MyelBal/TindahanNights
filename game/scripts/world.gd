@@ -40,6 +40,7 @@ var _build_mode := false
 var _pause: PauseMenu
 var _mem_stage: MemoryStage
 var _mem_ui: MemoryUI
+var _ch_stage: ChapterStage
 var _in_memory := false
 var _exp: ExpeditionWorld
 var _town_portal: Portal
@@ -139,6 +140,8 @@ func _ready() -> void:
 	_mem_stage = MemoryStage.new()
 	add_child(_mem_stage)
 	_boot_mark("add_child(_mem_stage)")
+	_ch_stage = ChapterStage.new()
+	add_child(_ch_stage)
 	_mem_ui = MemoryUI.new()
 	_mem_ui.data = GameState.mem_data
 	add_child(_mem_ui)
@@ -358,15 +361,24 @@ func _apply_night(t: float) -> void:
 
 func _memory_frame(delta: float) -> void:
 	var m: Dictionary = GameState.s.get("memory", {})
-	if not _args.has("nopose"):
-		_mem_stage.pose(m, delta)
-	if not _args.has("noui"):
-		_mem_ui.show_state(m)
+	var later := int(m.get("chapter", 1)) >= 2
+	if later:
+		var cdata := GameState.chapter_data()
+		if not _args.has("nopose"):
+			_ch_stage.pose(m, cdata, delta)
+		if not _args.has("noui"):
+			_mem_ui.show_chapter(m, cdata)
+	else:
+		if not _args.has("nopose"):
+			_mem_stage.pose(m, delta)
+		if not _args.has("noui"):
+			_mem_ui.show_state(m)
 	if not _args.has("autopay"):
 		GameState.send_mem_input(_mem_ui.role, {
 			"w": Input.is_action_pressed("move_up"), "a": Input.is_action_pressed("move_left"),
 			"d": Input.is_action_pressed("move_right"), "f": Input.is_action_pressed("interact"),
-			"q": Input.is_action_just_pressed("cam_left"), "e": Input.is_action_just_pressed("cam_right"),
+			"q": Input.is_action_pressed("cam_left") if later else Input.is_action_just_pressed("cam_left"),
+			"e": Input.is_action_pressed("cam_right") if later else Input.is_action_just_pressed("cam_right"),
 		})
 
 
@@ -709,7 +721,9 @@ func _teleport_fx(to: Vector3) -> void:
 func _set_memory(on: bool) -> void:
 	_in_memory = on
 	_players.visible = not on
-	_mem_stage.activate(on)
+	var later := int(GameState.s.get("memory", {}).get("chapter", 1)) >= 2
+	_mem_stage.activate(on and not later)
+	_ch_stage.activate(on and later)
 	_mem_ui.visible = on
 	_mem_ui.role = get_tree().root.get_node("Game").my_look
 	_minimap.visible = not on and _in_game
@@ -1475,6 +1489,23 @@ func _run_test_flags() -> void:
 					get_tree().create_timer(1.5).timeout.connect(func() -> void:
 						if is_instance_valid(_me):
 							_me.teleport(_me.global_position + Vector3(0, 0, -float(_args["exp-walk"])))))
+		if _args.has("chapter"):  # test flag: --chapter=N [--mem-beat=I] plays memory chapter N (2+)
+			get_tree().create_timer(2.5).timeout.connect(func() -> void:
+				GameState.start_chapter(int(_args["chapter"]))
+				if _args.has("mem-beat"):
+					GameState.s.memory.beat = int(_args["mem-beat"])
+					GameState.touch())
+			# --ch-tour=0,4,6 --shot=P.png : jump to each beat in turn, 4 s apart, and save P_<i>.png of each.
+			if _args.has("ch-tour") and _args.has("shot"):
+				var beats: PackedStringArray = str(_args["ch-tour"]).split(",")
+				for i in beats.size():
+					get_tree().create_timer(3.5 + i * 4.0).timeout.connect(func() -> void:
+						GameState.s.memory.beat = int(beats[i])
+						GameState.s.memory.t = 0.0
+						GameState.s.memory.meter = 0.0
+						GameState.s.memory.line = 0
+						GameState.touch())
+					get_tree().create_timer(5.0 + i * 4.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_%d.png" % i)))
 		if _args.has("memory"):
 			get_tree().create_timer(2.5).timeout.connect(func() -> void:
 				GameState.debug_memory()
@@ -1490,7 +1521,7 @@ func _run_test_flags() -> void:
 		_start_join(_args["join"])
 	if _args.has("bot"):
 		Net.connected.connect(func() -> void: _bot_client_wait())
-	if _args.has("shot") and not _args.has("burst"):
+	if _args.has("shot") and not _args.has("burst") and not _args.has("ch-tour"):
 		var at := float(_args.get("shot-at", "4"))
 		get_tree().create_timer(at).timeout.connect(_save_shot.bind(_args["shot"]))
 	if _args.has("burst"):

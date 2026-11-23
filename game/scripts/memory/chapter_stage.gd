@@ -1,0 +1,722 @@
+class_name ChapterStage
+extends Node3D
+## The places of memory chapters 2 and up, and the puppets acting in them. ChapterRules runs the beats
+## (s.memory); every peer calls pose() each frame and this stage shows the beat's set, places the two of
+## them, animates them and moves the camera. Built from chunky boxes the first time a chapter starts.
+##
+## Chapter 2 sets: online_class (two bedrooms side by side, laptops), classroom (first face-to-face
+## class), school_gate (Electrum College gate under a footbridge, Ate's blue scooter), sidewalk_sunset
+## (the walk home past an acacia and street stalls), alley_gate (the shortcut into the village at dusk).
+
+const BASE := Vector3(600, 0, 0)
+const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate"]
+const AGE_SCALE := 0.95
+const WALK_FROM := -12.0
+const WALK_TO := 16.0
+
+var cam: Camera3D
+var her: Node3D
+var him: Node3D
+var _ate: Node3D
+var _friends: Array[Node3D] = []
+var _scooter: Node3D
+var _sets := {}           # name -> Node3D
+var _windows: Array[StandardMaterial3D] = []
+var _fireflies: Array[Node3D] = []
+var _env: Environment
+var _sun: DirectionalLight3D
+var _built := false
+var _t := 0.0
+var _set := ""
+var _set_t := 0.0
+var _set_beat := 0        # the first beat played in the current set
+var _walked := 0.0        # how far along the sidewalk they are (0..1), kept after the walk beat
+var _sky := 0.0           # online class window: 0 morning .. 1 night
+var _cam_goal := Transform3D()
+var _cut := true
+var _mats := {}
+
+
+func _ready() -> void:
+	name = "ChapterStage"
+	visible = false
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+func activate(on: bool) -> void:
+	if on:
+		_ensure_built()
+	elif not _built:
+		return
+	visible = on
+	_sun.visible = on
+	if on:
+		_cut = true
+		_set = ""
+		_walked = 0.0
+		_sky = 0.0
+		cam.make_current()
+
+
+static func origin(set_name: String) -> Vector3:
+	return BASE + Vector3(SETS.find(set_name) * 90.0, 0, 0)
+
+
+# ------------------------------------------------------------------ posing
+
+func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
+	_ensure_built()
+	_t += delta
+	var b := ChapterRules.beat(data, m)
+	if b.is_empty():
+		return
+	var set_name: String = b.get("set", "online_class")
+	if set_name != _set:
+		_set = set_name
+		_set_t = 0.0
+		_set_beat = int(m.get("beat", 0))
+		_cut = true
+		cam.fov = 45.0
+		for k in _sets:
+			(_sets[k] as Node3D).visible = k == set_name
+		_light_for(set_name)
+	_set_t += delta
+	var kind: String = b.get("kind", "narrate")
+	var speaker: String = ChapterRules.current_line(data, m).get("speaker", "")
+	for p: Node3D in [her, him, _ate]:
+		_reset_limbs(p)
+	_ate.visible = false
+	for f in _friends:
+		f.visible = false
+	_scooter.visible = false
+	for ff in _fireflies:
+		ff.visible = false
+	var o := origin(set_name)
+	match set_name:
+		"online_class":
+			_pose_online(o, kind, m, speaker)
+		"classroom":
+			_pose_classroom(o, kind, m)
+		"school_gate":
+			_pose_gate(o, kind, m, b)
+		"sidewalk_sunset":
+			_pose_sidewalk(o, kind, m, speaker)
+		"alley_gate":
+			_pose_alley(o, kind, m, speaker)
+	for p: Node3D in [her, him]:
+		if p.visible and speaker != "" and p == (her if speaker == "her" else him):
+			(p.get_node("Torso/Head") as Node3D).rotation.x = sin(_t * 2.4) * 0.05
+	if _cut:
+		_cut = false
+		cam.global_transform = _cam_goal
+	else:
+		cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-2.5 * delta))
+
+
+func _pose_online(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	# He sits in the blue room (left), she in the pink one (right), each behind a laptop, typing.
+	_sit(him, o + Vector3(-3.0, 0, -1.35), 0.0)
+	_sit(her, o + Vector3(3.0, 0, -1.35), 0.0)
+	for p: Node3D in [him, her]:
+		var talking := speaker != "" and p == (her if speaker == "her" else him)
+		var tap := sin(_t * (14.0 if not talking else 4.0) + (0.0 if p == him else 1.7)) * 0.08
+		(p.get_node("Torso/ArmL") as Node3D).rotation.x = -1.25 + tap
+		(p.get_node("Torso/ArmR") as Node3D).rotation.x = -1.25 - tap
+		(p.get_node("Torso/Head") as Node3D).rotation.x = 0.18
+	# Morning turns into night while they keep chatting (the hold beat), and stays night after.
+	if kind == "hold":
+		_sky = maxf(_sky, float(m.get("meter", 0.0)))
+	elif int(m.get("beat", 0)) > 2:
+		_sky = 1.0
+	var day := Color("9fd0f0")
+	var dusk := Color("f29a6b")
+	var night := Color("1c2550")
+	var c := day.lerp(dusk, _sky * 2.0) if _sky < 0.5 else dusk.lerp(night, (_sky - 0.5) * 2.0)
+	for w in _windows:
+		w.albedo_color = c
+		w.emission = c
+	var push := minf(1.0, _set_t / 14.0)
+	_shot(o + Vector3(0, 2.7 - push * 0.4, 7.8 - push * 1.6), o + Vector3(0, 0.9, -1.2))
+
+
+func _pose_classroom(o: Vector3, kind: String, m: Dictionary) -> void:
+	# She laughs with two friends by the window; he sits two rows back, turned to watch her.
+	_stand_at(her, o + Vector3(-3.4, 0, 0.4), PI * 0.35)
+	var laugh := absf(sin(_t * 5.0)) * 0.05
+	her.position.y = laugh
+	(her.get_node("Torso/Head") as Node3D).rotation.x = -0.15 - laugh * 2.0
+	var spots := [Vector3(-2.6, 0, 1.2), Vector3(-2.5, 0, -0.3)]
+	for i in _friends.size():
+		var f := _friends[i]
+		f.visible = true
+		_stand_at(f, o + spots[i], -PI * 0.6 + i * 0.9)
+		f.position.y = absf(sin(_t * 5.0 + 1.0 + i)) * 0.04
+		(f.get_node("Torso/ArmR") as Node3D).rotation.x = -0.6 + sin(_t * 3.0 + i) * 0.2
+	_sit(him, o + Vector3(2.0, 0, 1.6), PI)
+	(him.get_node("Torso/Head") as Node3D).rotation.y = -0.9
+	(him.get_node("Torso/ArmR") as Node3D).rotation.x = -1.3
+	var zoom := float(m.get("meter", 0.0)) if kind == "hold" else 0.0
+	if kind == "hold":
+		cam.fov = lerpf(cam.fov, 45.0 - zoom * 18.0, 0.1)
+		_shot(o + Vector3(3.0, 1.55, 3.4), o + Vector3(-3.3, 1.05, 0.5))
+	else:
+		cam.fov = lerpf(cam.fov, 45.0, 0.1)
+		_shot(o + Vector3(1.0 + _set_t * 0.05, 3.4, 6.8), o + Vector3(-0.6, 0.8, 0.0))
+
+
+func _pose_gate(o: Vector3, kind: String, m: Dictionary, b: Dictionary) -> void:
+	# Ate waits on her blue scooter by the gate; on the timed beat they ride off and he waves.
+	_scooter.visible = true
+	_ate.visible = true
+	var leave := 0.0
+	if kind == "timed_press":
+		leave = maxf(0.0, float(m.get("t", 0.0)) - (float(b.get("at", 2.5)) - 1.0))
+	var sx := 1.0 - leave * leave * 1.4
+	_scooter.position = o + Vector3(sx, 0, 5.0)
+	_scooter.rotation.y = -PI * 0.5
+	_sit(_ate, _scooter.position + Vector3(0.1, 0.12, 0), -PI * 0.5)
+	(_ate.get_node("Torso/ArmL") as Node3D).rotation.x = -1.3
+	(_ate.get_node("Torso/ArmR") as Node3D).rotation.x = -1.3
+	if kind == "timed_press":
+		_sit(her, _scooter.position + Vector3(0.55, 0.16, 0), -PI * 0.5)
+		(her.get_node("Torso/Head") as Node3D).rotation.y = -1.0
+		var wave_arm := her.get_node("Torso/ArmL") as Node3D
+		wave_arm.rotation = Vector3(0, 0, -2.6 + sin(_t * 8.0) * 0.3)
+	else:
+		_stand_at(her, o + Vector3(1.6, 0, 3.9), PI * 0.9)
+	_stand_at(him, o + Vector3(3.2, 0, 2.7), PI * 0.15)
+	if kind == "timed_press":
+		var arm := him.get_node("Torso/ArmR") as Node3D
+		arm.rotation = Vector3(0, 0, 2.6 + sin(_t * 9.0) * 0.35)
+		_shot(o + Vector3(6.2, 1.7, 7.0), o + Vector3(0.5, 1.2, 4.0))
+	else:
+		_shot(o + Vector3(-5.5 + _set_t * 0.08, 2.6, 11.0), o + Vector3(2.4, 2.0, 2.5))
+
+
+func _pose_sidewalk(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	if kind == "walk_together":
+		_walked = maxf(_walked, float(m.get("meter", 0.0)))
+	var moving := kind == "walk_together" and float(m.get("meter", 0.0)) < 0.999
+	var x := lerpf(WALK_FROM, WALK_TO, _walked)
+	var hp := o + Vector3(x, 0, 2.35)
+	var sp := o + Vector3(x + 0.05, 0, 1.6)
+	if kind == "choice":
+		# They slow down under the last light and talk, half turned to each other.
+		_stand_at(him, hp, PI * 0.5 - 0.5)
+		_stand_at(her, sp, PI * 0.5 + 0.5)
+		_shot(o + Vector3(x + 3.6, 1.45, 2.0), o + Vector3(x, 1.0, 2.0))
+		return
+	_stand_at(him, hp, PI * 0.5)
+	_stand_at(her, sp, PI * 0.5)
+	if moving:
+		_walk_cycle(him, 1.0, 0.0)
+		_walk_cycle(her, 1.0, 0.4)
+	if speaker != "":
+		var talker := her if speaker == "her" else him
+		(talker.get_node("Torso/Head") as Node3D).rotation.y = 0.5 if talker == him else -0.5
+	if kind == "walk_together":
+		_shot(o + Vector3(x - 1.6, 1.5, 6.4), o + Vector3(x + 1.2, 1.05, 1.9))
+	else:
+		_shot(o + Vector3(x - 7.0 + _set_t * 0.15, 2.0, 7.5), o + Vector3(x + 2.0, 1.4, 1.0))
+
+
+func _pose_alley(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
+	# They walk in during the set's first beat, then stop under the lamp by the gate.
+	var z := -minf(10.5, _set_t * 1.35) if int(m.get("beat", 0)) == _set_beat else -10.5
+	var moving := z > -10.49
+	_stand_at(him, o + Vector3(-0.35, 0, z), PI)
+	_stand_at(her, o + Vector3(0.35, 0, z), PI)
+	if moving:
+		_walk_cycle(him, 1.0, 0.0)
+		_walk_cycle(her, 1.0, 0.4)
+	var hug := 0.0
+	if kind == "hold":
+		hug = float(m.get("meter", 0.0))
+	elif kind == "dialogue" or (kind == "narrate" and not moving):
+		hug = 1.0
+	if hug > 0.0:
+		# Akbay: his arm on her side (ArmL) goes over her shoulders; she leans away laughing, then back in.
+		var arm := him.get_node("Torso/ArmL") as Node3D
+		arm.rotation = Vector3(0.15 * hug, 0, -1.75 * hug)
+		him.position.x += 0.16 * hug
+		her.rotation.z = -sin(_t * 6.0) * 0.06 * hug if kind == "hold" else 0.0
+		(her.get_node("Torso/Head") as Node3D).rotation.y = -0.6 * hug
+	for i in _fireflies.size():
+		var ff := _fireflies[i]
+		ff.visible = true
+		var ph := _t * 0.6 + i * 1.3
+		ff.position = o + Vector3(sin(ph * 1.3) * 1.2, 1.4 + sin(ph * 2.1) * 0.5, -10.0 + cos(ph) * 1.6)
+	if kind == "narrate" and moving:
+		_shot(o + Vector3(0.2, 1.9, z + 4.6), o + Vector3(0, 1.2, z - 2.5))
+	elif kind == "narrate":
+		var up := minf(1.0, float(m.get("t", 0.0)) / 5.0)
+		_shot(o + Vector3(0.6, 1.5 + up * 2.2, -13.2 - up * 1.2), o + Vector3(0, 1.1, -10.5))
+	else:
+		_shot(o + Vector3(1.0, 1.5, -14.0) + Vector3(0, 0, 0.3 if speaker == "her" else 0.0), o + Vector3(0, 1.1, -10.5))
+
+
+# ------------------------------------------------------------------ puppet helpers
+
+func _reset_limbs(p: Node3D) -> void:
+	p.visible = true
+	p.rotation = Vector3.ZERO
+	for n in ["LegL", "LegR", "Torso/ArmL", "Torso/ArmR", "Torso/Head"]:
+		(p.get_node(n) as Node3D).rotation = Vector3.ZERO
+
+
+func _stand_at(p: Node3D, at: Vector3, yaw: float) -> void:
+	p.position = at
+	p.rotation.y = yaw
+
+
+## Sit: hips on a seat about 0.45 m high, legs forward. `yaw` 0 faces +Z.
+func _sit(p: Node3D, at: Vector3, yaw: float) -> void:
+	p.position = at + Vector3(0, 0.05, 0)
+	p.rotation.y = yaw
+	(p.get_node("LegL") as Node3D).rotation.x = -1.45
+	(p.get_node("LegR") as Node3D).rotation.x = -1.45
+
+
+func _walk_cycle(p: Node3D, amt: float, phase: float) -> void:
+	var s := sin(_t * 8.0 + phase) * 0.55 * amt
+	(p.get_node("LegL") as Node3D).rotation.x = s
+	(p.get_node("LegR") as Node3D).rotation.x = -s
+	(p.get_node("Torso/ArmL") as Node3D).rotation.x = -s * 0.7
+	(p.get_node("Torso/ArmR") as Node3D).rotation.x = s * 0.7
+	p.position.y += absf(sin(_t * 8.0 + phase)) * 0.03
+
+
+func _shot(from: Vector3, at: Vector3) -> void:
+	_cam_goal = Transform3D(Basis.looking_at(at - from, Vector3.UP), from)
+
+
+func _puppet(look: Dictionary) -> Node3D:
+	var p := CharacterBuilder.build_look(look)
+	p.scale = Vector3.ONE * AGE_SCALE
+	var gun := p.get_node_or_null("Torso/ArmR/Gun")
+	if gun:
+		gun.visible = false
+	add_child(p)
+	return p
+
+
+# ------------------------------------------------------------------ light and air per set
+
+func _light_for(set_name: String) -> void:
+	var bg := Color("f2c38f")
+	var amb := Color("ffd9b0")
+	var sun := Color("ffe2b8")
+	var energy := 1.2
+	var rot := Vector3(-40, 30, 0)
+	var fog := 0.006
+	var amb_e := 0.5
+	match set_name:
+		"online_class":
+			bg = Color("20243a")
+			amb = Color("c9b7ff")
+			sun = Color("ffd59a")
+			energy = 0.7
+			rot = Vector3(-55, 20, 0)
+		"classroom":
+			bg = Color("dfeee8")
+			amb = Color("fff2dc")
+			sun = Color("fff0d0")
+			energy = 1.3
+			rot = Vector3(-35, -60, 0)
+		"school_gate":
+			bg = Color("f5cf98")
+			amb = Color("ffe0b8")
+			sun = Color("ffcf8a")
+			energy = 1.4
+			rot = Vector3(-28, -110, 0)
+		"sidewalk_sunset":
+			bg = Color("f59a6b")
+			amb = Color("ffb08a")
+			sun = Color("ff9a52")
+			energy = 1.8
+			rot = Vector3(-8, -90, 0)  # low sun at the end of the road (+X)
+			fog = 0.018
+		"alley_gate":
+			bg = Color("2e3463")
+			amb = Color("6f78c0")
+			sun = Color("8c96e0")
+			energy = 0.3
+			rot = Vector3(-50, 40, 0)
+			fog = 0.02
+			amb_e = 0.28
+	_env.background_color = bg
+	_env.ambient_light_color = amb
+	_env.ambient_light_energy = amb_e
+	_env.fog_light_color = bg
+	_env.fog_density = fog
+	_sun.light_color = sun
+	_sun.light_energy = energy
+	_sun.rotation_degrees = rot
+
+
+# ------------------------------------------------------------------ building
+
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
+	her = _puppet(CharacterBuilder.LOOKS["her"])
+	him = _puppet(CharacterBuilder.LOOKS["him"])
+	var ate_look := CharacterBuilder.random_look(7311)
+	ate_look.long_hair = true
+	ate_look.shirt = Color("f4f1ea")
+	ate_look.trim = Color("6c8fd6")
+	_ate = _puppet(ate_look)
+	for sd in [5150, 9021]:
+		var fl := CharacterBuilder.random_look(sd)
+		fl.long_hair = true
+		fl.hair = Color("1d1712")
+		_friends.append(_puppet(fl))
+	_scooter = _scooter_model()
+	add_child(_scooter)
+	for set_name in SETS:
+		var n := Node3D.new()
+		n.name = "Set_" + set_name
+		n.visible = false
+		add_child(n)
+		_sets[set_name] = n
+	_build_online(_sets.online_class, origin("online_class"))
+	_build_classroom(_sets.classroom, origin("classroom"))
+	_build_gate(_sets.school_gate, origin("school_gate"))
+	_build_sidewalk(_sets.sidewalk_sunset, origin("sidewalk_sunset"))
+	_build_alley(_sets.alley_gate, origin("alley_gate"))
+	for i in 7:
+		var ff := _box(self, Vector3.ZERO, Vector3(0.05, 0.05, 0.05), Color("fff3a0"), 4.0)
+		ff.visible = false
+		_fireflies.append(ff)
+	cam = Camera3D.new()
+	cam.fov = 45.0
+	var attrs := CameraAttributesPractical.new()
+	attrs.dof_blur_far_enabled = true
+	attrs.dof_blur_far_distance = 12.0
+	attrs.dof_blur_far_transition = 10.0
+	attrs.dof_blur_amount = 0.06
+	cam.attributes = attrs
+	_env = Environment.new()
+	_env.background_mode = Environment.BG_COLOR
+	_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	_env.ambient_light_energy = 0.5
+	_env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	_env.tonemap_exposure = 0.95
+	_env.glow_enabled = true
+	_env.glow_intensity = 0.5
+	_env.glow_bloom = 0.12
+	_env.fog_enabled = true
+	_env.fog_sky_affect = 0.0
+	_env.ssao_enabled = true
+	_env.adjustment_enabled = true
+	_env.adjustment_saturation = 0.88
+	_env.adjustment_contrast = 1.05
+	cam.environment = _env
+	add_child(cam)
+	_sun = DirectionalLight3D.new()
+	_sun.shadow_enabled = true
+	_sun.directional_shadow_max_distance = 40.0
+	_sun.visible = false
+	add_child(_sun)
+
+
+func _mat(c: Color, glow := 0.0) -> StandardMaterial3D:
+	var key := "%s_%.1f" % [c.to_html(), glow]
+	if _mats.has(key):
+		return _mats[key]
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.roughness = 0.9
+	if glow > 0.0:
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = glow
+	_mats[key] = m
+	return m
+
+
+## A box with its center at `pos` (relative to `parent`).
+func _box(parent: Node3D, pos: Vector3, size: Vector3, c: Color, glow := 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	mi.material_override = _mat(c, glow)
+	mi.position = pos
+	parent.add_child(mi)
+	return mi
+
+
+## A box from corner `a` to corner `b`.
+func _span(parent: Node3D, a: Vector3, b: Vector3, c: Color, glow := 0.0) -> MeshInstance3D:
+	return _box(parent, (a + b) * 0.5, (b - a).abs(), c, glow)
+
+
+func _sign(parent: Node3D, pos: Vector3, text: String, size: int, c: Color, yaw := 0.0) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = size
+	l.pixel_size = 0.01
+	l.modulate = c
+	l.outline_size = 8
+	l.outline_modulate = Color(0, 0, 0, 0.6)
+	l.position = pos
+	l.rotation.y = yaw
+	l.double_sided = false
+	parent.add_child(l)
+	return l
+
+
+func _lamp(parent: Node3D, pos: Vector3, c: Color, energy: float, rng: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = energy
+	l.omni_range = rng
+	l.position = pos
+	parent.add_child(l)
+
+
+## One bedroom of the online-class set: floor, walls, a window, a bed, a desk with a laptop, a chair.
+func _bedroom(n: Node3D, o: Vector3, cx: float, wall: Color, floor_c: Color, bed: Color, sticker: Color) -> void:
+	_span(n, o + Vector3(cx - 2.9, -0.1, -3.0), o + Vector3(cx + 2.9, 0, 2.6), floor_c)
+	_span(n, o + Vector3(cx - 2.9, 0, -3.2), o + Vector3(cx + 2.9, 3.0, -3.0), wall)
+	var win := _span(n, o + Vector3(cx - 0.8, 1.3, -2.99), o + Vector3(cx + 0.8, 2.4, -2.95), Color("9fd0f0"), 0.6)
+	var wm := (win.material_override as StandardMaterial3D).duplicate() as StandardMaterial3D
+	win.material_override = wm
+	_windows.append(wm)
+	_span(n, o + Vector3(cx - 0.85, 1.85, -2.94), o + Vector3(cx + 0.85, 1.9, -2.92), Color("f4f1ea"))
+	_span(n, o + Vector3(cx - 0.03, 1.3, -2.94), o + Vector3(cx + 0.03, 2.4, -2.92), Color("f4f1ea"))
+	# bed in the back corner
+	var bx := cx - 1.9 if cx < 0 else cx + 1.9
+	_span(n, o + Vector3(bx - 0.8, 0, -3.0), o + Vector3(bx + 0.8, 0.45, -0.9), Color("8a5a3a"))
+	_span(n, o + Vector3(bx - 0.75, 0.45, -2.95), o + Vector3(bx + 0.75, 0.6, -0.95), bed)
+	_span(n, o + Vector3(bx - 0.55, 0.6, -2.9), o + Vector3(bx + 0.55, 0.75, -2.5), Color("f4f4f4"))
+	# desk, laptop (the lid faces the camera, with a sticker), chair
+	_span(n, o + Vector3(cx - 0.8, 0.72, -0.95), o + Vector3(cx + 0.8, 0.78, -0.25), Color("c49a62"))
+	for lx in [-0.72, 0.72]:
+		_span(n, o + Vector3(cx + lx - 0.04, 0, -0.9), o + Vector3(cx + lx + 0.04, 0.72, -0.3), Color("9a7448"))
+	_span(n, o + Vector3(cx - 0.22, 0.78, -0.85), o + Vector3(cx + 0.22, 0.8, -0.55), Color("3a3f4b"))
+	_span(n, o + Vector3(cx - 0.22, 0.8, -0.52), o + Vector3(cx + 0.22, 1.08, -0.5), Color("3a3f4b"))
+	_span(n, o + Vector3(cx - 0.21, 0.81, -0.535), o + Vector3(cx + 0.21, 1.07, -0.525), Color("cfe6ff"), 1.5)
+	_box(n, o + Vector3(cx + 0.06, 0.96, -0.495), Vector3(0.08, 0.08, 0.01), sticker)
+	_lamp(n, o + Vector3(cx, 1.2, -0.9), Color("cfe6ff"), 0.6, 2.0)
+	_span(n, o + Vector3(cx - 0.25, 0.4, -1.55), o + Vector3(cx + 0.25, 0.45, -1.1), Color("2b2b30"))
+	_span(n, o + Vector3(cx - 0.25, 0.45, -1.62), o + Vector3(cx + 0.25, 1.05, -1.55), Color("2b2b30"))
+	_span(n, o + Vector3(cx - 0.03, 0, -1.36), o + Vector3(cx + 0.03, 0.4, -1.3), Color("6b6f78"))
+	_lamp(n, o + Vector3(cx, 2.7, 0.0), Color("ffd59a"), 1.2, 6.0)
+
+
+func _build_online(n: Node3D, o: Vector3) -> void:
+	_bedroom(n, o, -3.0, Color("6f8fb0"), Color("a07a55"), Color("3f6fb0"), Color("59c3ff"))
+	_bedroom(n, o, 3.0, Color("f2c6d0"), Color("e8d9c4"), Color("f29ab6"), Color("ff5c93"))
+	_span(n, o + Vector3(-0.15, 0, -3.2), o + Vector3(0.15, 3.0, 2.6), Color("eae4d8"))     # the wall between
+	_span(n, o + Vector3(-6.1, 0, -3.2), o + Vector3(-5.9, 3.0, 2.6), Color("5d7a98"))
+	_span(n, o + Vector3(5.9, 0, -3.2), o + Vector3(6.1, 3.0, 2.6), Color("e4b3bf"))
+	_sign(n, o + Vector3(-3.0, 2.75, -2.95), "Room 1", 26, Color("dfe8ff"))
+	_sign(n, o + Vector3(3.0, 2.75, -2.95), "Room 2", 26, Color("fff0f4"))
+
+
+## A classic classroom armchair (seat, backrest, writing tablet on the right arm, metal legs).
+func _armchair(n: Node3D, at: Vector3, yaw_back: float) -> void:
+	var wood := Color("b36a35")
+	var bz := 0.25 * yaw_back
+	_span(n, at + Vector3(-0.23, 0.4, -0.22), at + Vector3(0.23, 0.45, 0.22), wood)
+	_span(n, at + Vector3(-0.23, 0.45, bz - 0.03), at + Vector3(0.23, 0.95, bz + 0.03), wood)
+	_span(n, at + Vector3(0.18, 0.66, -0.3 * yaw_back - 0.2), at + Vector3(0.42, 0.7, -0.3 * yaw_back + 0.2), wood)
+	for lx in [-0.2, 0.2]:
+		for lz in [-0.18, 0.18]:
+			_span(n, at + Vector3(lx - 0.02, 0, lz - 0.02), at + Vector3(lx + 0.02, 0.4, lz + 0.02), Color("5b6068"))
+
+
+func _build_classroom(n: Node3D, o: Vector3) -> void:
+	_span(n, o + Vector3(-5.5, -0.1, -4.2), o + Vector3(5.5, 0, 4.2), Color("d8d0bf"))
+	for i in range(-5, 6):
+		_span(n, o + Vector3(i - 0.01, 0, -4.2), o + Vector3(i + 0.01, 0.005, 4.2), Color("c8bfac"))
+	_span(n, o + Vector3(-5.5, 0, -4.4), o + Vector3(5.5, 3.4, -4.2), Color("d9e7c8"))
+	_span(n, o + Vector3(-5.5, 0, -4.19), o + Vector3(5.5, 0.9, -4.17), Color("b9c9a6"))
+	_span(n, o + Vector3(5.5, 0, -4.4), o + Vector3(5.7, 3.4, 4.2), Color("d9e7c8"))
+	# window wall (-X): open jalousie windows with the day outside
+	_span(n, o + Vector3(-5.7, 0, -4.4), o + Vector3(-5.5, 1.0, 4.2), Color("b9c9a6"))
+	_span(n, o + Vector3(-5.7, 2.6, -4.4), o + Vector3(-5.5, 3.4, 4.2), Color("d9e7c8"))
+	for z in range(-4, 5, 2):
+		_span(n, o + Vector3(-5.7, 1.0, z - 0.1), o + Vector3(-5.5, 2.6, z + 0.1), Color("d9e7c8"))
+	_span(n, o + Vector3(-6.4, 0.8, -4.4), o + Vector3(-6.3, 2.8, 4.2), Color("bfe3f2"), 0.5)
+	for y in [1.2, 1.5, 1.8, 2.1, 2.4]:
+		_span(n, o + Vector3(-5.62, y, -4.0), o + Vector3(-5.58, y + 0.05, 4.0), Color("e9f0f5"))
+	_span(n, o + Vector3(-3.2, 1.0, -4.18), o + Vector3(3.2, 2.5, -4.15), Color("2f5d43"))
+	_span(n, o + Vector3(-3.3, 0.95, -4.18), o + Vector3(3.3, 1.0, -4.05), Color("8a5a3a"))
+	_sign(n, o + Vector3(0, 2.05, -4.12), "Face-to-face classes: Day 1", 40, Color("f2f2e8"))
+	_sign(n, o + Vector3(0, 1.55, -4.12), "Welcome back, Grade 11!", 30, Color("ffe9a0"))
+	_span(n, o + Vector3(-0.8, 0, -3.6), o + Vector3(0.8, 0.8, -3.0), Color("7a5134"))
+	for cx in [-1.0, 0.5, 2.0, 3.5]:
+		for cz in [-1.6, 0.0, 1.6, 3.0]:
+			if Vector2(cx, cz).distance_to(Vector2(2.0, 1.6)) < 0.1:
+				_armchair(n, o + Vector3(cx, 0, cz), 1.0)  # his chair
+			elif cx > -0.5 or cz > 1.0:
+				_armchair(n, o + Vector3(cx, 0, cz), 1.0)
+	_span(n, o + Vector3(-5.45, 2.6, 0.5), o + Vector3(-5.35, 2.9, 1.0), Color("f4f4f4"))  # wall fan
+
+
+func _build_gate(n: Node3D, o: Vector3) -> void:
+	# road along X, sidewalks both sides
+	_span(n, o + Vector3(-30, -0.1, 3.8), o + Vector3(30, 0, 10.2), Color("4a4d55"))
+	for x in range(-30, 30, 3):
+		_span(n, o + Vector3(x, 0, 6.95), o + Vector3(x + 1.5, 0.01, 7.05), Color("e9e2c8"))
+	_span(n, o + Vector3(-30, -0.1, 1.0), o + Vector3(30, 0.12, 3.8), Color("bdb6a6"))
+	_span(n, o + Vector3(-30, -0.1, 10.2), o + Vector3(30, 0.12, 13.0), Color("bdb6a6"))
+	_span(n, o + Vector3(-30, -0.1, -12), o + Vector3(30, 0, 1.0), Color("9fb07a"))
+	# school wall with the gate, the school's name on the arch
+	for side in [-1, 1]:
+		var x0: float = 2.0 * side
+		_span(n, o + Vector3(minf(x0, 30.0 * side), 0, 0.6), o + Vector3(maxf(x0, 30.0 * side), 2.2, 1.0), Color("f1e4c4"))
+		_span(n, o + Vector3(minf(x0, 30.0 * side), 2.2, 0.55), o + Vector3(maxf(x0, 30.0 * side), 2.35, 1.05), Color("2f7d4f"))
+		_span(n, o + Vector3(x0 - 0.3, 0, 0.5), o + Vector3(x0 + 0.3, 3.6, 1.1), Color("e9dcbc"))
+	_span(n, o + Vector3(-2.3, 3.2, 0.55), o + Vector3(2.3, 3.9, 1.05), Color("2f7d4f"))
+	_sign(n, o + Vector3(0, 3.55, 1.08), "ELECTRUM COLLEGE", 46, Color("ffe9a0"))
+	for gx in [-1.6, -1.2, -0.8, 0.8, 1.2, 1.6]:
+		_span(n, o + Vector3(gx - 0.03, 0, 0.75), o + Vector3(gx + 0.03, 2.0, 0.85), Color("3a3f4b"))
+	# the school building behind
+	_span(n, o + Vector3(-14, 0, -10), o + Vector3(14, 7.5, -4), Color("efe2c2"))
+	_span(n, o + Vector3(-14.2, 7.5, -10.2), o + Vector3(14.2, 7.8, -3.8), Color("2f7d4f"))
+	for floor_y in [1.2, 3.8]:
+		for wx in range(-12, 13, 3):
+			_span(n, o + Vector3(wx - 0.8, floor_y, -3.99), o + Vector3(wx + 0.8, floor_y + 1.6, -3.95), Color("9fc3d8"), 0.15)
+	# the footbridge over the road, right beside the gate (he waits under it)
+	var steel := Color("2f7d6d")
+	var fx := 3.6
+	_span(n, o + Vector3(fx - 0.8, 5.0, 1.4), o + Vector3(fx + 0.8, 5.2, 12.4), steel)
+	for side in [-1, 1]:
+		_span(n, o + Vector3(fx + 0.75 * side - 0.04, 5.2, 1.4), o + Vector3(fx + 0.75 * side + 0.04, 6.2, 12.4), steel.lightened(0.2))
+	_span(n, o + Vector3(fx - 0.8, 5.25, 1.45), o + Vector3(fx + 0.8, 6.1, 1.5), steel.lightened(0.2))
+	for pz in [1.8, 12.0]:
+		for px in [-0.6, 0.6]:
+			_span(n, o + Vector3(fx + px - 0.15, 0, pz - 0.15), o + Vector3(fx + px + 0.15, 5.0, pz + 0.15), steel.darkened(0.2))
+	# stairs going down toward +X on both sides
+	for st in 14:
+		var sx := fx + 0.8 + st * 0.3
+		var sy := 5.0 - st * 0.36
+		for sz in [1.6, 12.2]:
+			_span(n, o + Vector3(sx, sy - 0.08, sz - 0.6), o + Vector3(sx + 0.3, sy, sz + 0.6), steel)
+	_span(n, o + Vector3(fx - 0.82, 5.3, 6.0), o + Vector3(fx - 0.8, 6.0, 9.0), Color("f4f1ea"))
+	_sign(n, o + Vector3(fx - 0.85, 5.65, 7.5), "SAFETY FIRST: USE THE FOOTBRIDGE", 22, Color("2f5d43"), -PI * 0.5)
+	# shops across the road
+	var shop_cols := [Color("f3c7c0"), Color("cfe3d6"), Color("f4e9c9"), Color("d8e2ef")]
+	for i in 6:
+		var sx2 := -14.0 + i * 5.0
+		_span(n, o + Vector3(sx2, 0, 13.0), o + Vector3(sx2 + 4.6, 3.2 + (i % 2) * 0.8, 17.0), shop_cols[i % 4])
+		_span(n, o + Vector3(sx2 - 0.1, 2.6, 12.4), o + Vector3(sx2 + 4.7, 2.7, 13.1), Color("b5452f"))
+	for x in [-10.0, 0.0 - 6.0, 12.0]:
+		_span(n, o + Vector3(x - 0.1, 0, 3.5), o + Vector3(x + 0.1, 6.5, 3.7), Color("8c8c8c"))
+
+
+func _acacia(n: Node3D, at: Vector3) -> void:
+	var bark := Color("5a4430")
+	_span(n, at + Vector3(-0.35, 0, -0.35), at + Vector3(0.35, 3.0, 0.35), bark)
+	_span(n, at + Vector3(-1.6, 2.8, -0.25), at + Vector3(0.2, 3.3, 0.25), bark)
+	_span(n, at + Vector3(-0.2, 2.9, -0.25), at + Vector3(1.8, 3.4, 0.25), bark)
+	_span(n, at + Vector3(-0.25, 3.0, -1.5), at + Vector3(0.25, 3.5, 0.2), bark)
+	var greens := [Color("3f6b34"), Color("4a7a3a"), Color("365e2d")]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4111
+	for i in 14:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(0.0, 4.6)
+		var c := Vector3(cos(a) * r, 3.9 + rng.randf_range(-0.3, 0.5), sin(a) * r * 0.75)
+		var w := rng.randf_range(2.4, 3.6)
+		_box(n, at + c, Vector3(w, rng.randf_range(0.6, 1.0), w * 0.8), greens[i % 3])
+
+
+func _stall(n: Node3D, at: Vector3, name_text: String, top: Color) -> void:
+	_span(n, at + Vector3(-0.8, 0, -0.45), at + Vector3(0.8, 0.95, 0.45), Color("c49a62"))
+	_span(n, at + Vector3(-0.85, 0.95, -0.5), at + Vector3(0.85, 1.0, 0.5), Color("e6e1d2"))
+	_box(n, at + Vector3(-0.3, 1.08, 0), Vector3(0.5, 0.15, 0.35), Color("8a8f98"))
+	_box(n, at + Vector3(0.35, 1.1, 0), Vector3(0.3, 0.2, 0.3), Color("f29b5b"))
+	_span(n, at + Vector3(-0.03, 1.0, -0.03), at + Vector3(0.03, 2.3, 0.03), Color("6b6f78"))
+	_box(n, at + Vector3(0, 2.35, 0), Vector3(2.2, 0.12, 2.0), top)
+	_box(n, at + Vector3(0, 2.36, 0), Vector3(0.75, 0.13, 2.02), Color("f4f1ea"))
+	_sign(n, at + Vector3(0, 1.4, 0.48), name_text, 26, Color("fff4d6"))
+	_lamp(n, at + Vector3(0, 2.0, 0.3), Color("ffcf7a"), 0.8, 3.5)
+
+
+func _build_sidewalk(n: Node3D, o: Vector3) -> void:
+	_span(n, o + Vector3(-40, -0.1, 3.0), o + Vector3(60, 0, 9.0), Color("4a4d55"))
+	for x in range(-40, 60, 3):
+		_span(n, o + Vector3(x, 0, 5.95), o + Vector3(x + 1.5, 0.01, 6.05), Color("e9e2c8"))
+	_span(n, o + Vector3(-40, -0.1, 0.6), o + Vector3(60, 0.12, 3.0), Color("bdb6a6"))
+	_span(n, o + Vector3(-40, -0.1, 2.85), o + Vector3(60, 0.16, 3.0), Color("e6e1d2"))
+	_span(n, o + Vector3(-40, -0.1, -10), o + Vector3(60, 0, 0.6), Color("8f9a6a"))
+	_span(n, o + Vector3(-40, -0.1, 9.0), o + Vector3(60, 0.12, 11.0), Color("bdb6a6"))
+	# a low painted fence and houses behind, posts with wires along the road
+	var walls := [Color("f1d7a8"), Color("cfe3d6"), Color("f3c7c0"), Color("d8e2ef"), Color("f4e9c9")]
+	for i in 12:
+		var hx := -36.0 + i * 8.0
+		_span(n, o + Vector3(hx, 0, -8.0), o + Vector3(hx + 6.5, 3.0 + (i % 3) * 0.7, -2.5), walls[i % walls.size()])
+		_span(n, o + Vector3(hx - 0.2, 3.0 + (i % 3) * 0.7, -8.2), o + Vector3(hx + 6.7, 3.3 + (i % 3) * 0.7, -2.3), Color("b5452f") if i % 2 == 0 else Color("2f6f8f"))
+	_span(n, o + Vector3(-40, 0, 0.4), o + Vector3(60, 0.9, 0.55), Color("e9dcbc"))
+	for i in 12:
+		var px := -36.0 + i * 8.5
+		_span(n, o + Vector3(px - 0.1, 0, 2.7), o + Vector3(px + 0.1, 6.0, 2.9), Color("8c8c8c"))
+		_span(n, o + Vector3(px - 0.5, 5.6, 2.75), o + Vector3(px + 0.5, 5.7, 2.85), Color("6b6f78"))
+	for wy in [5.75, 5.45]:
+		_span(n, o + Vector3(-40, wy, 2.79), o + Vector3(60, wy + 0.02, 2.81), Color("2b2b30"))
+	_acacia(n, o + Vector3(4.0, 0, -0.6))
+	_stall(n, o + Vector3(-5.0, 0, 1.0), "FISHBALL", Color("d8352f"))
+	_stall(n, o + Vector3(11.0, 0, 1.0), "KWEK-KWEK", Color("2f9a52"))
+	_stall(n, o + Vector3(21.0, 0, 1.0), "PALAMIG", Color("4f7fd0"))
+	# the sun going down at the end of the road
+	_box(n, o + Vector3(85, 7, 4), Vector3(9, 9, 1), Color("ffd27a"), 3.0).rotation.y = PI * 0.5
+
+
+func _build_alley(n: Node3D, o: Vector3) -> void:
+	_span(n, o + Vector3(-1.7, -0.1, -22), o + Vector3(1.7, 0, 6), Color("8f8a80"))
+	var cols := [Color("c9b9a0"), Color("b8c4b0"), Color("c7a99a"), Color("a9b4c4")]
+	for i in 7:
+		var z0 := 6.0 - i * 3.6
+		_span(n, o + Vector3(-2.0, 0, z0 - 3.6), o + Vector3(-1.7, 2.6 + (i % 2) * 0.5, z0), cols[i % 4])
+		_span(n, o + Vector3(1.7, 0, z0 - 3.6), o + Vector3(2.0, 2.4 + ((i + 1) % 2) * 0.6, z0), cols[(i + 2) % 4])
+	# plants along the walls, wires overhead, two wall lamps
+	for z in [-2.0, -6.5, -8.5, -12.0]:
+		_box(n, o + Vector3(-1.45, 0.2, z), Vector3(0.4, 0.4, 0.4), Color("b06a3a"))
+		_box(n, o + Vector3(-1.45, 0.6, z), Vector3(0.6, 0.5, 0.6), Color("3f7a3a"))
+	for z in [-1.0, -7.0, -13.0]:
+		_span(n, o + Vector3(-2, 3.2, z - 0.01), o + Vector3(2, 3.22, z + 0.01), Color("2b2b30"))
+	for z in [-4.0, -10.0]:
+		_box(n, o + Vector3(1.6, 2.3, z), Vector3(0.2, 0.15, 0.2), Color("fff0c0"), 3.0)
+		_lamp(n, o + Vector3(1.2, 2.2, z), Color("ffc070"), 1.6, 6.0)
+	# the village gate at the end of the shortcut
+	for gx in [-1.9, 1.9]:
+		_span(n, o + Vector3(gx - 0.3, 0, -14.3), o + Vector3(gx + 0.3, 3.8, -13.7), Color("e9dcbc"))
+	_span(n, o + Vector3(-2.3, 3.4, -14.25), o + Vector3(2.3, 4.1, -13.75), Color("7a2f3f"))
+	_sign(n, o + Vector3(0, 3.75, -13.72), "SAMPAGUITA VILLAGE", 34, Color("ffe9a0"))
+	_lamp(n, o + Vector3(0, 3.2, -13.2), Color("ffd59a"), 1.2, 5.0)
+	var hc := [Color("f1d7a8"), Color("cfe3d6"), Color("f3c7c0")]
+	for i in 3:
+		var hx := -7.0 + i * 5.0
+		_span(n, o + Vector3(hx, 0, -24), o + Vector3(hx + 4.0, 3.2, -17), hc[i])
+		_span(n, o + Vector3(hx + 1.0, 1.0, -16.99), o + Vector3(hx + 2.0, 2.0, -16.95), Color("ffd27a"), 1.2)
+
+
+## Ate's blue scooter: body, seat, front shield and handlebar, two small wheels. Faces +Z.
+func _scooter_model() -> Node3D:
+	var s := Node3D.new()
+	s.name = "Scooter"
+	var blue := Color("2f6fd8")
+	_box(s, Vector3(0, 0.35, -0.1), Vector3(0.36, 0.25, 1.0), blue)
+	_box(s, Vector3(0, 0.55, -0.3), Vector3(0.34, 0.1, 0.62), Color("2b2b30"))
+	_box(s, Vector3(0, 0.6, 0.45), Vector3(0.36, 0.7, 0.12), blue)
+	_box(s, Vector3(0, 1.0, 0.45), Vector3(0.6, 0.05, 0.05), Color("3a3f4b"))
+	_box(s, Vector3(0, 0.85, 0.52), Vector3(0.14, 0.1, 0.04), Color("fff4d6"), 2.0)
+	for wz in [-0.55, 0.5]:
+		var w := MeshInstance3D.new()
+		var cy := CylinderMesh.new()
+		cy.top_radius = 0.17
+		cy.bottom_radius = 0.17
+		cy.height = 0.1
+		w.mesh = cy
+		w.material_override = _mat(Color("1d1d22"))
+		w.rotation.z = PI * 0.5
+		w.position = Vector3(0, 0.17, wz)
+		s.add_child(w)
+	s.visible = false
+	return s

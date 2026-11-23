@@ -176,3 +176,37 @@ static func chapter_due(s: Dictionary, available: Array) -> int:
 		if int(ch) >= 2 and not seen.has(int(ch)) and int(s.get("day", 0)) >= int(ch) and seen.has(int(ch) - 1):
 			return int(ch)
 	return 0
+
+
+## A gentle partner for a role nobody is playing (solo, or the other player is away): walks, holds,
+## waves on time and picks after a moment, but never skips dialogue.
+static func ai_inputs(role: String, m: Dictionary, data: Dictionary) -> Dictionary:
+	var i := {"w": false, "a": false, "d": false, "f": false, "q": false, "e": false}
+	var b := beat(data, m)
+	var mine: bool = str(b.get("role", "him")) == role
+	var t := float(m.get("t", 0.0))
+	match str(b.get("kind", "")):
+		"walk_together", "together":
+			i.w = true
+			i.f = true
+		"hold":
+			i.f = mine
+		"look":
+			i.q = mine
+		"timed_press":
+			i.f = mine and t > float(b.get("at", 2.5)) + float(b.get("width", 1.2)) * 0.35
+		"choice":
+			i.f = mine and int(m.get("picked", -1)) < 0 and t > 2.5
+	return i
+
+
+## Every chapter script (2 and up) found in res://data, by number.
+static func load_all() -> Dictionary:
+	var out := {}
+	for ch in range(2, 10):
+		var p := "res://data/memory_chapter%d.json" % ch
+		if FileAccess.file_exists(p):
+			var d = JSON.parse_string(FileAccess.get_file_as_string(p))
+			if d is Dictionary:
+				out[ch] = d
+	return out

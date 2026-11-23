@@ -133,6 +133,61 @@ func show_state(m: Dictionary) -> void:
 			_sub.text = data.get("ending", "")
 
 
+## Chapters 2 and up (ChapterRules beats): the title over the first line, captions and dialogue, the
+## beat's prompt for whoever acts, and its meter (hold bar, timing window, choice cards).
+func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
+	_title.text = ""
+	_sub.text = ""
+	_caption.text = ""
+	_prompt.text = ""
+	_meter.mode = ""
+	_caption.add_theme_color_override("font_color", CREAM)
+	var b := ChapterRules.beat(cdata, m)
+	if b.is_empty():
+		return
+	var kind: String = b.get("kind", "narrate")
+	if int(m.get("beat", 0)) == 0 and int(m.get("line", 0)) == 0:
+		_title.text = "%s: %s" % [cdata.get("title", "Memory"), cdata.get("subtitle", "")]
+	var ln := ChapterRules.current_line(cdata, m)
+	var show_line := not ln.is_empty()
+	if kind in ["hold", "timed_press", "look"] and float(m.get("meter", 0.0)) < 0.5:
+		show_line = false   # the beat's line is what happens once they do it
+	if kind == "choice" and int(m.get("picked", -1)) < 0:
+		show_line = false
+	if show_line:
+		var who: String = ln.get("speaker", "")
+		_caption.text = (("HIM:  " if who == "him" else "HER:  ") if who != "" else "") + str(ln.get("text", ""))
+		if who != "":
+			_caption.add_theme_color_override("font_color", BLUE if who == "him" else ROSE)
+	var acting: String = b.get("role", "him")
+	var shared := kind in ["walk_together", "together"]
+	var mine := shared or acting == role
+	match kind:
+		"dialogue":
+			_prompt.text = "[F] next"
+		"hold", "look", "together", "walk_together":
+			_prompt.text = str(b.get("prompt", "")) if mine else "Waiting for %s..." % ("him" if acting == "him" else "her")
+			_meter.mode = "bar"
+			_meter.value = float(m.get("meter", 0.0))
+		"timed_press":
+			_prompt.text = str(b.get("prompt", "")) if mine else "Waiting for %s..." % ("him" if acting == "him" else "her")
+			_meter.mode = "window"
+			var at := float(b.get("at", 2.5))
+			var width := float(b.get("width", 1.2))
+			var span := at + width + 0.4
+			_meter.value = float(m.get("t", 0.0)) / span
+			_meter.window = Vector2(at / span, (at + width) / span)
+		"choice":
+			if int(m.get("picked", -1)) < 0:
+				_prompt.text = str(b.get("prompt", "")) if mine else "He's thinking of what to say..."
+				_meter.mode = "choice"
+				var labels: Array = []
+				for o in b.get("options", []):
+					labels.append(str(o.get("label", "")))
+				_meter.labels = labels
+				_meter.count = int(m.get("choice", 0))
+
+
 func _line(arr: Array, i: int) -> String:
 	return "" if arr.is_empty() else str(arr[clampi(i, 0, arr.size() - 1)])
 
@@ -142,6 +197,8 @@ class Meter:
 	var mode := ""
 	var value := 0.0
 	var count := 0
+	var window := Vector2.ZERO
+	var labels: Array = []
 
 	func _process(_d: float) -> void:
 		queue_redraw()
@@ -149,6 +206,23 @@ class Meter:
 	func _draw() -> void:
 		var c := size * 0.5
 		match mode:
+			"window":
+				draw_rect(Rect2(0, 20, size.x, 18), Color(0, 0, 0, 0.5))
+				draw_rect(Rect2(size.x * window.x, 16, size.x * (window.y - window.x), 26), Color("7ee081", 0.55))
+				var hot := value >= window.x and value <= window.y
+				draw_rect(Rect2(size.x * clampf(value, 0, 1) - 3, 10, 6, 38), Color("7ee081") if hot else Color("ffd166"))
+			"choice":
+				var n := labels.size()
+				var font := get_theme_default_font()
+				var w := 150.0
+				var x0 := c.x - (n * w + (n - 1) * 16.0) * 0.5
+				for i in n:
+					var r := Rect2(x0 + i * (w + 16.0), 6, w, 52)
+					var on := i == count
+					draw_rect(r, Color("ff7aa8", 0.85) if on else Color(0, 0, 0, 0.55))
+					draw_rect(r, Color("ffd166") if on else Color(1, 1, 1, 0.3), false, 3.0 if on else 1.5)
+					var tw := font.get_string_size(str(labels[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x
+					draw_string(font, Vector2(r.position.x + (w - tw) * 0.5, r.position.y + 35), str(labels[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color("fff4d6"))
 			"pen":
 				var r := 18.0 + value / 1.1 * 26.0
 				var hot := value > 0.75 and value < 1.05

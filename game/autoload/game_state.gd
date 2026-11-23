@@ -11,6 +11,8 @@ var s: Dictionary = StoreRules.new_game()
 ## Debug only (--fastday=N): speeds up the day clock and customers.
 var speed := 1.0
 var mem_data: Dictionary = {}
+## Memory chapters 2 and up (ChapterRules scripts), by number.
+var chapters: Dictionary = {}
 var _mem_inputs := {}   # role -> {inputs, peer, at}
 var _rng := RandomNumberGenerator.new()
 var _since_sync := 0.0
@@ -22,6 +24,7 @@ func _ready() -> void:
 	var f := FileAccess.open("res://data/memory_chapter1.json", FileAccess.READ)
 	if f:
 		mem_data = JSON.parse_string(f.get_as_text())
+	chapters = ChapterRules.load_all()
 	Net.peer_joined.connect(_send_capsule)
 	Net.peer_joined.connect(func(id: int) -> void:
 		if multiplayer.is_server():
@@ -281,6 +284,8 @@ func _leave_dawn() -> void:
 				MemoryRules.start(s)
 				_mem_inputs.clear()
 				_emit("memory_start", {"chapter": 1})
+			elif ChapterRules.chapter_due(s, chapters.keys()) > 0:
+				start_chapter(ChapterRules.chapter_due(s, chapters.keys()))
 			else:
 				StoreRules.next_day(s)
 				save_game()
@@ -293,6 +298,21 @@ func debug_memory() -> void:
 		MemoryRules.start(s)
 		_mem_inputs.clear()
 		_emit("memory_start", {"chapter": 1})
+
+
+## Host: begin memory chapter `ch` (2 and up).
+func start_chapter(ch: int) -> void:
+	if not is_host() or not chapters.has(ch):
+		return
+	ChapterRules.start(s, ch)
+	_mem_inputs.clear()
+	_dirty = true
+	_emit("memory_start", {"chapter": ch})
+
+
+## The script of the chapter playing now ({} for chapter 1, which MemoryRules runs).
+func chapter_data() -> Dictionary:
+	return chapters.get(int(s.get("memory", {}).get("chapter", 1)), {})
 
 
 ## Any peer: send this frame's memory inputs for `role` ("him"/"her"). The host resolves role clashes.
@@ -320,8 +340,18 @@ func _memory_tick(delta: float) -> void:
 	var inputs := {}
 	for role in ["her", "him"]:
 		var h: Dictionary = _mem_inputs.get(role, {})
-		inputs[role] = h.inputs if not h.is_empty() and now - int(h.at) < 1000 else MemoryRules.ai_inputs(role, s.memory)
-	var ev := MemoryRules.tick(s, delta, inputs, mem_data)
+		var live := not h.is_empty() and now - int(h.at) < 1000
+		if int(s.memory.get("chapter", 1)) >= 2:
+			inputs[role] = h.inputs if live else ChapterRules.ai_inputs(role, s.memory, chapter_data())
+		else:
+			inputs[role] = h.inputs if live else MemoryRules.ai_inputs(role, s.memory)
+	var ev := ""
+	if int(s.memory.get("chapter", 1)) >= 2:
+		ev = ChapterRules.tick(s, delta, inputs, chapter_data())
+		if ev == "done":
+			s.money = int(s.get("money", 0)) + int(chapter_data().get("reward_money", 0))
+	else:
+		ev = MemoryRules.tick(s, delta, inputs, mem_data)
 	if ev != "":
 		_emit("mem_" + ev, {})
 	if s.memory.step == "done":
