@@ -8,7 +8,7 @@ const FOLLOW_SPEED := 6.0
 const PITCH_MIN := 30.0
 const PITCH_MAX := 75.0
 const DIST_MIN := 12.0
-const DIST_MAX := 32.0
+const DIST_MAX := 46.0   # zoom far out to see the whole fight
 
 var target: Node3D
 var camera: Camera3D

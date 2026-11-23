@@ -50,6 +50,8 @@ const SOLO_REVIVE_SEC := 6.0
 var bot := false  # automated input for tests
 ## First-person (store) vs third-person (night). Set by the world on phase changes.
 var fps := false
+## First person in a fight (night, forest): look with the mouse, shoot where you look (key T).
+var fps_combat := false
 ## True while a store panel (payment, summary) is open: no look/move.
 var locked := false
 ## Night build mode: the mouse picks pads/towers instead of shooting.
@@ -166,8 +168,9 @@ func _physics_process(delta: float) -> void:
 
 
 ## Switch view mode. `face_yaw` = where to look when entering first person.
-func set_fps(on: bool, face_yaw := PI) -> void:
+func set_fps(on: bool, face_yaw := PI, combat := false) -> void:
 	fps = on
+	fps_combat = on and combat
 	if fp_arms and not on:
 		fp_arms.visible = false
 	if not on and (hovered_kind != "" or hovered_pid != ""):
@@ -209,7 +212,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		else:
+		elif not fps_combat:  # in a fight the left button shoots (the "shoot" action)
 			_use()
 	elif event.is_action_pressed("interact"):
 		_use()
@@ -266,7 +269,8 @@ func _fps_control(delta: float) -> void:
 		_last_carry = carry
 	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving)
 	_still_t = 0.0 if moving else _still_t + delta
-	_update_hover()
+	if not fps_combat:
+		_update_hover()
 
 
 func _update_hover() -> void:
@@ -363,7 +367,7 @@ func apply_damage(dmg: int) -> void:
 
 @rpc("any_peer", "call_local", "reliable")
 func _hurt(dmg: int) -> void:
-	if not is_multiplayer_authority() or downed or fps:
+	if not is_multiplayer_authority() or downed or (fps and not fps_combat):
 		return
 	var gs := get_tree().root.get_node_or_null("GameState")
 	if gs:
@@ -408,6 +412,21 @@ func _partner_downed_near() -> Player:
 
 
 func _local_control(delta: float) -> void:
+	if fps and fps_combat:
+		_since_hurt += delta
+		if downed:
+			velocity = Vector3.ZERO
+			moving = false
+			return
+		if _since_hurt > 5.0 and hp < HP_MAX:
+			hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
+		_fps_control(delta)
+		var fwd := -fps_cam.global_transform.basis.z
+		fwd.y = 0.0
+		if fwd.length() > 0.01:
+			_aim = fwd.normalized()
+		_weapons(delta)
+		return
 	if fps:
 		_fps_control(delta)
 		return
@@ -449,6 +468,11 @@ func _local_control(delta: float) -> void:
 	moving = input.length() > 0.1
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
+	_weapons(delta)
+
+
+## Guns, reload, melee, dash, heal and shooting along `_aim` (third person and combat first person).
+func _weapons(delta: float) -> void:
 	_cooldown -= delta
 	var st := _gun_stats()
 	if ammo < 0:

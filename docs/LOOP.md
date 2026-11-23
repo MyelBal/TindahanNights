@@ -73,7 +73,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [ ] Store tiers are physical upgrades: the store itself gets wider and bigger each tier, the whole look changes (study real store photos online for interiors and storefronts; parody names only, no real logos). Path: Sari-sari -> Dale (like a discount-grocer: automatic sliding glass door, counters) -> Osev (same look, different logo, a light-box logo pole outside, slightly bigger) -> PureG (parody of a big grocer) -> SN Save No (parody of a supermarket) -> WalkerMart "coming soon" (parody of a mall-type market). Bigger store = harder to defend.
   - [ ] Lanes as a classic tower defense: ONE path reaches the store; out in the island it branches into more and more entry points (2, 4, 6, then 10 spawn endpoints for mobs and bosses), all merging into the one path. Redesign the main island for it, consistently (bushes and grass also on slopes and outside the town, not only on flat ground).
   - [ ] Effects, no holding back: guns, evolved guns, towers, evolved towers and mobs get big, extravagant effects (trails, explosions, impacts). Mortar line evolves into Meteor Caller and Vulcan; the albularyo (wizard) tower gets a Tesla form; a Big Bomb tower. Huge animations and explosions.
-  - [ ] Cameras: more zoom-out in fight mode and the expedition; an optional first-person view for both, each with its own HUD.
+  - [x] (2026-11-24) Cameras: more zoom-out in fight mode and the expedition; an optional first-person view for both, each with its own HUD. Wheel zoom now goes to 46 m (was 32). T at night / in the forest toggles combat first person (Player.fps_combat: mouse look, left click shoots along the view, damage and regen apply; build mode, downed or daybreak switch back). Player weapon code moved into Player._weapons (shared). Seen in a screenshot (--fps-fight). LEFT: a dedicated first-person gun model.
 - [x] **USER REQUEST 2026-11-23 #6:** (all five done 2026-11-23; ask the user how the babble sounds)
   - [x] Customer speech as animated subtitles (in and out) with a babble voice timed to each line's length (no real voice-over); the aswang babbles low and raspy. Done 2026-11-23.
   - [x] Aswang customers no longer look like green zombies: normal at first glance, but a little too pale, dark-red eyes with a glint, bruised under-eyes, dusty dark clothes, twitchy. Done 2026-11-23.
@@ -258,6 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-24: Combat first person (T) at night and in the forest, zoom out to 46 m. 222 tests.
 - 2026-11-24: Tindera spots disguised aswang (learns with each one) and works the shutter herself. 222 tests.
 - 2026-11-24: Pet life part 1: roam near owners (walk/run/sniff/sit), blink back, grumpy after 15 fast pats, map dots, C calls pets. 219 tests; seen in a night screenshot.
 - 2026-11-24: Pets fight at night with real roles (distract, bark, pounce, cheer), tested (PetRules.fight_power, nearest_within) and seen in a night run. Test flag --night-now.

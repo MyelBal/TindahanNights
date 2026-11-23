@@ -293,6 +293,7 @@ func _process(_delta: float) -> void:
 
 
 var _fps_on := false
+var _fps_combat := false   # optional first person at night and in the forest (key T)
 var _blend_cam: Camera3D
 
 
@@ -554,7 +555,9 @@ func _refresh_cursor() -> void:
 	if not _in_game:
 		return
 	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible
-	_hud.set_reticle(not busy and not _fps_on and not _build_mode and not _in_memory)
+	_hud.set_reticle(not busy and not _fps_on and not _fps_combat and not _build_mode and not _in_memory)
+	if _fps_combat and (not is_instance_valid(_me) or _me.downed or GameState.s.phase not in ["night", "expedition", "dawn"]):
+		_set_fps_combat(false)
 
 
 ## The very first time a game is started, show "How to play" first; the game starts when it closes.
@@ -741,6 +744,19 @@ func _capsule_overlay(on: bool) -> void:
 		tw.tween_callback(layer.queue_free)
 
 
+## Key T outside the store: first person for the fight (look with the mouse, left click shoots), and back.
+func _set_fps_combat(on: bool) -> void:
+	if on == _fps_combat or not is_instance_valid(_me):
+		return
+	if on and _build_mode:
+		set_build_mode(false)
+	_fps_combat = on
+	_me.set_fps(on, _me.aim_yaw - PI, true)
+	_rig.input_enabled = not on
+	_blend_to(_me.fps_cam if on else _rig.camera)
+	_store_ui.toast("First person: look with the mouse, click to shoot. T to go back." if on else "Back to the overhead view.", Color("fff4d6"))
+
+
 func _set_memory(on: bool) -> void:
 	_in_memory = on
 	_players.visible = not on
@@ -842,6 +858,8 @@ func _apply_phase(move: bool) -> void:
 	_store.set_pet_mode([] if day else _players.get_children())
 	var phase: String = GameState.s.phase
 	Snd.music(self, "day" if day else ("forest" if phase == "expedition" else ("title" if phase == "dawn" else "night")))
+	if day and _fps_combat:
+		_set_fps_combat(false)
 	if day != _fps_on:
 		_fps_on = day
 		_me.set_fps(day)
@@ -958,6 +976,8 @@ func skip_prep() -> void:
 
 
 func set_build_mode(on: bool) -> void:
+	if on and _fps_combat:
+		_set_fps_combat(false)
 	_build_mode = on and GameState.s.phase in ["night", "dawn"] and is_instance_valid(_me) and not _fps_on
 	_tower_ui.set_build_mode(_build_mode)
 	if is_instance_valid(_me):
@@ -999,6 +1019,9 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
 			if _store.call_pets(_me.global_position) > 0:
 				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
+		elif event.keycode == KEY_T and is_instance_valid(_me) and not _fps_on and not _in_memory \
+				and GameState.s.phase in ["night", "expedition", "dawn"]:
+			_set_fps_combat(not _fps_combat)
 		elif event.keycode == KEY_M:
 			_toggle_full_map()
 		elif event.keycode == KEY_ESCAPE and _fullmap.visible:
@@ -1475,6 +1498,10 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
 				GameState._advance_phase())
+		if _args.has("fps-fight"):  # test flag: first person in the fight shortly after the night starts
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				set_build_mode(false)
+				_set_fps_combat(true))
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(_pause.open)
 		if _args.has("map-rotate"):
