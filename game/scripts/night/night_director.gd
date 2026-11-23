@@ -144,6 +144,8 @@ func _spawn(type: String, lane: String) -> void:
 	z.hp_mult = _hp_mult
 	z.killed.connect(_on_killed)
 	z.set_meta("lane", lane)
+	if type.begins_with("boss"):
+		GameState.host_event("boss_arrive", {"type": type})
 	var raid := {}
 	if _raid > 0.0 and type != "flyer" and not type.begins_with("boss") and _rng.randf() < _raid:
 		raid = HouseRules.target_for_lane(GameState.s, lane)

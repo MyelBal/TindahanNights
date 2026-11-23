@@ -129,6 +129,72 @@ func _ready() -> void:
 	_apply_type()
 	_last_pos = position
 	_t = randf() * 10.0  # desync the shuffle between zombies (cosmetic)
+	if type.begins_with("boss"):
+		_entrance.call_deferred()   # after the spawner has placed it (every peer)
+
+
+## A boss arrives: a blood-red pillar of light where it stands, the ground cracks open in a ring, a roar
+## and a long shake.
+func _entrance() -> void:
+	var host := _fx_parent()
+	if host == null or not is_inside_tree():
+		return
+	var at := global_position
+	Snd.play(self, "scream", at, 2.0)
+	Snd.play(self, "boom", at, 0.0)
+	var w := get_tree().current_scene
+	if w and w.has_method("shake_at"):
+		w.shake_at(at, 1.2, 40.0)
+	var pillar := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.4
+	cm.bottom_radius = 1.8
+	cm.height = 30.0
+	var pm := StandardMaterial3D.new()
+	pm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	pm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	pm.albedo_color = Color(1.0, 0.15, 0.1, 0.5)
+	pm.emission_enabled = true
+	pm.emission = Color("ff2a1a")
+	pm.emission_energy_multiplier = 4.0
+	cm.material = pm
+	pillar.mesh = cm
+	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(pillar)
+	pillar.global_position = at + Vector3(0, 15.0, 0)
+	pillar.scale = Vector3(0.2, 1.0, 0.2)
+	var pt := pillar.create_tween()
+	pt.tween_property(pillar, "scale", Vector3(1.0, 1.0, 1.0), 0.25).set_ease(Tween.EASE_OUT)
+	pt.tween_property(pm, "albedo_color:a", 0.0, 1.6)
+	pt.tween_callback(pillar.queue_free)
+	for k in 3:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.92
+		tm.outer_radius = 1.0
+		var rm := StandardMaterial3D.new()
+		rm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		rm.albedo_color = Color("ff4a2a") if k == 0 else Color("3a1410")
+		rm.emission_enabled = k == 0
+		rm.emission = Color("ff4a2a")
+		tm.material = rm
+		ring.mesh = tm
+		host.add_child(ring)
+		ring.global_position = at + Vector3(0, 0.08, 0)
+		ring.scale = Vector3(0.5, 1, 0.5)
+		var rt := ring.create_tween()
+		rt.tween_interval(0.15 * k)
+		rt.tween_property(ring, "scale", Vector3(9.0, 1, 9.0), 0.9).set_ease(Tween.EASE_OUT)
+		rt.tween_callback(ring.queue_free)
+	var l := OmniLight3D.new()
+	l.light_color = Color("ff3a2a")
+	l.light_energy = 8.0
+	l.omni_range = 14.0
+	host.add_child(l)
+	l.global_position = at + Vector3(0, 2, 0)
+	var lt := l.create_tween()
+	lt.tween_property(l, "light_energy", 0.0, 1.5)
+	lt.tween_callback(l.queue_free)
 
 
 func _set_type(v: String) -> void:
