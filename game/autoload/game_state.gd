@@ -296,6 +296,10 @@ func host_event(name: String, data: Dictionary) -> void:
 
 
 func _emit(name: String, data: Dictionary) -> void:
+	# Breadcrumb in the log file (kept 40 runs, see project.godot): if the game ever crashes, the last
+	# lines say what was happening. Noisy per-frame events are skipped.
+	if name not in ["result", "store_hit", "arrive"]:
+		print("BREAD %s %s day=%s phase=%s" % [Time.get_time_string_from_system(), name, s.get("day", 0), s.get("phase", "")])
 	_event.rpc(name, data)
 	if is_host() and name != "chapter_done" and s.phase != "menu":
 		CampaignRules.observe(s, name, data)

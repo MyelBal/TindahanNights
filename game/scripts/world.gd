@@ -348,6 +348,12 @@ func _portal_frame(delta: float) -> void:
 		_portal_cd = 2.0
 		GameState.request("expedition")
 	elif phase == "expedition":
+		if _args.has("exp-run"):  # test flag: keep walking outward (m/s) to soak-test chunk streaming
+			var dir := Vector3(0.6, 0, -0.8)
+			var np := pos + dir * float(_args["exp-run"]) * delta
+			_me.global_position = np
+			_me.velocity = Vector3.ZERO
+			pos = np
 		_ambush_tick(delta, pos)
 		_exp.stream(pos)
 		_exp.sync_opened(GameState.s.expedition.opened)

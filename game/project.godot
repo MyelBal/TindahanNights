@@ -43,3 +43,8 @@ environment/ssil/quality=1
 [gui]
 
 theme/custom_font="res://fonts/ui_font.tres"
+
+[debug]
+
+file_logging/enable_file_logging=true
+file_logging/max_log_files=40
