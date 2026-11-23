@@ -705,6 +705,37 @@ func _poof(at: Vector3) -> void:
 		tw.tween_interval(randf_range(0.3, 0.6))
 		tw.tween_property(root, "scale", Vector3.ZERO, 0.25)
 		tw.tween_callback(root.queue_free)
+	# Its spirit leaves: a pale glowing wisp floats up and fades, with a short flash of light.
+	var wisp := MeshInstance3D.new()
+	var wm := BoxMesh.new()
+	wm.size = Vector3(0.35, 0.55, 0.35) * sc
+	var wmat := StandardMaterial3D.new()
+	wmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	wmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	wmat.albedo_color = Color(0.8, 1.0, 0.95, 0.55)
+	wmat.emission_enabled = true
+	wmat.emission = Color("9fffe0") if not type.begins_with("boss") else Color("ffd166")
+	wmat.emission_energy_multiplier = 3.0
+	wm.material = wmat
+	wisp.mesh = wm
+	wisp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	host.add_child(wisp)
+	wisp.global_position = center
+	var wt := wisp.create_tween().set_parallel(true)
+	wt.tween_property(wisp, "global_position:y", center.y + 2.2 * sc, 1.1).set_ease(Tween.EASE_OUT)
+	wt.tween_property(wisp, "rotation:y", PI * 2.0, 1.1)
+	wt.tween_property(wmat, "albedo_color:a", 0.0, 1.1)
+	wt.tween_property(wisp, "scale", Vector3(0.4, 1.6, 0.4), 1.1)
+	wt.chain().tween_callback(wisp.queue_free)
+	var lt := OmniLight3D.new()
+	lt.light_color = wmat.emission
+	lt.light_energy = 2.5 if not type.begins_with("boss") else 6.0
+	lt.omni_range = 4.0 * sc
+	host.add_child(lt)
+	lt.global_position = center
+	var ltw := lt.create_tween()
+	ltw.tween_property(lt, "light_energy", 0.0, 0.4)
+	ltw.tween_callback(lt.queue_free)
 	for i in 6:
 		var puff := Node3D.new()
 		host.add_child(puff)

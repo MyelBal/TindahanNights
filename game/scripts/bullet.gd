@@ -23,18 +23,40 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := 
 	b.position = origin
 	b.dir = direction.normalized()
 	b.shooter = shooter_id
+	# Tinted by power: gold for light guns, cyan for piercing rounds, red-hot for heavy hitters.
+	var tint := Color("ffb347")
+	if pierce_count > 0:
+		tint = Color("3ff7ff")
+	if dmg >= 30:
+		tint = Color("ff4a2a")
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.12, 0.12, 0.55)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("ffd27a")
+	mat.albedo_color = tint.lightened(0.5)
 	mat.emission_enabled = true
-	mat.emission = Color("ffb347")
+	mat.emission = tint
 	mat.emission_energy_multiplier = 4.0
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bm.material = mat
 	mi.mesh = bm
 	b.add_child(mi)
+	# A glowing tracer tail behind the round.
+	var tail := MeshInstance3D.new()
+	var tm := BoxMesh.new()
+	tm.size = Vector3(0.07, 0.07, 1.6 if dmg < 30 else 2.4)
+	var tmat := StandardMaterial3D.new()
+	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	tmat.albedo_color = Color(tint, 0.45)
+	tmat.emission_enabled = true
+	tmat.emission = tint
+	tmat.emission_energy_multiplier = 2.0
+	tm.material = tmat
+	tail.mesh = tm
+	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tail.position = Vector3(0, 0, tm.size.z * 0.5 + 0.2)   # behind (the round looks down -Z)
+	b.add_child(tail)
 	b.basis = Basis.looking_at(b.dir, Vector3.UP)
 	return b
 
@@ -71,6 +93,25 @@ static func impact(from: Node, hit: Dictionary) -> void:
 	var at: Vector3 = hit.position
 	var n: Vector3 = hit.get("normal", Vector3.UP)
 	var root := from.get_tree().current_scene
+	# A quick white-hot flash where the round lands.
+	var fl := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.16 if tag == "creature" else 0.1
+	sm.height = sm.radius * 2.0
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = Color("fff4d6")
+	fm.emission_enabled = true
+	fm.emission = Color("ffd27a")
+	fm.emission_energy_multiplier = 6.0
+	sm.material = fm
+	fl.mesh = sm
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(fl)
+	fl.global_position = at
+	var ft := fl.create_tween()
+	ft.tween_property(fl, "scale", Vector3.ONE * 0.1, 0.1)
+	ft.tween_callback(fl.queue_free)
 	for i in 5:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
