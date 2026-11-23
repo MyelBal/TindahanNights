@@ -407,7 +407,7 @@ static func stock_shelf(s: Dictionary, peer: int, pid: String) -> int:
 	var carried: String = s.carrying.get(str(peer), "")
 	if carried != pid:
 		return 0
-	var space := Catalog.SHELF_MAX - int(s.shelf.get(pid, 0))
+	var space := StoreTiers.shelf_max(s) - int(s.shelf.get(pid, 0))
 	var moved := mini(space, int(s.bodega.get(pid, 0)))
 	s.shelf[pid] = int(s.shelf.get(pid, 0)) + moved
 	s.bodega[pid] = int(s.bodega.get(pid, 0)) - moved

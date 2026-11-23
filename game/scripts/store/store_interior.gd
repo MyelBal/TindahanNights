@@ -506,6 +506,7 @@ func _build_tier_decor(t: int) -> void:
 	if t >= 2:
 		_tier_interior(t, info)
 	_tier_exterior(t, info)
+	_build_wing(t >= 2, info)
 	if celebrate:
 		Snd.play(self, "evolve", Vector3(0, 2, -4))
 
@@ -583,25 +584,27 @@ func _banner(pos: Vector3, text: String, board: Color, ink: Color) -> void:
 		_decor.add_child(l)
 
 
-## PureG: glass-door coolers on the free front-left wall (the right wall holds the bodega and the
+## PureG: glass-door coolers in the west wing, against the old west wall (the right wall holds the bodega and the
 ## estante), lit from behind, full of bottles and cans you can see through the glass.
 func _coolers() -> void:
-	var x := -4.42
+	# In the west wing, against the old west wall (x -5), facing into the wing (back panel toward +x).
+	var x := -5.6
+	var sg := -1.0
 	for i in 2:
-		var z := -5.95 + i * 0.95
+		var z := -7.7 + i * 0.95
 		var frame := Color("2c2f38")  # an open frame (back, top, bottom, sides) so the goods show
-		_panel(Vector3(x - 0.29, 1.05, z), Vector3(0.04, 2.1, 0.9), frame)
+		_panel(Vector3(x - 0.29 * sg, 1.05, z), Vector3(0.04, 2.1, 0.9), frame)
 		_panel(Vector3(x, 2.07, z), Vector3(0.62, 0.06, 0.9), frame)
 		_panel(Vector3(x, 0.12, z), Vector3(0.62, 0.24, 0.9), frame)
 		_panel(Vector3(x, 1.05, z - 0.43), Vector3(0.62, 2.1, 0.04), frame)
 		_panel(Vector3(x, 1.05, z + 0.43), Vector3(0.62, 2.1, 0.04), frame)
-		_panel(Vector3(x - 0.26, 1.1, z), Vector3(0.02, 1.8, 0.8), Color("bcdcff"), true)  # lit back panel
+		_panel(Vector3(x - 0.26 * sg, 1.1, z), Vector3(0.02, 1.8, 0.8), Color("bcdcff"), true)  # lit back panel
 		for shelf in 4:
 			var y := 0.45 + shelf * 0.42
 			_panel(Vector3(x, y - 0.15, z), Vector3(0.5, 0.03, 0.8), Color("9aa3b5"))
 			for k in 5:
 				var c: Color = [Color("d8352f"), Color("2fa84f"), Color("f2c14e"), Color("3a7bd5"), Color("f07c2a")][(i + shelf + k) % 5]
-				_panel(Vector3(x + 0.05, y, z - 0.3 + k * 0.15), Vector3(0.1, 0.26, 0.09), c)
+				_panel(Vector3(x + 0.05 * sg, y, z - 0.3 + k * 0.15), Vector3(0.1, 0.26, 0.09), c)
 		var g := MeshInstance3D.new()  # the glass door
 		var bm := BoxMesh.new()
 		bm.size = Vector3(0.03, 1.8, 0.82)
@@ -611,11 +614,11 @@ func _coolers() -> void:
 		gm.roughness = 0.05
 		bm.material = gm
 		g.mesh = bm
-		g.position = Vector3(x + 0.32, 1.1, z)
+		g.position = Vector3(x + 0.32 * sg, 1.1, z)
 		_decor.add_child(g)
-		_panel(Vector3(x + 0.34, 1.1, z + 0.36), Vector3(0.03, 0.5, 0.03), Color("9aa3b5"))  # handle
+		_panel(Vector3(x + 0.34 * sg, 1.1, z + 0.36), Vector3(0.03, 0.5, 0.03), Color("9aa3b5"))  # handle
 	var cold := OmniLight3D.new()
-	cold.position = Vector3(-3.6, 1.6, -5.5)
+	cold.position = Vector3(-6.2, 1.6, -7.2)
 	cold.light_color = Color("cfe8ff")
 	cold.omni_range = 2.2
 	cold.light_energy = 0.7
@@ -625,12 +628,101 @@ func _coolers() -> void:
 	var bs := BoxShape3D.new()
 	bs.size = Vector3(0.66, 2.1, 1.9)
 	cs.shape = bs
-	cs.position = Vector3(x, 1.05, -5.475)
+	cs.position = Vector3(x, 1.05, -7.225)
 	body.add_child(cs)
 	_decor.add_child(body)
 
 
 var _doors: Array[Node3D] = []
+var _wing_racks := {}   # pid -> Node3D holder of the overflow units on the wing racks
+var _wing_shown := {}
+
+
+## The west wing (Dale and up): a doorway at the front-left of the west wall opens into a room 4.3 m wide
+## (x -9.3..-5, z -12..-4.5) with long racks along its walls, where each product's extra stock sits (the
+## shelf holds more at each tier: StoreTiers.shelf_max). Before Dale a plank panel closes the doorway.
+func _build_wing(open: bool, info: Dictionary) -> void:
+	_wing_racks.clear()
+	_wing_shown.clear()
+	if not open:
+		_panel(Vector3(-5.0, 1.1, -5.375), Vector3(0.25, 2.25, 1.25), Color("6fb3a8"))
+		_solid(Vector3(-5.0, 1.1, -5.375), Vector3(0.25, 2.25, 1.25))
+		return
+	var wall := Color("6fb3a8")
+	_panel(Vector3(-7.15, -0.02, -8.25), Vector3(4.3, 0.04, 7.5), Color("e8eef6"))                 # floor
+	for gx in range(-9, -5):
+		for gz in range(-12, -4):
+			if (gx + gz) % 2 == 0:
+				_panel(Vector3(gx + 0.5, 0.005, gz + 0.5), Vector3(0.98, 0.01, 0.98), Color("d4dce8"))
+	_panel(Vector3(-9.3, 1.75, -8.25), Vector3(0.2, 3.5, 7.5), wall)                              # west wall
+	_panel(Vector3(-7.15, 1.75, -12.0), Vector3(4.5, 3.5, 0.2), wall)                             # back wall
+	_panel(Vector3(-7.15, 1.75, -4.5), Vector3(4.5, 3.5, 0.2), wall)                              # front wall
+	_panel(Vector3(-7.15, 3.55, -8.25), Vector3(4.7, 0.15, 7.9), Color("b8562e"))                 # roof
+	_panel(Vector3(-7.15, 3.25, -4.38), Vector3(3.6, 0.5, 0.05), info.board)
+	var sign := Label3D.new()
+	sign.text = "MORE AISLES"
+	sign.font_size = 56
+	sign.outline_size = 8
+	sign.pixel_size = 0.006
+	sign.modulate = info.text
+	sign.position = Vector3(-7.15, 3.25, -4.34)
+	_decor.add_child(sign)
+	for p in [[Vector3(-9.3, 1.75, -8.25), Vector3(0.2, 3.5, 7.5)], [Vector3(-7.15, 1.75, -12.0), Vector3(4.5, 3.5, 0.2)],
+			[Vector3(-7.15, 1.75, -4.5), Vector3(4.5, 3.5, 0.2)]]:
+		_solid(p[0], p[1])
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("fff4e0")
+	lamp.light_energy = 1.3
+	lamp.omni_range = 6.0
+	lamp.position = Vector3(-7.15, 3.1, -8.25)
+	_decor.add_child(lamp)
+	_panel(Vector3(-7.15, 3.44, -8.25), Vector3(0.12, 0.06, 2.4), Color("f4fbff"), true)            # tube light
+	# Long racks: one along the west wall, one down the middle; four product rows each.
+	var wood := Color("9a6a43")
+	for rack in [[Vector3(-8.85, 0, -8.6), true], [Vector3(-6.9, 0, -9.2), false]]:
+		var base: Vector3 = rack[0]
+		for y in [0.05, 0.7, 1.35]:
+			_panel(base + Vector3(0, y, 0), Vector3(0.5, 0.05, 5.6) if rack[1] else Vector3(0.5, 0.05, 4.4), wood)
+		_panel(base + Vector3(0, 0.8, 0), Vector3(0.06, 1.6, 5.6 if rack[1] else 4.4), wood.darkened(0.3))
+		_solid(base + Vector3(0, 0.8, 0), Vector3(0.5, 1.6, 5.6 if rack[1] else 4.4))
+	var i := 0
+	for pid in Catalog.ORDER:
+		var holder := Node3D.new()
+		var on_wall := i < 4
+		var row_y := 0.12 if i % 2 == 0 else 0.77
+		var along := -10.6 + (i / 2 % 2) * 2.6 if on_wall else -10.8 + (i / 2 % 2) * 2.2
+		holder.position = Vector3(-8.85 if on_wall else -6.9, row_y, along)
+		_decor.add_child(holder)
+		_wing_racks[pid] = holder
+		var tag := Label3D.new()
+		tag.text = Catalog.info(pid).name
+		tag.font_size = 18
+		tag.outline_size = 5
+		tag.pixel_size = 0.0035
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.visibility_range_end = 6.0
+		tag.position = holder.position + Vector3(0, 0.45, 0)
+		_decor.add_child(tag)
+		i += 1
+
+
+## Extra stock (above what the main shelf shows) on the wing racks.
+func _sync_wing(s: Dictionary) -> void:
+	for pid in _wing_racks:
+		var extra := maxi(0, int(s.shelf.get(pid, 0)) - Catalog.SHELF_MAX)
+		if int(_wing_shown.get(pid, -1)) == extra:
+			continue
+		_wing_shown[pid] = extra
+		var holder: Node3D = _wing_racks[pid]
+		if not is_instance_valid(holder):
+			continue
+		for c in holder.get_children():
+			c.queue_free()
+		for k in extra:
+			var m := Catalog.build_model(pid)
+			m.position = Vector3(0, 0, (k % 6) * 0.3) + Vector3(0, 0, 0) + Vector3((k / 6) * 0.12 - 0.06, 0, 0)
+			m.rotation.y = PI * 0.5
+			holder.add_child(m)
 
 
 ## The store grows outside with each tier (the shop floor inside stays the one you know):
@@ -1036,6 +1128,7 @@ func _refresh() -> void:
 		if tag:
 			tag.text = ("%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]) if unlocked else ("%s — unlocks Day %d" % [Catalog.info(pid).name, Catalog.info(pid).unlock_day])
 			tag.modulate = Color("fff4d6") if unlocked else Color("ffd166", 0.7)
+	_sync_wing(s)
 	var sig := str(s.tray)
 	if sig != _tray_sig:
 		_tray_sig = sig
@@ -1080,7 +1173,7 @@ func _fill_slot(pid: String, n: int) -> void:
 	for c in holder.get_children():
 		c.queue_free()
 	var slot: Dictionary = SLOTS[pid]
-	for i in n:
+	for i in mini(n, Catalog.SHELF_MAX):   # the rest (a bigger store's extra stock) sits on the wing racks
 		var m := Catalog.build_model(pid)
 		m.position = slot.dir * (0.1 + (i % 4) * 0.34) + Vector3(0, 0, 0) + (Vector3(0, 0, 0.1) if slot.dir.x != 0.0 else Vector3(0.1, 0, 0)) * (i / 4) * -1.0
 		m.rotation.y = slot.face

@@ -9,17 +9,17 @@ const WIDTH := 1.7  # path width in meters
 ## branches, and branches again, toward ten entry points at the town's edge; each night opens more of them
 ## (2, 4, 6, then all 10). Every lane below is the full walk from its entry point to the store, so lanes
 ## share their inner points (the junctions and the trunk). Routes go around the neighbors' houses and the
-## store. Junctions: J0 trunk top (0.4, 8.5); J1W (-6.5, 10.5), J1E (7.0, 10.5); J2W (-9.5, 4.0), J2E (9.5, 4.0).
+## store and its west wing (x -9.3..-5, from Dale on). Junctions: J0 trunk top (0.4, 8.5); J1W (-6.5, 10.5), J1E (7.0, 10.5); J2W (-9.5, 4.0), J2E (9.5, 4.0).
 const LANES := {
 	"south_w": [Vector3(-5.0, 0, 21.6), Vector3(-6.5, 0, 16.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"south_e": [Vector3(6.0, 0, 21.6), Vector3(7.5, 0, 16.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"west": [Vector3(-21.6, 0, 2.0), Vector3(-15.0, 0, 3.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"east": [Vector3(21.6, 0, 2.5), Vector3(15.0, 0, 3.5), Vector3(9.5, 0, 4.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
-	"north_w": [Vector3(-8.5, 0, -21.6), Vector3(-8.5, 0, -14.0), Vector3(-8.5, 0, -6.0), Vector3(-9.0, 0, 0.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"north_w": [Vector3(-10.6, 0, -21.6), Vector3(-10.6, 0, -14.0), Vector3(-10.6, 0, -4.0), Vector3(-10.0, 0, 0.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"north_e": [Vector3(7.8, 0, -21.6), Vector3(7.8, 0, -15.5), Vector3(7.8, 0, -6.0), Vector3(8.8, 0, 0.0), Vector3(9.5, 0, 4.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"far_sw": [Vector3(-21.6, 0, 16.5), Vector3(-15.5, 0, 15.5), Vector3(-10.0, 0, 14.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"far_se": [Vector3(21.6, 0, 16.5), Vector3(15.5, 0, 15.5), Vector3(10.5, 0, 14.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
-	"far_nw": [Vector3(-21.6, 0, -17.0), Vector3(-15.0, 0, -17.0), Vector3(-8.5, 0, -14.0), Vector3(-8.5, 0, -6.0), Vector3(-9.0, 0, 0.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"far_nw": [Vector3(-21.6, 0, -17.0), Vector3(-15.0, 0, -17.0), Vector3(-10.6, 0, -14.0), Vector3(-10.6, 0, -4.0), Vector3(-10.0, 0, 0.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 	"far_ne": [Vector3(21.6, 0, -17.5), Vector3(15.0, 0, -17.5), Vector3(7.8, 0, -15.5), Vector3(7.8, 0, -6.0), Vector3(8.8, 0, 0.0), Vector3(9.5, 0, 4.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 }
 ## The order entry points open in.

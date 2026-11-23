@@ -226,6 +226,8 @@ func _store(o: Vector3i, size: Vector3i) -> void:
 			return true  # serving window
 		if x == size.x - 1 and z >= 24 and z <= 27 and y >= 0 and y <= 8:
 			return true  # side door (east, near the front)
+		if x == 0 and z >= 24 and z <= 28 and y >= 0 and y <= 8:
+			return true  # west wing doorway (StoreInterior closes it with a wall panel until Dale)
 		return false
 	_plank_wall(o, size, Color("6fb3a8"), hole)
 	# Checkered linoleum floor (classic tindahan), laid before the ground so grass never grows inside.
@@ -276,7 +278,9 @@ func _store(o: Vector3i, size: Vector3i) -> void:
 	_solid(o, Vector3i(size.x, size.y, 1))
 	_solid(Vector3i(o.x, 0, wz), Vector3i(size.x, size.y, 1))
 	_solid(Vector3i(o.x + 13, 0, wz + 1), Vector3i(14, 4, 2))
-	_solid(o, Vector3i(1, size.y, size.z))
+	_solid(o, Vector3i(1, size.y, 24))                                   # west wall (doorway at z 24..28)
+	_solid(Vector3i(o.x, 0, o.z + 29), Vector3i(1, size.y, size.z - 29))
+	_solid(Vector3i(o.x, 9, o.z + 24), Vector3i(1, size.y - 9, 5))
 	_solid(Vector3i(o.x + size.x - 1, 0, o.z), Vector3i(1, size.y, 24))
 	_solid(Vector3i(o.x + size.x - 1, 0, o.z + 28), Vector3i(1, size.y, size.z - 28))
 	_solid(Vector3i(o.x + size.x - 1, 9, o.z + 24), Vector3i(1, size.y - 9, 4))
@@ -291,6 +295,11 @@ func _store(o: Vector3i, size: Vector3i) -> void:
 	for x in range(o.x - 2, o.x + size.x + 2):
 		for z in range(o.z - 2, wz + 4):
 			_no_grass[Vector2i(x, z)] = true
+	# The west wing's footprint (it opens at Dale): paving stones, never grass.
+	for x in range(o.x - 18, o.x):
+		for z in range(o.z, wz + 1):
+			_no_grass[Vector2i(x, z)] = true
+			_put(Vector3i(x, -1, z), Color("b8b2a6") if posmod(x + z, 3) else Color("a9a397"), 0.03)
 
 
 ## Double-sided aisle shelf: spine down the middle, boards on both faces.
@@ -358,7 +367,7 @@ func _carve_lanes() -> void:
 
 ## Stone tower pads beside the lanes, away from buildings, trees and each other.
 func _build_pads() -> void:
-	var store := AABB(Vector3(-5.8, -1, -12.8), Vector3(11.6, 6, 9.6))
+	var store := AABB(Vector3(-10.0, -1, -12.8), Vector3(15.8, 6, 9.6))   # the store and its west wing
 	for cand in LaneMap.pad_candidates():
 		if absf(cand.x) > 20.3 or absf(cand.z) > 20.3:
 			continue

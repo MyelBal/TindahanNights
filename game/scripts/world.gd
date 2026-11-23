@@ -1511,6 +1511,13 @@ func _run_test_flags() -> void:
 				GameState.touch()
 				if is_instance_valid(_me):
 					_me.switch_gun(parts[0]))
+		if _args.has("fp-at"):  # test flag: --fp-at=X,Z,YAW_DEG stand there in the store and look that way
+			get_tree().create_timer(2.2).timeout.connect(func() -> void:
+				var v: PackedStringArray = str(_args["fp-at"]).split(",")
+				if is_instance_valid(_me) and v.size() >= 3:
+					_me.teleport(Vector3(float(v[0]), 0, float(v[1])))
+					_me._look_yaw = deg_to_rad(float(v[2]))
+					_me._look_pitch = -0.2)
 		if _args.has("look-in"):  # test flag: in the store, turn round to look into the shop floor (pets)
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				if is_instance_valid(_me):

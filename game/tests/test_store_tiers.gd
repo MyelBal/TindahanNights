@@ -47,3 +47,17 @@ func test_higher_tier_means_higher_prices_and_busier() -> void:
 	for i in range(1, StoreTiers.TIERS.size()):
 		assert_true(StoreTiers.TIERS[i].price > StoreTiers.TIERS[i - 1].price)
 		assert_true(StoreTiers.TIERS[i].pace < StoreTiers.TIERS[i - 1].pace)
+
+
+
+func test_shelves_hold_more_in_a_bigger_store() -> void:
+	assert_eq(StoreTiers.shelf_max({"store_tier": 1}), Catalog.SHELF_MAX)
+	assert_eq(StoreTiers.shelf_max({"store_tier": 2}), Catalog.SHELF_MAX + 4)
+	assert_true(not StoreTiers.has_wing({"store_tier": 1}) and StoreTiers.has_wing({"store_tier": 2}), "the wing opens at Dale")
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.store_tier = 3
+	s.shelf.kape = 0
+	s.bodega.kape = 40
+	s.carrying = {"1": "kape"}
+	assert_eq(StoreRules.stock_shelf(s, 1, "kape"), StoreTiers.shelf_max(s), "a full box fills the bigger shelf")

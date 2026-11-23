@@ -31,6 +31,17 @@ static func next_tier(s: Dictionary) -> Dictionary:
 	return TIERS[i] if i < TIERS.size() else {}
 
 
+## Units each product's shelf holds at this tier: 8 in the sari-sari store, 4 more per tier (the overflow
+## sits on the west wing's racks from Dale on).
+static func shelf_max(s: Dictionary) -> int:
+	return Catalog.SHELF_MAX + 4 * (clampi(int(s.get("store_tier", 1)), 1, TIERS.size()) - 1)
+
+
+## The west wing (more floor and racks) opens from Dale (tier 2).
+static func has_wing(s: Dictionary) -> bool:
+	return int(s.get("store_tier", 1)) >= 2
+
+
 ## A bigger store draws tougher creatures: creature health multiplier at this tier.
 static func night_mult(s: Dictionary) -> float:
 	return 1.0 + 0.06 * (clampi(int(s.get("store_tier", 1)), 1, TIERS.size()) - 1)

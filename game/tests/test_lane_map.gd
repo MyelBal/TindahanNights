@@ -28,7 +28,7 @@ func test_every_lane_ends_on_the_one_trunk_to_the_store_front() -> void:
 
 
 func test_lanes_keep_clear_of_houses_and_the_store() -> void:
-	var blocks: Array = [Rect2(-5.0, -12.0, 10.0, 8.6)]   # the store, up to its front wall
+	var blocks: Array = [Rect2(-5.0, -12.0, 10.0, 8.6), Rect2(-9.4, -12.1, 4.5, 7.7)]   # the store (front wall) and its west wing
 	for h in HouseRules.HOUSES:
 		blocks.append(h.rect)
 	for lane in LaneMap.LANES:
@@ -38,7 +38,7 @@ func test_lanes_keep_clear_of_houses_and_the_store() -> void:
 				var q: Vector3 = p[i - 1].lerp(p[i], k / 20.0)
 				for b in blocks:
 					var r: Rect2 = b.grow(LaneMap.WIDTH * 0.5)
-					if r == blocks[0].grow(LaneMap.WIDTH * 0.5) and i == p.size() - 1:
+					if b == blocks[0] and i == p.size() - 1:
 						continue   # the last leg walks up to the store's front
 					assert_true(not r.has_point(Vector2(q.x, q.z)), "%s leg %d crosses %s at %s" % [lane, i, b, q])
 

@@ -135,7 +135,7 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 			rj.t = float(rj.t) + dt
 			if float(rj.t) >= RESTOCK_FETCH + RESTOCK_CARRY:
 				var pid: String = rj.pid
-				var moved := mini(Catalog.SHELF_MAX - int(s.shelf.get(pid, 0)), int(s.bodega.get(pid, 0)))
+				var moved := mini(StoreTiers.shelf_max(s) - int(s.shelf.get(pid, 0)), int(s.bodega.get(pid, 0)))
 				if moved > 0:
 					s.shelf[pid] = int(s.shelf.get(pid, 0)) + moved
 					s.bodega[pid] = int(s.bodega[pid]) - moved
