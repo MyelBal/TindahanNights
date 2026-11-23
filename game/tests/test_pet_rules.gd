@@ -43,3 +43,16 @@ func test_queenchie_makes_customers_patient() -> void:
 	assert_almost(PetRules.patience_mult(s), 1.2)
 	assert_eq(PetRules.PETS.queenchie.name, "Queenchie")
 	assert_eq(PetRules.PETS.dog.name, "Queenie")
+
+
+func test_shih_tzu_models_build_for_both_dogs() -> void:
+	for which in ["queenchie", "queenie"]:
+		var r := ShihTzuModel.build(which)
+		var body: Node3D = r[0]
+		assert_true(body.get_child_count() >= 2, which + " has meshes and a tail")
+		var verts := 0
+		for ch in body.get_children():
+			if ch is MeshInstance3D:
+				verts += (ch as MeshInstance3D).mesh.get_faces().size()
+		assert_true(verts > 3000, which + " is a detailed model (%d)" % verts)
+		body.free()

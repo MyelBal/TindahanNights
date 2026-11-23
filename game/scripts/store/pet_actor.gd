@@ -139,6 +139,9 @@ static func _mesh(parent: Node3D, m: VoxelMesher) -> void:
 
 ## [body Node3D, tail Node3D]. Faces +Z.
 static func _build(kind: String) -> Array:
+	# Queenchie and Queenie (the couple's real shih tzus) use the detailed fine-voxel model.
+	if kind == "queenchie" or kind == "dog":
+		return ShihTzuModel.build("queenchie" if kind == "queenchie" else "queenie")
 	var body := Node3D.new()
 	var tail := Node3D.new()
 	var m := VoxelMesher.new()

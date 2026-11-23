@@ -777,6 +777,13 @@ func _refresh() -> void:
 			p.setup(pid)
 			add_child(p)
 			_pets[pid] = p
+			if OS.get_cmdline_user_args().has("--pets-pose"):  # test flag: park the dogs in front of the camera
+				var spot := {"queenchie": Vector3(0.55, 0, -6.6), "dog": Vector3(1.25, 0, -6.9)}
+				if spot.has(pid):
+					p.position = spot[pid]
+					p.rotation.y = 0.35 if pid == "queenchie" else -0.35  # facing the camera
+					p.set_physics_process(false)
+					p.set_process(false)
 
 
 func _fill_slot(pid: String, n: int) -> void:
