@@ -241,6 +241,7 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	_update_loading()
 	if _hitch_watch > 0.0:  # first 20 s: log frames slower than 50 ms (stutters)
 		_hitch_watch -= _delta
 		if _delta > 0.05:
@@ -1339,6 +1340,18 @@ func _update_house_labels() -> void:
 		l.modulate = Color("ff5a4d") if hp <= 0 else (Color("ffb36b") if hp < HouseRules.HP / 2 else Color("fff4d6"))
 
 
+## The title's loading bar follows the outskirts terrain build (the last part of startup).
+func _update_loading() -> void:
+	if _hud == null or _hud.backdrop == null:
+		return
+	var o := get_node_or_null("Outskirts") as Outskirts
+	if o == null or o.done:
+		_hud.backdrop.progress = 1.0
+		return
+	_hud.backdrop.progress = o.progress()
+	_hud.backdrop.status = "Preparing the barangay...  %d%%" % int(o.progress() * 100.0)
+
+
 ## Run `cb` once the outskirts terrain has finished building (right away when there is none).
 func _after_terrain(cb: Callable) -> void:
 	var o := get_node_or_null("Outskirts") as Outskirts
@@ -1415,6 +1428,8 @@ func _run_test_flags() -> void:
 			GameState.s.force_aswang = true
 		if _args.has("fake-ewallet"):
 			GameState.s.force_fake = true
+		if _args.has("capsule-sample"):  # test flag: use the sample capsule, never the real one
+			CapsuleRules.dir = "user://capsule_sample"
 		if _args.has("capsule-edit"):
 			get_tree().root.get_node("Game").open_capsule_editor()
 		if _args.has("capsule-view"):

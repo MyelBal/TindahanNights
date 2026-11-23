@@ -17,6 +17,7 @@ const ROSE := Color("ff7aa8")
 const GOLD := Color("ffd166")
 
 var _menu: Control
+var backdrop: TitleBackdrop
 var _status: Label
 var _menu_status: Label
 var _address: LineEdit
@@ -134,10 +135,12 @@ func show_menu(message := "") -> void:
 	_reticle.visible = false
 	_menu_status.text = message
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_viewport().disable_3d = true  # the painted backdrop covers the world: don't render 3D behind it
 
 
 func show_game(status: String) -> void:
 	_menu.visible = false
+	get_viewport().disable_3d = false
 	_logo.visible = false
 	_ingame.visible = false
 	_reticle.visible = true
@@ -176,6 +179,9 @@ func _build_menu() -> void:
 	_menu = Control.new()
 	_menu.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(_menu)
+	# The start screen is its own painted scene (not the 3D world): light, and it hides loading.
+	backdrop = TitleBackdrop.new()
+	_menu.add_child(backdrop)
 	var panel := UiKit.panel(GOLD, Color(PLUM, 0.9), 28)
 	panel.custom_minimum_size = Vector2(440, 0)
 	var margin := MarginContainer.new()

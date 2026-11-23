@@ -6,6 +6,8 @@ extends RefCounted
 ## can use a temporary one.
 
 const DIR := "user://capsule"
+## The folder in use (tests and --capsule-sample point it elsewhere so the real capsule is never touched).
+static var dir := DIR
 const MAX_PHOTOS := 48
 const MAX_VIDEOS := 8
 const IMAGE_EXT := ["png", "jpg", "jpeg", "webp"]
@@ -81,20 +83,22 @@ static func next_name(data: Dictionary, src: String, as_ext := "") -> String:
 	return "%s_%03d.%s" % [kind, n, e]
 
 
-static func save(data: Dictionary, dir := DIR) -> bool:
-	DirAccess.make_dir_recursive_absolute(dir)
-	var f := FileAccess.open(dir + "/capsule.json", FileAccess.WRITE)
+static func save(data: Dictionary, folder := "") -> bool:
+	var d := folder if folder != "" else dir
+	DirAccess.make_dir_recursive_absolute(d)
+	var f := FileAccess.open(d + "/capsule.json", FileAccess.WRITE)
 	if f == null:
 		return false
 	f.store_string(JSON.stringify(data, "  "))
 	return true
 
 
-static func load_data(dir := DIR) -> Dictionary:
+static func load_data(folder := "") -> Dictionary:
+	var f := folder if folder != "" else dir
 	var d := blank()
-	if not FileAccess.file_exists(dir + "/capsule.json"):
+	if not FileAccess.file_exists(f + "/capsule.json"):
 		return d
-	var parsed = JSON.parse_string(FileAccess.get_file_as_string(dir + "/capsule.json"))
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(f + "/capsule.json"))
 	if parsed is Dictionary:
 		for k in parsed:
 			d[k] = parsed[k]

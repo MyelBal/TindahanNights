@@ -99,7 +99,7 @@ func _polaroid(name: String, i: int) -> Control:
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # chunky pixels: the game's look
-	var img := Image.load_from_file(ProjectSettings.globalize_path(CapsuleRules.DIR + "/" + name))
+	var img := Image.load_from_file(ProjectSettings.globalize_path(CapsuleRules.dir + "/" + name))
 	if img:
 		tr.texture = ImageTexture.create_from_image(CapsuleRules.pixelate(img, 80))
 	frame.add_child(tr)
@@ -113,7 +113,7 @@ func _play_video(i: int) -> void:
 	if vids.is_empty():
 		return
 	_video_i = i % vids.size()
-	var path := ProjectSettings.globalize_path(CapsuleRules.DIR + "/" + str(vids[_video_i]))
+	var path := ProjectSettings.globalize_path(CapsuleRules.dir + "/" + str(vids[_video_i]))
 	if not FileAccess.file_exists(path) or CapsuleRules.ext(path) != "ogv":
 		return
 	var st := VideoStreamTheora.new()

@@ -31,7 +31,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	resized.connect(queue_redraw)
 	data = CapsuleRules.load_data()
-	DirAccess.make_dir_recursive_absolute(CapsuleRules.DIR)
+	DirAccess.make_dir_recursive_absolute(CapsuleRules.dir)
 	var m := MarginContainer.new()
 	m.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right"]:
@@ -185,7 +185,7 @@ func _add_files(paths: PackedStringArray) -> void:
 			_convert_video(src)
 			continue
 		var name := CapsuleRules.next_name(data, src)
-		if DirAccess.copy_absolute(src, ProjectSettings.globalize_path(CapsuleRules.DIR + "/" + name)) == OK:
+		if DirAccess.copy_absolute(src, ProjectSettings.globalize_path(CapsuleRules.dir + "/" + name)) == OK:
 			if CapsuleRules.add_media(data, name) == "ok":
 				added += 1
 	_status.text = "Added %d file(s)." % added if added > 0 else _status.text
@@ -200,7 +200,7 @@ func _convert_video(src: String) -> void:
 		_status.text = "This video needs ffmpeg to convert it (or add an .ogv file)."
 		return
 	var name := CapsuleRules.next_name(data, src, "ogv")
-	var dst := ProjectSettings.globalize_path(CapsuleRules.DIR + "/" + name)
+	var dst := ProjectSettings.globalize_path(CapsuleRules.dir + "/" + name)
 	var pid := OS.create_process(ff, ["-y", "-i", src, "-vf", "scale='min(960,iw)':-2", "-c:v", "libtheora", "-q:v", "7",
 		"-c:a", "libvorbis", "-q:a", "4", dst])
 	if pid <= 0:
@@ -239,7 +239,7 @@ func _refresh_media() -> void:
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		var img := Image.load_from_file(ProjectSettings.globalize_path(CapsuleRules.DIR + "/" + name))
+		var img := Image.load_from_file(ProjectSettings.globalize_path(CapsuleRules.dir + "/" + name))
 		if img:
 			tr.texture = ImageTexture.create_from_image(CapsuleRules.pixelate(img, 64))
 		box.add_child(tr)
@@ -264,7 +264,7 @@ func _refresh_media() -> void:
 
 func _remove(name: String) -> void:
 	CapsuleRules.remove_media(data, name)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(CapsuleRules.DIR + "/" + name))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(CapsuleRules.dir + "/" + name))
 	_save()
 	_refresh_media()
 

@@ -27,6 +27,7 @@ func _ready() -> void:
 				and r.position.y >= -TerrainRules.TOWN_HALF and r.end.y <= TerrainRules.TOWN_HALF
 			if not fully_inside:
 				_todo.append(Vector2i(cx, cz))
+	_total = _todo.size()
 	_todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
 	_water_mat = StandardMaterial3D.new()
 	_water_mat.albedo_color = Color(0.25, 0.55, 0.72, 0.7)
@@ -41,6 +42,14 @@ func _ready() -> void:
 	_paddy_mat.emission = Color("2a4a3a")
 	_build_meadow()
 	_build_lake()
+
+
+var _total := 1
+
+
+## Share of the terrain chunks built so far (0..1).
+func progress() -> float:
+	return 1.0 - float(_todo.size()) / float(maxi(1, _total))
 
 
 func _process(_d: float) -> void:
@@ -76,7 +85,7 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 ## Terrain chunks are cached on disk (user://terrain_cache/<key>/x_z.scn): built once, loaded on every
 ## later launch, so startup no longer spends seconds of CPU rebuilding the same hills. The key changes
 ## whenever the terrain rules change, so an old cache is never used by mistake.
-const CACHE_VERSION := 1
+const CACHE_VERSION := 2  # 2: compressed files
 var _cache_dir := ""
 
 
@@ -87,7 +96,23 @@ func _cache_path(c: Vector2i) -> String:
 			LaneMap.LANES, V, CHUNK])
 		_cache_dir = "user://terrain_cache/%x" % key
 		DirAccess.make_dir_recursive_absolute(_cache_dir)
+		_prune_old_caches(_cache_dir.get_file())
 	return "%s/%d_%d.scn" % [_cache_dir, c.x, c.y]
+
+
+## Old cache folders (terrain or format changed) are deleted so they never pile up on disk.
+static func _prune_old_caches(keep: String) -> void:
+	var root := DirAccess.open("user://terrain_cache")
+	if root == null:
+		return
+	for sub in root.get_directories():
+		if sub == keep:
+			continue
+		var d := DirAccess.open("user://terrain_cache/" + sub)
+		if d:
+			for f in d.get_files():
+				d.remove(f)
+		root.remove(sub)
 
 
 ## Load a cached chunk if there is one; otherwise build it, save it, and use it.
@@ -103,7 +128,7 @@ func _build_chunk(c: Vector2i) -> void:
 		_own(holder, holder)
 		var ps2 := PackedScene.new()
 		if ps2.pack(holder) == OK:
-			ResourceSaver.save(ps2, path)
+			ResourceSaver.save(ps2, path, ResourceSaver.FLAG_COMPRESS)
 	_dress(holder)
 	add_child(holder)
 
