@@ -58,8 +58,12 @@ static func build(which: String) -> Array:
 	_fill(m, Vector3i(-1, int(mz.y) + 1, int(mz.z) + 2), Vector3i(0, int(mz.y) + 2, int(mz.z) + 2), Color("120d0c"))
 	for side in [-1, 1]:
 		var ex: int = side * 3 - (1 if side < 0 else 0)
-		_fill(m, Vector3i(ex, int(hc.y) + 1, int(hc.z) + 7), Vector3i(ex + 1, int(hc.y) + 2, int(hc.z) + 7), Color("120d0c"))
-		m.add(Vector3i(ex + 1, int(hc.y) + 2, int(hc.z) + 8), Color.WHITE)
+		# Round dark eyes set into the face (2 wide, 3 tall, 2 deep) with the light reflection as one white
+		# pixel inside the eye itself, top corner, like the characters' eyes (not a block sticking out).
+		_fill(m, Vector3i(ex, int(hc.y), int(hc.z) + 6), Vector3i(ex + 1, int(hc.y) + 2, int(hc.z) + 7), Color("120d0c"))
+		var glint_x: int = ex + (1 if side < 0 else 0)
+		m.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 7), Color.WHITE)
+		m.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 6), Color.WHITE)
 	_fill(m, Vector3i(-1, int(mz.y) - 3, int(mz.z) + 1), Vector3i(0, int(mz.y) - 2, int(mz.z) + 1), Color("ff8fa8"))
 	# Queenchie's red heart headband over the top-knot.
 	if c.headband:
