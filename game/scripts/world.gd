@@ -1510,6 +1510,18 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
 				GameState._advance_phase())
+		if _args.has("towers-evolved"):  # test flag: 8 evolved towers (both branches) by the store, waves start
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				GameState.s.money = 99999
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(0, 0, 2)) < (_towers.pads[y] as Vector3).distance_to(Vector3(0, 0, 2)))
+				var kinds := ["cannon", "wizard", "cannon", "turret", "salt", "wizard", "turret", "salt"]
+				for k in mini(8, order.size()):
+					var pad: int = order[k]
+					GameState.request("build", [pad, kinds[k]])
+					GameState.request("upgrade", [pad, "a"])
+					GameState.request("upgrade", [pad, "a" if k % 2 == 0 else "b"])
+				GameState.request("skip_prep"))
 		if _args.has("fps-fight"):  # test flag: first person in the fight shortly after the night starts
 			get_tree().create_timer(4.0).timeout.connect(func() -> void:
 				set_build_mode(false)

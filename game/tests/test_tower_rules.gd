@@ -25,7 +25,7 @@ func test_upgrade_to_evolve_then_max() -> void:
 	assert_eq(TowerRules.upgrade(s, 0), "ok")
 	assert_eq(TowerRules.upgrade(s, 0), "evolved")
 	assert_eq(s.towers["0"].level, 3)
-	assert_eq(TowerRules.display_name("wizard", 3), "Anito Spirit")
+	assert_eq(TowerRules.display_name("wizard", 3), "Tesla Albularyo")
 	assert_eq(TowerRules.upgrade(s, 0), "max")
 	assert_eq(s.towers["0"].spent, 170 + 150 + 380)
 

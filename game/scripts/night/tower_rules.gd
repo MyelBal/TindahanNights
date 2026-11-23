@@ -26,7 +26,7 @@ const TOWERS := {
 		"levels": [
 			{"dmg": 20, "rate": 0.9, "range": 8.0, "splash": 1.4},
 			{"dmg": 32, "rate": 1.0, "range": 8.5, "splash": 1.7, "cost": 150},
-			{"dmg": 40, "rate": 1.3, "range": 9.5, "chain": 5, "cost": 380, "evolve": "Anito Spirit"},
+			{"dmg": 40, "rate": 1.3, "range": 9.5, "chain": 5, "cost": 380, "evolve": "Tesla Albularyo"},
 		],
 	},
 	"cannon": {
@@ -34,7 +34,7 @@ const TOWERS := {
 		"levels": [
 			{"dmg": 42, "rate": 0.45, "range": 9.0, "splash": 2.0},
 			{"dmg": 66, "rate": 0.5, "range": 10.0, "splash": 2.3, "cost": 170},
-			{"dmg": 150, "rate": 0.42, "range": 13.0, "splash": 3.2, "burn": 15, "cost": 450, "evolve": "Meteor Mortar"},
+			{"dmg": 150, "rate": 0.42, "range": 13.0, "splash": 3.2, "burn": 15, "cost": 450, "evolve": "Meteor Caller"},
 		],
 	},
 	"salt": {
@@ -54,15 +54,15 @@ const BRANCH_B := {
 		"blurb": "One huge dart at long range."},
 	"wizard": {"dmg": 46, "rate": 1.3, "range": 10.0, "splash": 2.8, "burn": 14, "cost": 380, "evolve": "Babaylan Flame",
 		"blurb": "Wide fire splash that keeps burning."},
-	"cannon": {"dmg": 58, "rate": 1.5, "range": 10.5, "splash": 1.8, "cost": 450, "evolve": "Lantaka Battery",
-		"blurb": "Three barrels, fast volleys."},
+	"cannon": {"dmg": 58, "rate": 1.5, "range": 10.5, "splash": 1.8, "burn": 6, "cost": 450, "evolve": "Vulcan",
+		"blurb": "Three molten barrels: fast volleys of lava bombs that scorch the ground."},
 	"salt": {"dmg": 14, "rate": 1.0, "range": 7.5, "slow": 0.45, "cost": 280, "evolve": "Bawang Ward",
 		"blurb": "A huge garlic ring that slows and hurts."},
 }
 const BLURB_A := {
 	"turret": "Spins up a storm of plasma.",
-	"wizard": "Lightning chains through 5 creatures.",
-	"cannon": "Giant meteors that set the ground on fire.",
+	"wizard": "A tesla coil: lightning chains through 5 creatures.",
+	"cannon": "Calls giant meteors down from the sky that set the ground on fire.",
 	"salt": "Holy water that freezes creatures solid.",
 }
 

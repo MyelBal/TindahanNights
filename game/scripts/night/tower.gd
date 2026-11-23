@@ -139,12 +139,17 @@ func _physics_process(delta: float) -> void:
 				fx.rpc("orb", from, to, _fx_lv())
 				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 		"cannon":
-			fx.rpc("ball", from, to, _fx_lv())
-			if _fx_lv() == 4:
-				for k in 2:
-					var off := Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
-					get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: fx.rpc("ball", from, to + off, 4))
-			get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
+			if _fx_lv() == 3:
+				# Meteor Caller: the rock falls out of the sky onto the target.
+				fx.rpc("meteor", to + Vector3(3.0, 16.0, 2.0), to, 3)
+				get_tree().create_timer(0.7).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
+			else:
+				fx.rpc("ball", from, to, _fx_lv())
+				if _fx_lv() == 4:
+					for k in 2:
+						var off := Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
+						get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: fx.rpc("ball", from, to + off, 4))
+				get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
 
 func _aura() -> void:
@@ -230,8 +235,11 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			_projectile(from, to, Color("ff8a2a") if lv == 4 else Color("c58bff"), 0.24 if lv == 4 else 0.18, 0.3, false)
 			Snd.play(self, "magic", from, -8.0)
 		"ball":
-			_projectile(from, to, Color("1d1b1f") if lv < 3 else (Color("e0412f") if lv == 4 else Color("ff6a1a")), 0.22 if lv != 3 else 0.35, 0.55, true)
-			_flash(from, Color("ffb347"), 0.25)
+			_projectile(from, to, Color("1d1b1f") if lv < 3 else (Color("ff5a1a") if lv == 4 else Color("ff6a1a")), 0.22 if lv != 3 else 0.35, 0.55, true)
+			_flash(from, Color("ffb347"), 0.25 if lv < 4 else 0.4)
+		"meteor":
+			_projectile(from, to, Color("ff6a1a"), 0.6, 0.7, false, true)
+			Snd.play(self, "magic", to, -4.0)
 		"pulse":
 			_pulse(from, Color("b6ff8f") if lv == 4 else (Color("8fe3ff") if lv == 3 else Color("fff8e8")), float(_st.range))
 			Snd.play(self, "chime", from, -12.0)
@@ -243,10 +251,17 @@ func fx_chain(points: PackedVector3Array) -> void:
 	for i in range(1, points.size()):
 		var a := points[i - 1]
 		var b := points[i]
-		var mid := (a + b) * 0.5 + Vector3(randf_range(-0.4, 0.4), randf_range(0.1, 0.5), randf_range(-0.4, 0.4))
-		_streak(a, mid, Color("7df9ff"), 0.06, 0.15)
-		_streak(mid, b, Color("7df9ff"), 0.06, 0.15)
-		_flash(b, Color("bff4ff"), 0.2)
+		# A jagged bolt: four zig-zag segments, a thin white core over a thicker cyan glow.
+		var prev := a
+		for k in range(1, 5):
+			var p := a.lerp(b, k / 4.0)
+			if k < 4:
+				p += Vector3(randf_range(-0.35, 0.35), randf_range(-0.2, 0.4), randf_range(-0.35, 0.35))
+			_streak(prev, p, Color("3fd8ff"), 0.12, 0.18)
+			_streak(prev, p, Color("ffffff"), 0.04, 0.12)
+			prev = p
+		_flash(b, Color("bff4ff"), 0.32)
+		_light(b, Color("7df9ff"), 2.5, 0.18)
 
 
 func _fx_root() -> Node:
@@ -294,7 +309,7 @@ func _flash(at: Vector3, c: Color, size: float) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, arc: bool) -> void:
+func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, arc: bool, meteor := false) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = size
@@ -304,19 +319,103 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 	_fx_root().add_child(mi)
 	mi.global_position = a
 	var tw := mi.create_tween()
+	var last := [0.0]
 	tw.tween_method(func(t: float) -> void:
 		var p := a.lerp(b, t)
 		if arc:
 			p.y += sin(t * PI) * clampf(a.distance_to(b) * 0.35, 1.0, 4.0)
-		mi.global_position = p, 0.0, 1.0, travel)
+		mi.global_position = p
+		# A trail of embers (fire for arcs and meteors, sparkles for magic).
+		if t - last[0] > 0.06:
+			last[0] = t
+			_ember(p, c if not arc else Color("ffb347"), size * (0.8 if meteor else 0.55)), 0.0, 1.0, travel)
 	tw.tween_callback(func() -> void:
-		if arc:
-			Snd.play(self, "boom", b, -4.0)
-			var w := get_tree().current_scene
-			if w and w.has_method("shake_at"):
-				w.shake_at(b, 0.35 if level < 3 else 0.7)
-		_burst(b, c.lightened(0.4) if arc else Color("e3c7ff"), 14 if arc else 8)
+		if arc or meteor:
+			_explosion(b, c, size * (5.0 if meteor else 3.2), meteor or level >= 3)
+		else:
+			_burst(b, Color("e3c7ff"), 8)
 		mi.queue_free())
+
+
+## A fading glowing puff left behind a projectile.
+func _ember(at: Vector3, c: Color, size: float) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE * size
+	bm.material = _emissive(c, 3.0)
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root().add_child(mi)
+	mi.global_position = at
+	mi.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.35)
+	tw.tween_property(mi, "global_position", at + Vector3(0, 0.35, 0), 0.35)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## A short burst of light (explosions, lightning).
+func _light(at: Vector3, c: Color, energy: float, life: float) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = energy
+	l.omni_range = 6.0
+	_fx_root().add_child(l)
+	l.global_position = at + Vector3(0, 0.6, 0)
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, life)
+	tw.tween_callback(l.queue_free)
+
+
+## A real explosion: a fireball that swells and fades, a shockwave ring, flying debris, a flash of light,
+## a boom and screen shake; `scorch` leaves a burnt patch on the ground for a few seconds.
+func _explosion(at: Vector3, c: Color, radius: float, scorch: bool) -> void:
+	Snd.play(self, "boom", at, -2.0 if scorch else -4.0)
+	var w := get_tree().current_scene
+	if w and w.has_method("shake_at"):
+		w.shake_at(at, 0.9 if scorch else 0.4)
+	var ball := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.5
+	sm.height = 1.0
+	var bm := _emissive(Color("ffd27a"), 6.0)
+	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.material = bm
+	ball.mesh = sm
+	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root().add_child(ball)
+	ball.global_position = at
+	ball.scale = Vector3.ONE * 0.3
+	var tw := ball.create_tween().set_parallel(true)
+	tw.tween_property(ball, "scale", Vector3.ONE * radius * 1.1, 0.28).set_ease(Tween.EASE_OUT)
+	tw.tween_property(bm, "albedo_color", Color(c, 0.0), 0.4)
+	tw.tween_property(bm, "emission", c, 0.25)
+	tw.chain().tween_callback(ball.queue_free)
+	_pulse(at - Vector3(0, 0.75, 0), c.lightened(0.3), radius * 1.4)
+	_burst(at, c.lightened(0.35), 26 if scorch else 16)
+	_burst(at, Color("3a332e"), 10)   # smoke and dirt
+	_light(at, c, 6.0 if scorch else 3.5, 0.35)
+	if scorch:
+		var burn := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = radius * 0.7
+		cm.bottom_radius = radius * 0.7
+		cm.height = 0.02
+		var smat := StandardMaterial3D.new()
+		smat.albedo_color = Color(0.08, 0.05, 0.04, 0.85)
+		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		smat.emission_enabled = true
+		smat.emission = Color("ff5a1a")
+		smat.emission_energy_multiplier = 1.5
+		cm.material = smat
+		burn.mesh = cm
+		burn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx_root().add_child(burn)
+		burn.global_position = Vector3(at.x, 0.03, at.z)
+		var t2 := burn.create_tween()
+		t2.tween_property(smat, "emission_energy_multiplier", 0.0, 1.5)
+		t2.tween_property(smat, "albedo_color:a", 0.0, 2.5)
+		t2.tween_callback(burn.queue_free)
 
 
 ## Little cubes flying out (explosions, level-ups).

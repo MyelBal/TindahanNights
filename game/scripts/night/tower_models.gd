@@ -163,7 +163,7 @@ static func _turret(r: Dictionary, level: int) -> void:
 	r.muzzle = _node(head, Vector3(-0.5, 2.5 if level < 3 else 3.0, 12 if level < 3 else 14))
 
 
-# ------------------------------------------------------------------ Albularyo -> Anito Spirit
+# ------------------------------------------------------------------ Albularyo -> Tesla Albularyo
 
 static func _wizard(r: Dictionary, level: int) -> void:
 	var m := VoxelMesher.new()
@@ -206,7 +206,7 @@ static func _wizard(r: Dictionary, level: int) -> void:
 	r.muzzle = head
 
 
-# ------------------------------------------------------------------ Lantaka -> Meteor Mortar
+# ------------------------------------------------------------------ Lantaka -> Meteor Caller
 
 static func _cannon(r: Dictionary, level: int) -> void:
 	var m := VoxelMesher.new()
@@ -344,7 +344,7 @@ static func _babaylan(r: Dictionary) -> void:
 	r.muzzle = head
 
 
-## Lantaka Battery: a stone fort with three bronze barrels side by side and red-hot bands.
+## Vulcan (was Lantaka Battery): a stone fort with three molten bronze barrels side by side and red-hot bands.
 static func _battery(r: Dictionary) -> void:
 	var m := VoxelMesher.new()
 	var bronze := Color("b8862f")

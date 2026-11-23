@@ -15,7 +15,7 @@ const BLUEPRINTS := {
 	"bp_bawang": {"name": "Bawang Ward blueprint", "rarity": "rare", "unlocks": "Asin Shrine evolves into Bawang Ward"},
 	"bp_sniper": {"name": "Sumpit Sniper blueprint", "rarity": "epic", "unlocks": "Turret evolves into Sumpit Sniper"},
 	"bp_babaylan": {"name": "Babaylan Flame blueprint", "rarity": "epic", "unlocks": "Albularyo evolves into Babaylan Flame"},
-	"bp_battery": {"name": "Lantaka Battery blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Lantaka Battery"},
+	"bp_battery": {"name": "Vulcan blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Lantaka Battery"},
 	"bp_motor": {"name": "Motorbike blueprint", "rarity": "epic", "unlocks": "Build the motorbike in the Garage"},
 	"bp_sportbike": {"name": "Sportbike blueprint", "rarity": "legendary", "unlocks": "Build the sportbike in the Garage"},
 	"bp_sportscar": {"name": "Sports car blueprint", "rarity": "mythical", "unlocks": "Build the sports car in the Garage"},
