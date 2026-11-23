@@ -1499,6 +1499,11 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
+		if _args.has("look-in"):  # test flag: in the store, turn round to look into the shop floor (pets)
+			get_tree().create_timer(2.0).timeout.connect(func() -> void:
+				if is_instance_valid(_me):
+					_me._look_yaw = 0.0
+					_me._look_pitch = -0.35)
 		if _args.has("pet-acc"):  # test flag: pets at bond 5 wearing these accessories (a,b,c,d in PetRules.ORDER)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
 				var accs: PackedStringArray = str(_args["pet-acc"]).split(",")

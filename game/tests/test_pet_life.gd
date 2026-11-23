@@ -46,3 +46,16 @@ func test_pets_are_shared_between_players() -> void:
 	assert_eq(PetLife.owner_index("queenchie", 2), 0)
 	assert_eq(PetLife.owner_index("dog", 2), 1)
 	assert_eq(PetLife.owner_index("cat", 2), 0)
+
+
+
+func test_store_pets_nap_beg_and_the_cat_scratches() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var seen := {}
+	for i in 400:
+		seen["cat:" + str(PetLife.store_activity("cat", rng).kind)] = true
+		seen["chick:" + str(PetLife.store_activity("chick", rng).kind)] = true
+	for k in ["cat:wander", "cat:nap", "cat:beg", "cat:scratch", "chick:nap"]:
+		assert_true(seen.has(k), k)
+	assert_true(not seen.has("chick:scratch") and not seen.has("chick:beg"), "the chick only wanders and naps")

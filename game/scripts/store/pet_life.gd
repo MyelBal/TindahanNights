@@ -53,6 +53,19 @@ static func pat(times: Array, now: float) -> bool:
 	return false
 
 
+## In the store: what a pet does next. Mostly wanders; sometimes naps, comes over to beg at a player's
+## legs (paws up, inviting play), and the cat scratches the wall. {"kind": ..., "sec": ...}
+static func store_activity(pid: String, rng: RandomNumberGenerator) -> Dictionary:
+	var r := rng.randf()
+	if r < 0.14:
+		return {"kind": "nap", "sec": rng.randf_range(8.0, 14.0)}
+	if r < 0.30 and pid != "chick":
+		return {"kind": "beg", "sec": rng.randf_range(3.0, 5.0)}
+	if r < 0.42 and pid == "cat":
+		return {"kind": "scratch", "sec": rng.randf_range(2.5, 4.0)}
+	return {"kind": "wander", "sec": rng.randf_range(1.5, 5.0)}
+
+
 ## Which player a pet stays with: pets are shared out between the players in PetRules.ORDER.
 static func owner_index(pid: String, owners: int) -> int:
 	return maxi(0, PetRules.ORDER.find(pid)) % maxi(1, owners)

@@ -28,6 +28,8 @@ var _pats: Array = []
 var _angry_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _acc_shown := "-"
+var _store_act := "wander"    # in the store: wander, nap, beg (paws up at a player), scratch (cat)
+var _zzz: Label3D
 var _acc_anchor := Vector3.ZERO   # top of the head (body space)
 var _dash_to := Vector3.ZERO
 var _heart: Label3D
@@ -128,17 +130,98 @@ func _process(delta: float) -> void:
 		_night_ability(delta)
 		return
 	_wait -= delta
-	if _wait > 0.0:
-		return
 	var to := _goal - position
+	if _wait > 0.0 or (to.length() < 0.1 and _store_act != "wander"):
+		_store_pose(delta, to.length() < 0.1)
+		if _wait > 0.0:
+			return
 	if to.length() < 0.1:
-		_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
-		_wait = randf_range(1.5, 5.0)
+		_end_store_pose()
+		var act := PetLife.store_activity(pid, _rng)
+		_store_act = act.kind
+		_wait = float(act.sec)
+		if OS.get_cmdline_user_args().has("--log"):
+			print("PETDO %s %s at %s t=%.1f" % [pid, _store_act, position, Time.get_ticks_msec() / 1000.0])
+		match _store_act:
+			"beg":
+				var p := _nearest_player()
+				_goal = Vector3(p.x, 0, p.z) + Vector3(_rng.randf_range(-0.4, 0.4), 0, 0.55) if p != Vector3.INF else position
+				_wait = 0.0   # walk there first; the pose time starts on arrival
+				set_meta("pose_t", float(act.sec))
+			"scratch":
+				_goal = Vector3(AREA.position.x + 0.15, 0, randf_range(AREA.position.y + 0.5, AREA.end.y - 0.5))
+				_wait = 0.0
+				set_meta("pose_t", float(act.sec))
+			"nap":
+				_goal = position
+			_:
+				_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
 		return
 	var speed := 0.9 if pid in ["dog", "queenchie"] else (0.6 if pid == "cat" else 0.45)
 	position += to.normalized() * minf(to.length(), speed * delta)
 	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+## Posing at an activity spot: curled up asleep with Zz's, paws up begging (hearts), or scratching the wall.
+func _store_pose(delta: float, arrived: bool) -> void:
+	if not arrived:
+		return
+	if has_meta("pose_t"):
+		_wait = float(get_meta("pose_t"))
+		remove_meta("pose_t")
+	match _store_act:
+		"nap":
+			_body.scale = _body.scale.lerp(Vector3(1.08, 0.72, 1.08), 1.0 - exp(-4.0 * delta))
+			_body.position.y = 0.0
+			if _zzz == null:
+				_zzz = Label3D.new()
+				_zzz.text = "z z Z"
+				_zzz.font_size = 40
+				_zzz.outline_size = 6
+				_zzz.modulate = Color("cfe6ff")
+				_zzz.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+				add_child(_zzz)
+			_zzz.visible = true
+			_zzz.position = Vector3(0.2, 0.75 + fmod(_t * 0.3, 0.3), 0)
+			_zzz.modulate.a = 0.6 + 0.4 * sin(_t * 2.0)
+		"beg":
+			var p := _nearest_player()
+			if p != Vector3.INF:
+				var d := p - global_position
+				rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * delta))
+			_body.rotation.x = lerpf(_body.rotation.x, -0.55, 1.0 - exp(-8.0 * delta))   # paws up
+			_body.position.y = 0.06 + absf(sin(_t * 6.0)) * 0.05
+			if fmod(_t, 1.2) < delta:
+				_hearts = 0.9
+		"scratch":
+			rotation.y = lerp_angle(rotation.y, -PI * 0.5, 1.0 - exp(-8.0 * delta))
+			_body.rotation.x = -0.6
+			_body.position.y = 0.08 + sin(_t * 22.0) * 0.02
+			if fmod(_t, 0.6) < delta:
+				Snd.play(self, "take", global_position, -22.0)
+
+
+func _end_store_pose() -> void:
+	_body.scale = Vector3.ONE
+	_body.rotation.x = 0.0
+	_body.position.y = 0.0
+	if _zzz:
+		_zzz.visible = false
+
+
+func _nearest_player() -> Vector3:
+	var players := get_tree().current_scene.get_node_or_null("Players") if get_tree().current_scene else null
+	var best := Vector3.INF
+	var bd := INF
+	if players:
+		for p in players.get_children():
+			var q: Vector3 = (p as Node3D).global_position
+			var d := q.distance_to(global_position)
+			if d < bd and AREA.grow(0.6).has_point(Vector2(q.x, q.z)):
+				bd = d
+				best = q
+	return best
 
 
 ## The accessory on the pet's head (or neck), rebuilt when it changes. Anchored at the top of the head,
