@@ -922,6 +922,11 @@ func store_interact(kind: String, pid: String) -> void:
 				_store_ui.toast("%s is grumpy from all the pats. Give them a minute!" % PetRules.PETS[pid].name, Color("ffb3a8"))
 				return
 			GameState.request("pet", [pid])
+		"pet_wear":
+			if PetRules.unlocked_acc(GameState.s, pid).is_empty():
+				_store_ui.toast("Pet %s more to unlock accessories (bond 1)." % PetRules.PETS[pid].name, Color("fff4d6"))
+				return
+			GameState.request("pet_wear", [pid])
 		"partner":
 			var other := _players.get_node_or_null(pid) as Node3D
 			if other and _me.pat(other) == "far":
@@ -1494,6 +1499,13 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
+		if _args.has("pet-acc"):  # test flag: pets at bond 5 wearing these accessories (a,b,c,d in PetRules.ORDER)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				var accs: PackedStringArray = str(_args["pet-acc"]).split(",")
+				for pid in GameState.s.get("pets", {}):
+					GameState.s.pets[pid].bond = 5
+					GameState.s.pets[pid]["acc"] = accs[maxi(0, PetRules.ORDER.find(pid)) % accs.size()]
+				GameState.touch())
 		if _args.has("night-now"):  # test flag: skip the day and start the night right away
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"

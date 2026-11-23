@@ -214,6 +214,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif not fps_combat:  # in a fight the left button shoots (the "shoot" action)
 			_use()
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
+			and not fps_combat and hovered_kind == "pet":
+		get_tree().current_scene.store_interact("pet_wear", hovered_pid)
 	elif event.is_action_pressed("interact"):
 		_use()
 

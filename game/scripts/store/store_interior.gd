@@ -837,10 +837,12 @@ func _tindera_props(t: Node3D, s: Dictionary) -> void:
 ## Day: pets live in the store. Outside (night, forest): each pet stays with one of `owners` (PetLife).
 func set_pet_mode(owners: Array) -> void:
 	for p: PetActor in _pets.values():
+		if p.mode == "posed":
+			continue
 		if not owners.is_empty():
 			p.mode = "follow"
 			p.follow_target = owners[PetLife.owner_index(p.pid, owners.size())]
-		elif p.mode != "store":
+		elif p.mode != "store" and p.mode != "posed":
 			p.mode = "store"
 			p.follow_target = null
 			p.position = Vector3(randf_range(-2.5, 2.5), 0, randf_range(-9.5, -6.0))
@@ -925,7 +927,7 @@ func _refresh() -> void:
 					p.position = spot[pid]
 					p.rotation.y = PI + (0.35 if pid == "queenchie" else -0.35)  # facing the camera inside
 					p.set_physics_process(false)
-					p.set_process(false)
+					p.mode = "posed"
 
 
 func _fill_slot(pid: String, n: int) -> void:

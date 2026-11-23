@@ -211,6 +211,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"mode": TowerRules.cycle_mode(s, int(args[0])), "pad": int(args[0])}
 		"pet":
 			r = {"result": PetRules.pet(s, args[0]), "pid": args[0]}
+		"pet_wear":
+			r = {"acc": PetRules.next_acc(s, args[0]), "pid": args[0]}
 		"expedition":
 			if s.phase == "dawn":
 				ExpeditionRules.start(s)

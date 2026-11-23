@@ -27,6 +27,8 @@ var _owner_still := 0.0
 var _pats: Array = []
 var _angry_t := 0.0
 var _rng := RandomNumberGenerator.new()
+var _acc_shown := "-"
+var _acc_anchor := Vector3.ZERO   # top of the head (body space)
 var _dash_to := Vector3.ZERO
 var _heart: Label3D
 
@@ -102,6 +104,11 @@ func _process(delta: float) -> void:
 	_t += delta
 	if _tail:
 		_tail.rotation.z = sin(_t * (9.0 if pid in ["dog", "queenchie"] else 3.0)) * 0.5
+	var acc := PetRules.wearing(GameState.s, pid)
+	if acc != _acc_shown:
+		_show_acc(acc)
+	if mode == "posed":  # test pose (--pets-pose): stays put, still shows accessories
+		return
 	if _angry_t > 0.0:
 		_angry_t -= delta
 		_body.rotation.z = sin(_t * 40.0) * 0.05   # a grumpy shake
@@ -132,6 +139,84 @@ func _process(delta: float) -> void:
 	position += to.normalized() * minf(to.length(), speed * delta)
 	rotation.y = lerp_angle(rotation.y, atan2(to.x, to.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+## The accessory on the pet's head (or neck), rebuilt when it changes. Anchored at the top of the head,
+## found from the model's bounds (the head is the front, highest part).
+func _show_acc(acc: String) -> void:
+	_acc_shown = acc
+	var old := _body.get_node_or_null("Acc")
+	if old:
+		old.queue_free()
+	if acc == "":
+		return
+	# Where things go: the shih tzus use their model's known head (ShihTzuModel: head centre voxel (0,16,8),
+	# eyes 6 voxels in front); other pets are measured from their mesh bounds.
+	var head_top := Vector3(0, 0.79, 0.18)   # above the fluff (0.71 sank into it)
+	var eyes := Vector3(0, 0.555, 0.53)      # just in front of the eye voxels (z 0.44-0.5)
+	var neck := Vector3(0, 0.36, 0.34)
+	if pid not in ["dog", "queenchie"]:
+		if _acc_anchor == Vector3.ZERO:
+			var top := 0.0
+			var front := 0.0
+			for mi in _body.find_children("*", "MeshInstance3D", true, false):
+				var bb: AABB = (mi as MeshInstance3D).get_aabb()
+				var t := (mi as Node3D).transform
+				top = maxf(top, t.origin.y + bb.end.y)
+				front = maxf(front, t.origin.z + bb.end.z)
+			_acc_anchor = Vector3(0, top, front)
+		head_top = Vector3(0, _acc_anchor.y, _acc_anchor.z - 0.12)
+		eyes = Vector3(0, _acc_anchor.y * 0.75, _acc_anchor.z + 0.01)
+		neck = Vector3(0, _acc_anchor.y * 0.5, _acc_anchor.z - 0.12)
+	var n := Node3D.new()
+	n.name = "Acc"
+	n.position = head_top
+	_body.add_child(n)
+	match acc:
+		"bow":
+			_acc_box(n, Vector3(-0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))
+			_acc_box(n, Vector3(0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))
+			_acc_box(n, Vector3(0, 0.03, 0), Vector3(0.04, 0.05, 0.06), Color("e85d8f"))
+		"bandana":
+			n.position = neck
+			_acc_box(n, Vector3.ZERO, Vector3(0.34, 0.06, 0.18), Color("d8352f"))
+			_acc_box(n, Vector3(0, -0.06, 0.08), Vector3(0.14, 0.08, 0.04), Color("d8352f"))
+			_acc_box(n, Vector3(0.05, 0.0, 0.092), Vector3(0.02, 0.02, 0.01), Color("fff4d6"))
+		"sunnies":
+			n.position = eyes
+			_acc_box(n, Vector3(-0.07, 0, 0), Vector3(0.1, 0.06, 0.02), Color("1a1a20"))
+			_acc_box(n, Vector3(0.07, 0, 0), Vector3(0.1, 0.06, 0.02), Color("1a1a20"))
+			_acc_box(n, Vector3(0, 0.015, 0), Vector3(0.05, 0.015, 0.02), Color("1a1a20"))
+		"party_hat":
+			var cone := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.0
+			cm.bottom_radius = 0.08
+			cm.height = 0.2
+			cone.mesh = cm
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = Color("4f7fd0")
+			cone.material_override = mat
+			cone.position = Vector3(0, 0.1, 0)
+			n.add_child(cone)
+			_acc_box(n, Vector3(0, 0.215, 0), Vector3(0.04, 0.04, 0.04), Color("ffd166"))
+		"crown":
+			_acc_box(n, Vector3(0, 0.02, 0), Vector3(0.18, 0.04, 0.12), Color("f2c94c"))
+			for px in [-0.07, 0.0, 0.07]:
+				_acc_box(n, Vector3(px, 0.065, 0), Vector3(0.03, 0.05, 0.03), Color("f2c94c"))
+			_acc_box(n, Vector3(0, 0.03, 0.062), Vector3(0.03, 0.03, 0.01), Color("e8433d"))
+
+
+func _acc_box(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	mi.mesh = bm
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = c
+	mi.material_override = mat
+	mi.position = pos
+	parent.add_child(mi)
 
 
 ## Outside the store: keep up while the owner moves; when the owner stands still, wander nearby on its own

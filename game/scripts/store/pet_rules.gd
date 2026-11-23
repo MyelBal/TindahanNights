@@ -59,6 +59,40 @@ static func bounty_mult(s: Dictionary) -> float:
 	return 1.0 + 0.05 * bond(s, "chick")
 
 
+## Accessories, unlocked by bond level; right-click a pet in the store to switch (PetRules.next_acc).
+const ACCESSORIES := {
+	"bow": {"name": "Pink bow", "bond": 1},
+	"bandana": {"name": "Red bandana", "bond": 2},
+	"sunnies": {"name": "Sunglasses", "bond": 3},
+	"party_hat": {"name": "Party hat", "bond": 4},
+	"crown": {"name": "Little crown", "bond": 5},
+}
+const ACC_ORDER := ["bow", "bandana", "sunnies", "party_hat", "crown"]
+
+
+static func unlocked_acc(s: Dictionary, pid: String) -> Array:
+	var out := []
+	for a in ACC_ORDER:
+		if bond(s, pid) >= int(ACCESSORIES[a].bond):
+			out.append(a)
+	return out
+
+
+static func wearing(s: Dictionary, pid: String) -> String:
+	return str(s.get("pets", {}).get(pid, {}).get("acc", ""))
+
+
+## Put on the next unlocked accessory (none -> first -> ... -> none). Returns what the pet wears now.
+static func next_acc(s: Dictionary, pid: String) -> String:
+	if not s.get("pets", {}).has(pid):
+		return ""
+	var opts := [""] + unlocked_acc(s, pid)
+	var i := opts.find(wearing(s, pid))
+	var nxt: String = opts[(i + 1) % opts.size()]
+	s.pets[pid]["acc"] = nxt   # a String key (s.pets[pid].acc = ... would add a StringName key)
+	return nxt
+
+
 ## Night roles: every pet that follows its owner at night has a job in the fight.
 ## - Queenchie "distract": dashes at the nearest creature and slows everything around it.
 ## - Queenie "bark": barks to freeze creatures close to her.

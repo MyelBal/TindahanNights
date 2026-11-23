@@ -74,3 +74,18 @@ func test_pets_pick_the_nearest_creature_in_reach() -> void:
 	var pts := [Vector3(6, 0, 0), Vector3(2, 5, 1), Vector3(-1, 0, 0.5)]
 	assert_eq(PetRules.nearest_within(Vector3.ZERO, pts, 5.0), 2, "closest on the ground, height ignored")
 	assert_eq(PetRules.nearest_within(Vector3.ZERO, [Vector3(9, 0, 0)], 5.0), -1, "nothing in reach")
+
+
+
+func test_accessories_unlock_with_bond_and_cycle() -> void:
+	var s := {"day": 5}
+	PetRules.new_day(s)
+	assert_eq(PetRules.unlocked_acc(s, "dog").size(), 0)
+	assert_eq(PetRules.next_acc(s, "dog"), "", "nothing to wear yet")
+	s.pets.dog.bond = 2
+	assert_eq(PetRules.unlocked_acc(s, "dog"), ["bow", "bandana"])
+	assert_eq(PetRules.next_acc(s, "dog"), "bow")
+	assert_eq(PetRules.next_acc(s, "dog"), "bandana")
+	assert_eq(PetRules.next_acc(s, "dog"), "", "back to none")
+	assert_eq(PetRules.wearing(s, "dog"), "")
+	assert_eq(PetRules.next_acc(s, "nobody"), "")
