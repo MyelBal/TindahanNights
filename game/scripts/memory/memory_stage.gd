@@ -37,6 +37,17 @@ func _ready() -> void:
 	visible = false
 	# Posed every rendered frame (not in physics), so no physics interpolation here.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+var _built := false
+
+
+## The sets (classroom, street, puppets, camera) are built the first time a memory starts, not at game
+## start: they took 0.75 s of every launch.
+func _ensure_built() -> void:
+	if _built:
+		return
+	_built = true
 	_build_classroom()
 	_build_plaza()
 	her = _puppet("her")
@@ -126,6 +137,10 @@ func _memory_env() -> Environment:
 
 
 func activate(on: bool) -> void:
+	if on:
+		_ensure_built()
+	elif not _built:
+		return
 	visible = on
 	_golden.visible = on
 	if on:
@@ -135,6 +150,7 @@ func activate(on: bool) -> void:
 # ------------------------------------------------------------------ posing (every frame, every peer)
 
 func pose(m: Dictionary, delta: float) -> void:
+	_ensure_built()
 	_t += delta
 	var step: String = m.get("step", "title")
 	var classroom := step in ["title", "classroom", "pen", "gaze", "approach", "talk"]

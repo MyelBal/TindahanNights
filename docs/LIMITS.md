@@ -16,7 +16,12 @@ Read this before running the game for tests. It records what has gone wrong and 
 - One person's daily computer: a crash closes their apps and can lose their unsaved work.
 - The owner updates drivers themselves (Lenovo Vantage or the NVIDIA app). The agent never changes drivers or system settings.
 
+## Incident: CPU at 79°C again (2026-11-23, evening)
+- **What happened:** about a dozen SHORT launches (10 to 16 s each: screenshot bursts for the aswang scare, startup profiling at --hq) in one session took the CPU back to 79°C, even with the 90 s rule.
+- **Cause:** every launch spends its first seconds building the whole world on one core (town 0.6 s, memory sets 0.75 s, then the outskirts terrain at about 7 FPS for 6 s). Many short launches add up like one long run.
+
 ## Rules for test runs (from now on)
+00. **Launch budget: at most 4 game launches per iteration (any length), at least 2 minutes apart.** Plan screenshots so one launch answers several questions (bursts aligned with the `t=` on SHOT lines), use headless tests for logic, and when the user reports heat, no more launches in that iteration.
 0. **Heat budget (CPU and GPU).** At most ONE run longer than 90 s per iteration, and never more than 3 minutes. After any run over 60 s, or after an export, wait at least 2 minutes before the next game launch (do code or docs meanwhile). Never chain more than 3 game launches without a pause. Soak or stress tests: one at a time, the shortest that proves the point (catch the bug in the first minute: log errors, then stop). Prefer headless tests for logic. If the user reports heat, stop all runs at once, check no Godot or TindahanNights process is left running, and continue with code only.
 1. **Test runs are light by default.** Any run with a test flag (`--shot`, `--storebot`, `--bot`, `--testsave`, `--quit-at`, `--log`) caps the frame rate at 60 and uses low graphics quality. The game enforces this (world.gd, `_parse_args`). Pass `--hq` only for the one screenshot that must show the real look.
 2. **One game window at a time**, except the online regression (host + client), and that one runs once per commit, not per edit.

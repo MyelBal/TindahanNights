@@ -73,7 +73,62 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 	return grass[pick % grass.size()]
 
 
+## Terrain chunks are cached on disk (user://terrain_cache/<key>/x_z.scn): built once, loaded on every
+## later launch, so startup no longer spends seconds of CPU rebuilding the same hills. The key changes
+## whenever the terrain rules change, so an old cache is never used by mistake.
+const CACHE_VERSION := 1
+var _cache_dir := ""
+
+
+func _cache_path(c: Vector2i) -> String:
+	if _cache_dir == "":
+		var key := hash([CACHE_VERSION, TerrainRules.OUTER, TerrainRules.TOWN_HALF, TerrainRules.RIVER_X,
+			TerrainRules.RIVER_HALF, TerrainRules.RICE, TerrainRules.BAMBOO, TerrainRules.PALMS, TerrainRules.MAX_HILL,
+			LaneMap.LANES, V, CHUNK])
+		_cache_dir = "user://terrain_cache/%x" % key
+		DirAccess.make_dir_recursive_absolute(_cache_dir)
+	return "%s/%d_%d.scn" % [_cache_dir, c.x, c.y]
+
+
+## Load a cached chunk if there is one; otherwise build it, save it, and use it.
 func _build_chunk(c: Vector2i) -> void:
+	var path := _cache_path(c)
+	var holder: Node3D
+	if FileAccess.file_exists(path):
+		var ps := load(path) as PackedScene
+		if ps:
+			holder = ps.instantiate() as Node3D
+	if holder == null:
+		holder = _make_chunk(c)
+		_own(holder, holder)
+		var ps2 := PackedScene.new()
+		if ps2.pack(holder) == OK:
+			ResourceSaver.save(ps2, path)
+	_dress(holder)
+	add_child(holder)
+
+
+## Materials are shared and not saved with the cache; put them on by node name after loading.
+func _dress(holder: Node3D) -> void:
+	for n in holder.get_children():
+		if n is MeshInstance3D:
+			match str(n.name).left(1):
+				"W": n.material_override = _water_mat
+				"P": n.material_override = _paddy_mat
+				_:
+					if material:
+						n.material_override = material
+
+
+func _own(node: Node, owner_node: Node) -> void:
+	for ch in node.get_children():
+		ch.owner = owner_node
+		_own(ch, owner_node)
+
+
+func _make_chunk(c: Vector2i) -> Node3D:
+	var holder := Node3D.new()
+	holder.name = "Chunk_%d_%d" % [c.x, c.y]
 	var m := VoxelMesher.new()
 	var river := VoxelMesher.new()
 	var paddy := VoxelMesher.new()
@@ -134,40 +189,40 @@ func _build_chunk(c: Vector2i) -> void:
 					if not lake and h >= 0.5 and rng.randf() < 0.004 and TerrainRules.outside(x, z) > 4.0:
 						_tree(m, Vector3i(vx, top, vz), rng)
 	if not any:
-		return
+		return holder
 	# Water surfaces: the river sits 0.3 m under its banks, paddies hold a thin layer over the mud.
-	for pair in [[river, -0.3, _water_mat], [paddy, -0.15, _paddy_mat]]:
+	for pair in [[river, -0.3, "W"], [paddy, -0.15, "P"]]:
 		for mesh in pair[0].build_chunks(V, 64):
 			var wi := MeshInstance3D.new()
+			wi.name = "%s%d" % [pair[2], holder.get_child_count()]
 			wi.mesh = mesh
-			wi.material_override = pair[2]
 			wi.position.y = pair[1]
 			wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wi.visibility_range_end = DRAW_DIST
-			add_child(wi)
+			holder.add_child(wi)
 	for mesh in rice.build_chunks(V * 0.25, 256):
 		var ri := MeshInstance3D.new()
+		ri.name = "R%d" % holder.get_child_count()
 		ri.mesh = mesh
-		if material:
-			ri.material_override = material
 		ri.visibility_range_end = DRAW_DIST * 0.6
 		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(ri)
+		holder.add_child(ri)
 	for mesh in m.build_chunks(V, 64):
 		var mi := MeshInstance3D.new()
+		mi.name = "G%d" % holder.get_child_count()
 		mi.mesh = mesh
-		if material:
-			mi.material_override = material
 		mi.visibility_range_end = DRAW_DIST
 		mi.visibility_range_end_margin = 12.0
 		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		add_child(mi)
+		holder.add_child(mi)
 		var body := StaticBody3D.new()
+		body.name = "B%d" % holder.get_child_count()
 		body.collision_layer = 1
 		var cs := CollisionShape3D.new()
 		cs.shape = mesh.create_trimesh_shape()
 		body.add_child(cs)
-		add_child(body)
+		holder.add_child(body)
+	return holder
 
 
 ## A clump of bamboo: 3-5 tall green stalks with darker nodes and a few leaf tufts.

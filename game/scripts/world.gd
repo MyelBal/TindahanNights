@@ -54,13 +54,28 @@ var _voxel_mat: ShaderMaterial
 var _hide_strength := [0.0, 0.0]
 
 
+var _boot_t := 0
+var _hitch_watch := 20.0
+
+
+## Startup profiling: how long each build step of the world took (BOOT lines in the log).
+func _boot_mark(step: String) -> void:
+	var now := Time.get_ticks_usec()
+	print("BOOT %-28s %6.1f ms" % [step, (now - _boot_t) / 1000.0])
+	_boot_t = now
+
+
 func _ready() -> void:
+	_boot_t = Time.get_ticks_usec()
 	get_tree().auto_accept_quit = false
 	_parse_args()
 	_build_environment()
+	_boot_mark("_build_environment()")
 	var town := TownBuilder.new()
 	town.build(self)
+	_boot_mark("town.build(self)")
 	_bake_nav()
+	_boot_mark("_bake_nav()")
 	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
 	if chunk:
 		_voxel_mat = chunk.mesh.surface_get_material(0)
@@ -70,6 +85,7 @@ func _ready() -> void:
 		add_child(outskirts)
 	_towers = TowerManager.new()
 	add_child(_towers)
+	_boot_mark("add_child(_towers)")
 	_towers.setup(town.pads)
 	_build_lane_arrows()
 	_tower_ui = TowerUI.new()
@@ -79,6 +95,7 @@ func _ready() -> void:
 	_grass = GrassField.new()
 	_grass.name = "Grass"
 	add_child(_grass)
+	_boot_mark("add_child(_grass)")
 	_grass.setup(town.grass_points, town.grass_colors, 3)
 	_players = Node3D.new()
 	_players.name = "Players"
@@ -99,10 +116,13 @@ func _ready() -> void:
 	_night = NightDirector.new()
 	_night.name = "NightDirector"
 	add_child(_night)
+	_boot_mark("add_child(_night)")
 	_night.setup(self)
 	_build_lamps()
+	_boot_mark("_build_lamps()")
 	_exp = ExpeditionWorld.new()
 	add_child(_exp)
+	_boot_mark("add_child(_exp)")
 	_town_portal = Portal.new()
 	_town_portal.label = "EXPEDITION"
 	_town_portal.position = Vector3(8.0, 0, 8.5)
@@ -118,14 +138,17 @@ func _ready() -> void:
 	add_child(fl)
 	_mem_stage = MemoryStage.new()
 	add_child(_mem_stage)
+	_boot_mark("add_child(_mem_stage)")
 	_mem_ui = MemoryUI.new()
 	_mem_ui.data = GameState.mem_data
 	add_child(_mem_ui)
 	_store = StoreInterior.new()
 	add_child(_store)
+	_boot_mark("add_child(_store)")
 	_store_ui = StoreUI.new()
 	_store_ui.name = "StoreUI"
 	add_child(_store_ui)
+	_boot_mark("add_child(_store_ui)")
 	var subs := Subtitles.new()
 	subs.name = "Subtitles"
 	_store_ui.add_child(subs)
@@ -218,6 +241,10 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _hitch_watch > 0.0:  # first 20 s: log frames slower than 50 ms (stutters)
+		_hitch_watch -= _delta
+		if _delta > 0.05:
+			print("HITCH %.0f ms at %.1f s phase=%s" % [_delta * 1000.0, Time.get_ticks_msec() / 1000.0, GameState.s.get("phase", "")])
 	_update_lane_arrows()
 	_update_house_labels()
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
