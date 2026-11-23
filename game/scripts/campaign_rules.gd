@@ -18,7 +18,7 @@ const CHAPTERS := [
 	{"title": "Barangay favorite", "goal": "served", "target": 100, "reward": 300, "text": "Serve %d customers"},
 	{"title": "Bright lights", "goal": "tier", "target": 3, "reward": 400, "text": "Upgrade the store to Osev"},
 	{"title": "One week together", "goal": "nights", "target": 7, "reward": 500, "text": "Survive %d nights"},
-	{"title": "Open all night", "goal": "tier", "target": 4, "reward": 800, "text": "Upgrade the store to Sebin Evelyn"},
+	{"title": "Open all night", "goal": "tier", "target": 4, "reward": 800, "text": "Upgrade the store to PureG"},
 	{"title": "Forever partners", "goal": "nights", "target": 14, "reward": 1000, "text": "Survive %d nights"},
 ]
 

@@ -212,6 +212,7 @@ func _process(delta: float) -> void:
 	if _shutter == null:
 		_build_shutter()
 	_update_shutter()
+	_update_doors(delta)
 	_bulb.light_energy = 1.25 + sin(_t * 3.1) * 0.03
 	if _flicker_t > 0.0:  # the aswang scare: the bulb stutters and dies
 		_flicker_t -= delta
@@ -504,6 +505,7 @@ func _build_tier_decor(t: int) -> void:
 			_panel(Vector3(0.6 + i * 0.09, 1.05, -4.55), Vector3(0.06, 0.06, 0.32), Color("c8552f"))  # hotdog roller
 	if t >= 2:
 		_tier_interior(t, info)
+	_tier_exterior(t, info)
 	if celebrate:
 		Snd.play(self, "evolve", Vector3(0, 2, -4))
 
@@ -511,10 +513,11 @@ func _build_tier_decor(t: int) -> void:
 ## The inside of the store grows with the tier (decor only, away from shelves, counter and doors):
 ## Dale = discount warehouse (concrete floor, safety stripe, carton pallets, SULIT! banner);
 ## Osev = bright mini-mart (white tiles, POS terminal, aisle signs, basket stack);
-## Sebin Evelyn = 24/7 convenience store (tiles with a brand border, a wall of glowing glass-door coolers).
+## PureG = big grocer (tiles with a brand border, a wall of glowing glass-door coolers).
 func _tier_interior(t: int, info: Dictionary) -> void:
-	var floor_cols := [[Color("a39d92"), Color("978f84")], [Color("f2f2ee"), Color("dcdcd6")], [Color("f6f6f2"), Color("e2e2dc")]]
-	var fc: Array = floor_cols[t - 2]
+	var floor_cols := [[Color("a39d92"), Color("978f84")], [Color("f2f2ee"), Color("dcdcd6")], [Color("f6f6f2"), Color("e2e2dc")],
+		[Color("e8eef6"), Color("d4dce8")], [Color("e8eef6"), Color("d4dce8")]]
+	var fc: Array = floor_cols[clampi(t - 2, 0, floor_cols.size() - 1)]
 	_tiles(Vector3(-0.0, 0.012, -7.95), Vector2(9.5, 7.6), fc[0], fc[1], 0.5 if t == 2 else 0.4)
 	# A brand stripe around the walls.
 	_panel(Vector3(0, 2.45, -11.72), Vector3(9.5, 0.14, 0.03), info.band)
@@ -535,7 +538,7 @@ func _tier_interior(t: int, info: Dictionary) -> void:
 			_banner(Vector3(-3.0, 3.0, -6.8), "AISLE 2  ·  Coffee & Bread", Color("f4f4f4"), Color("1f7a3a"))
 			for k in 4:  # stack of red shopping baskets by the door
 				_panel(Vector3(-3.9, 0.12 + k * 0.1, -5.2), Vector3(0.5, 0.09, 0.36), Color("d8352f").darkened(0.05 * k))
-		4:
+		4, 5, 6:
 			_panel(Vector3(0, 0.02, -4.4), Vector3(9.4, 0.012, 0.1), Color("f07c2a"))
 			_panel(Vector3(0, 0.02, -4.55), Vector3(9.4, 0.012, 0.1), Color("d8352f"))
 			_coolers()
@@ -580,7 +583,7 @@ func _banner(pos: Vector3, text: String, board: Color, ink: Color) -> void:
 		_decor.add_child(l)
 
 
-## Sebin Evelyn: glass-door coolers on the free front-left wall (the right wall holds the bodega and the
+## PureG: glass-door coolers on the free front-left wall (the right wall holds the bodega and the
 ## estante), lit from behind, full of bottles and cans you can see through the glass.
 func _coolers() -> void:
 	var x := -4.42
@@ -625,6 +628,146 @@ func _coolers() -> void:
 	cs.position = Vector3(x, 1.05, -5.475)
 	body.add_child(cs)
 	_decor.add_child(body)
+
+
+var _doors: Array[Node3D] = []
+
+
+## The store grows outside with each tier (the shop floor inside stays the one you know):
+## Dale: automatic sliding glass doors; Osev: a light-box pole sign; PureG: a warehouse annex behind and a
+## wide brand awning with carts; SN Save No: a tall facade with a big sign over everything.
+## Clear of the lanes and build pads (annex x -4.8..4.8 behind the store; pole and carts beside the front).
+func _tier_exterior(t: int, info: Dictionary) -> void:
+	_doors.clear()
+	if t >= 2:
+		for side in [-1.0, 1.0]:
+			var door := Node3D.new()
+			door.position = Vector3(3.5 + side * 0.42, 0, -3.66)
+			door.set_meta("home_x", door.position.x)
+			door.set_meta("side", side)
+			_decor.add_child(door)
+			var glass := MeshInstance3D.new()
+			var gb := BoxMesh.new()
+			gb.size = Vector3(0.82, 2.1, 0.04)
+			var gm := StandardMaterial3D.new()
+			gm.albedo_color = Color(0.75, 0.9, 1.0, 0.35)
+			gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			gm.metallic = 0.6
+			gm.roughness = 0.05
+			gb.material = gm
+			glass.mesh = gb
+			glass.position = Vector3(0, 1.05, 0)
+			door.add_child(glass)
+			_door_frame(door)
+			_doors.append(door)
+		_panel(Vector3(3.5, 2.18, -3.66), Vector3(1.9, 0.12, 0.1), Color("8a8f98"))
+		_panel(Vector3(3.5, 2.3, -3.62), Vector3(0.9, 0.12, 0.02), Color("7ee081"), true)   # "OPEN" strip
+	if t >= 3:
+		_panel(Vector3(-5.6, 2.3, -2.9), Vector3(0.16, 4.6, 0.16), Color("8a8f98"))
+		_panel(Vector3(-5.6, 4.7, -2.9), Vector3(1.5, 1.0, 0.36), Color("f4f8ff"), true)
+		_panel(Vector3(-5.6, 4.3, -2.9), Vector3(1.52, 0.16, 0.38), info.band, true)
+		for face in [-1.0, 1.0]:
+			var pl := Label3D.new()
+			pl.text = str(info.name).to_upper()
+			pl.font_size = 72
+			pl.outline_size = 8
+			pl.pixel_size = 0.006
+			pl.modulate = info.text
+			pl.position = Vector3(-5.6, 4.85, -2.9 + face * 0.19)
+			pl.rotation.y = 0.0 if face > 0 else PI
+			_decor.add_child(pl)
+	if t >= 4:
+		var wall := Color("e9e4da")
+		_panel(Vector3(0, 2.0, -15.1), Vector3(9.6, 4.0, 5.8), wall)
+		_panel(Vector3(0, 4.1, -15.1), Vector3(9.9, 0.2, 6.1), Color("8a8f98"))
+		_panel(Vector3(0, 3.4, -18.03), Vector3(9.6, 0.9, 0.06), info.board)
+		_panel(Vector3(0, 1.1, -18.05), Vector3(3.0, 2.2, 0.06), Color("6b6f78"))          # loading door
+		_panel(Vector3(0, 0.35, -18.6), Vector3(3.4, 0.7, 1.1), Color("8a8f98"))            # dock
+		var bl := Label3D.new()
+		bl.text = str(info.sign).to_upper()
+		bl.font_size = 96
+		bl.outline_size = 10
+		bl.pixel_size = 0.008
+		bl.modulate = info.text
+		bl.position = Vector3(0, 3.4, -18.08)
+		bl.rotation.y = PI
+		_decor.add_child(bl)
+		_solid(Vector3(0, 2.0, -15.1), Vector3(9.6, 4.0, 5.8))
+		# A wide brand awning across the front, and a row of shopping carts by the door.
+		_panel(Vector3(0, 2.62, -3.2), Vector3(10.2, 0.08, 1.1), info.band)
+		_panel(Vector3(0, 2.55, -2.66), Vector3(10.2, 0.2, 0.06), info.board)
+		for i in 3:
+			_cart(Vector3(4.6, 0, -2.4 + i * 0.32))
+	if t >= 5:
+		_panel(Vector3(0, 4.2, -3.75), Vector3(10.4, 2.6, 0.2), info.board)
+		_panel(Vector3(0, 3.0, -3.7), Vector3(10.4, 0.2, 0.24), info.band)
+		_panel(Vector3(0, 5.55, -3.75), Vector3(10.6, 0.14, 0.26), info.band)
+		var big := Label3D.new()
+		big.text = "SN SAVE NO"
+		big.font_size = 160
+		big.outline_size = 14
+		big.pixel_size = 0.009
+		big.modulate = info.text
+		big.position = Vector3(0, 4.3, -3.63)
+		_decor.add_child(big)
+		_panel(Vector3(0, 5.0, -15.1), Vector3(7.0, 2.0, 4.6), Color("d9e2ef"))          # second floor on the annex
+		for wx in [-2.4, 0.0, 2.4]:
+			_panel(Vector3(wx, 5.1, -12.78), Vector3(1.4, 0.9, 0.05), Color("bfe3f2"), true)
+
+
+func _door_frame(door: Node3D) -> void:
+	for x in [-0.42, 0.42]:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 2.1, 0.06)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("8a8f98")
+		bm.material = m
+		mi.mesh = bm
+		mi.position = Vector3(x, 1.05, 0)
+		door.add_child(mi)
+
+
+## A little shopping cart (basket on a frame with wheels).
+func _cart(at: Vector3) -> void:
+	_panel(at + Vector3(0, 0.62, 0), Vector3(0.36, 0.3, 0.52), Color("c0c6cf"))
+	_panel(at + Vector3(0, 0.35, 0), Vector3(0.3, 0.04, 0.46), Color("8a8f98"))
+	_panel(at + Vector3(0, 0.95, -0.3), Vector3(0.36, 0.05, 0.05), Color("d8352f"))
+	for wx in [-0.13, 0.13]:
+		for wz in [-0.2, 0.2]:
+			_panel(at + Vector3(wx, 0.05, wz), Vector3(0.05, 0.1, 0.05), Color("2b2b30"))
+
+
+## A collider so players cannot walk through the annex.
+func _solid(pos: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	body.add_child(cs)
+	body.position = pos
+	_decor.add_child(body)
+
+
+## Dale and up: the sliding doors open when someone (the camera's player) comes close.
+func _update_doors(delta: float) -> void:
+	if _doors.is_empty():
+		return
+	var near := false
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var me := cam.global_position
+		var world_parent := get_parent()
+		var mp = world_parent.get("_me") if world_parent else null
+		if mp is Node3D and is_instance_valid(mp):
+			me = (mp as Node3D).global_position
+		near = Vector2(me.x - 3.5, me.z + 3.4).length() < 2.6
+	for d in _doors:
+		var goal: float = float(d.get_meta("home_x")) + (float(d.get_meta("side")) * 0.8 if near else 0.0)
+		d.position.x = lerpf(d.position.x, goal, 1.0 - exp(-8.0 * delta))
 
 
 func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:

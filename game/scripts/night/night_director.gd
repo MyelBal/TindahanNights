@@ -38,7 +38,7 @@ func start(night: int, players: int) -> void:
 	add_child(_waves)
 	_waves.load_waves()
 	var n := maxi(1, night)
-	_hp_mult = _waves.hp_mult(n, _waves.night_count())
+	_hp_mult = _waves.hp_mult(n, _waves.night_count()) * StoreTiers.night_mult(GameState.s)
 	_store_mult = _waves.store_dmg_mult(n)
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:

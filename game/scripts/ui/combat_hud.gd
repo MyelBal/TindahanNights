@@ -375,7 +375,7 @@ func _draw_top() -> void:
 		fill = Color.WHITE.lerp(fill, 1.0 - _shake / 0.35)
 	Ornate.bar(self, Rect2(sr.position + shake, sr.size), frac, fill, _store_trail)
 	Icons.draw(self, "heart", Rect2(sr.position + shake + Vector2(-16, -6), Vector2(44, 44)), Color("ff5c7a"))
-	draw_string(f, sr.position + shake + Vector2(0, 23), "SARI-SARI STORE   %d / %d" % [shp, StoreRules.STORE_HP_MAX], HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 15, Ornate.INK if frac > 0.5 else CREAM)
+	draw_string(f, sr.position + shake + Vector2(0, 23), "%s   %d / %d" % [str(StoreTiers.tier(GameState.s).name).to_upper(), shp, StoreRules.STORE_HP_MAX], HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 15, Ornate.INK if frac > 0.5 else CREAM)
 	Ornate.star(self, sr.position + Vector2(sr.size.x + 4, 2) + shake, 9.0, Ornate.LINE)
 	# Money
 	var mr := Rect2(cx + 260, 22, 150, 34)

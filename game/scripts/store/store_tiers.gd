@@ -1,7 +1,9 @@
 class_name StoreTiers
 extends RefCounted
-## Store upgrade path: Sari-sari Store -> Dale -> Osev -> Sebin Evelyn (parody names; no real brands).
-## Each tier raises prices, brings customers faster and changes the storefront.
+## Store upgrade path: Sari-sari Store -> Dale -> Osev -> PureG -> SN Save No -> WalkerMart (coming soon).
+## Parody names only, no real brands. Each tier raises prices, brings customers faster and grows the store
+## outside (StoreInterior._tier_exterior): sliding glass doors, a light-box pole sign, a warehouse annex and
+## awning, then a tall facade. A bigger store draws tougher creatures at night (night_mult).
 
 const TIERS := [
 	{"name": "Sari-sari Store", "sign": "SARI-SARI STORE", "cost": 0, "rep": 0, "price": 1.0, "pace": 1.0,
@@ -10,8 +12,12 @@ const TIERS := [
 		"board": Color("1f4fa8"), "band": Color("ffd23b"), "text": Color("ffd23b")},
 	{"name": "Osev", "sign": "OSEV  mini-mart", "cost": 4000, "rep": 65, "price": 1.16, "pace": 0.8,
 		"board": Color("f4f4f4"), "band": Color("2fa84f"), "text": Color("1f7a3a")},
-	{"name": "Sebin Evelyn", "sign": "SEBIN EVELYN  24/7", "cost": 9000, "rep": 75, "price": 1.25, "pace": 0.7,
-		"board": Color("f4f4f4"), "band": Color("f07c2a"), "text": Color("d8352f")},
+	{"name": "PureG", "sign": "PureG  grocery", "cost": 9000, "rep": 75, "price": 1.25, "pace": 0.7,
+		"board": Color("1f6b3a"), "band": Color("f2c94c"), "text": Color("f2c94c")},
+	{"name": "SN Save No", "sign": "SN SAVE NO  supermarket", "cost": 16000, "rep": 82, "price": 1.33, "pace": 0.62,
+		"board": Color("f4f4f4"), "band": Color("1f4fa8"), "text": Color("d8352f")},
+	{"name": "WalkerMart", "sign": "WALKERMART", "cost": 0, "rep": 0, "price": 1.4, "pace": 0.55, "soon": true,
+		"board": Color("2f3442"), "band": Color("ffd166"), "text": Color("ffd166")},
 ]
 
 
@@ -25,10 +31,17 @@ static func next_tier(s: Dictionary) -> Dictionary:
 	return TIERS[i] if i < TIERS.size() else {}
 
 
+## A bigger store draws tougher creatures: creature health multiplier at this tier.
+static func night_mult(s: Dictionary) -> float:
+	return 1.0 + 0.06 * (clampi(int(s.get("store_tier", 1)), 1, TIERS.size()) - 1)
+
+
 static func upgrade(s: Dictionary) -> String:
 	var nt := next_tier(s)
 	if nt.is_empty():
 		return "max"
+	if nt.get("soon", false):
+		return "soon"
 	if int(s.rep) < int(nt.rep):
 		return "rep"
 	if int(s.money) < int(nt.cost):

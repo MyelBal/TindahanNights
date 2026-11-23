@@ -1,6 +1,29 @@
 extends TestCase
 
 
+func test_the_tier_path_ends_in_walkermart_coming_soon() -> void:
+	var names := []
+	for t in StoreTiers.TIERS:
+		names.append(t.name)
+	assert_eq(names, ["Sari-sari Store", "Dale", "Osev", "PureG", "SN Save No", "WalkerMart"])
+	var s := {"store_tier": 5, "money": 999999, "rep": 100}
+	assert_eq(StoreTiers.next_tier(s).name, "WalkerMart")
+	assert_eq(StoreTiers.upgrade(s), "soon", "WalkerMart cannot be bought yet")
+	assert_eq(int(s.store_tier), 5)
+
+
+func test_each_tier_costs_more_and_sells_higher() -> void:
+	for i in range(1, StoreTiers.TIERS.size() - 1):
+		var a: Dictionary = StoreTiers.TIERS[i - 1]
+		var b: Dictionary = StoreTiers.TIERS[i]
+		assert_true(int(b.cost) > int(a.cost) and float(b.price) > float(a.price), b.name + " is a step up")
+
+
+func test_a_bigger_store_draws_tougher_creatures() -> void:
+	assert_eq(StoreTiers.night_mult({"store_tier": 1}), 1.0)
+	assert_true(StoreTiers.night_mult({"store_tier": 5}) > StoreTiers.night_mult({"store_tier": 3}))
+
+
 func test_upgrade_needs_rep_and_money() -> void:
 	var s := {"store_tier": 1, "rep": 50, "money": 5000}
 	assert_eq(StoreTiers.upgrade(s), "rep")
@@ -14,8 +37,8 @@ func test_upgrade_needs_rep_and_money() -> void:
 	assert_eq(StoreTiers.upgrade(s), "money")
 
 
-func test_max_tier() -> void:
-	var s := {"store_tier": 4, "rep": 100, "money": 99999}
+func test_last_buyable_tier_is_sn_save_no() -> void:
+	var s := {"store_tier": 6, "rep": 100, "money": 99999}
 	assert_eq(StoreTiers.upgrade(s), "max")
 	assert_true(StoreTiers.next_tier(s).is_empty())
 

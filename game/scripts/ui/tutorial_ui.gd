@@ -53,7 +53,7 @@ const PAGES := [
 		"At 6 PM the store closes and the Results board shows sales, tips and losses.\n\n"
 		+ "Here you spend your money:\n"
 		+ "- [b]Restock[/b]: buy boxes for tomorrow.\n"
-		+ "- [b]Upgrade the store[/b]: Dale, then Osev, then Sebin Evelyn (needs money and reputation).\n"
+		+ "- [b]Upgrade the store[/b]: Dale, then Osev, PureG and SN Save No (needs money and reputation).\n"
 		+ "- [b]Staff[/b]: a tindera serves, a restocker fills shelves (they take a daily wage).\n"
 		+ "- [b]Armory[/b]: guns, upgrades and armor, shared by both of you.\n\n"
 		+ "Press [b]Close the store, Night[/b] when you are ready."],

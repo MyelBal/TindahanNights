@@ -293,8 +293,8 @@ func _restock_cards(s: Dictionary) -> void:
 
 func _store_cards(s: Dictionary) -> void:
 	var nt := StoreTiers.next_tier(s)
-	if nt.is_empty():
-		_body.add_child(_card(GOLD, "flag", StoreTiers.tier(s).name, "Top tier reached", "", -1, Callable()))
+	if nt.is_empty() or nt.get("soon", false):
+		_body.add_child(_card(GOLD, "flag", StoreTiers.tier(s).name, "Next: %s, coming soon" % nt.name if not nt.is_empty() else "Top tier reached", "", -1, Callable()))
 	else:
 		var why := "" if int(s.rep) >= int(nt.rep) else "Needs reputation %d" % int(nt.rep)
 		_body.add_child(_card(GOLD, "flag", "Upgrade to " + str(nt.name), why if why != "" else "Faster customers, higher prices",
