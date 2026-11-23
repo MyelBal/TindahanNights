@@ -33,7 +33,9 @@ var _pats: Array = []
 var _angry_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _acc_shown := "-"
-var _route: Array = []        # waypoints on the way to _goal (doorway, wing hub)
+var _route: Array = []
+var _placed_n := 0              # last pet_place count shown (a new one teleports the pet there)
+var _perched := 0.0             # seconds left sitting where a player put it        # waypoints on the way to _goal (doorway, wing hub)
 var _store_act := "wander"    # in the store: wander, nap, beg (paws up at a player), scratch (cat)
 var _zzz: Label3D
 var _acc_anchor := Vector3.ZERO   # top of the head (body space)
@@ -115,6 +117,8 @@ func _process(delta: float) -> void:
 	var acc := PetRules.wearing(GameState.s, pid)
 	if acc != _acc_shown:
 		_show_acc(acc)
+	if _carried_frame(delta):
+		return
 	if mode == "posed":  # test pose (--pets-pose): stays put, still shows accessories
 		return
 	if _angry_t > 0.0:
@@ -177,6 +181,53 @@ func _process(delta: float) -> void:
 	position += mv.normalized() * minf(mv.length(), speed * delta)
 	rotation.y = lerp_angle(rotation.y, atan2(mv.x, mv.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
+
+
+## Held in a player's arms (follows them, in front at chest height), or just put down somewhere (sits there a
+## while, then hops down to the floor and carries on). True while that takes over this frame.
+func _carried_frame(delta: float) -> bool:
+	var s: Dictionary = GameState.s
+	var holder = s.get("pet_carry", {}).get(pid, null)
+	if holder != null:
+		var players := get_tree().current_scene.get_node_or_null("Players")
+		var p := players.get_node_or_null(str(holder)) as Node3D if players else null
+		if p:
+			var yaw: float = p.get("aim_yaw") if p.get("aim_yaw") != null else 0.0
+			var fwd := Vector3(sin(yaw), 0, cos(yaw))
+			global_position = p.global_position + fwd * 1.0 + Vector3(0, 0.62, 0)   # in view, face visible
+			rotation.y = yaw + PI   # looking up at whoever holds them
+			_body.position.y = sin(_t * 3.0) * 0.01
+			if _tail:
+				_tail.rotation.z = sin(_t * 14.0) * 0.6   # happy wag in your arms
+			_route.clear()
+		return true
+	var place: Dictionary = s.get("pet_place", {}).get(pid, {})
+	if not place.is_empty() and int(place.n) != _placed_n:
+		_placed_n = int(place.n)
+		var pp: Array = place.pos
+		global_position = Vector3(float(pp[0]), float(pp[1]), float(pp[2]))
+		_perched = 8.0
+		_goal = position
+		_route.clear()
+		var near := _nearest_player()
+		if near != Vector3.INF:
+			rotation.y = atan2(near.x - global_position.x, near.z - global_position.z)
+		love()
+	if _perched > 0.0:
+		_perched -= delta
+		_body.scale = Vector3(1.0, 0.92, 1.0)
+		if _perched <= 0.0:
+			_body.scale = Vector3.ONE
+			if position.y > 0.05:   # hop down off the counter or shelf
+				var land := Vector3(position.x, 0, position.z) + Vector3(0, 0, 0.6)
+				land.x = clampf(land.x, AREA.position.x, AREA.end.x)
+				land.z = clampf(land.z, AREA.position.y, AREA.end.y)
+				var tw := create_tween()
+				tw.tween_property(self, "position", (position + land) * 0.5 + Vector3(0, 0.4, 0), 0.2)
+				tw.tween_property(self, "position", land, 0.2)
+				_goal = land
+		return true
+	return false
 
 
 ## Waypoints between the shop floor and the west wing (its doorway, then the front of its aisle).

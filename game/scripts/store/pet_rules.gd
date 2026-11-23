@@ -93,6 +93,42 @@ static func next_acc(s: Dictionary, pid: String) -> String:
 	return nxt
 
 
+## Carrying pets in the store (P): s.pet_carry = {pid: peer} while held; putting one down records where
+## (s.pet_place = {pid: {"pos": [x, y, z], "n": count}}), so every peer shows it there.
+static func carrying(s: Dictionary, peer: int) -> String:
+	for pid in s.get("pet_carry", {}):
+		if int(s.pet_carry[pid]) == peer:
+			return pid
+	return ""
+
+
+## Pick up `pid`. "ok", "busy" (someone else holds it), "full" (your hands are full) or "none".
+static func pick_up(s: Dictionary, pid: String, peer: int) -> String:
+	if not s.get("pets", {}).has(pid):
+		return "none"
+	if not s.has("pet_carry"):
+		s["pet_carry"] = {}
+	if s.pet_carry.has(pid):
+		return "busy" if int(s.pet_carry[pid]) != peer else "ok"
+	if carrying(s, peer) != "":
+		return "full"
+	s.pet_carry[pid] = peer
+	return "ok"
+
+
+## Put down the pet `peer` holds at `pos`. Returns its id, or "" when not holding one.
+static func put_down(s: Dictionary, peer: int, pos: Vector3) -> String:
+	var pid := carrying(s, peer)
+	if pid == "":
+		return ""
+	s.pet_carry.erase(pid)
+	if not s.has("pet_place"):
+		s["pet_place"] = {}
+	var n := int(s.pet_place.get(pid, {}).get("n", 0)) + 1
+	s.pet_place[pid] = {"pos": [pos.x, pos.y, pos.z], "n": n}
+	return pid
+
+
 ## Night roles: every pet that follows its owner at night has a job in the fight.
 ## - Queenchie "distract": dashes at the nearest creature and slows everything around it.
 ## - Queenie "bark": barks to freeze creatures close to her.

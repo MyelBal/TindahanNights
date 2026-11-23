@@ -89,3 +89,20 @@ func test_accessories_unlock_with_bond_and_cycle() -> void:
 	assert_eq(PetRules.next_acc(s, "dog"), "", "back to none")
 	assert_eq(PetRules.wearing(s, "dog"), "")
 	assert_eq(PetRules.next_acc(s, "nobody"), "")
+
+
+
+func test_carry_a_pet_and_put_it_down() -> void:
+	var s := {"day": 5}
+	PetRules.new_day(s)
+	assert_eq(PetRules.pick_up(s, "queenchie", 1), "ok")
+	assert_eq(PetRules.carrying(s, 1), "queenchie")
+	assert_eq(PetRules.pick_up(s, "queenchie", 2), "busy", "your partner cannot grab her from your arms")
+	assert_eq(PetRules.pick_up(s, "dog", 1), "full", "one pet at a time")
+	assert_eq(PetRules.put_down(s, 1, Vector3(0.5, 1.0, -4.3)), "queenchie")
+	assert_eq(PetRules.carrying(s, 1), "")
+	var pp: Array = s.pet_place.queenchie.pos
+	assert_vec_almost(Vector3(pp[0], pp[1], pp[2]), Vector3(0.5, 1.0, -4.3), 0.001, "on the counter")
+	assert_eq(int(s.pet_place.queenchie.n), 1)
+	assert_eq(PetRules.put_down(s, 1, Vector3.ZERO), "", "nothing to put down")
+	assert_eq(PetRules.pick_up(s, "nobody", 1), "none")

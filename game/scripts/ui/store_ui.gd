@@ -213,6 +213,7 @@ func set_hover(kind: String, pid: String) -> void:
 		"pet":
 			var info: Dictionary = PetRules.PETS[pid]
 			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [info.name, PetRules.bond(s, pid), int(s.pets[pid].today)]
+			_prompt.text += "   [P] Pick up"
 			if not PetRules.unlocked_acc(s, pid).is_empty():
 				_prompt.text += "   [Right-click] Accessory"
 		_:
@@ -467,6 +468,13 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))
 					elif data.result == "rep":
 						toast("Your reputation is not high enough yet.", RED)
+				"pet_pick":
+					if data.result == "ok":
+						toast("You picked up %s. P to put %s down." % [PetRules.PETS[data.pid].name, "them"], ROSE)
+					elif data.result == "busy":
+						toast("Your partner is holding %s." % PetRules.PETS[data.pid].name, CREAM)
+					elif data.result == "full":
+						toast("Your arms are full. Put the other one down first (P).", CREAM)
 				"pet_wear":
 					var acc_name: String = PetRules.ACCESSORIES[data.acc].name if PetRules.ACCESSORIES.has(data.acc) else "no accessory"
 					toast("%s: %s" % [PetRules.PETS[data.pid].name, acc_name], ROSE)

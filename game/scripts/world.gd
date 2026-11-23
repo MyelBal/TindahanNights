@@ -1584,6 +1584,12 @@ func _run_test_flags() -> void:
 			for who in str(_args["hire"]).split(","):
 				GameState.s.staff[who] = true
 			GameState.touch()
+		if _args.has("carry-pet") and _args.has("shot"):  # test: pick up a pet, shot, put it on the counter, shot
+			var cp := str(_args["carry-pet"])
+			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("pet_pick", [cp]))
+			get_tree().create_timer(5.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_held.png")))
+			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [0.6, 1.02, -4.4]))
+			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
 		if _args.has("full-shelves"):  # test flag: every shelf as full as the tier allows (wing racks show the extra)
 			get_tree().create_timer(1.5).timeout.connect(func() -> void:
 				for pid in GameState.s.shelf:
@@ -1649,7 +1655,7 @@ func _run_test_flags() -> void:
 		_start_join(_args["join"])
 	if _args.has("bot"):
 		Net.connected.connect(func() -> void: _bot_client_wait())
-	if _args.has("shot") and not _args.has("burst") and not _args.has("ch-tour"):
+	if _args.has("shot") and not _args.has("burst") and not _args.has("ch-tour") and not _args.has("carry-pet"):
 		var at := float(_args.get("shot-at", "4"))
 		get_tree().create_timer(at).timeout.connect(_save_shot.bind(_args["shot"]))
 	if _args.has("burst"):

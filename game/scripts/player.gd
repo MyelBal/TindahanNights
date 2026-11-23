@@ -214,11 +214,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif not fps_combat:  # in a fight the left button shoots (the "shoot" action)
 			_use()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P and not fps_combat:
+		_pet_carry_key()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
 			and not fps_combat and hovered_kind == "pet":
 		get_tree().current_scene.store_interact("pet_wear", hovered_pid)
 	elif event.is_action_pressed("interact"):
 		_use()
+
+
+## P in the store: pick up the pet you are looking at, or put down the one you hold where you look
+## (the floor, the counter, a shelf).
+func _pet_carry_key() -> void:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs == null:
+		return
+	if PetRules.carrying(gs.s, name.to_int()) != "":
+		var from := fps_cam.global_position
+		var to := from - fps_cam.global_transform.basis.z * 2.6
+		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		var at: Vector3 = hit.position if not hit.is_empty() else Vector3(to.x, 0.0, to.z)
+		if hit.is_empty() or Vector3(hit.normal).y < 0.5:   # a wall: put it on the floor in front instead
+			at = global_position + (-fps_cam.global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 0.8
+			at.y = 0.0
+		gs.request("pet_drop", [at.x, at.y, at.z])
+	elif hovered_kind == "pet":
+		gs.request("pet_pick", [hovered_pid])
 
 
 func _use() -> void:
