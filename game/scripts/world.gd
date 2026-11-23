@@ -1546,6 +1546,8 @@ func _run_test_flags() -> void:
 		_start_host()
 		if _args.has("memory"):
 			get_tree().create_timer(8.0).timeout.connect(GameState.debug_memory)
+		if _args.has("chapter"):  # online test: the host starts chapter N once the partner has joined
+			get_tree().create_timer(8.0).timeout.connect(GameState.start_chapter.bind(int(_args["chapter"])))
 	elif _args.has("join"):
 		_start_join(_args["join"])
 	if _args.has("bot"):

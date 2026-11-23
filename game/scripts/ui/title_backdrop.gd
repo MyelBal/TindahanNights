@@ -59,8 +59,15 @@ func _draw() -> void:
 			var wx := x + fmod(_t * speed, step * 40.0)
 			var hh := (sin(wx * 0.004 + layer * 1.7) * 0.5 + 0.5) * (80.0 - layer * 15.0) + sin(wx * 0.013 + layer) * 18.0
 			var y := snappedf(base - hh, 8.0)
-			pts.append(Vector2(x, y))
-			pts.append(Vector2(x + step, y))
+			# Equal neighbouring points (two steps at the same height) make the polygon fail to triangulate.
+			for pt: Vector2 in [Vector2(x, y), Vector2(x + step, y)]:
+				var n := pts.size()
+				if pts[n - 1] == pt:
+					continue
+				if n >= 2 and is_equal_approx(pts[n - 1].y, pt.y) and is_equal_approx(pts[n - 2].y, pt.y):
+					pts[n - 1] = pt   # extend a flat run instead of adding a collinear point
+				else:
+					pts.append(pt)
 			x += step
 		pts.append(Vector2(w, h))
 		draw_colored_polygon(pts, HILL[layer])

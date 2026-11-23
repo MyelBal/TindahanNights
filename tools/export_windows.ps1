@@ -75,7 +75,24 @@ if (-not (Test-Path $tpl)) {
     exit 2
 }
 
-# 3. Export.
+# 3. Bake the terrain cache into the export: copy this machine's built terrain chunks
+#    (%APPDATA%/Godot/app_userdata/Tindahan Nights/terrain_cache/<key>) to game/terrain_bake, so the
+#    first launch on another PC loads the hills instead of building them. The game ignores a bake whose
+#    key no longer matches its terrain rules. Run the game once after terrain changes before exporting.
+$cacheRoot = Join-Path $env:APPDATA 'Godot/app_userdata/Tindahan Nights/terrain_cache'
+$bakeRoot  = Join-Path $ProjectDir 'terrain_bake'
+if (Test-Path $cacheRoot) {
+    $latest = Get-ChildItem -Path $cacheRoot -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($latest) {
+        if (Test-Path $bakeRoot) { Remove-Item -Recurse -Force $bakeRoot }
+        New-Item -ItemType Directory -Force -Path (Join-Path $bakeRoot $latest.Name) | Out-Null
+        Copy-Item -Path (Join-Path $latest.FullName '*.scn') -Destination (Join-Path $bakeRoot $latest.Name)
+        $n = (Get-ChildItem (Join-Path $bakeRoot $latest.Name)).Count
+        Write-Host "Terrain:  baked $n chunks ($($latest.Name))"
+    }
+}
+
+# 4. Export.
 New-Item -ItemType Directory -Force -Path (Split-Path $OutFile -Parent) | Out-Null
 $flag = if ($DebugBuild) { '--export-debug' } else { '--export-release' }
 Write-Host "Godot:    $Godot ($verOut)"

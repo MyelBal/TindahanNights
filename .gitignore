@@ -2,3 +2,4 @@
 *.import
 export/
 *.tmp
+game/terrain_bake/

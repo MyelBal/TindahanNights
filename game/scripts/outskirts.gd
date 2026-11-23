@@ -87,6 +87,7 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 ## whenever the terrain rules change, so an old cache is never used by mistake.
 const CACHE_VERSION := 2  # 2: compressed files
 var _cache_dir := ""
+var _said_baked := false
 
 
 func _cache_path(c: Vector2i) -> String:
@@ -119,7 +120,16 @@ static func _prune_old_caches(keep: String) -> void:
 func _build_chunk(c: Vector2i) -> void:
 	var path := _cache_path(c)
 	var holder: Node3D
-	if FileAccess.file_exists(path):
+	# A copy baked into the export (tools/export_windows.ps1) makes even the very first launch fast.
+	var baked := "res://terrain_bake/%s/%d_%d.scn" % [_cache_dir.get_file(), c.x, c.y]
+	if ResourceLoader.exists(baked):
+		var pb := load(baked) as PackedScene
+		if pb:
+			holder = pb.instantiate() as Node3D
+			if not _said_baked:
+				_said_baked = true
+				print("BOOT terrain from the baked copy in the export")
+	if holder == null and FileAccess.file_exists(path):
 		var ps := load(path) as PackedScene
 		if ps:
 			holder = ps.instantiate() as Node3D
