@@ -139,6 +139,37 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 	return events
 
 
+## What the front customer's order still lacks that the store cannot supply: {pid: units short}, counting
+## what is on the tray, the shelves and the bodega. Empty when the order can be filled.
+static func missing(s: Dictionary, c: Dictionary) -> Dictionary:
+	var out := {}
+	for pid in c.get("order", {}):
+		var have := int(s.tray.get(pid, 0)) + int(s.shelf.get(pid, 0)) + int(s.bodega.get(pid, 0))
+		var short := int(c.order[pid]) - have
+		if short > 0:
+			out[pid] = short
+	return out
+
+
+## Say sorry to the front customer: what they want is sold out. A suki understands (no reputation lost);
+## anyone else leaves disappointed. Goods on the tray go back to the shelf. Returns "sorry_suki",
+## "sorry" or "none".
+static func apologize(s: Dictionary) -> String:
+	var c := front(s)
+	if c.is_empty() or c.state != "waiting":
+		return "none"
+	_return_tray(s)
+	s.log.sold_out = int(s.log.get("sold_out", 0)) + 1
+	s.last_sorry_id = int(c.id)  # the store shows the right goodbye line
+	s.last_sorry = "sorry_suki" if c.get("suki", false) else "sorry"
+	if c.get("suki", false):
+		_leave(s, 0, true)
+		return "sorry_suki"
+	_rep(s, -2)
+	_leave(s, 0, false)
+	return "sorry"
+
+
 ## Products a customer can ask for: unlocked and physically in the store (shelf or bodega).
 static func in_stock(s: Dictionary) -> Array[String]:
 	var out: Array[String] = []
@@ -285,6 +316,9 @@ static func handover(s: Dictionary, peer: int) -> String:
 		reveal(s)
 		return "revealed"
 	if not tray_matches(s.tray, c.order):
+		# Nothing left to complete the order: clicking the window means saying sorry, not a wrong handover.
+		if not missing(s, c).is_empty():
+			return apologize(s)
 		_rep(s, -2)
 		return "wrong"
 	c.state = "paying"

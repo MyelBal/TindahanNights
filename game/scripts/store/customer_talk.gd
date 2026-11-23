@@ -32,6 +32,8 @@ const LINES := {
 	"utang": ["Can I owe you? (utang)", "List it first, I'll pay Friday.", "Put it on my tab, please?"],
 	"thanks": ["Thank you!", "See you tomorrow!", "You're so fast!", "Take care!"],
 	"thanks_suki": ["See you, suki!", "Love this store!", "Same time tomorrow!"],
+	"sorry_suki": ["Okay lang, suki! Next time.", "No problem, I'll come back tomorrow!", "Sold out? Then I'll be first in line tomorrow."],
+	"sorry": ["Sayang naman...", "Tsk. Stock up next time, ha?", "Ay, wala? I'll try the other store."],
 	"angry": ["Too slow!", "I'll buy somewhere else.", "Hmph.", "I waited forever..."],
 	"aswang": ["I'm sooo hungry...", "Do you sell... raw meat?", "Is anyone else home tonight?",
 		"Such warm hands you have...", "Hehe. Hehehe.", "Let me in... just for a moment..."],

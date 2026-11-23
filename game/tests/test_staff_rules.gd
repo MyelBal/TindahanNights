@@ -40,7 +40,14 @@ func test_restocker_refills_low_shelves() -> void:
 	StoreRules.start_day(s)
 	s.staff = {"restocker": true}
 	s.shelf.kape = 1
-	for i in 90:
+	for i in 85:
+		StaffRules.tick(s, 0.1, _rng())
+	assert_eq(StaffRules.restocker_goal(s).goal, "bodega", "first he walks to the bodega")
+	for i in 30:
+		StaffRules.tick(s, 0.1, _rng())
+	assert_eq(StaffRules.restocker_goal(s), {"goal": "kape", "carry": true}, "then carries a box to the shelf")
+	assert_eq(s.shelf.kape, 1, "the shelf is not full before he arrives")
+	for i in 30:
 		StaffRules.tick(s, 0.1, _rng())
 	assert_eq(s.shelf.kape, 8)
 
@@ -99,3 +106,12 @@ func test_tindera_gives_back_items_if_the_customer_leaves() -> void:
 	StaffRules.tick(s, 0.1, r)
 	assert_eq(int(s.shelf.kape), before)
 	assert_true(s.get("tindera_job", {}).is_empty())
+
+
+func test_store_walkways_connect_and_go_through_the_bodega_door() -> void:
+	for k in StoreNav.NODES:
+		var p := StoreNav.path(StoreNav.NODES.counter, StoreNav.NODES[k])
+		assert_true(p.size() >= 2, "counter reaches " + k)
+	var to_bodega := StoreNav.path(StoreNav.NODES.counter, StoreNav.NODES.bodega)
+	assert_true(to_bodega.has(StoreNav.NODES.bodega_door), "through the bodega door, not the partition")
+	assert_eq(StoreNav.nearest(Vector3(-3.2, 0, -10.0)), "left_back")

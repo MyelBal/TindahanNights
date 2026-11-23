@@ -661,8 +661,51 @@ func _make_staff(who: String) -> Node3D:
 	tag.position = Vector3(0, 2.5, 0)
 	tag.modulate = Color("ffd166")
 	root.add_child(tag)
-	root.position = Vector3(1.9, 0, -5.4) if who == "tindera" else Vector3(1.2, 0, -9.0)
+	root.position = TINDERA_HOME if who == "tindera" else StoreNav.NODES.restocker
 	root.rotation.y = 0.0 if who == "tindera" else PI * 0.5
+	if who == "tindera":
+		# A woven basket held in front, filled with what she picks, and her checklist above her head.
+		var basket := Node3D.new()
+		basket.name = "Basket"
+		basket.position = Vector3(0.0, 0.85, 0.32)
+		var bm := MeshInstance3D.new()
+		var bb := BoxMesh.new()
+		bb.size = Vector3(0.3, 0.12, 0.2)
+		var bmat := StandardMaterial3D.new()
+		bmat.albedo_color = Color("b0824a")
+		bb.material = bmat
+		bm.mesh = bb
+		basket.add_child(bm)
+		var items := Node3D.new()
+		items.name = "Items"
+		basket.add_child(items)
+		basket.visible = false
+		root.add_child(basket)
+		var list := Label3D.new()
+		list.name = "Checklist"
+		list.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		list.font_size = 22
+		list.outline_size = 6
+		list.pixel_size = 0.0045
+		list.modulate = Color("fff4d6")
+		list.position = Vector3(0, 2.85, 0)
+		list.no_depth_test = true
+		list.visibility_range_end = 9.0
+		list.visible = false
+		root.add_child(list)
+	else:
+		# A cardboard box he carries in both arms from the bodega to the shelf.
+		var box := MeshInstance3D.new()
+		box.name = "Box"
+		var cb := BoxMesh.new()
+		cb.size = Vector3(0.42, 0.3, 0.32)
+		var cm := StandardMaterial3D.new()
+		cm.albedo_color = Color("c49a62")
+		cb.material = cm
+		box.mesh = cb
+		box.position = Vector3(0, 1.0, 0.35)
+		box.visible = false
+		root.add_child(box)
 	add_child(root)
 	return root
 
@@ -682,30 +725,112 @@ static func shelf_stand(pid: String) -> Vector3:
 	return p + Vector3(sin(face), 0, cos(face)) * 0.75
 
 
-## The tindera walks to the shelf she is picking from, then to the window, then back to her spot.
+## Staff walk the store's walkways (StoreNav), never through shelves. The tindera walks shelf by shelf with
+## a basket and a floating checklist of the order (ticks as she picks), then to the window. The restocker
+## walks to the bodega, comes back carrying a box to the low shelf, then returns to his spot.
 func _update_staff(delta: float) -> void:
+	var s: Dictionary = GameState.s
+	var day: bool = s.get("phase", "") == "day"
 	var t: Node3D = _staff.get("tindera")
-	if t == null:
-		return
-	var goal_id := StaffRules.tindera_goal(GameState.s) if GameState.s.get("phase", "") == "day" else ""
-	var goal := TINDERA_HOME
-	if goal_id == "window":
-		goal = TINDERA_WINDOW
-	elif goal_id != "":
-		goal = shelf_stand(goal_id)
-	var to := goal - t.position
-	to.y = 0.0
-	var model := t.get_child(0) as Node3D
-	if to.length() > 0.08:
-		t.position += to.normalized() * minf(to.length(), 2.4 * delta)
-		t.rotation.y = lerp_angle(t.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
-		model.position.y = absf(sin(_t * 11.0)) * 0.05
-	else:
-		var face := PI if goal == TINDERA_WINDOW or goal == TINDERA_HOME else t.rotation.y
+	if t:
+		var goal_id := StaffRules.tindera_goal(s) if day else ""
+		var goal := TINDERA_HOME
+		if goal_id == "window":
+			goal = TINDERA_WINDOW
+		elif goal_id != "":
+			goal = shelf_stand(goal_id)
+		var face := PI
 		if goal_id != "" and goal_id != "window":
 			face = float(SLOTS[goal_id].face) + PI
-		t.rotation.y = lerp_angle(t.rotation.y, face, 1.0 - exp(-8.0 * delta))
+		_staff_walk(t, goal, face, delta, 2.2)
+		_tindera_props(t, s)
+	var r: Node3D = _staff.get("restocker")
+	if r:
+		var rg := StaffRules.restocker_goal(s) if day else {"goal": "", "carry": false}
+		var goal2: Vector3 = StoreNav.NODES.restocker
+		var face2 := PI * 0.5
+		if rg.goal == "bodega":
+			goal2 = StoreNav.NODES.bodega
+			face2 = PI
+		elif rg.goal != "":
+			goal2 = shelf_stand(str(rg.goal))
+			face2 = float(SLOTS[str(rg.goal)].face) + PI if SLOTS.has(str(rg.goal)) else PI
+		_staff_walk(r, goal2, face2, delta, 2.0)
+		var box := r.get_node_or_null("Box") as Node3D
+		if box:
+			box.visible = bool(rg.carry)
+
+
+## Walk `n` toward `goal` along the walkways; faces `face` once there.
+func _staff_walk(n: Node3D, goal: Vector3, face: float, delta: float, speed: float) -> void:
+	var model := n.get_child(0) as Node3D
+	if not n.has_meta("route_goal") or (n.get_meta("route_goal") as Vector3).distance_to(goal) > 0.05:
+		n.set_meta("route_goal", goal)
+		n.set_meta("route", StoreNav.path(n.position, goal))
+		n.set_meta("route_i", 0)
+	var route: PackedVector3Array = n.get_meta("route")
+	var i: int = n.get_meta("route_i")
+	# Skip the first walkway point when we are already past it toward the next.
+	while i < route.size() - 1 and Vector2(route[i].x - n.position.x, route[i].z - n.position.z).length() < 0.12:
+		i += 1
+	n.set_meta("route_i", i)
+	var to := route[mini(i, route.size() - 1)] - n.position
+	to.y = 0.0
+	if to.length() > 0.06:
+		n.position += to.normalized() * minf(to.length(), speed * delta)
+		n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
+		model.position.y = absf(sin(_t * 11.0)) * 0.05
+		var ph := _t * 10.0
+		(model.get_node("LegL") as Node3D).rotation.x = sin(ph) * 0.55
+		(model.get_node("LegR") as Node3D).rotation.x = -sin(ph) * 0.55
+	else:
+		n.rotation.y = lerp_angle(n.rotation.y, face, 1.0 - exp(-8.0 * delta))
 		model.position.y = lerp(model.position.y, 0.0, 0.2)
+		(model.get_node("LegL") as Node3D).rotation.x = 0.0
+		(model.get_node("LegR") as Node3D).rotation.x = 0.0
+
+
+## The tindera's basket (items she has picked) and her checklist of the order.
+func _tindera_props(t: Node3D, s: Dictionary) -> void:
+	var job: Dictionary = s.get("tindera_job", {})
+	var basket := t.get_node_or_null("Basket") as Node3D
+	var list := t.get_node_or_null("Checklist") as Label3D
+	if basket == null or list == null:
+		return
+	var busy: bool = not job.is_empty() and s.get("phase", "") == "day"
+	basket.visible = busy
+	list.visible = busy
+	if not busy:
+		return
+	var got: Dictionary = job.get("got", {})
+	var n := 0
+	for pid in got:
+		n += int(got[pid])
+	var items := basket.get_node("Items") as Node3D
+	if items.get_child_count() != n:
+		for c in items.get_children():
+			c.queue_free()
+		var k := 0
+		for pid in got:
+			for u in int(got[pid]):
+				var mi := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.07, 0.06, 0.07)
+				var mat := StandardMaterial3D.new()
+				mat.albedo_color = Catalog.info(pid).colors[0]
+				bm.material = mat
+				mi.mesh = bm
+				mi.position = Vector3(-0.08 + (k % 3) * 0.08, 0.06 + (k / 3) * 0.06, 0)
+				items.add_child(mi)
+				k += 1
+	var c := StoreRules.front(s)
+	var lines := ["ORDER"]
+	if not c.is_empty():
+		for pid in c.order:
+			var want := int(c.order[pid])
+			var have := int(got.get(pid, 0))
+			lines.append(("✓ %d× %s" if have >= want else "· %d× %s  (%d/%d)") % ([want, Catalog.info(pid).name] if have >= want else [want, Catalog.info(pid).name, have, want]))
+	list.text = "\n".join(lines)
 
 
 ## Day: pets wander the store. Night/dawn/expedition: they follow the given player outside.
@@ -845,7 +970,11 @@ func _sync_customers(s: Dictionary) -> void:
 			var b := node.get_node("Bubble") as Label3D
 			b.text = ""
 			if happy != null:
-				var bye := CustomerTalk.line("thanks" if happy else "angry", int(node.get_meta("seed", 0)), node.get_meta("suki", false))
+				var kind := "thanks" if happy else "angry"
+				var last_sorry := str(s.get("last_sorry", ""))
+				if last_sorry != "" and int(s.get("last_sorry_id", -1)) == int(id):
+					kind = last_sorry
+				var bye := CustomerTalk.line(kind, int(node.get_meta("seed", 0)), node.get_meta("suki", false) and kind == "thanks")
 				_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
 			(node.get_node("Patience") as Label3D).text = ""
 			_leaving.append(node)

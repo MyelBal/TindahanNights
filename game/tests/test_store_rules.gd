@@ -211,3 +211,35 @@ func test_store_falls_once() -> void:
 	assert_eq(StoreRules.night_store_hit(s, 10), false)
 	StoreRules.night_end(s)
 	assert_eq(s.rep, 42)
+
+
+func test_sold_out_order_means_saying_sorry() -> void:
+	var s := _day_with_customer({"itlog": 3}, "cash")
+	s.queue[0].paid = 100
+	s.shelf.itlog = 1
+	s.bodega.itlog = 0
+	StoreRules.take_item(s, "itlog")
+	assert_eq(StoreRules.missing(s, s.queue[0]), {"itlog": 2})
+	var rep := int(s.rep)
+	assert_eq(StoreRules.handover(s, 1), "sorry", "clicking the window says sorry")
+	assert_true(s.queue.is_empty(), "they leave")
+	assert_eq(int(s.rep), rep - 2, "a stranger is disappointed")
+	assert_eq(int(s.shelf.itlog), 1, "the egg went back on the shelf")
+
+
+func test_suki_understands_sold_out() -> void:
+	var s := _day_with_customer({"itlog": 2}, "cash")
+	s.queue[0].suki = true
+	s.shelf.itlog = 0
+	s.bodega.itlog = 0
+	var rep := int(s.rep)
+	assert_eq(StoreRules.handover(s, 1), "sorry_suki")
+	assert_eq(int(s.rep), rep, "no reputation lost")
+	assert_eq(int(s.log.sold_out), 1)
+
+
+func test_wrong_tray_with_stock_is_still_wrong() -> void:
+	var s := _day_with_customer({"kape": 2}, "cash")
+	s.shelf.kape = 5
+	StoreRules.take_item(s, "kape")
+	assert_eq(StoreRules.handover(s, 1), "wrong", "stock exists: finish the order instead")

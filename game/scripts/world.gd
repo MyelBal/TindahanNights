@@ -1449,6 +1449,10 @@ func _run_test_flags() -> void:
 			for who in str(_args["hire"]).split(","):
 				GameState.s.staff[who] = true
 			GameState.touch()
+		if _args.has("low-shelves"):  # test flag: every shelf nearly empty (the restocker has work)
+			for pid in GameState.s.shelf:
+				GameState.s.shelf[pid] = mini(int(GameState.s.shelf[pid]), 1)
+			GameState.touch()
 		if _args.has("chapter"):
 			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
 			GameState.touch()

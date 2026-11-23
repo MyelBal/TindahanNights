@@ -13,6 +13,19 @@ const STAFF := {
 		"desc": "Refills low shelves from the bodega."},
 }
 const ORDER := ["tindera", "restocker"]
+## The restocker's trip: seconds to reach the bodega, then seconds to carry the box to the shelf.
+const RESTOCK_FETCH := 2.4
+const RESTOCK_CARRY := 2.6
+
+
+## Where the restocker is headed and whether he carries a box: {"goal": "bodega" | pid | "", "carry": bool}.
+static func restocker_goal(s: Dictionary) -> Dictionary:
+	var rj: Dictionary = s.get("restock_job", {})
+	if rj.is_empty():
+		return {"goal": "", "carry": false}
+	if float(rj.t) < RESTOCK_FETCH:
+		return {"goal": "bodega", "carry": false}
+	return {"goal": str(rj.pid), "carry": true}
 const SERVE_AFTER := 6.0
 const RESTOCK_EVERY := 8.0
 const FAKE_SPOT := 0.85
@@ -80,16 +93,26 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 	if s.phase != "day" or staff.is_empty():
 		return ev
 	if staff.get("restocker", false):
-		s.restock_t = float(s.get("restock_t", 0.0)) + dt
-		if s.restock_t >= RESTOCK_EVERY:
-			s.restock_t = 0.0
-			for pid in Catalog.unlocked(s.day):
-				if int(s.shelf.get(pid, 0)) <= 2 and int(s.bodega.get(pid, 0)) > 0:
-					var moved := mini(Catalog.SHELF_MAX - int(s.shelf[pid]), int(s.bodega[pid]))
-					s.shelf[pid] = int(s.shelf[pid]) + moved
+		var rj: Dictionary = s.get("restock_job", {})
+		if not rj.is_empty():
+			# He walks to the bodega, takes a box, carries it to the shelf: it fills when he gets there.
+			rj.t = float(rj.t) + dt
+			if float(rj.t) >= RESTOCK_FETCH + RESTOCK_CARRY:
+				var pid: String = rj.pid
+				var moved := mini(Catalog.SHELF_MAX - int(s.shelf.get(pid, 0)), int(s.bodega.get(pid, 0)))
+				if moved > 0:
+					s.shelf[pid] = int(s.shelf.get(pid, 0)) + moved
 					s.bodega[pid] = int(s.bodega[pid]) - moved
 					ev.append("staff_restocked")
-					break
+				s.restock_job = {}
+		else:
+			s.restock_t = float(s.get("restock_t", 0.0)) + dt
+			if s.restock_t >= RESTOCK_EVERY:
+				s.restock_t = 0.0
+				for pid in Catalog.unlocked(s.day):
+					if int(s.shelf.get(pid, 0)) <= 2 and int(s.bodega.get(pid, 0)) > 0:
+						s.restock_job = {"pid": pid, "t": 0.0}
+						break
 	if staff.get("tindera", false):
 		ev.append_array(_tindera(s, dt, rng))
 	return ev

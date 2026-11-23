@@ -253,6 +253,13 @@ func _refresh() -> void:
 		t += {"cash": "Cash", "ewallet": "E-wallet", "utang": "Utang?"}[c.pay]
 		if StoreRules.tray_matches(s.tray, c.order) and c.state == "waiting":
 			t += "\n[color=#7ee081]Complete! Click the window to hand it over.[/color]"
+		elif c.state == "waiting":
+			var short := StoreRules.missing(s, c)
+			if not short.is_empty():
+				var names := []
+				for pid in short:
+					names.append(Catalog.info(pid).name)
+				t += "\n[color=#ff6b6b]Sold out: %s. Click the window to say sorry.[/color]" % ", ".join(names)
 		_order_text.text = t
 	# Payment modal for whoever handed the order over.
 	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(s.cashier) == my_id:
@@ -368,6 +375,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"handover":
 					if data.result == "exact":
 						toast("Exact amount, no change needed. Ka-ching!", GREEN)
+					elif data.result == "sorry_suki":
+						toast("You said sorry. Your suki understands.", GREEN)
+					elif data.result == "sorry":
+						toast("Sold out... the customer left disappointed. -reputation", RED)
 				"cash":
 					match data.result:
 						"short": toast("\"That's not enough change!\" (₱%d short)" % data.diff, RED)
