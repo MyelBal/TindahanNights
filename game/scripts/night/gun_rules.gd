@@ -14,6 +14,28 @@ const GUNS := {
 }
 
 
+## The look of each gun's rounds: {"core", "tail" (tracer length m), "size"}; at max level each gun gets
+## its own special form (golden pistol, plasma SMG, dragon's-breath shotgun, lightning rifle).
+const LOOKS := {
+	"pistol": {"core": Color("ffb347"), "tail": 1.4, "size": 0.12},
+	"smg": {"core": Color("ff8a3d"), "tail": 0.9, "size": 0.09},
+	"shotgun": {"core": Color("ffd27a"), "tail": 0.6, "size": 0.08},
+	"rifle": {"core": Color("ff4a2a"), "tail": 2.8, "size": 0.12},
+}
+const MAX_LOOKS := {
+	"pistol": {"core": Color("ffe066"), "tail": 1.8, "size": 0.15, "name": "Golden"},
+	"smg": {"core": Color("3ff7ff"), "tail": 1.2, "size": 0.1, "name": "Plasma"},
+	"shotgun": {"core": Color("ff5a1a"), "tail": 0.9, "size": 0.1, "name": "Dragon's breath"},
+	"rifle": {"core": Color("bff4ff"), "tail": 4.0, "size": 0.14, "name": "Lightning"},
+}
+
+
+static func look(gun: String, level: int) -> Dictionary:
+	if level >= MAX_LEVEL and MAX_LOOKS.has(gun):
+		return MAX_LOOKS[gun]
+	return LOOKS.get(gun, LOOKS.pistol)
+
+
 ## Armor: damage reduction per tier (0 = none). Bought in the Armory, shared by the couple.
 const ARMOR := [
 	{"name": "No armor", "cost": 0, "reduce": 0.0},

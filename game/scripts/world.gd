@@ -1185,7 +1185,8 @@ func rig() -> CameraRig:
 
 
 func _make_bullet(data: Variant) -> Node:
-	return Bullet.create(data[0], data[1], data[2], data[3] if data.size() > 3 else Bullet.DAMAGE, data[4] if data.size() > 4 else 0)
+	return Bullet.create(data[0], data[1], data[2], data[3] if data.size() > 3 else Bullet.DAMAGE, data[4] if data.size() > 4 else 0,
+		str(data[5]) if data.size() > 5 else "pistol", int(data[6]) if data.size() > 6 else 1)
 
 
 @rpc("any_peer", "call_local", "reliable")
@@ -1202,8 +1203,9 @@ func request_shoot(origin: Vector3, dir: Vector3, gun := "pistol") -> void:
 	if not owned.has(gun):
 		gun = "pistol"
 	var st := GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level))
+	var lv := int(owned.get(gun, {"level": 1}).level)
 	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread)):
-		_bullet_spawner.spawn([origin, d, sender, int(st.dmg), int(st.pierce)])
+		_bullet_spawner.spawn([origin, d, sender, int(st.dmg), int(st.pierce), gun, lv])
 
 
 ## Walis tingting sweep: hits creatures in a 120 degree arc in front of the player, with knockback.
@@ -1499,6 +1501,16 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
+		if _args.has("gun"):  # test flag: --gun=rifle[:3] owns every gun at that level and holds this one
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				set_build_mode(false)   # nights open in build mode, where guns do not fire
+				var parts: PackedStringArray = str(_args["gun"]).split(":")
+				var lv := int(parts[1]) if parts.size() > 1 else 1
+				for g in GunRules.ORDER:
+					GameState.s.guns[g] = {"level": lv}
+				GameState.touch()
+				if is_instance_valid(_me):
+					_me.switch_gun(parts[0]))
 		if _args.has("look-in"):  # test flag: in the store, turn round to look into the shop floor (pets)
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				if is_instance_valid(_me):

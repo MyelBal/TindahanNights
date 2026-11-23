@@ -16,22 +16,22 @@ var _exclude: Array[RID] = []
 var _age := 0.0
 
 
-static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := DAMAGE, pierce_count := 0) -> Bullet:
+static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := DAMAGE, pierce_count := 0, gun := "pistol", level := 1) -> Bullet:
 	var b := Bullet.new()
 	b.damage = dmg
 	b.pierce = pierce_count
 	b.position = origin
 	b.dir = direction.normalized()
 	b.shooter = shooter_id
-	# Tinted by power: gold for light guns, cyan for piercing rounds, red-hot for heavy hitters.
-	var tint := Color("ffb347")
-	if pierce_count > 0:
-		tint = Color("3ff7ff")
-	if dmg >= 30:
-		tint = Color("ff4a2a")
+	# Each gun has its own round (GunRules.LOOKS); at max level a special form (golden, plasma, dragon's
+	# breath, lightning).
+	var lk := GunRules.look(gun, level)
+	var tint: Color = lk.core
+	b.set_meta("tint", tint)
+	b.set_meta("max", level >= GunRules.MAX_LEVEL)
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
-	bm.size = Vector3(0.12, 0.12, 0.55)
+	bm.size = Vector3(float(lk.size), float(lk.size), 0.55)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = tint.lightened(0.5)
 	mat.emission_enabled = true
@@ -44,7 +44,7 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := 
 	# A glowing tracer tail behind the round.
 	var tail := MeshInstance3D.new()
 	var tm := BoxMesh.new()
-	tm.size = Vector3(0.07, 0.07, 1.6 if dmg < 30 else 2.4)
+	tm.size = Vector3(float(lk.size) * 0.6, float(lk.size) * 0.6, float(lk.tail))
 	var tmat := StandardMaterial3D.new()
 	tmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	tmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -135,6 +135,26 @@ static func impact(from: Node, hit: Dictionary) -> void:
 func _ready() -> void:
 	reset_physics_interpolation()
 	Snd.play(self, "shoot", global_position, -9.0)
+	# Muzzle flash in the round's color (bigger for max-level guns).
+	var tint: Color = get_meta("tint", Color("ffb347"))
+	var fl := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.16 if not get_meta("max", false) else 0.26
+	sm.height = sm.radius * 2.0
+	var fm := StandardMaterial3D.new()
+	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fm.albedo_color = tint.lightened(0.5)
+	fm.emission_enabled = true
+	fm.emission = tint
+	fm.emission_energy_multiplier = 5.0
+	sm.material = fm
+	fl.mesh = sm
+	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	get_tree().current_scene.add_child(fl)
+	fl.global_position = global_position
+	var ft := fl.create_tween()
+	ft.tween_property(fl, "scale", Vector3.ONE * 0.1, 0.08)
+	ft.tween_callback(fl.queue_free)
 	var shooter_node := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
 	if shooter_node and shooter_node.has_method("recoil"):
 		shooter_node.recoil()

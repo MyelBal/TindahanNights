@@ -52,3 +52,14 @@ func test_hits_slow_by_damage_share_and_bosses_resist() -> void:
 	assert_true(big <= 0.65, "capped")
 	assert_true(GunRules.hit_slow(30, 1200, 0.05) < 0.02, "bosses barely slow")
 	assert_eq(GunRules.hit_slow(0, 40, 1.0), 0.0)
+
+
+
+func test_every_gun_has_its_own_round_and_a_max_level_form() -> void:
+	var cores := {}
+	for g in GunRules.ORDER:
+		var lk := GunRules.look(g, 1)
+		cores[lk.core.to_html()] = true
+		var mx := GunRules.look(g, GunRules.MAX_LEVEL)
+		assert_true(mx.has("name") and mx.core != lk.core, g + " changes at max level")
+	assert_eq(cores.size(), GunRules.ORDER.size(), "four different rounds")
