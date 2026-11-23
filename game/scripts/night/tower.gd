@@ -138,6 +138,8 @@ func _physics_process(delta: float) -> void:
 			else:
 				fx.rpc("orb", from, to, _fx_lv())
 				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
+		"bomb":
+			_fire_bomb(from, to)
 		"cannon":
 			if _fx_lv() == 3:
 				# Meteor Caller: the rock falls out of the sky onto the target.
@@ -150,6 +152,19 @@ func _physics_process(delta: float) -> void:
 						var off := Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
 						get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: fx.rpc("ball", from, to + off, 4))
 				get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
+
+
+## Big Bomb: one huge bomb (or, as the Cluster Bomb, five bomblets scattered around the target).
+func _fire_bomb(from: Vector3, to: Vector3) -> void:
+	fx.rpc("bomb", from, to, _fx_lv())
+	if _st.has("cluster"):
+		for k in int(_st.cluster):
+			var a := TAU * k / float(_st.cluster)
+			var spot := to + Vector3(cos(a), 0, sin(a)) * 2.0
+			get_tree().create_timer(1.05 + 0.08 * k).timeout.connect(func() -> void:
+				fx.rpc("bomblet", to, spot, 4)
+				get_tree().create_timer(0.3).timeout.connect(_splash.bind(spot, int(_st.dmg), float(_st.splash), 0.0)))
+	get_tree().create_timer(0.95).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
 
 func _aura() -> void:
@@ -240,6 +255,12 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 		"meteor":
 			_projectile(from, to, Color("ff6a1a"), 0.6, 0.7, false, true)
 			Snd.play(self, "magic", to, -4.0)
+		"bomb":
+			_projectile(from, to, Color("1a1a20") if lv < 3 else Color("ff3d2e"), 0.32 + 0.08 * lv, 0.95, true, lv >= 3)
+			_flash(from, Color("ffb347"), 0.35)
+			Snd.play(self, "thud", from, -2.0)
+		"bomblet":
+			_projectile(from, to, Color("ffd166"), 0.16, 0.3, true)
 		"pulse":
 			_pulse(from, Color("b6ff8f") if lv == 4 else (Color("8fe3ff") if lv == 3 else Color("fff8e8")), float(_st.range))
 			Snd.play(self, "chime", from, -12.0)

@@ -187,6 +187,8 @@ func _show_acc(acc: String) -> void:
 			_acc_box(n, Vector3(-0.07, 0, 0), Vector3(0.1, 0.06, 0.02), Color("1a1a20"))
 			_acc_box(n, Vector3(0.07, 0, 0), Vector3(0.1, 0.06, 0.02), Color("1a1a20"))
 			_acc_box(n, Vector3(0, 0.015, 0), Vector3(0.05, 0.015, 0.02), Color("1a1a20"))
+			for gx in [-0.095, 0.045]:   # a white glint on each lens (they vanish against Queenie's black fur)
+				_acc_box(n, Vector3(gx, 0.014, 0.012), Vector3(0.025, 0.018, 0.005), Color("f4f8ff"))
 		"party_hat":
 			var cone := MeshInstance3D.new()
 			var cm := CylinderMesh.new()

@@ -8,7 +8,7 @@ const V := 0.0625
 
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
-const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff")}
+const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -52,12 +52,14 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"turret": _sniper(r)
 			"wizard": _babaylan(r)
 			"cannon": _battery(r)
+			"bomb": _bomb(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
 		"turret": _turret(r, level)
 		"wizard": _wizard(r, level)
 		"cannon": _cannon(r, level)
+		"bomb": _bomb(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -253,6 +255,50 @@ static func _cannon(r: Dictionary, level: int) -> void:
 	r.head = head
 
 
+# ------------------------------------------------------------------ Big Bomb Tower -> Mega Bomb / Cluster Bomb
+
+## A squat stone mortar pit with a big round bomb waiting on top, its fuse glowing; bigger at each level.
+## Mega Bomb: a huge red-banded bomb; Cluster Bomb: a ring of little bomblets around the big one.
+static func _bomb(r: Dictionary, level: int, cluster: bool) -> void:
+	var m := VoxelMesher.new()
+	var stone := Color("6e6a63")
+	_cyl(m, 5.5 + level, 0, 2 + level, stone, 0.25)
+	_box(m, Vector3i(-6 - level, 0, -1), Vector3i(-5 - level, 3 + level, 0), Color("4b3121"))
+	_box(m, Vector3i(5 + level, 0, -1), Vector3i(6 + level, 3 + level, 0), Color("4b3121"))
+	_mesh(r.root, m)
+	var head := _node(r.root, Vector3(0, 3 + level, 0))
+	var hm := VoxelMesher.new()
+	var rad := 3.0 + level * 0.8
+	var body := Color("1d1b1f")
+	for x in range(-6, 7):
+		for y in range(0, 12):
+			for z in range(-6, 7):
+				if Vector3(x, y - rad, z).length() <= rad:
+					var c := body
+					if level >= 3 and not cluster and absf(y - rad) < 0.8:
+						c = Color("c0302a")   # Mega Bomb's red band
+					hm.add(Vector3i(x, y, z), c if (x + y + z) % 5 != 0 else c.lightened(0.08))
+	var top := int(rad * 2.0)
+	_box(hm, Vector3i(-1, top, -1), Vector3i(0, top + 1, 0), Color("8a8f98"))   # cap
+	_mesh(head, hm)
+	_glow(head, Vector3(0, top + 2.5, 0), Vector3(0.8, 0.8, 0.8), Color("ffd166") if level < 3 else Color("ff3d2e"), 6.0)
+	if cluster:
+		for k in 5:
+			var a := TAU * k / 5.0
+			var bl := VoxelMesher.new()
+			for x in range(-2, 3):
+				for y in range(0, 4):
+					for z in range(-2, 3):
+						if Vector3(x, y - 1.5, z).length() <= 1.8:
+							bl.add(Vector3i(x, y, z), body)
+			var holder := _node(r.root, Vector3(cos(a) * 9.0, 2 + level, sin(a) * 9.0))
+			_mesh(holder, bl)
+			_glow(holder, Vector3(0, 4.2, 0), Vector3(0.5, 0.5, 0.5), Color("ffd166"), 5.0)
+	r.spin.append(_ring(r.root, 0.9 + level * 0.15, 0.6, Color("ff9a4a") if level < 3 else evolve_color("bomb", "b" if cluster else "a")))
+	r.head = head
+	r.muzzle = _node(head, Vector3(0, top, 0))
+
+
 # ------------------------------------------------------------------ Asin Shrine -> Holy Spring
 
 static func _salt(r: Dictionary, level: int) -> void:
@@ -288,8 +334,8 @@ static func _salt(r: Dictionary, level: int) -> void:
 ## Signature glow color of an evolved form (burst and UI accents).
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
-		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f")}.get(type, Color.WHITE)
-	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff")}.get(type, Color.WHITE)
+		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166")}.get(type, Color.WHITE)
+	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e")}.get(type, Color.WHITE)
 
 
 # ------------------------------------------------------------------ Evolve branch B

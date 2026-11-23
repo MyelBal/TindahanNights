@@ -87,6 +87,11 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 		"cannon":
 			ci.draw_circle(o + Vector2(-1.5, 4) * u, 3.2 * u, c.darkened(0.2))
 			ci.draw_colored_polygon(_pts(o, u, [[-6, 2], [6.5, -4.5], [7.5, -2], [-4.5, 4.5]]), c)
+		"bomb":
+			ci.draw_circle(o + Vector2(-0.5, 1.5) * u, 5.2 * u, c.darkened(0.25))
+			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
+			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
+			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
 		"salt":
 			ci.draw_arc(o + Vector2(0, 1) * u, 6 * u, 0, PI, 16, c, 2.4 * u, true)
 			ci.draw_line(o + Vector2(-6, 1) * u, o + Vector2(6, 1) * u, c, 2.0 * u)
@@ -150,10 +155,10 @@ static func _pts(o: Vector2, u: float, arr: Array) -> PackedVector2Array:
 
 ## The icon kinds `draw` knows (for tests and pickers).
 const KINDS := ["heart", "bullet", "pistol", "smg", "shotgun", "rifle", "reload", "walis", "dash", "heal", "coin",
-	"build", "skip", "map", "gear", "lock", "turret", "wizard", "cannon", "salt", "play", "book", "flag", "keys",
+	"build", "skip", "map", "gear", "lock", "turret", "wizard", "cannon", "salt", "bomb", "play", "book", "flag", "keys",
 	"door", "power", "back", "speaker", "note", "mouse", "screen"]
 
 
 ## Icon name for a tower line / gun id.
 static func for_id(id: String) -> String:
-	return id if id in ["turret", "wizard", "cannon", "salt", "pistol", "smg", "shotgun", "rifle"] else "coin"
+	return id if id in ["turret", "wizard", "cannon", "salt", "bomb", "pistol", "smg", "shotgun", "rifle"] else "coin"

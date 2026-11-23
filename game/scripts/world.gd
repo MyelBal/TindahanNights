@@ -445,9 +445,9 @@ var _holo_pad := -1
 var _holo_mat: StandardMaterial3D
 
 
-## Hotbar slot (click or 1-4): a tower to place in build mode, otherwise a gun.
+## Hotbar slot (click or 1-5): a tower to place in build mode (five), otherwise a gun (four).
 func _hotbar_slot(i: int) -> void:
-	if i < 0 or i > 3:
+	if i < 0 or i >= (TowerRules.ORDER.size() if _build_mode else GunRules.ORDER.size()):
 		return
 	if _build_mode:
 		var t: String = TowerRules.ORDER[i]
@@ -1008,7 +1008,7 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_ESCAPE and _build_mode:
 			set_build_mode(false)
 			get_viewport().set_input_as_handled()
-		elif _build_mode and event.keycode >= KEY_1 and event.keycode <= KEY_4:
+		elif _build_mode and event.keycode >= KEY_1 and event.keycode <= KEY_5:
 			_hotbar_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_X and not _fps_on and VehicleRules.best(GameState.s) != "":
@@ -1515,7 +1515,11 @@ func _run_test_flags() -> void:
 				GameState.s.money = 99999
 				var order: Array = range(_towers.pads.size())
 				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(0, 0, 2)) < (_towers.pads[y] as Vector3).distance_to(Vector3(0, 0, 2)))
-				var kinds := ["cannon", "wizard", "cannon", "turret", "salt", "wizard", "turret", "salt"]
+				var kinds := ["bomb", "bomb", "cannon", "cannon", "wizard", "wizard", "turret", "salt"]
+				var bps: Dictionary = GameState.s.get("blueprints", {})
+				for bp in LootRules.BLUEPRINTS:   # every evolution B available
+					bps[bp] = true
+				GameState.s["blueprints"] = bps
 				for k in mini(8, order.size()):
 					var pad: int = order[k]
 					GameState.request("build", [pad, kinds[k]])

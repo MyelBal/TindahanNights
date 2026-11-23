@@ -6,7 +6,7 @@ extends RefCounted
 ## The shooter id of the tower whose damage numbers are shown (0 = none). Set by the local selection.
 static var focus_shooter := 0
 
-const ORDER := ["turret", "wizard", "cannon", "salt"]
+const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 const MAX_LEVEL := 3
 const REFUND := 0.7
 
@@ -45,6 +45,14 @@ const TOWERS := {
 			{"dmg": 8, "rate": 1.0, "range": 5.5, "slow": 0.55, "freeze": 1.2, "freeze_every": 4.0, "cost": 280, "evolve": "Holy Spring"},
 		],
 	},
+	"bomb": {
+		"name": "Big Bomb Tower", "desc": "Lobs one huge bomb. Slow, but the blast is enormous.", "cost": 260,
+		"levels": [
+			{"dmg": 70, "rate": 0.3, "range": 10.0, "splash": 3.0},
+			{"dmg": 115, "rate": 0.33, "range": 11.0, "splash": 3.4, "cost": 230},
+			{"dmg": 260, "rate": 0.3, "range": 12.0, "splash": 4.6, "burn": 10, "cost": 520, "evolve": "Mega Bomb"},
+		],
+	},
 }
 
 
@@ -58,12 +66,15 @@ const BRANCH_B := {
 		"blurb": "Three molten barrels: fast volleys of lava bombs that scorch the ground."},
 	"salt": {"dmg": 14, "rate": 1.0, "range": 7.5, "slow": 0.45, "cost": 280, "evolve": "Bawang Ward",
 		"blurb": "A huge garlic ring that slows and hurts."},
+	"bomb": {"dmg": 70, "rate": 0.4, "range": 11.5, "splash": 2.4, "cluster": 5, "cost": 520, "evolve": "Cluster Bomb",
+		"blurb": "The bomb bursts into five bomblets that blanket the lane."},
 }
 const BLURB_A := {
 	"turret": "Spins up a storm of plasma.",
 	"wizard": "A tesla coil: lightning chains through 5 creatures.",
 	"cannon": "Calls giant meteors down from the sky that set the ground on fire.",
 	"salt": "Holy water that freezes creatures solid.",
+	"bomb": "One gigantic bomb with a blast you can feel.",
 }
 
 
@@ -99,7 +110,8 @@ static func blurb(type: String, branch: String) -> String:
 
 static func dps(type: String, level: int, branch := "a") -> float:
 	var st := stats(type, level, branch)
-	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1))
+	# The Cluster Bomb's bomblets each deal the bomb's damage too.
+	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1)) * (1.0 + float(st.get("cluster", 0)))
 
 
 static func sell_refund(spent: int) -> int:
@@ -140,7 +152,7 @@ static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode
 
 
 static func hits_air(type: String) -> bool:
-	return type != "cannon"
+	return type != "cannon" and type != "bomb"
 
 
 static func cycle_mode(s: Dictionary, pad: int) -> String:

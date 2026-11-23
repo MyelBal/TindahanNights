@@ -114,3 +114,13 @@ func test_cannons_cannot_hit_flyers() -> void:
 	assert_eq(TowerRules.pick_target(Vector3.ZERO, 5.0, enemies, "first", TowerRules.hits_air("cannon")), 1)
 	assert_true(TowerRules.hits_air("wizard") and TowerRules.hits_air("turret") and TowerRules.hits_air("salt"))
 	assert_eq(TowerRules.pick_target(Vector3.ZERO, 5.0, [enemies[0]], "first", false), -1)
+
+
+func test_big_bomb_tower_is_the_fifth_line() -> void:
+	assert_eq(TowerRules.ORDER.size(), 5)
+	assert_eq(TowerRules.ORDER[4], "bomb")
+	assert_true(not TowerRules.hits_air("bomb"), "bombs cannot hit flyers")
+	assert_eq(TowerRules.display_name("bomb", 3), "Mega Bomb")
+	assert_eq(TowerRules.display_name("bomb", 3, "b"), "Cluster Bomb")
+	assert_true(float(TowerRules.stats("bomb", 3).splash) > float(TowerRules.stats("cannon", 3).splash), "the biggest blast")
+	assert_true(LootRules.BRANCH_BP.has("bomb") and LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.bomb), "Cluster Bomb needs a real blueprint")

@@ -15,7 +15,8 @@ const BLUEPRINTS := {
 	"bp_bawang": {"name": "Bawang Ward blueprint", "rarity": "rare", "unlocks": "Asin Shrine evolves into Bawang Ward"},
 	"bp_sniper": {"name": "Sumpit Sniper blueprint", "rarity": "epic", "unlocks": "Turret evolves into Sumpit Sniper"},
 	"bp_babaylan": {"name": "Babaylan Flame blueprint", "rarity": "epic", "unlocks": "Albularyo evolves into Babaylan Flame"},
-	"bp_battery": {"name": "Vulcan blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Lantaka Battery"},
+	"bp_cluster": {"name": "Cluster Bomb blueprint", "rarity": "legendary", "unlocks": "Big Bomb Tower evolves into Cluster Bomb"},
+	"bp_battery": {"name": "Vulcan blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Vulcan"},
 	"bp_motor": {"name": "Motorbike blueprint", "rarity": "epic", "unlocks": "Build the motorbike in the Garage"},
 	"bp_sportbike": {"name": "Sportbike blueprint", "rarity": "legendary", "unlocks": "Build the sportbike in the Garage"},
 	"bp_sportscar": {"name": "Sports car blueprint", "rarity": "mythical", "unlocks": "Build the sports car in the Garage"},
@@ -28,7 +29,7 @@ const MATERIALS := {
 	"diwata_tear": {"name": "Diwata's tear", "rarity": "legendary"},
 }
 ## Tower branch B forms and the blueprint each needs.
-const BRANCH_BP := {"turret": "bp_sniper", "wizard": "bp_babaylan", "cannon": "bp_battery", "salt": "bp_bawang"}
+const BRANCH_BP := {"turret": "bp_sniper", "wizard": "bp_babaylan", "cannon": "bp_battery", "salt": "bp_bawang", "bomb": "bp_cluster"}
 
 
 ## Rarity weights for a chest `dist` chunks from the portal.
