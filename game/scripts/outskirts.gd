@@ -85,7 +85,7 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 ## Terrain chunks are cached on disk (user://terrain_cache/<key>/x_z.scn): built once, loaded on every
 ## later launch, so startup no longer spends seconds of CPU rebuilding the same hills. The key changes
 ## whenever the terrain rules change, so an old cache is never used by mistake.
-const CACHE_VERSION := 2  # 2: compressed files
+const CACHE_VERSION := 3  # 2: compressed files; 3: grass tufts and bushes on the hills
 var _cache_dir := ""
 var _said_baked := false
 
@@ -168,6 +168,8 @@ func _make_chunk(c: Vector2i) -> Node3D:
 	var river := VoxelMesher.new()
 	var paddy := VoxelMesher.new()
 	var rice := VoxelMesher.new()  # thin rice stalks on a 0.125 m grid, no collision
+	var tufts := VoxelMesher.new()  # grass tufts and flowers on the hills (0.125 m grid, no collision)
+	var bushes := VoxelMesher.new()  # leafy bushes on the hills and slopes (0.25 m grid, no collision)
 	var n := int(CHUNK / V)
 	var any := false
 	var rng := RandomNumberGenerator.new()
@@ -223,6 +225,15 @@ func _make_chunk(c: Vector2i) -> Node3D:
 					# Trees on dry high ground, spaced out.
 					if not lake and h >= 0.5 and rng.randf() < 0.004 and TerrainRules.outside(x, z) > 4.0:
 						_tree(m, Vector3i(vx, top, vz), rng)
+			# Grass tufts and bushes everywhere green, on flat ground and slopes alike (not on trails or water).
+			if (b == "hills" or b == "bamboo" or b == "palms") and not lake and not TerrainRules.on_trail(x, z):
+				var ty := top * 4   # in 0.125 m voxels
+				if rng.randf() < 0.3:
+					_tuft(tufts, Vector3i(vx * 4 + rng.randi_range(0, 3), ty, vz * 4 + rng.randi_range(0, 3)), rng)
+				if rng.randf() < 0.3:
+					_tuft(tufts, Vector3i(vx * 4 + rng.randi_range(0, 3), ty, vz * 4 + rng.randi_range(0, 3)), rng)
+				if rng.randf() < 0.012 and TerrainRules.outside(x, z) > 1.5:
+					_bush(bushes, Vector3i(vx * 2, top * 2, vz * 2), rng)
 	if not any:
 		return holder
 	# Water surfaces: the river sits 0.3 m under its banks, paddies hold a thin layer over the mud.
@@ -235,6 +246,19 @@ func _make_chunk(c: Vector2i) -> Node3D:
 			wi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wi.visibility_range_end = DRAW_DIST
 			holder.add_child(wi)
+	for mesh in tufts.build_chunks(V * 0.25, 256):
+		var ti := MeshInstance3D.new()
+		ti.name = "T%d" % holder.get_child_count()
+		ti.mesh = mesh
+		ti.visibility_range_end = DRAW_DIST * 0.55
+		ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		holder.add_child(ti)
+	for mesh in bushes.build_chunks(V * 0.5, 128):
+		var bi := MeshInstance3D.new()
+		bi.name = "S%d" % holder.get_child_count()
+		bi.mesh = mesh
+		bi.visibility_range_end = DRAW_DIST * 0.8
+		holder.add_child(bi)
 	for mesh in rice.build_chunks(V * 0.25, 256):
 		var ri := MeshInstance3D.new()
 		ri.name = "R%d" % holder.get_child_count()
@@ -288,6 +312,33 @@ static func _palm(m: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) ->
 			m.add(top + d * k + Vector3i(0, 1 + droop, 0), Color("3f8a2c") if k % 2 else Color("4f9a34"))
 	for d in [Vector3i(1, -1, 0), Vector3i(-1, -1, 0), Vector3i(0, -1, 1)]:
 		m.add(top + d, Color("5a3d22"))
+
+
+## A grass tuft: two or three short blades in greens, now and then a little flower on top (0.125 m voxels).
+static func _tuft(t: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
+	var greens := [Color("6fae3a"), Color("5f9a3e"), Color("7fbf48"), Color("4f8a34")]
+	for k in rng.randi_range(2, 3):
+		var off := Vector3i(rng.randi_range(-1, 1), 0, rng.randi_range(-1, 1))
+		var tall := rng.randi_range(1, 3)
+		for y in tall:
+			t.add(base + off + Vector3i(0, y, 0), greens[(k + y) % greens.size()])
+		if rng.randf() < 0.05:
+			t.add(base + off + Vector3i(0, tall, 0), [Color("ff8fb1"), Color("ffd166"), Color("f4efe6"), Color("c9a4f5")][rng.randi() % 4])
+
+
+## A leafy bush: a rounded clump of dark and light leaves (0.25 m voxels), sometimes with red berries.
+static func _bush(bm: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
+	var leaf := [Color("3f7a2c"), Color("4d8a33"), Color("35702a"), Color("5a9b3e")]
+	var r := rng.randf_range(1.3, 2.1)
+	var berries := rng.randf() < 0.3
+	for x in range(-2, 3):
+		for y in range(0, 4):
+			for z in range(-2, 3):
+				if Vector3(x, (y - 1.0) * 1.3, z).length() < r + rng.randf_range(-0.3, 0.3):
+					var c: Color = leaf[rng.randi() % leaf.size()]
+					if berries and rng.randf() < 0.08:
+						c = Color("c8302a")
+					bm.add(base + Vector3i(x, y, z), c)
 
 
 static func _tree(m: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
