@@ -1,16 +1,9 @@
 class_name NightDirector
 extends Node
-## Host-side night: asks WaveDirector when to spawn, spawns folklore creatures on three lanes through a
+## Host-side night: asks WaveDirector when to spawn, spawns folklore creatures on the night's open lanes (LaneMap) through a
 ## MultiplayerSpawner, pays bounties, applies store damage and ends the night at dawn (or when the store falls).
 
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
-## Lane spawn points at the map edge and the store wall each lane attacks.
-const LANES := {
-	"north": {"spawn": Vector3(0, 0, -20.5), "attack": Vector3(0, 0, -12.6)},
-	"east": {"spawn": Vector3(20.5, 0, -6.0), "attack": Vector3(5.6, 0, -8.5)},
-	"west": {"spawn": Vector3(-20.5, 0, -6.0), "attack": Vector3(-5.6, 0, -8.5)},
-	"south": {"spawn": Vector3(2.0, 0, 20.5), "attack": Vector3(0.3, 0, -3.6)},
-}
 
 var enemies: Node3D
 var spawner: MultiplayerSpawner
@@ -71,7 +64,7 @@ func start(night: int, players: int) -> void:
 	for t in counts:
 		if int(counts[t]) > 0:
 			parts.append("%d %s" % [counts[t], FolkloreModels.display_name(t)])
-	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [", ".join(parts), ", ".join(lanes.keys()).to_upper()]
+	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [", ".join(parts), LaneMap.describe(lanes.keys()).to_upper()]
 	GameState.s.night.lanes = lanes.keys()
 	GameState.s.night.prep = int(PREP_SEC)
 	GameState.touch()
@@ -189,7 +182,7 @@ func _retarget_store(e: Node) -> void:
 	for c in e.hit_store.get_connections():
 		e.hit_store.disconnect(c.callable)
 	e.hit_store.connect(_on_hit_store)
-	var lp := LaneMap.path(str(e.get_meta("lane", "north")))
+	var lp := LaneMap.path(str(e.get_meta("lane", "south_w")))
 	e.path = PackedVector3Array()
 	e.store_pos = lp[lp.size() - 1]
 

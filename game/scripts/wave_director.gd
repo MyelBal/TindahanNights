@@ -59,9 +59,18 @@ func waves_for_night(n: int) -> Array:
 		load_waves()
 	for entry in nights:
 		if int(entry.get("night", 0)) == n:
-			return entry.get("waves", [])
+			# The authored waves say what comes; the night decides from where (LaneMap: 2 to 10 entry points).
+			var out := []
+			for w in entry.get("waves", []):
+				var w2: Dictionary = w.duplicate()
+				w2.spawn_points = LaneMap.lanes_for_night(n)
+				out.append(w2)
+			return out
 	if n > nights.size() and not nights.is_empty():
-		return endless_night(nights[nights.size() - 1].get("waves", []), n - nights.size())
+		var en := endless_night(nights[nights.size() - 1].get("waves", []), n - nights.size())
+		for w in en:
+			w.spawn_points = LaneMap.lanes_for_night(n)
+		return en
 	return []
 
 
@@ -88,7 +97,7 @@ static func endless_night(last: Array, extra: int) -> Array:
 		out.append({
 			"count": count, "types": types,
 			"interval_sec": maxf(0.5, float(w.get("interval_sec", 1.2)) * pow(0.93, extra)),
-			"spawn_points": LaneMap.lanes_for_night(LaneMap.SOUTH_FROM),
+			"spawn_points": LaneMap.lanes_for_night(99),
 		})
 	var final: Dictionary = out[out.size() - 1]
 	final["boss"] = true
@@ -152,9 +161,9 @@ func build_spawn_queue(n: int, players: int, rng_seed: int) -> Array[Dictionary]
 		if types.is_empty():
 			types = {"walker": int(wave.get("count", 1))}
 		var boss_wave := bool(wave.get("boss", false))
-		var points: Array = wave.get("spawn_points", ["north"])
+		var points: Array = wave.get("spawn_points", LaneMap.lanes_for_night(n))
 		if points.is_empty():
-			points = ["north"]
+			points = LaneMap.lanes_for_night(n)
 		var interval := float(wave.get("interval_sec", 1.5))
 		var bosses: Array[String] = []
 		var mobs: Array[String] = []

@@ -5,19 +5,50 @@ extends RefCounted
 
 const WIDTH := 1.7  # path width in meters
 
+## Classic tower defense: ONE path reaches the store (the trunk, up to its front door). Out in the town it
+## branches, and branches again, toward ten entry points at the town's edge; each night opens more of them
+## (2, 4, 6, then all 10). Every lane below is the full walk from its entry point to the store, so lanes
+## share their inner points (the junctions and the trunk). Routes go around the neighbors' houses and the
+## store. Junctions: J0 trunk top (0.4, 8.5); J1W (-6.5, 10.5), J1E (7.0, 10.5); J2W (-9.5, 4.0), J2E (9.5, 4.0).
 const LANES := {
-	"north": [Vector3(-8.0, 0, -21.6), Vector3(-6.0, 0, -18.6), Vector3(-1.0, 0, -19.4), Vector3(2.6, 0, -16.6), Vector3(0.6, 0, -13.4)],
-	"east": [Vector3(21.6, 0, -1.2), Vector3(16.0, 0, -1.6), Vector3(11.0, 0, -2.8), Vector3(7.6, 0, -1.6), Vector3(6.2, 0, -3.4), Vector3(5.9, 0, -6.9)],
-	"west": [Vector3(-21.6, 0, -3.2), Vector3(-17.0, 0, -2.2), Vector3(-12.5, 0, -1.0), Vector3(-8.0, 0, -2.0), Vector3(-6.4, 0, -3.8), Vector3(-5.9, 0, -6.9)],
-	# From night 3: up from the rice fields, between the south houses, to the store's front.
-	"south": [Vector3(2.0, 0, 21.6), Vector3(1.5, 0, 17.0), Vector3(-2.0, 0, 12.5), Vector3(0.8, 0, 8.0), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"south_w": [Vector3(-5.0, 0, 21.6), Vector3(-6.5, 0, 16.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"south_e": [Vector3(6.0, 0, 21.6), Vector3(7.5, 0, 16.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"west": [Vector3(-21.6, 0, 2.0), Vector3(-15.0, 0, 3.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"east": [Vector3(21.6, 0, 2.5), Vector3(15.0, 0, 3.5), Vector3(9.5, 0, 4.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"north_w": [Vector3(-8.5, 0, -21.6), Vector3(-8.5, 0, -14.0), Vector3(-8.5, 0, -6.0), Vector3(-9.0, 0, 0.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"north_e": [Vector3(7.8, 0, -21.6), Vector3(7.8, 0, -15.5), Vector3(7.8, 0, -6.0), Vector3(8.8, 0, 0.0), Vector3(9.5, 0, 4.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"far_sw": [Vector3(-21.6, 0, 16.5), Vector3(-15.5, 0, 15.5), Vector3(-10.0, 0, 14.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"far_se": [Vector3(21.6, 0, 16.5), Vector3(15.5, 0, 15.5), Vector3(10.5, 0, 14.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"far_nw": [Vector3(-21.6, 0, -17.0), Vector3(-15.0, 0, -17.0), Vector3(-8.5, 0, -14.0), Vector3(-8.5, 0, -6.0), Vector3(-9.0, 0, 0.0), Vector3(-9.5, 0, 4.0), Vector3(-6.5, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
+	"far_ne": [Vector3(21.6, 0, -17.5), Vector3(15.0, 0, -17.5), Vector3(7.8, 0, -15.5), Vector3(7.8, 0, -6.0), Vector3(8.8, 0, 0.0), Vector3(9.5, 0, 4.0), Vector3(7.0, 0, 10.5), Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)],
 }
-## Lanes in use on a night (the south lane opens on night 3).
+## The order entry points open in.
+const ORDER := ["south_w", "south_e", "west", "east", "north_w", "north_e", "far_sw", "far_se", "far_nw", "far_ne"]
+## Where the single path begins: every lane ends with these points (trunk top, then the store's front).
+const TRUNK := [Vector3(0.4, 0, 8.5), Vector3(0.0, 0, 3.0), Vector3(0.3, 0, -3.4)]
+const NAMES := {"south_w": "south-west", "south_e": "south-east", "west": "west", "east": "east", "north_w": "north-west",
+	"north_e": "north-east", "far_sw": "far south-west", "far_se": "far south-east", "far_nw": "far north-west", "far_ne": "far north-east"}
+
+
+## How many entry points are open on night `n`: 2, then 4 (night 2), 6 (night 4), 10 (night 6 on).
+static func open_count(n: int) -> int:
+	if n >= 6:
+		return 10
+	if n >= 4:
+		return 6
+	if n >= 2:
+		return 4
+	return 2
+
+
+## Lanes (entry points) in use on a night.
 static func lanes_for_night(n: int) -> Array:
-	return ["north", "east", "west", "south"] if n >= SOUTH_FROM else ["north", "east", "west"]
+	return ORDER.slice(0, open_count(n))
 
 
-const SOUTH_FROM := 3
+## A short "from ..." text for the lanes of a night.
+static func describe(lanes: Array) -> String:
+	return "%d entry points" % lanes.size() if lanes.size() > 3 else ", ".join(lanes.map(func(l): return str(NAMES.get(l, l))))
 
 
 ## How far out in the hills creatures start before walking down to a lane's first point.
@@ -43,7 +74,7 @@ static func dist_to_trails(pos: Vector3) -> float:
 
 
 static func path(lane: String) -> PackedVector3Array:
-	return PackedVector3Array(LANES.get(lane, LANES["north"]))
+	return PackedVector3Array(LANES.get(lane, LANES["south_w"]))
 
 
 static func length(lane: String) -> float:

@@ -47,7 +47,7 @@ func test_store_dawn_repairs_houses_too() -> void:
 
 func test_each_side_lane_has_a_house_to_raid_and_points_are_outside_walls() -> void:
 	var s := _s()
-	for lane in ["east", "west", "south"]:
+	for lane in ["east", "west", "north_w", "north_e"]:
 		var t := HouseRules.target_for_lane(s, lane)
 		assert_true(not t.is_empty(), lane + " passes a house")
 		var r: Rect2 = HouseRules.HOUSES[t.id].rect

@@ -404,7 +404,7 @@ func _bottom_bar() -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	var lanes: Array = LaneMap.lanes_for_night(int(s.day))
-	var hint := _l("Tonight: night %d  ·  creatures from %s  ·  store %d/%d" % [int(s.day), ", ".join(lanes).to_upper(),
+	var hint := _l("Tonight: night %d  ·  creatures from %s  ·  store %d/%d" % [int(s.day), LaneMap.describe(lanes).to_upper(),
 		int(s.store_hp), StoreRules.STORE_HP_MAX], 17, DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER

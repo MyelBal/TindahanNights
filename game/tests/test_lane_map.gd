@@ -1,38 +1,61 @@
 extends TestCase
 
 
-func test_south_lane_opens_on_night_three() -> void:
-	assert_true(not LaneMap.lanes_for_night(1).has("south"))
-	assert_true(not LaneMap.lanes_for_night(2).has("south"))
-	assert_true(LaneMap.lanes_for_night(3).has("south"))
+func test_more_entry_points_open_night_by_night() -> void:
+	assert_eq(LaneMap.lanes_for_night(1).size(), 2)
+	assert_eq(LaneMap.lanes_for_night(2).size(), 4)
+	assert_eq(LaneMap.lanes_for_night(4).size(), 6)
+	assert_eq(LaneMap.lanes_for_night(6).size(), 10)
+	assert_eq(LaneMap.lanes_for_night(30).size(), 10)
 	var wd: Node = load("res://scripts/wave_director.gd").new()
-	var used := {}
-	for w in wd.waves_for_night(3):
-		for l in w.spawn_points:
-			used[l] = true
-	assert_true(used.has("south"), "night 3 waves use the south lane")
-	for n in [1, 2]:
+	for n in [1, 3, 5, wd.night_count() + 2]:
 		for w in wd.waves_for_night(n):
-			assert_true(not w.spawn_points.has("south"), "night %d stays on three lanes" % n)
-	for w in wd.waves_for_night(wd.night_count() + 2):
-		assert_true(w.spawn_points.has("south"), "endless nights use all four lanes")
+			assert_eq(w.spawn_points, LaneMap.lanes_for_night(n), "night %d waves use its open entry points" % n)
 	wd.free()
 
 
-func test_south_lane_reaches_the_store_front_over_level_ground() -> void:
-	var p := LaneMap.path("south")
-	assert_true(p[p.size() - 1].z > -4.5 and p[p.size() - 1].z < -3.0, "ends at the store's front wall")
-	var a := LaneMap.approach_point("south")
-	for i in 11:
-		var q := a.lerp(p[0], i / 10.0)
-		assert_eq(TerrainRules.height(q.x, q.z), 0.0, "trail level at %s" % q)
-	assert_true(LaneMap.length("south") > 20.0)
+func test_every_lane_ends_on_the_one_trunk_to_the_store_front() -> void:
+	for lane in LaneMap.LANES:
+		var p := LaneMap.path(lane)
+		var tail := p.slice(p.size() - 3)
+		for i in 3:
+			assert_vec_almost(tail[i], LaneMap.TRUNK[i], 0.001, lane + " joins the trunk")
+		assert_true(p[p.size() - 1].z > -4.5 and p[p.size() - 1].z < -3.0, "ends at the store's front wall")
+		var e: Vector3 = p[0]
+		assert_true(absf(e.x) >= 21.5 or absf(e.z) >= 21.5, lane + " starts at the town edge")
+		assert_true(LaneMap.length(lane) > 20.0)
+	assert_eq(LaneMap.ORDER.size(), LaneMap.LANES.size())
 
 
-func test_every_lane_has_build_pads() -> void:
+func test_lanes_keep_clear_of_houses_and_the_store() -> void:
+	var blocks: Array = [Rect2(-5.0, -12.0, 10.0, 8.6)]   # the store, up to its front wall
+	for h in HouseRules.HOUSES:
+		blocks.append(h.rect)
+	for lane in LaneMap.LANES:
+		var p := LaneMap.path(lane)
+		for i in range(1, p.size()):
+			for k in 21:
+				var q: Vector3 = p[i - 1].lerp(p[i], k / 20.0)
+				for b in blocks:
+					var r: Rect2 = b.grow(LaneMap.WIDTH * 0.5)
+					if r == blocks[0].grow(LaneMap.WIDTH * 0.5) and i == p.size() - 1:
+						continue   # the last leg walks up to the store's front
+					assert_true(not r.has_point(Vector2(q.x, q.z)), "%s leg %d crosses %s at %s" % [lane, i, b, q])
+
+
+func test_entry_trails_are_level_ground() -> void:
+	for lane in LaneMap.ORDER:
+		var p := LaneMap.path(lane)
+		var a := LaneMap.approach_point(lane)
+		for i in 11:
+			var q := a.lerp(p[0], i / 10.0)
+			assert_eq(TerrainRules.height(q.x, q.z), 0.0, "%s trail level at %s" % [lane, q])
+
+
+func test_build_pads_line_the_trunk() -> void:
 	var c := LaneMap.pad_candidates()
-	var south := 0
+	var trunk := 0
 	for q in c:
-		if q.z > 4.0 and absf(q.x) < 6.0:
-			south += 1
-	assert_true(south >= 3, "pads along the south lane")
+		if q.z > -2.0 and q.z < 8.0 and absf(q.x) < 4.0:
+			trunk += 1
+	assert_true(trunk >= 3, "pads along the trunk")
