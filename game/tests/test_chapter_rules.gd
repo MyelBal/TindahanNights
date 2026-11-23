@@ -1,0 +1,78 @@
+extends TestCase
+
+
+func _data() -> Dictionary:
+	return JSON.parse_string(FileAccess.get_file_as_string("res://data/memory_chapter2.json"))
+
+
+## Plays a chapter with a helpful "player": holds W and F, taps F on timed beats, picks the first option.
+func _play(s: Dictionary, data: Dictionary, max_steps := 4000) -> int:
+	var steps := 0
+	while not s.memory.get("done", false) and steps < max_steps:
+		var b := ChapterRules.beat(data, s.memory)
+		var press := true
+		if str(b.get("kind", "")) == "timed_press":
+			press = float(s.memory.t) > float(b.get("at", 2.5)) + 0.2
+		var inp := {"w": true, "f": press, "a": false, "d": false, "q": true, "e": false}
+		ChapterRules.tick(s, 0.1, {"her": inp, "him": inp}, data)
+		steps += 1
+	return steps
+
+
+func test_chapter_two_data_is_complete() -> void:
+	var d := _data()
+	assert_eq(d.subtitle, "The Spark")
+	var sets := {}
+	for b in d.beats:
+		assert_true(b.has("set") and b.has("kind"), "every beat names its set and kind")
+		sets[b.set] = true
+	for need in ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate"]:
+		assert_true(sets.has(need), "chapter 2 visits " + need)
+
+
+func test_chapter_two_plays_to_the_end() -> void:
+	var s := {"day": 3, "memories": [1]}
+	ChapterRules.start(s, 2)
+	var steps := _play(s, _data())
+	assert_true(s.memory.done, "finished (%d steps)" % steps)
+	assert_true(steps < 3000, "in reasonable time")
+
+
+func test_walk_together_needs_both() -> void:
+	var data := {"beats": [{"set": "x", "kind": "walk_together", "sec": 1.0, "lines": []}]}
+	var s := {}
+	ChapterRules.start(s, 2)
+	for i in 30:
+		ChapterRules.tick(s, 0.1, {"her": {"w": true}, "him": {"w": false}}, data)
+	assert_eq(float(s.memory.meter), 0.0, "one walking alone does not move the scene")
+	for i in 12:
+		ChapterRules.tick(s, 0.1, {"her": {"w": true}, "him": {"w": true}}, data)
+	assert_true(s.memory.done)
+
+
+func test_timed_press_misses_then_hits() -> void:
+	var data := {"beats": [{"set": "x", "kind": "timed_press", "at": 1.0, "width": 0.5}]}
+	var s := {}
+	ChapterRules.start(s, 2)
+	assert_eq(ChapterRules.tick(s, 0.5, {"him": {"f": true}}, data), "", "too early")
+	ChapterRules.tick(s, 1.1, {"him": {}}, data)
+	assert_eq(float(s.memory.t), 0.0, "missed the window: it comes again")
+	ChapterRules.tick(s, 1.2, {"him": {}}, data)
+	assert_eq(ChapterRules.tick(s, 0.05, {"him": {"f": true}}, data), "done")
+
+
+func test_choice_plays_the_picked_lines() -> void:
+	var s := {}
+	ChapterRules.start(s, 2)
+	var data := {"beats": [{"set": "x", "kind": "choice", "role": "him", "options": [
+		{"label": "A", "lines": ["a1"]}, {"label": "B", "lines": ["b1", "b2"]}]}]}
+	ChapterRules.tick(s, 0.7, {"him": {"d": true}}, data)
+	assert_eq(int(s.memory.choice), 1)
+	ChapterRules.tick(s, 0.7, {"him": {"f": true}}, data)
+	assert_eq(ChapterRules.current_line(data, s.memory).text, "b1")
+
+
+func test_chapter_due_after_its_night() -> void:
+	assert_eq(ChapterRules.chapter_due({"day": 2, "memories": [1]}, [2, 3]), 2)
+	assert_eq(ChapterRules.chapter_due({"day": 2, "memories": [1, 2]}, [2, 3]), 0, "3 waits for day 3")
+	assert_eq(ChapterRules.chapter_due({"day": 3, "memories": []}, [2]), 0, "chapter 1 first")

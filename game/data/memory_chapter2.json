@@ -1,0 +1,83 @@
+{
+  "_note": "Memory chapter 2: The Spark. A draft from his story; rewrite any text in your own words, no code changes needed. speaker is him or her; narration has no speaker. Sets: online_class, classroom, school_gate, sidewalk_sunset, alley_gate.",
+  "title": "Memory 2",
+  "subtitle": "The Spark",
+  "unlock_after_night": 2,
+  "reward_money": 400,
+  "beats": [
+    {"set": "online_class", "kind": "narrate", "lines": [
+      "Senior high. Two years after we were last classmates, we were in the same class again.",
+      "Online classes. Cameras off, microphones muted.",
+      "And somehow, we talked the whole day."
+    ]},
+    {"set": "online_class", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "Did you understand anything the teacher just said?"},
+      {"speaker": "him", "text": "Not a single word. You?"},
+      {"speaker": "her", "text": "Same. Haha. Let's just talk instead."},
+      {"speaker": "him", "text": "Deal. Tell me about your day."}
+    ]},
+    {"set": "online_class", "kind": "hold", "role": "him", "sec": 3.0,
+      "prompt": "Keep the chat going. Hold F.",
+      "lines": ["Morning turned into afternoon. Afternoon turned into night."]},
+    {"set": "classroom", "kind": "narrate", "lines": [
+      "Then came our first face-to-face class.",
+      "I saw her across the room, and my heart would not calm down."
+    ]},
+    {"set": "classroom", "kind": "hold", "role": "him", "sec": 2.5,
+      "prompt": "She's laughing with her friends. Hold F to keep watching.",
+      "lines": ["Oh no. I think I like her."]},
+    {"set": "school_gate", "kind": "narrate", "lines": [
+      "After class, her Ate came to pick her up on her blue scooter.",
+      "I always stood there by the gate, under the footbridge, until they left."
+    ]},
+    {"set": "school_gate", "kind": "timed_press", "role": "him", "at": 2.2, "width": 1.4,
+      "prompt": "Wave goodbye as they ride off! Press F.",
+      "lines": ["Bye! Ingat kayo, Ate!"]},
+    {"set": "sidewalk_sunset", "kind": "narrate", "lines": [
+      "But some days, she didn't ask to be picked up.",
+      "Some days, we walked home together. Same road, same sidewalk, every day, while the sun went down."
+    ]},
+    {"set": "sidewalk_sunset", "kind": "walk_together", "sec": 10.0,
+      "prompt": "Walk home together. Both hold W and stay close.",
+      "lines": [
+        {"speaker": "her", "text": "I told them not to pick me up today."},
+        {"speaker": "him", "text": "Why? It's a long walk."},
+        {"speaker": "her", "text": "...I just wanted to walk with you."}
+      ]},
+    {"set": "sidewalk_sunset", "kind": "choice", "role": "him",
+      "prompt": "What do you talk about? A and D to choose, F to ask.",
+      "options": [
+        {"label": "Family", "lines": [
+          {"speaker": "her", "text": "My family is loud. Always. But I love them."},
+          {"speaker": "him", "text": "Mine too. I think that's why I like talking to you, it feels like home."}
+        ]},
+        {"label": "Friends", "lines": [
+          {"speaker": "her", "text": "My friends keep asking why I walk home with you."},
+          {"speaker": "him", "text": "And what do you tell them?"},
+          {"speaker": "her", "text": "...That you're my closest friend. Hmph."}
+        ]},
+        {"label": "Her life", "lines": [
+          {"speaker": "her", "text": "Can I tell you something I don't tell anyone?"},
+          {"speaker": "him", "text": "Always. I'm listening."},
+          {"speaker": "her", "text": "Sometimes I feel like I'm not enough."},
+          {"speaker": "him", "text": "You are more than enough. You really are."}
+        ]}
+      ]},
+    {"set": "alley_gate", "kind": "narrate", "lines": [
+      "We always took the shortcut through the little alley, into the village.",
+      "Night was falling. And I made my move... as a joke."
+    ]},
+    {"set": "alley_gate", "kind": "hold", "role": "him", "sec": 1.5,
+      "prompt": "Put your arm around her shoulders (akbay). Hold F.",
+      "lines": [
+        {"speaker": "her", "text": "Hoy! What are you doing? Hahaha."},
+        {"speaker": "him", "text": "Nothing. Just... walking."}
+      ]},
+    {"set": "alley_gate", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "...You're weird."},
+      {"speaker": "him", "text": "You didn't push me away though."},
+      {"speaker": "her", "text": "Shut up. Haha."}
+    ]},
+    {"set": "alley_gate", "kind": "narrate", "sec": 5.0, "lines": ["That was the spark."]}
+  ]
+}
