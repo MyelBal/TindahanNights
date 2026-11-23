@@ -227,6 +227,8 @@ func _build_slot(pid: String) -> void:
 	tag.font_size = 22
 	tag.outline_size = 6
 	tag.pixel_size = 0.004
+	tag.no_depth_test = true  # item names always readable, never hidden behind a shelf board
+	tag.render_priority = 10
 	tag.position = slot.pos + slot.dir * 0.65 + Vector3(0, -0.06, 0.15 if slot.dir.x != 0.0 else 0.0) + (Vector3(0.15, 0, 0) if slot.dir.x == 0.0 else Vector3.ZERO)
 	tag.rotation.y = slot.face
 	tag.modulate = Color("fff4d6")
@@ -278,6 +280,8 @@ func _build_crates() -> void:
 		l.font_size = 18
 		l.outline_size = 6
 		l.pixel_size = 0.0035
+		l.no_depth_test = true  # bodega box names draw on top of the rack in front of them
+		l.render_priority = 10
 		l.position = pos + Vector3(0, 0.5, 0.18)
 		add_child(l)
 		_crate_labels[pid] = l
@@ -742,7 +746,9 @@ func _sync_customers(s: Dictionary) -> void:
 			var line := CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
 			if aswang:
 				line = CustomerTalk.line("aswang", int(c.seed) + int(_t / 6.0))
-			_speak(node, str(c.name), line, int(c.seed), aswang, "")
+			# Only once they stand at the window (not while walking up).
+			if front_ready(int(c.id)):
+				_speak(node, str(c.name), line, int(c.seed), aswang, "")
 		var bar := node.get_node("Patience") as Label3D
 		var filled := int(round(mood * 6.0))
 		bar.text = "■".repeat(filled) + "□".repeat(6 - filled)
@@ -769,15 +775,46 @@ func _speak(node: Node3D, who: String, line: String, seed_value: int, aswang: bo
 		return
 	node.set_meta("said", line)
 	get_tree().call_group("subtitles", "say", who, line, aswang, mood)
+	var voice: String = node.get_meta("voice", "")
 	var sfx := get_tree().root.get_node_or_null("Sfx")
 	if sfx and node.is_inside_tree():
-		sfx.babble(line, seed_value, aswang, node.global_position + Vector3(0, 1.6, 0))
+		sfx.babble(line, seed_value, aswang, node.global_position + Vector3(0, 1.6, 0), voice)
+	node.set_meta("talk_start", _t)
+	node.set_meta("talk_plan", Babble.plan(line, seed_value, aswang))
+
+
+## The mouth opens on each babble syllable while a customer talks.
+func _animate_mouth(n: Node3D) -> void:
+	var mouth := n.get_node_or_null("Model/Torso/Head/Mouth") as Node3D
+	if mouth == null or not n.has_meta("talk_plan"):
+		return
+	var tt := _t - float(n.get_meta("talk_start", -99.0))
+	var open := 0.0
+	for syl in n.get_meta("talk_plan"):
+		var a := tt - float(syl.t)
+		if a >= 0.0 and a <= float(syl.len):
+			open = sin(a / float(syl.len) * PI)
+			break
+	mouth.visible = open > 0.05
+	mouth.scale.y = 0.3 + open * 1.2
 
 
 func _make_customer(c: Dictionary) -> Node3D:
 	var root := Node3D.new()
 	root.position = ROAD_IN if int(c.seed) % 2 == 0 else ROAD_OUT
 	var look := CharacterBuilder.random_look(int(c.seed))
+	# The person behind the name: sex and age decide hair, clothes, size and gait.
+	var who := CustomerTalk.person(str(c.name), int(c.seed))
+	var r := RandomNumberGenerator.new()
+	r.seed = int(c.seed) + 7
+	if who[0] == "m":
+		look.long_hair = false
+		look.skirt = false
+	else:
+		look.long_hair = r.randf() < 0.8
+		look.skirt = r.randf() < 0.5
+	if who[1] == "elder":
+		look.hair = [Color("c9c6c0"), Color("e4e1dc"), Color("9a9893")][r.randi() % 3]
 	var disguised: bool = c.get("disguised", false)
 	if disguised:
 		# Looks like a normal neighbor at first glance, but something is off: a little too pale (still a human
@@ -790,8 +827,24 @@ func _make_customer(c: Dictionary) -> Node3D:
 	look.no_gun = true
 	var model := CharacterBuilder.build_look(look)
 	model.name = "Model"
-	model.scale = Vector3.ONE * 1.15
+	model.scale = Vector3.ONE * {"kid": 0.78, "young": 1.1, "adult": 1.15, "elder": 1.07}.get(who[1], 1.15)
 	root.add_child(model)
+	if who[1] == "elder":
+		(model.get_node("Torso") as Node3D).rotation.x = 0.16  # a gentle stoop
+	root.set_meta("speed", {"kid": 2.6, "elder": 1.5}.get(who[1], 2.2))
+	root.set_meta("voice", CustomerTalk.voice_of(str(c.name), int(c.seed)))
+	# A mouth that opens while they talk (hidden when closed: the drawn smile shows).
+	var mouth := MeshInstance3D.new()
+	mouth.name = "Mouth"
+	var mb := BoxMesh.new()
+	mb.size = Vector3(0.16, 0.07, 0.02)
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = Color("4a1f22")
+	mb.material = mm
+	mouth.mesh = mb
+	mouth.position = Vector3(-0.03, 0.1, 0.38)
+	mouth.visible = false
+	(model.get_node("Torso/Head") as Node3D).add_child(mouth)
 	root.set_meta("disguised", disguised)
 	if disguised:
 		var glow := OmniLight3D.new()
@@ -842,8 +895,10 @@ func _update_customers(delta: float) -> void:
 		var there := _walk(node, delta)
 		if there and node.get_meta("front", false) and not node.has_meta("arrived"):
 			node.set_meta("arrived", _t)
+		_animate_mouth(node)
 	for i in range(_leaving.size() - 1, -1, -1):
 		var n := _leaving[i]
+		_animate_mouth(n)
 		if _walk(n, delta):
 			_leaving.remove_at(i)
 			n.queue_free()
@@ -876,7 +931,7 @@ func _walk(n: Node3D, delta: float) -> bool:
 	var dist := to.length()
 	var moving := dist > 0.05
 	if moving:
-		n.position += to.normalized() * minf(dist, 2.2 * delta)
+		n.position += to.normalized() * minf(dist, float(n.get_meta("speed", 2.2)) * delta)
 		model.rotation.y = lerp_angle(model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
 	else:
 		model.rotation.y = lerp_angle(model.rotation.y, PI, 1.0 - exp(-6.0 * delta))

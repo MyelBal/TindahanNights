@@ -178,11 +178,11 @@ var _babble_cache := {}
 
 ## A customer's babble voice for `text` (Babble.plan), played at `at` (world position) or in 2D.
 ## Cached per line and voice, so repeated lines cost nothing.
-func babble(text: String, seed_value: int, aswang := false, at: Variant = null) -> void:
-	var key := "%s|%d|%s" % [text, seed_value, aswang]
+func babble(text: String, seed_value: int, aswang := false, at: Variant = null, voice := "") -> void:
+	var key := "%s|%d|%s|%s" % [text, seed_value, aswang, voice]
 	var st: AudioStreamWAV = _babble_cache.get(key)
 	if st == null:
-		st = _wav(_babble_samples(text, seed_value, aswang))
+		st = _wav(_babble_samples(text, seed_value, aswang, voice))
 		if _babble_cache.size() > 64:
 			_babble_cache.clear()
 		_babble_cache[key] = st
@@ -190,10 +190,11 @@ func babble(text: String, seed_value: int, aswang := false, at: Variant = null) 
 	play("_babble", at, 2.0 if aswang else -1.0, 0.0)
 
 
-func _babble_samples(text: String, seed_value: int, aswang: bool) -> PackedFloat32Array:
+func _babble_samples(text: String, seed_value: int, aswang: bool, voice := "") -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(int((Babble.duration(text, aswang) + 0.15) * RATE))
-	var f0 := Babble.base_hz(seed_value, aswang)
+	var f0 := Babble.base_hz(seed_value, aswang, voice)
+	var shaky := voice.ends_with("elder")  # elders' voices tremble a little
 	for syl in Babble.plan(text, seed_value, aswang):
 		var start := int(float(syl.t) * RATE)
 		var n := int(float(syl.len) * RATE)
@@ -205,7 +206,7 @@ func _babble_samples(text: String, seed_value: int, aswang: bool) -> PackedFloat
 			var t := float(i) / RATE
 			var k := float(i) / n
 			# A little pitch bend per syllable ("mwa", "blub") and a vowel-ish second harmonic.
-			var fi := f * (1.0 + 0.18 * sin(k * PI)) * (1.0 + (0.04 * sin(t * 38.0) if aswang else 0.0))
+			var fi := f * (1.0 + 0.18 * sin(k * PI)) * (1.0 + (0.04 * sin(t * 38.0) if aswang else 0.0)) * (1.0 + (0.035 * sin(t * 31.0) if shaky else 0.0))
 			phase += fi / RATE
 			var tri := absf(fmod(phase, 1.0) * 4.0 - 2.0) - 1.0
 			var v := tri * 0.7 + sin(phase * TAU * 2.0) * 0.3

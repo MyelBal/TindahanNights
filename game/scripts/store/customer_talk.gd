@@ -4,6 +4,15 @@ extends RefCounted
 ## customer (one visit per day) becomes your suki: they wait longer, tip more, and greet you like family.
 ## s.suki = {name: happy visits}. Lines are picked by the customer's seed, so every peer shows the same text.
 
+## Who each regular is: [sex, age]. Looks and voices follow it (a lola looks and sounds like a lola).
+## sex: "f" or "m"; age: "kid", "young", "adult" or "elder".
+const PEOPLE := {
+	"Aling Nena": ["f", "adult"], "Mang Kanor": ["m", "adult"], "Ate Joy": ["f", "young"], "Kuya Ben": ["m", "young"],
+	"Lola Pilar": ["f", "elder"], "Tita Baby": ["f", "adult"], "Totoy": ["m", "kid"], "Inday": ["f", "young"],
+	"Mang Isko": ["m", "adult"], "Aling Rosa": ["f", "adult"], "Bunso": ["m", "kid"], "Kuya Jun": ["m", "young"],
+	"Lolo Ambo": ["m", "elder"], "Neneng": ["f", "kid"],
+}
+
 const SUKI_VISITS := 3
 const SUKI_PATIENCE := 1.3
 const SUKI_TIP := 3
@@ -27,6 +36,17 @@ const LINES := {
 	"aswang": ["I'm sooo hungry...", "Do you sell... raw meat?", "Is anyone else home tonight?",
 		"Such warm hands you have...", "Hehe. Hehehe.", "Let me in... just for a moment..."],
 }
+
+
+## [sex, age] for a name (unknown names: an adult, sex from the seed).
+static func person(name: String, seed_value := 0) -> Array:
+	return PEOPLE.get(name, ["f" if seed_value % 2 == 0 else "m", "adult"])
+
+
+## Voice profile for Babble: "kid", "f_young", "m_elder", ...
+static func voice_of(name: String, seed_value := 0) -> String:
+	var p := person(name, seed_value)
+	return "kid" if p[1] == "kid" else "%s_%s" % [p[0], p[1]]
 
 
 static func line(kind: String, seed_value: int, suki := false) -> String:

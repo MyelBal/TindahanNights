@@ -49,8 +49,15 @@ static func plan(text: String, seed_value: int, aswang := false) -> Array:
 	return out
 
 
-## Base pitch (Hz) of a customer's voice.
-static func base_hz(seed_value: int, aswang := false) -> float:
+## Base pitch (Hz) of a customer's voice; `voice` (CustomerTalk.voice_of) keeps girls girls, boys boys,
+## elders elders and kids kids, with a per-person variation from the seed.
+const VOICES := {"kid": [300.0, 70], "f_young": [230.0, 50], "f_adult": [205.0, 45], "f_elder": [185.0, 30],
+	"m_young": [145.0, 35], "m_adult": [120.0, 30], "m_elder": [100.0, 20]}
+
+
+static func base_hz(seed_value: int, aswang := false, voice := "") -> float:
 	if aswang:
 		return 78.0 + float(absi(seed_value) % 14)
+	if VOICES.has(voice):
+		return float(VOICES[voice][0]) + float(absi(seed_value) % int(VOICES[voice][1]))
 	return 170.0 + float(absi(seed_value) % 130)

@@ -8,7 +8,9 @@ const LAST_CALL := 0.92          # no new customers after ~5:00 PM
 const QUEUE_MAX := 3
 const START_MONEY := 500
 const CUSTOMER_NAMES := ["Aling Nena", "Mang Kanor", "Ate Joy", "Kuya Ben", "Lola Pilar", "Tita Baby",
-	"Totoy", "Inday", "Mang Isko", "Aling Rosa", "Bunso", "Kuya Jun"]
+	"Totoy", "Inday", "Mang Isko", "Aling Rosa", "Bunso", "Kuya Jun", "Lolo Ambo", "Neneng"]
+## Seconds a new customer spends walking up to the window: no patience is lost on the way.
+const WALK_IN_SEC := 6.5
 const BILLS := [20, 50, 100, 200, 500, 1000]
 const CHANGE_UNITS := [1, 5, 10, 20, 50, 100, 200, 500]
 
@@ -116,6 +118,11 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 		var c: Dictionary = s.queue[i]
 		if c.state == "paying":
 			continue
+		if float(c.get("walk", 0.0)) > 0.0:  # still walking up: they have not started waiting yet
+			c.walk = float(c.walk) - dt
+			continue
+		if c.get("claimed", false):  # the tindera is fetching their order: they wait happily
+			continue
 		c.patience -= dt * (1.0 if i == 0 else 0.5) * (1.5 if shut else 1.0)
 		if c.patience <= 0.0 and c.get("disguised", false) and i == 0:
 			reveal(s)
@@ -170,6 +177,7 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		"id": s.next_id, "seed": rng.randi(), "name": CUSTOMER_NAMES[rng.randi() % CUSTOMER_NAMES.size()],
 		"order": order, "total": total, "pay": pay, "state": "waiting",
 		"patience": 40.0 + 10.0 * lines, "max_patience": 40.0 + 10.0 * lines, "served_at": 0.0,
+		"walk": WALK_IN_SEC,
 	}
 	s.next_id += 1
 	if rng.randf() < disguise_chance(int(s.day)) or bool(s.get("force_aswang", false)):

@@ -89,3 +89,30 @@ func test_tindera_never_serves_an_aswang() -> void:
 	for i in 100:
 		StaffRules.tick(s, 0.1, r)
 	assert_true(s.get("tindera_job", {}).is_empty())
+
+
+func test_names_have_fitting_sex_and_age() -> void:
+	assert_eq(CustomerTalk.person("Mang Kanor"), ["m", "adult"])
+	assert_eq(CustomerTalk.person("Lola Pilar"), ["f", "elder"])
+	assert_eq(CustomerTalk.voice_of("Bunso"), "kid")
+	for n in StoreRules.CUSTOMER_NAMES:
+		assert_true(CustomerTalk.PEOPLE.has(n), n + " has a profile")
+	assert_true(Babble.base_hz(3, false, "m_adult") < Babble.base_hz(3, false, "f_adult"), "men lower than women")
+	assert_true(Babble.base_hz(3, false, "kid") > Babble.base_hz(3, false, "f_young"), "kids highest")
+
+
+func test_no_patience_lost_while_walking_in_or_while_the_tindera_serves() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	var rng := RandomNumberGenerator.new()
+	var c := StoreRules.make_customer(s, rng)
+	s.queue.append(c)
+	var p0 := float(c.patience)
+	StoreRules.tick(s, StoreRules.WALK_IN_SEC - 0.5, rng)
+	assert_eq(float(c.patience), p0, "walking up costs no patience")
+	StoreRules.tick(s, 1.0, rng)
+	c.claimed = true
+	var p1 := float(c.patience)
+	for i in 30:
+		StoreRules.tick(s, 1.0, rng)
+	assert_eq(float(c.patience), p1, "being served by the tindera costs no patience")
