@@ -71,7 +71,7 @@ func setup(kind: String) -> void:
 	_heart.no_depth_test = true
 	_heart.visible = false
 	add_child(_heart)
-	position = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
+	position = StoreNav.NODES[StoreNav.PET_SPOTS[randi() % StoreNav.PET_SPOTS.size()]]
 	_goal = position
 
 
@@ -135,6 +135,8 @@ func _process(delta: float) -> void:
 		_heart.visible = false
 		_heart.text = "♥"
 		_heart.modulate = Color("ff7aa8")
+	if mode == "store" and OS.get_cmdline_user_args().has("--log") and fmod(_t, 1.0) < delta and StoreNav.inside_solid(position):
+		print("PETCLIP %s at %s doing %s" % [pid, position, _store_act])
 	if mode == "follow" and is_instance_valid(follow_target):
 		_follow_life(delta)
 		_night_ability(delta)
@@ -159,16 +161,15 @@ func _process(delta: float) -> void:
 				_wait = 0.0   # walk there first; the pose time starts on arrival
 				set_meta("pose_t", float(act.sec))
 			"scratch":
-				_goal = Vector3(AREA.position.x + 0.15, 0, randf_range(AREA.position.y + 0.5, AREA.end.y - 0.5))
+				_goal = StoreNav.NODES.left_mid + Vector3(-0.35, 0, randf_range(-0.6, 0.6))   # at the left wall's shelf
 				_wait = 0.0
 				set_meta("pose_t", float(act.sec))
 			"nap":
 				_goal = position
 			_:
-				if StoreTiers.has_wing(GameState.s) and _rng.randf() < 0.3:
-					_goal = WING_SPOTS[_rng.randi() % WING_SPOTS.size()] + Vector3(_rng.randf_range(-0.2, 0.2), 0, _rng.randf_range(-0.2, 0.2))
-				else:
-					_goal = Vector3(randf_range(AREA.position.x, AREA.end.x), 0, randf_range(AREA.position.y, AREA.end.y))
+				# Only walkway spots: never inside a shelf.
+				var spots: Array = StoreNav.WING_PET_SPOTS if StoreTiers.has_wing(GameState.s) and _rng.randf() < 0.3 else StoreNav.PET_SPOTS
+				_goal = StoreNav.NODES[spots[_rng.randi() % spots.size()]] + Vector3(_rng.randf_range(-0.15, 0.15), 0, _rng.randf_range(-0.15, 0.15))
 		_plan_route()
 		return
 	var speed := 0.9 if pid in ["dog", "queenchie"] else (0.6 if pid == "cat" else 0.45)
@@ -231,16 +232,15 @@ func _carried_frame(delta: float) -> bool:
 
 
 ## Waypoints between the shop floor and the west wing (its doorway, then the front of its aisle).
+## Along the store's walkways (StoreNav, the same graph the staff use): onto the nearest walkway, along it,
+## then to the spot. Never through a shelf or a wall.
 func _plan_route() -> void:
 	_route.clear()
-	var from_wing := position.x < -5.0
-	var to_wing := _goal.x < -5.0
-	if from_wing and position.z < -6.3:
-		_route.append(WING_HUB)
-	if from_wing != to_wing:
-		_route.append_array([DOOR_OUT, DOOR_IN] if from_wing else [DOOR_IN, DOOR_OUT])
-	if to_wing and _goal.z < -6.3:
-		_route.append(WING_HUB)
+	if position.distance_to(_goal) < 0.05:
+		return
+	var p := StoreNav.path(position, _goal)
+	for i in p.size() - 1:   # the last point is the goal itself
+		_route.append(p[i])
 
 
 ## Posing at an activity spot: curled up asleep with Zz's, paws up begging (hearts), or scratching the wall.

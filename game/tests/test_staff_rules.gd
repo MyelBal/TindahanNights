@@ -201,3 +201,34 @@ func test_manager_speeds_up_staff_and_orders_stock() -> void:
 	for pid in s.bodega:
 		s.bodega[pid] = 0
 	assert_eq(StaffRules.manager_order(s), 0, "never spends the reserve")
+
+
+
+func test_pet_spots_are_on_walkways_clear_of_shelves() -> void:
+	# The real solid footprints (town_builder._store): left wall shelf, back wall shelf, centre gondola, fridge,
+	# glass cabinet, counter.
+	var shelves := [Rect2(-4.75, -11.0, 0.5, 5.0), Rect2(-4.25, -11.75, 3.75, 0.5), Rect2(-1.25, -10.0, 1.25, 3.5),
+		Rect2(0.0, -11.75, 1.75, 1.0), Rect2(4.0, -9.0, 0.75, 2.5), Rect2(-2.0, -4.75, 4.0, 0.5)]
+	for k in StoreNav.NODES:
+		var p: Vector3 = StoreNav.NODES[k]
+		for r in shelves:
+			assert_true(not r.has_point(Vector2(p.x, p.z)), "%s is clear of %s" % [k, r])
+	for k in StoreNav.WING_PET_SPOTS:
+		assert_true(StoreNav.NODES[k].x < -5.0, k + " is in the wing")
+	var to_wing := StoreNav.path(StoreNav.NODES.counter, StoreNav.NODES.wing_aisle_back)
+	assert_true(to_wing.has(StoreNav.NODES.wing_door_in) and to_wing.has(StoreNav.NODES.wing_door_out), "through the doorway")
+	assert_eq(StoreNav.nearest(Vector3(-7.7, 0, -9.0)), "wing_aisle_mid", "inside the wing, a wing walkway")
+	assert_true(not StoreNav.nearest(Vector3(-3.0, 0, -8.0)).begins_with("wing_"), "on the shop floor, a shop walkway")
+
+
+func test_walkway_segments_never_cut_through_a_shelf() -> void:
+	var shelves := [Rect2(-4.75, -11.0, 0.5, 5.0), Rect2(-4.25, -11.75, 3.75, 0.5), Rect2(-1.25, -10.0, 1.25, 3.5),
+		Rect2(0.0, -11.75, 1.75, 1.0), Rect2(4.0, -9.0, 0.75, 2.5), Rect2(-2.0, -4.75, 4.0, 0.5),
+		Rect2(2.25, -9.6, 0.75, 0.2), Rect2(3.75, -9.6, 1.0, 0.2)]   # and the bodega partition beside its door
+	for e in StoreNav.EDGES:
+		var a: Vector3 = StoreNav.NODES[e[0]]
+		var b: Vector3 = StoreNav.NODES[e[1]]
+		for k in 41:
+			var q := a.lerp(b, k / 40.0)
+			for r in shelves:
+				assert_true(not r.grow(0.2).has_point(Vector2(q.x, q.z)), "%s-%s clips %s at %s" % [e[0], e[1], r, q])

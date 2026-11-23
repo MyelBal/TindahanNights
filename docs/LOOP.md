@@ -258,6 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: USER FIX: pets no longer walk through shelves like ghosts. They wander only to walkway spots (StoreNav.PET_SPOTS, wing spots) and follow StoreNav routes (the staff's graph, now with the wing's doorway). Also found and fixed: the staff walkway point gondola_front sat INSIDE the centre gondola and two edges clipped its corners; moved/rerouted (gondola_back node). Tests: every walkway node and segment clear of StoreNav.SOLIDS (+0.2 m); headless 90 s run with --log: no PETCLIP. 240 tests.
 - 2026-11-24: Manager (Ma'am Cora): faster staff, morning stock orders. 238 tests.
 - 2026-11-24: Economy balance: a 24-day simulation; PureG 5500 and SN Save No 7000 so every tier is reachable in about three weeks. 237 tests.
 - 2026-11-24: Carry pets in the store (P to pick up and put down on the floor, counter or a shelf). 236 tests.
@@ -391,6 +392,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- Walkway graphs need a test against the real solid footprints (nodes AND sampled segments with body margin): a hand-placed node sat inside the gondola unnoticed for a day. StoreNav.SOLIDS is the shared list; --log prints PETCLIP if a pet stands inside one.
 - A test that load()s a script depending on GameState fails to compile but the test can still PASS vacuously (the loop over its consts is empty). Keep data the tests need in pure RefCounted classes (PetLife), and assert counts.
 - An export fails with "PCK Embedding: Failed to rename temporary file" when TindahanNights.exe is running (the user playing). Never kill the user's game; commit and re-export later.
 - Before writing a test file, check it does not exist already (an existing test_store_tiers.gd was overwritten once; its tests were restored from git).

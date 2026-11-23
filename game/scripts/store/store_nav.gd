@@ -11,18 +11,45 @@ const NODES := {
 	"front_left": Vector3(-3.3, 0, -5.6),
 	"left_mid": Vector3(-3.3, 0, -7.6),
 	"left_back": Vector3(-3.3, 0, -10.3),
-	"back_mid": Vector3(-1.7, 0, -10.45),
-	"gondola_front": Vector3(-0.6, 0, -7.9),
+	"back_mid": Vector3(-1.7, 0, -10.62),       # between the gondola's back end and the back wall shelf
+	"gondola_back": Vector3(0.45, 0, -10.35),
+	"gondola_front": Vector3(-0.6, 0, -6.1),   # just in front of the centre gondola (x -1.25..0, z -10..-6.5)
 	"right_mid": Vector3(1.6, 0, -7.6),
 	"fridge_front": Vector3(0.9, 0, -9.9),
 	"restocker": Vector3(1.6, 0, -8.8),      # the restocker's spot
 	"bodega_door": Vector3(3.25, 0, -9.0),
 	"bodega": Vector3(3.4, 0, -10.6),
+	# The west wing (open from Dale): through its doorway at the front-left of the west wall.
+	"wing_door_in": Vector3(-4.3, 0, -5.4),
+	"wing_door_out": Vector3(-5.8, 0, -5.4),
+	"wing_hub": Vector3(-7.75, 0, -5.8),
+	"wing_front_w": Vector3(-8.3, 0, -5.3),
+	"wing_aisle_mid": Vector3(-7.75, 0, -8.6),
+	"wing_aisle_back": Vector3(-7.75, 0, -10.6),
 }
+## The store's solid shelf footprints on the floor (town_builder._store): left wall shelf, back wall shelf,
+## centre gondola, fridge, glass cabinet, counter, and the bodega partition beside its door.
+const SOLIDS := [Rect2(-4.75, -11.0, 0.5, 5.0), Rect2(-4.25, -11.75, 3.75, 0.5), Rect2(-1.25, -10.0, 1.25, 3.5),
+	Rect2(0.0, -11.75, 1.75, 1.0), Rect2(4.0, -9.0, 0.75, 2.5), Rect2(-2.0, -4.75, 4.0, 0.5),
+	Rect2(2.25, -9.6, 0.75, 0.2), Rect2(3.75, -9.6, 1.0, 0.2)]
+
+
+static func inside_solid(p: Vector3) -> bool:
+	for r in SOLIDS:
+		if (r as Rect2).has_point(Vector2(p.x, p.z)):
+			return true
+	return false
+
+
+## Walkway spots pets wander to (never inside a shelf): the shop floor, and the wing's once it is open.
+const PET_SPOTS := ["counter", "front_mid", "front_left", "left_mid", "left_back", "back_mid", "gondola_front",
+	"right_mid", "fridge_front", "restocker"]
+const WING_PET_SPOTS := ["wing_hub", "wing_front_w", "wing_aisle_mid", "wing_aisle_back", "wing_door_out"]
 const EDGES := [["counter", "window"], ["window", "front_mid"], ["front_mid", "front_left"], ["front_left", "left_mid"],
-	["left_mid", "left_back"], ["left_back", "back_mid"], ["back_mid", "fridge_front"], ["fridge_front", "restocker"],
-	["restocker", "right_mid"], ["right_mid", "counter"], ["front_mid", "gondola_front"], ["gondola_front", "left_mid"],
-	["gondola_front", "right_mid"], ["right_mid", "bodega_door"], ["restocker", "bodega_door"], ["bodega_door", "bodega"]]
+	["left_mid", "left_back"], ["left_back", "back_mid"], ["back_mid", "gondola_back"], ["gondola_back", "fridge_front"], ["fridge_front", "restocker"],
+	["restocker", "right_mid"], ["right_mid", "counter"], ["front_mid", "gondola_front"], ["right_mid", "bodega_door"], ["restocker", "bodega_door"], ["bodega_door", "bodega"],
+	["front_left", "wing_door_in"], ["wing_door_in", "wing_door_out"], ["wing_door_out", "wing_hub"], ["wing_hub", "wing_front_w"],
+	["wing_hub", "wing_aisle_mid"], ["wing_aisle_mid", "wing_aisle_back"]]
 
 static var _astar: AStar3D
 static var _ids := {}
@@ -41,11 +68,16 @@ static func _graph() -> AStar3D:
 	return _astar
 
 
-## The walkway node nearest to a point.
+## The walkway node nearest to a point (wing nodes only for points inside the wing, x < -5).
 static func nearest(p: Vector3) -> String:
 	var best := ""
 	var bd := INF
+	var in_wing := p.x < -5.0
 	for k in NODES:
+		if str(k).begins_with("wing_") and str(k) != "wing_door_in" and not in_wing:
+			continue
+		if in_wing and not str(k).begins_with("wing_"):
+			continue
 		var d := Vector2(p.x - NODES[k].x, p.z - NODES[k].z).length()
 		if d < bd:
 			bd = d
