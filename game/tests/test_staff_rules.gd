@@ -39,14 +39,15 @@ func test_restocker_refills_low_shelves() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.start_day(s)
 	s.staff = {"restocker": true}
-	s.shelf.kape = 1
-	for i in 85:
+	s.spawn_timer = 999.0
+	s.shelf.kape = 0   # empty: he restocks it
+	for i in 35:
 		StaffRules.tick(s, 0.1, _rng())
 	assert_eq(StaffRules.restocker_goal(s).goal, "bodega", "first he walks to the bodega")
 	for i in 30:
 		StaffRules.tick(s, 0.1, _rng())
 	assert_eq(StaffRules.restocker_goal(s), {"goal": "kape", "carry": true}, "then carries a box to the shelf")
-	assert_eq(s.shelf.kape, 1, "the shelf is not full before he arrives")
+	assert_eq(s.shelf.kape, 0, "the shelf is not full before he arrives")
 	for i in 30:
 		StaffRules.tick(s, 0.1, _rng())
 	assert_eq(s.shelf.kape, 8)
@@ -160,3 +161,23 @@ func test_tindera_looks_once_per_aswang() -> void:
 	for i in 100:
 		StaffRules.tick(s, 0.1, r)
 	assert_eq(int(s.tindera_seen), 1, "one look, one lesson")
+
+
+
+func test_restocker_leaves_a_shelf_alone_while_it_still_covers_the_orders() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.spawn_timer = 999.0
+	for pid in s.shelf:
+		s.shelf[pid] = 3
+	s.bodega.kape = 10
+	assert_eq(StaffRules.restock_pick(s), "", "low but not empty, nobody needs more: leave it")
+	_waiting(s)   # Totoy wants 2 kape; 3 on the shelf is enough
+	assert_eq(StaffRules.restock_pick(s), "")
+	s.queue[0].order = {"kape": 4}
+	assert_eq(StaffRules.restock_pick(s), "kape", "not enough for the order: restock")
+	s.queue[0].order = {"kape": 1}
+	s.shelf.kape = 0
+	assert_eq(StaffRules.restock_pick(s), "kape", "empty: restock")
+	s.bodega.kape = 0
+	assert_eq(StaffRules.restock_pick(s), "", "nothing left in the bodega")

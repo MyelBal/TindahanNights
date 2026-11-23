@@ -18,6 +18,32 @@ const RESTOCK_FETCH := 2.4
 const RESTOCK_CARRY := 2.6
 
 
+## What the restocker should fetch next, or "": only a shelf that is EMPTY, or that holds fewer than the
+## customers in line have ordered (the front customer first), and only if the bodega has some.
+static func restock_pick(s: Dictionary) -> String:
+	var shelf: Dictionary = s.get("shelf", {})
+	var bodega: Dictionary = s.get("bodega", {})
+	var demand := {}
+	var front := {}
+	var queue: Array = s.get("queue", [])
+	for i in queue.size():
+		var c: Dictionary = queue[i]
+		if c.get("disguised", false):
+			continue
+		for pid in c.get("order", {}):
+			demand[pid] = int(demand.get(pid, 0)) + int(c.order[pid])
+			if i == 0:
+				front[pid] = int(c.order[pid])
+	for want in [front, demand]:
+		for pid in want:
+			if int(shelf.get(pid, 0)) < int(want[pid]) and int(bodega.get(pid, 0)) > 0:
+				return str(pid)
+	for pid in Catalog.unlocked(int(s.get("day", 1))):
+		if int(shelf.get(pid, 0)) <= 0 and int(bodega.get(pid, 0)) > 0:
+			return pid
+	return ""
+
+
 ## Where the restocker is headed and whether he carries a box: {"goal": "bodega" | pid | "", "carry": bool}.
 static func restocker_goal(s: Dictionary) -> Dictionary:
 	var rj: Dictionary = s.get("restock_job", {})
@@ -27,7 +53,7 @@ static func restocker_goal(s: Dictionary) -> Dictionary:
 		return {"goal": "bodega", "carry": false}
 	return {"goal": str(rj.pid), "carry": true}
 const SERVE_AFTER := 6.0
-const RESTOCK_EVERY := 8.0
+const RESTOCK_EVERY := 3.0   # how often the restocker checks the shelves
 const FAKE_SPOT := 0.85
 const PICK_SEC := 1.4      # per item (walk to the shelf and take it)
 const WALK_SEC := 1.6      # from the last shelf to the window
@@ -119,10 +145,9 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 			s.restock_t = float(s.get("restock_t", 0.0)) + dt
 			if s.restock_t >= RESTOCK_EVERY:
 				s.restock_t = 0.0
-				for pid in Catalog.unlocked(s.day):
-					if int(s.shelf.get(pid, 0)) <= 2 and int(s.bodega.get(pid, 0)) > 0:
-						s.restock_job = {"pid": pid, "t": 0.0}
-						break
+				var pid := restock_pick(s)
+				if pid != "":
+					s.restock_job = {"pid": pid, "t": 0.0}
 	if staff.get("tindera", false):
 		ev.append_array(_watch_for_aswang(s, dt, rng))
 		ev.append_array(_tindera(s, dt, rng))

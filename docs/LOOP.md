@@ -258,6 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: USER FIX: the restocker only restocks a shelf that is empty or holds fewer than the customers in line ordered (front customer first) (StaffRules.restock_pick, tested; headless --low-shelves run: restocks only when orders need them). Checks every 3 s.
 - 2026-11-24: Boss entrance effect (red pillar, ground rings, roar, shake). 231 tests. NOTE: one export failed because the user had the exe open (PCK rename failed); re-export when it is closed.
 - 2026-11-24: Credits page with the engine and font licenses; controls page updated with the new keys. 231 tests.
 - 2026-11-24: Grass tufts, flowers and bushes on the island's hills and slopes (terrain cache v3, re-baked). 230 tests.
