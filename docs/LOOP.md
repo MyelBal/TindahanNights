@@ -66,23 +66,23 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Creature attack animations (wind-up, lunge, swipe, recoil).
   - [x] (first pass) Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
   - [ ] General gameplay polish pass. Done so far: settings toggles with icons; dawn report full-screen (DawnScreen); navigation checked (0 stuck events in a towerless night 3 with raids, STUCK log line under --log). Next ideas: creatures stuck on houses (H2 navigation), day-1 economy too rich (Store polish).
-- [ ] **USER REQUEST 2026-11-22 #3:**
+- [x] **USER REQUEST 2026-11-22 #3:**
   - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
   - [x] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
   - [x] Overtime: if a night drags on, arrows on screen point to the last 2-3 creatures holding it up; if they are not cleared by the deadline there is a penalty, and the next wave waits until they are cleared.
   - [x] Disguised aswang customers: now and then a "customer" is obviously not human (pale skin, glowing eyes, odd walk). Press a button to roll down the store's steel shutter and wait for it to leave. Serving it means it reveals its true form, damages the store and scares customers (reputation).
-- [ ] **USER REQUEST 2026-11-22 #2 (work after #1; quick wins first):**
+- [x] **USER REQUEST 2026-11-22 #2:**
   - [x] Night starts in build mode: pointer cursor plus on-screen buttons (towers, skip, fight). Fight mode shows the crosshair. Plan the turret setup flow around this.
   - [x] Minimap option: rotate with the player (player arrow fixed pointing up) or fixed north. Toggle in Settings.
   - [x] Sprint (hold Shift? Shift is dash: use hold Ctrl? decide; keep dash on tap) and Space jump with auto-jump over small steps; proper physics.
   - [x] Icons across the UI: settings gear, reload, gun, heart, coin, build, skip, map, and so on (drawn in code or OFL/CC0 icons). Done 2026-11-22: HUD icons earlier; pause menu, settings sliders and Back buttons now carry drawn icons (UiKit.add_icon, 11 new Icons kinds).
-  - [x] (2026-11-22, mostly) Memory chapter 1 polish. Done: wide golden-hour classroom (19 x 14 m), Philippine armchairs with writing tablets, 20 classmates (writing, chatting, eating), him in the back row two columns from her, gaze shot through the gaps with focus on her, aisle walk, cut to sitting side by side, speaker cuts, few lip flaps, blinking, breathing, pen spinning at her fingers. Still open: plaza and bike scenes on the same level of polish; a heart artifact sometimes shows as a dark blob under DOF.
+  - [x] (2026-11-22, mostly) Memory chapter 1 polish. Done: wide golden-hour classroom (19 x 14 m), Philippine armchairs with writing tablets, 20 classmates (writing, chatting, eating), him in the back row two columns from her, gaze shot through the gaps with focus on her, aisle walk, cut to sitting side by side, speaker cuts, few lip flaps, blinking, breathing, pen spinning at her fingers. Plaza and bike polish and the heart blob done 2026-11-23.
   - [ ] ~~Memory chapter 1 polish (original):~~ no walking through chairs (widen the classroom aisle); dialogue camera cuts to whoever is speaking (shot/reverse shot, not face to face); a proper pen spin (tilted pen rotating around the fingers); natural idle gestures, blinking, talking animation. Slight realism, on par with the reference look.
   - [x] Petting: the first-person arm reaches to the pet's head; only within reach ("Get closer to pet"). Pet your partner too, with dynamic reactions (resting, excited, worried, sad, lovey, happy, clingy, teary eyes), different for him and her.
   - [x] Blueprints and materials: unlock towers (and guns, vehicles) with blueprints bought in the shop or found in chests. Rarity: common, rare, epic, legendary, mythical. Further expeditions give better odds.
   - [x] Bike unlocked after memory chapter 1 through a bike shop (costs money); both players ride faster. Later vehicles from rarity drops: motorbike, sportbike, sportcar.
   - [x] (first pass) Geography: high and low ground, a lake with water, slopes. Auto-jump over small steps.
-- [ ] **USER REQUEST 2026-11-22 (top priority; work these in order, commit each):**
+- [x] **USER REQUEST 2026-11-22 #1:**
   - [x] Hits slow creatures by damage share instead of knocking them back (walis sweep keeps knockback). GunRules.hit_slow, tested.
   - [x] Creature navigation: runtime-baked navmesh from town colliders; creatures path around trees, crates, houses; stuck fallback. Boss hordes now and then.
   - [x] Build phase 2:30 (150 s) with an on-screen Skip button (and N). Move or remove the fences near the store so players can circle it freely.
@@ -232,6 +232,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **Final:** credits screen listing every library and asset license.
 
 ## Done log
+- 2026-11-23: Memory chapter 1, bike scene: a proper bike model (tires, rims, hubs, spokes, diamond frame, fork, saddle, bar with grips, chainring, pedals); the bike intro is a front three-quarter shot with both faces and the bike broadside between them (it was shot from behind her hair); ending hearts sit above their heads in frame. Heart sprites no longer turn into a dark blob under depth of field (transparent texels were black). `--mem-step=` test flag.
 - 2026-11-23: Dawn is a full-screen DawnScreen like the closing summary (survived/wrecked headline, wallet, the night as a receipt with creature chips, bounty, fines, store and house repairs, the night's total counting, two choice cards: portal or open the store). Fixed: the closing summary crashed from day 2 on (log.staff_left is an Array of names, not a count). Zombies print STUCK lines under --log; a towerless night 3 had none.
 - 2026-11-23: Tier interiors (StoreInterior._tier_interior): tiled floors per tier, wall brand stripe, Dale pallets and banner, Osev POS, aisle signs and baskets, Sebin Evelyn coolers. Summary test flags --summary-tab= and --summary-buy (Armory tab checked; a purchase updates the wallet).
 - 2026-11-23: Closing-time summary is a full-screen SummaryScreen: today's results as a receipt with icons (sales, tips, mistakes, fakes, utang, branch income), earnings counting up in gold, chips (served, angry, fakes caught), reputation stars; a big gold wallet top right that counts and drops "-₱" on every purchase; shop in tabs of cards (Restock, Store & staff, Armory, Garage) with disabled buttons saying what is missing; tonight's lanes and store HP; one main action bottom right. Minimap hidden while it is open.
@@ -321,6 +322,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- Puppets and characters face +z at rotation.y = 0. For a sprite texture with alpha, fill transparent texels with the sprite's own color at alpha 0, never black: filtering and DOF pull black into the edge.
 - Screens that use GameState (SummaryScreen, DawnScreen) cannot load in the headless test runner (no autoloads); cover them with a real launch on day 2+ (--day=N) instead.
 - First-person `--look-yaw`: about -120 faces the right side door (+x), 115 faces the front-left corner, -65 faces the back-right; yaw grows counter-clockwise seen from above.
 - A Control added under a CanvasLayer needs `set_anchors_and_offsets_preset(PRESET_FULL_RECT)`; `set_anchors_preset` alone left it at size 0 (no backdrop, content sized to fit). UiKit.paint resets content margins, so re-apply the icon margin after repainting an icon button.

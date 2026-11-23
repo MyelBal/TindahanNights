@@ -71,6 +71,7 @@ func _ready() -> void:
 		h.pixel_size = 0.006
 		h.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		h.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+		h.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 		h.shaded = false
 		h.visible = false
 		add_child(h)
@@ -216,17 +217,19 @@ func pose(m: Dictionary, delta: float) -> void:
 			him.position = PLAZA + Vector3(3.3, 0, 6.4)
 			_shot(PLAZA + Vector3(-1.2 + minf(t, 16.0) * 0.05, 2.3, -0.5 + minf(t, 16.0) * 0.12), PLAZA + Vector3(2.8, 1.0, 7))
 		"bike_intro":
-			_bike.position = PLAZA
-			her.position = PLAZA + Vector3(-0.8, 0, -0.4)
-			him.position = PLAZA + Vector3(0.9, 0, -0.2)
-			her.rotation.y = 0.4
-			him.rotation.y = -0.6
-			_shot(PLAZA + Vector3(-1.6, 1.8, -3.6), PLAZA + Vector3(0, 1.0, 0))
+			# Front three-quarter shot: the two of them turned toward each other, the bike broadside between.
+			_bike.position = PLAZA + Vector3(0.05, 0, 0.45)
+			_bike.rotation = Vector3(0, PI * 0.5, 0)
+			her.position = PLAZA + Vector3(-0.85, 0, 0)
+			him.position = PLAZA + Vector3(0.95, 0, 0.05)
+			her.rotation.y = 0.75
+			him.rotation.y = -0.75
+			_shot(PLAZA + Vector3(0.6, 1.75, 5.2), PLAZA + Vector3(0.05, 0.9, 0.1))
 		"bike":
 			var z := float(m.get("bike", 0.0))
 			var wob := float(m.get("wobble", 0.0))
 			_bike.position = PLAZA + Vector3(0, 0, z)
-			_bike.rotation.z = -wob * 0.45
+			_bike.rotation = Vector3(0, 0, -wob * 0.45)
 			her.position = _bike.position + Vector3(0, 0.35, -0.05)
 			her.rotation.z = -wob * 0.45
 			him.position = _bike.position + Vector3(0.8 if m.get("steady", false) else 1.6, 0, -0.3)
@@ -236,13 +239,14 @@ func pose(m: Dictionary, delta: float) -> void:
 		"ending", "done":
 			var t := float(m.get("t", 0.0))
 			_bike.position = PLAZA + Vector3(1.6, 0, 22.5)
+			_bike.rotation = Vector3.ZERO
 			her.position = PLAZA + Vector3(-0.35, 0, 22)
 			him.position = PLAZA + Vector3(0.35, 0, 22)
 			her.rotation.y = PI * 0.85
 			him.rotation.y = -PI * 0.85
 			her.rotation.z = 0.0
 			_shot(PLAZA + Vector3(0, 1.5 + t * 0.35, 25.5 + t * 0.25), PLAZA + Vector3(0, 1.3, 22))
-			_show_hearts(PLAZA + Vector3(0, 2.6, 22), minf(1.0, t / 3.0))
+			_show_hearts(PLAZA + Vector3(0, 1.75, 22.3), minf(1.0, t / 3.0))
 	if _cut:
 		_cut = false
 		cam.global_transform = _cam_goal
@@ -479,9 +483,10 @@ static func _heart_texture() -> ImageTexture:
 			var u := (float(x) + 0.5) / n * 2.6 - 1.3
 			var v := 1.2 - (float(y) + 0.5) / n * 2.6
 			var f := pow(u * u + v * v - 1.0, 3.0) - u * u * v * v * v
-			if f <= 0.0:
-				var c := Color("ff5c93").lerp(Color("ffd1e0"), clampf(v * 0.5, 0.0, 0.45))
-				img.set_pixel(x, y, c)
+			var c := Color("ff5c93").lerp(Color("ffd1e0"), clampf(v * 0.5, 0.0, 0.45))
+			# Outside the heart: the same pink at zero alpha (not black), so filtering and the depth-of-field
+			# blur never pull a dark fringe into the edge (it showed as a dark blob).
+			img.set_pixel(x, y, c if f <= 0.0 else Color(c, 0.0))
 	return ImageTexture.create_from_image(img)
 
 
@@ -495,7 +500,7 @@ func _show_hearts(at: Vector3, amount: float) -> void:
 		var h := _hearts[i]
 		h.visible = true
 		var ph := _t * 0.8 + i * 0.7
-		h.global_position = at + Vector3(sin(ph * 2.0 + i) * 0.5, fmod(ph, 1.6), cos(ph + i) * 0.3)
+		h.global_position = at + Vector3(sin(ph * 2.0 + i) * 0.55, fmod(ph, 1.6) * 0.6, cos(ph + i) * 0.3)
 		h.modulate.a = 1.0 - fmod(ph, 1.6) / 1.6
 
 
@@ -730,19 +735,56 @@ func _build_plaza() -> void:
 
 
 func _bike_model() -> Node3D:
+	# A small red bike in 6.25 cm voxels: wheels along z (rubber tires, grey rims, hubs and spokes), a
+	# diamond frame, fork, saddle, handlebar with grips, a chainring and pedals.
 	var root := Node3D.new()
 	var m := VoxelMesher.new()
-	for wz in [-6, 6]:
-		for a in 16:
-			var ang := TAU * a / 16.0
-			m.add(Vector3i(0, int(round(4 + sin(ang) * 4)), wz + int(round(cos(ang) * 4))), Color("1f1f24"))
-	_fill(m, Vector3i(0, 4, -6), Vector3i(0, 4, 6), Color("d8352f"))
-	_fill(m, Vector3i(0, 5, -1), Vector3i(0, 8, -1), Color("d8352f"))
-	_fill(m, Vector3i(0, 9, -2), Vector3i(0, 9, 0), Color("2b2b30"))      # seat
-	_fill(m, Vector3i(0, 5, 5), Vector3i(0, 10, 5), Color("d8352f"))
-	_fill(m, Vector3i(-2, 10, 5), Vector3i(2, 10, 5), Color("3a3f4b"))     # handlebar
+	var red := Color("d8352f")
+	var tire := Color("1f1f24")
+	var rim := Color("b9bec8")
+	var r := 6
+	for wz in [-9, 9]:
+		for a in 64:
+			var ang := TAU * a / 64.0
+			for rr in [float(r), r - 0.7]:
+				var y := int(round(r + sin(ang) * rr))
+				var z := int(round(wz + cos(ang) * rr))
+				m.add(Vector3i(0, y, z), tire)
+				m.add(Vector3i(1, y, z), tire)
+			m.add(Vector3i(0, int(round(r + sin(ang) * (r - 1.6))), int(round(wz + cos(ang) * (r - 1.6)))), rim)
+		for k in 6:  # spokes
+			var ang2 := TAU * k / 6.0
+			for t in range(1, r - 1):
+				m.add(Vector3i(0, int(round(r + sin(ang2) * t)), int(round(wz + cos(ang2) * t))), rim.darkened(0.15))
+		m.add(Vector3i(0, r, wz), Color("5a5f6b"))
+		m.add(Vector3i(1, r, wz), Color("5a5f6b"))
+	_line(m, Vector3i(0, r, -9), Vector3i(0, r + 1, 0), red)         # chain stay
+	_line(m, Vector3i(0, r + 1, 0), Vector3i(0, 14, -3), red)        # seat tube
+	_line(m, Vector3i(0, 14, -3), Vector3i(0, 15, 6), red)           # top tube
+	_line(m, Vector3i(0, r + 1, 0), Vector3i(0, 14, 6), red)         # down tube
+	_line(m, Vector3i(0, r, -9), Vector3i(0, 14, -3), red)           # seat stay
+	_line(m, Vector3i(0, r, 9), Vector3i(0, 17, 6), Color("9aa0aa"))  # fork and stem
+	_fill(m, Vector3i(-1, 16, -5), Vector3i(1, 16, -2), Color("2b2b30"))  # saddle
+	_fill(m, Vector3i(0, 15, -4), Vector3i(0, 15, -3), Color("2b2b30"))
+	_fill(m, Vector3i(-4, 18, 6), Vector3i(4, 18, 6), Color("3a3f4b"))    # handlebar
+	_fill(m, Vector3i(-5, 18, 6), Vector3i(-4, 18, 6), Color("e9e2c8"))   # grips
+	_fill(m, Vector3i(4, 18, 6), Vector3i(5, 18, 6), Color("e9e2c8"))
+	for a in 16:  # chainring
+		var ang3 := TAU * a / 16.0
+		m.add(Vector3i(1, int(round(r + 1 + sin(ang3) * 2)), int(round(cos(ang3) * 2))), Color("6b707b"))
+	_fill(m, Vector3i(-2, r + 1, 0), Vector3i(2, r + 1, 0), Color("6b707b"))  # crank
+	_fill(m, Vector3i(-3, r + 1, -1), Vector3i(-2, r + 1, 1), Color("2b2b30"))  # pedals
+	_fill(m, Vector3i(2, r + 1, -1), Vector3i(3, r + 1, 1), Color("2b2b30"))
 	for mesh in m.build_chunks(0.0625, 4096):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		root.add_child(mi)
 	return root
+
+
+## A straight 1-voxel line between two voxel points.
+static func _line(m: VoxelMesher, a: Vector3i, b: Vector3i, c: Color) -> void:
+	var n := maxi(maxi(absi(b.x - a.x), absi(b.y - a.y)), absi(b.z - a.z))
+	for i in n + 1:
+		var t := float(i) / maxf(1.0, float(n))
+		m.add(Vector3i(int(round(lerpf(a.x, b.x, t))), int(round(lerpf(a.y, b.y, t))), int(round(lerpf(a.z, b.z, t)))), c)

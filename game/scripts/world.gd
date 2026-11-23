@@ -1370,7 +1370,12 @@ func _run_test_flags() -> void:
 						if is_instance_valid(_me):
 							_me.teleport(_me.global_position + Vector3(0, 0, -float(_args["exp-walk"])))))
 		if _args.has("memory"):
-			get_tree().create_timer(2.5).timeout.connect(GameState.debug_memory)
+			get_tree().create_timer(2.5).timeout.connect(func() -> void:
+				GameState.debug_memory()
+				if _args.has("mem-step"):  # test flag: jump to a memory step (e.g. montage, bike, ending)
+					GameState.s.memory.step = str(_args["mem-step"])
+					GameState.s.memory.t = 0.0
+					GameState.touch())
 	elif _args.has("host"):
 		_start_host()
 		if _args.has("memory"):
