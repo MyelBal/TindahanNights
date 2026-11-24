@@ -92,6 +92,12 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
 			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
 			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
+		"kampana":   # a bell
+			var pts := PackedVector2Array([o + Vector2(-2, -6) * u, o + Vector2(2, -6) * u, o + Vector2(4, 0) * u, o + Vector2(6, 4) * u,
+				o + Vector2(-6, 4) * u, o + Vector2(-4, 0) * u])
+			ci.draw_colored_polygon(pts, c)
+			ci.draw_circle(o + Vector2(0, 5.5) * u, 1.6 * u, c.darkened(0.3))
+			ci.draw_line(o + Vector2(0, -8) * u, o + Vector2(0, -6) * u, c, 1.5 * u)
 		"parol":   # a five-point star lantern with tails
 			var pts := PackedVector2Array()
 			for k in 10:

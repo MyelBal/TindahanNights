@@ -181,3 +181,17 @@ func test_parol_beacon_boosts_towers_in_its_glow() -> void:
 	assert_eq(TowerRules.display_name("parol", 3, "b"), "Star of Bethlehem")
 	assert_true(float(TowerRules.stats("parol", 3, "b").range) > float(TowerRules.stats("parol", 3).range), "the star covers more")
 	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.parol))
+
+
+func test_kampanaryo_rings_stun_and_knock_ground_creatures() -> void:
+	var s := StoreRules.new_game()
+	s.money = 99999
+	s.day = 5
+	assert_eq(TowerRules.unlock(s, "kampana"), "day", "the bell tower opens on day 6")
+	s.day = 6
+	assert_eq(TowerRules.unlock(s, "kampana"), "ok")
+	assert_true(not TowerRules.hits_air("kampana"), "a shockwave on the ground")
+	assert_almost(float(TowerRules.stats("kampana", 3).stun), 2.0, 0.001)   # Angelus: the long stun
+	assert_true(int(TowerRules.stats("kampana", 3, "b").dmg) > 3 * int(TowerRules.stats("kampana", 3).dmg), "Balangiga: the heavy peal")
+	assert_true(float(TowerRules.stats("kampana", 2).stun) > float(TowerRules.stats("kampana", 1).stun))
+	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.kampana))

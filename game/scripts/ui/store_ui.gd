@@ -312,6 +312,8 @@ func _refresh() -> void:
 	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person")
 	if _view.visible:
 		_view.text = "Third person  [T]" if cw.is_first_person() else "First person  [T]"
+	if s.phase != "night":
+		_toasts.position.y = 90.0
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
@@ -339,6 +341,7 @@ func _refresh() -> void:
 		_speed.visible = not prep
 		_speed.text = "Speed 1x  [J]" if int(n.get("speed", 1)) == 2 else "Speed 2x  [J]"
 		_skip.position.y = maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0)  # always under the (wrapping) night text
+		_toasts.position.y = _skip.position.y + (_skip.size.y + 8.0 if _skip.visible else 0.0)   # toasts never cover the night text
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 

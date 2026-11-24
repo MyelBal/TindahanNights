@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -59,6 +59,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"airfield": _airfield(r, 3, true)
 			"barracks": _barracks(r, 3, true)
 			"parol": _parol(r, 3, true)
+			"kampana": _kampana(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -71,6 +72,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"airfield": _airfield(r, level, false)
 		"barracks": _barracks(r, level, false)
 		"parol": _parol(r, level, false)
+		"kampana": _kampana(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -346,9 +348,46 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Kampanaryo -> Angelus / Bells of Balangiga
+
+## An adobe belfry (coral-stone blocks) with an open arched top and a bronze bell hanging in it (the muzzle
+## node, which swings when it rings); taller each level; the Bells of Balangiga hang three bells.
+static func _kampana(r: Dictionary, level: int, balangiga: bool) -> void:
+	var m := VoxelMesher.new()
+	var adobe := Color("c9b28a")
+	var h := 14 + level * 4
+	_box(m, Vector3i(-5, 0, -5), Vector3i(4, h, 4), adobe, 0.12)
+	_box(m, Vector3i(-6, h + 1, -6), Vector3i(5, h + 1, 5), adobe.darkened(0.15))
+	for c in [Vector2i(-5, -5), Vector2i(3, -5), Vector2i(-5, 3), Vector2i(3, 3)]:   # belfry pillars
+		_box(m, Vector3i(c.x, h + 2, c.y), Vector3i(c.x + 1, h + 11, c.y + 1), adobe)
+	_box(m, Vector3i(-6, h + 12, -6), Vector3i(5, h + 12, 5), adobe.darkened(0.15))
+	for y in 6:   # tiled pyramid roof
+		_box(m, Vector3i(-6 + y, h + 13 + y, -6 + y), Vector3i(5 - y, h + 13 + y, 5 - y), Color("a8452e").darkened(0.04 * y))
+	_box(m, Vector3i(0, h + 19, 0), Vector3i(0, h + 23, 0), Color("d9a441"))   # cross
+	_box(m, Vector3i(-1, h + 21, 0), Vector3i(1, h + 21, 0), Color("d9a441"))
+	for x in range(-2, 2):   # a little arched window
+		for y in range(h - 6, h - 2):
+			m.remove(Vector3i(x, y, 4))
+	_mesh(r.root, m)
+	var bell := _node(r.root, Vector3(0, h + 11, 0))
+	var bm := VoxelMesher.new()
+	var bronze := Color("b8862b") if not balangiga else Color("8a6a3e")
+	for x0 in ([-3, 3] if balangiga else []) + [0]:
+		for y in range(0, 7):
+			var rad := 1.2 + y * 0.45
+			for x in range(-4, 5):
+				for z in range(-4, 5):
+					if Vector2(x, z).length() <= rad:
+						bm.add(Vector3i(x + x0 * 3, -y, z), bronze.lightened(0.15 if y == 6 else 0.0))
+	_mesh(bell, bm)
+	_glow(bell, Vector3(0, -6.5, 0), Vector3(4, 0.6, 4), evolve_color("kampana", "b" if balangiga else "a") if level >= 3 else Color("ffd166"), 1.5 + level)
+	r.head = null
+	r.muzzle = bell
 
 
 # ------------------------------------------------------------------ Parol Beacon -> Grand Parol / Star of Bethlehem

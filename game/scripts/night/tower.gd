@@ -44,6 +44,8 @@ var _jet_t := 0.0
 # Parol Beacon boost on this tower's damage (host, refreshed twice a second from the beacons around it).
 var _boost := 1.0
 var _boost_t := 0.0
+# Kampanaryo: how hard the bell is still swinging (every peer, from the ring fx).
+var _swing := 0.0
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -132,6 +134,9 @@ func _process(delta: float) -> void:
 		_fly(delta)
 	if type == "barracks":
 		_troops_show(delta)
+	if type == "kampana" and _muzzle:
+		_swing = maxf(0.0, _swing - delta * 0.5)
+		_muzzle.rotation.x = sin(_t * 10.0) * 0.55 * _swing
 	for i in _spin.size():
 		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
 
@@ -147,6 +152,9 @@ func _physics_process(delta: float) -> void:
 		_boost = _beacon_boost()
 	if type == "parol":
 		_parol_host()
+		return
+	if type == "kampana":
+		_bell_host()
 		return
 	if type == "salt":
 		_aura()
@@ -872,6 +880,26 @@ func _beacon_boost() -> float:
 	return TowerRules.boost(beacons, global_position)
 
 
+## Kampanaryo (host): ring when a ground creature is in range: every ground creature in range is hit,
+## stunned and knocked back.
+func _bell_host() -> void:
+	if _cd > 0.0:
+		return
+	var hit: Array = []
+	for e in _enemies():
+		if not e.flyer and (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+			hit.append(e)
+	if hit.is_empty():
+		return
+	_cd = 1.0 / float(_st.rate)
+	for e in hit:
+		e.apply_status("freeze", 0.0, float(_st.stun))
+		var d := int(round(int(_st.dmg) * _boost))
+		dealt += d
+		e.apply_hit(d, TowerRules.shooter_id(pad), global_position, true)
+	fx.rpc("bell", global_position, global_position, _fx_lv())
+
+
 ## Parol Beacon (host): once a second its glow slows flyers in range (from level 3).
 func _parol_host() -> void:
 	if _cd > 0.0 or not _st.has("slow"):
@@ -958,6 +986,13 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			Snd.play(self, "thud", from, -2.0)
 		"bomblet":
 			_projectile(from, to, Color("ffd166"), 0.16, 0.3, true)
+		"bell":   # a ring: the bell swings, two golden shockwaves roll out
+			_swing = 1.0
+			var c := TowerModels.evolve_color("kampana", "b" if lv == 4 else "a") if lv >= 3 else Color("ffd166")
+			_pulse(from, c, float(_st.range))
+			get_tree().create_timer(0.18).timeout.connect(_pulse.bind(from, c.lightened(0.3), float(_st.range) * 0.7))
+			Snd.play(self, "bell", from, -2.0 if lv == 4 else -6.0)
+			Snd.play(self, "thud", from, -10.0)
 		"pulse":
 			_pulse(from, Color("b6ff8f") if lv == 4 else (Color("8fe3ff") if lv == 3 else Color("fff8e8")), float(_st.range))
 			Snd.play(self, "chime", from, -12.0)

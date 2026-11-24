@@ -9,13 +9,14 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "parol", "garage", "airfield", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "parol", "kampana", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
 	"barracks": {"cost": 600, "day": 3},
 	"parol": {"cost": 750, "day": 4},
+	"kampana": {"cost": 1100, "day": 6},
 	"garage": {"cost": 900, "day": 5},
 	"airfield": {"cost": 1400, "day": 7},
 	"railgun": {"cost": 2500, "day": 8, "bp": "bp_railgun"},
@@ -81,6 +82,16 @@ const TOWERS := {
 			{"dmg": 0, "rate": 1.0, "range": 8.0, "buff": 0.4, "slow": 0.3, "cost": 560, "evolve": "Grand Parol"},
 		],
 	},
+	# Kampanaryo: a bell tower; every 1/rate seconds it rings: a shockwave that hits every ground creature in
+	# `range` for `dmg`, stuns it for `stun` seconds and knocks it back.
+	"kampana": {
+		"name": "Kampanaryo", "desc": "A church bell: each ring stuns and knocks back creatures around it.", "cost": 300,
+		"levels": [
+			{"dmg": 10, "rate": 0.25, "range": 5.5, "stun": 0.8},
+			{"dmg": 18, "rate": 0.27, "range": 6.2, "stun": 1.0, "cost": 260},
+			{"dmg": 30, "rate": 0.3, "range": 7.0, "stun": 2.0, "cost": 600, "evolve": "Angelus"},
+		],
+	},
 	# Jeepney Garage: every 1/rate seconds a vehicle with `dmg` health drives the nearest open lane (within
 	# `range`) toward the entrance, ramming creatures (RamRules), and explodes when spent (blast, radius).
 	"garage": {
@@ -138,6 +149,8 @@ const BRANCH_B := {
 		"blurb": "Five neighbors with brooms and bolos: a wall across the lane."},
 	"parol": {"dmg": 0, "rate": 1.0, "range": 11.5, "buff": 0.3, "slow": 0.3, "cost": 560, "evolve": "Star of Bethlehem",
 		"blurb": "A blazing star: a smaller boost over a huge area."},
+	"kampana": {"dmg": 110, "rate": 0.25, "range": 7.0, "stun": 0.7, "cost": 600, "evolve": "Bells of Balangiga",
+		"blurb": "Three bells, one thunderous peal: each ring hits hard."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
 	"airfield": {"dmg": 55, "rate": 1.2, "range": 8.0, "speed": 8.0, "jets": 1, "splash": 2.2, "cost": 800, "evolve": "Bomber Wing",
@@ -156,6 +169,7 @@ const BLURB_A := {
 	"airfield": "Two jets loop the figure-eight, twice the strafing.",
 	"barracks": "Three veteran tanods, tough as nails.",
 	"parol": "The biggest boost, and flyers crawl through its light.",
+	"kampana": "The evening bell: creatures freeze for two whole seconds.",
 }
 
 
@@ -334,6 +348,8 @@ static func hits_air(type: String) -> bool:
 	if type == "barracks":
 		return false
 	if type == "parol":
+		return false
+	if type == "kampana":
 		return false
 	return type != "cannon" and type != "bomb"
 
