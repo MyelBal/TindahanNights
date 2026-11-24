@@ -1986,6 +1986,10 @@ func _run_test_flags() -> void:
 					GameState.request("upgrade", [pad, "a"])
 					GameState.request("upgrade", [pad, "a" if k % 2 == 0 else "b"])
 				GameState.request("skip_prep"))
+		if _args.has("night-clock"):  # test flag: jump the night clock to S seconds once the fight starts
+			get_tree().create_timer(6.0).timeout.connect(func() -> void:
+				if _night._waves:
+					_night._waves.elapsed = float(_args["night-clock"]))
 		if _args.has("fps-fight"):  # test flag: first person in the fight shortly after the night starts
 			get_tree().create_timer(4.0).timeout.connect(func() -> void:
 				set_build_mode(false)

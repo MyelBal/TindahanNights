@@ -193,29 +193,16 @@ func _draw_stragglers() -> void:
 		if e.visible and e.get("health") and not e.health.is_dead():
 			list.append(e)
 	list.sort_custom(func(a, b): return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
-	var center := size * 0.5
 	var pulse := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.01)
-	for i in mini(3, list.size()):
-		var e: Node3D = list[i]
-		var p3 := e.global_position + Vector3(0, 1.4, 0)
-		var behind := cam.is_position_behind(p3)
+	for e: Node3D in list:   # a bobbing red arrow over each straggler's head (only where it is on screen)
+		var p3 := e.global_position + Vector3(0, 2.4 + (1.5 if e.get("flyer") else 0.0), 0)
+		if cam.is_position_behind(p3):
+			continue
 		var sp := cam.unproject_position(p3)
-		if behind:
-			sp = center - (sp - center) * 10.0
-		var margin := 60.0
-		var on := not behind and Rect2(Vector2(margin, margin), size - Vector2(margin, margin) * 2).has_point(sp)
-		var dir := (sp - center).normalized() if sp.distance_to(center) > 1.0 else Vector2.UP
-		var at := sp
-		if not on:
-			# Where the ray from the screen center toward the creature leaves the safe frame.
-			var lo := Vector2(margin, margin + 60)
-			var hi := size - Vector2(margin, margin + 90)
-			var tx := INF if absf(dir.x) < 0.001 else ((hi.x if dir.x > 0 else lo.x) - center.x) / dir.x
-			var ty := INF if absf(dir.y) < 0.001 else ((hi.y if dir.y > 0 else lo.y) - center.y) / dir.y
-			at = center + dir * minf(absf(tx), absf(ty))
-		else:
-			at = sp + Vector2(0, -34)
-			dir = Vector2.DOWN
+		if not Rect2(Vector2.ZERO, size).has_point(sp):
+			continue
+		var at := sp + Vector2(0, -12.0 + sin(Time.get_ticks_msec() * 0.008) * 6.0)
+		var dir := Vector2.DOWN
 		var tip := at + dir * 26.0
 		var side := dir.orthogonal() * 17.0
 		draw_colored_polygon(PackedVector2Array([tip, at - dir * 10.0 + side, at - dir * 4.0, at - dir * 10.0 - side]), Color(RED, pulse))
