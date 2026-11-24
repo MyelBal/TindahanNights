@@ -9,9 +9,10 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "garage", "railgun"]
 const LOADOUT_SIZE := 5
 const UNLOCKS := {
+	"garage": {"cost": 900, "day": 5},
 	"railgun": {"cost": 2500, "day": 8, "bp": "bp_railgun"},
 }
 ## The railgun's blueprint can also be bought in the Armory, at a steep price (if no chest gives it).
@@ -54,6 +55,16 @@ const TOWERS := {
 			{"dmg": 8, "rate": 1.0, "range": 5.5, "slow": 0.55, "freeze": 1.2, "freeze_every": 4.0, "cost": 280, "evolve": "Holy Spring"},
 		],
 	},
+	# Jeepney Garage: every 1/rate seconds a vehicle with `dmg` health drives the nearest open lane (within
+	# `range`) toward the entrance, ramming creatures (RamRules), and explodes when spent (blast, radius).
+	"garage": {
+		"name": "Jeepney Garage", "desc": "Sends vehicles down the lane to ram creatures; spent ones explode.", "cost": 300,
+		"levels": [
+			{"dmg": 30, "rate": 0.125, "range": 9.0, "speed": 6.0, "blast": 20, "radius": 2.0},
+			{"dmg": 80, "rate": 0.11, "range": 10.0, "speed": 6.5, "blast": 45, "radius": 2.4, "cost": 280},
+			{"dmg": 220, "rate": 0.085, "range": 11.0, "speed": 4.2, "blast": 90, "radius": 3.0, "shell": 40, "cost": 650, "evolve": "Tangke"},
+		],
+	},
 	# Railgun Laser: charges for `charge` seconds, then a beam for `beam` seconds that deals `dmg` per second
 	# and leaps to the next creature the moment one dies. The hardest tower to unlock.
 	"railgun": {
@@ -87,6 +98,8 @@ const BRANCH_B := {
 		"blurb": "A huge garlic ring that slows and hurts."},
 	"bomb": {"dmg": 70, "rate": 0.4, "range": 11.5, "splash": 2.4, "cluster": 5, "cost": 520, "evolve": "Cluster Bomb",
 		"blurb": "The bomb bursts into five bomblets that blanket the lane."},
+	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
+		"blurb": "A giant armored jeepney that plows through a whole wave."},
 	"railgun": {"dmg": 70, "rate": 1.0, "range": 13.0, "charge": 3.2, "beam": 3.4, "split": 3, "cost": 1300, "evolve": "Prism Array",
 		"blurb": "The beam splits into three rays, each on its own creature."},
 }
@@ -97,6 +110,7 @@ const BLURB_A := {
 	"salt": "Holy water that freezes creatures solid.",
 	"bomb": "One gigantic bomb with a blast you can feel.",
 	"railgun": "A white-hot lance crackling with arcs of raw power.",
+	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
 }
 
 
@@ -244,6 +258,8 @@ static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode
 static func hits_air(type: String) -> bool:
 	if type == "railgun":
 		return true
+	if type == "garage":
+		return false
 	return type != "cannon" and type != "bomb"
 
 

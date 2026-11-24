@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -55,6 +55,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"cannon": _battery(r)
 			"bomb": _bomb(r, 3, true)
 			"railgun": _railgun(r, 3, true)
+			"garage": _garage(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -63,6 +64,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"cannon": _cannon(r, level)
 		"bomb": _bomb(r, level, false)
 		"railgun": _railgun(r, level, false)
+		"garage": _garage(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -338,9 +340,32 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Jeepney Garage -> Tangke / Monster Jeep
+
+## A little cinder-block garage with a striped roll-up door and a GARAHE sign; it grows a second bay at
+## level 2; evolved, an armored hangar (Tangke) or a big painted jeepney depot (Monster Jeep).
+static func _garage(r: Dictionary, level: int, monster: bool) -> void:
+	var block := Color("9a948a") if level < 3 else (Color("5b6340") if not monster else Color("3a7bd5"))
+	var m := VoxelMesher.new()
+	var w := 6 + level
+	_box(m, Vector3i(-w, 0, -6), Vector3i(w - 1, 9 + level, 5), block, 0.12)
+	_box(m, Vector3i(-w - 1, 10 + level, -7), Vector3i(w, 10 + level, 6), Color("b8562e") if level < 3 else Color("2b2f37"))   # roof
+	for x in range(-w + 1, w - 1):
+		for y in range(1, 8):
+			if (y + 1) % 2 == 0:
+				m.add(Vector3i(x, y, 6), Color("d8352f") if level < 3 else Color("ffd166"))   # roll-up door stripes
+			else:
+				m.add(Vector3i(x, y, 6), Color("e8e4da"))
+	_mesh(r.root, m)
+	_glow(r.root, Vector3(0, 9.5 + level, 6.6), Vector3(7, 1.6, 0.4), Color("ffb347") if not monster else Color("7dff9a"), 2.5 + level)
+	var head := _node(r.root, Vector3(0, 4, 6))
+	r.head = null
+	r.muzzle = head
 
 
 # ------------------------------------------------------------------ Railgun Laser -> Storm Lance / Prism Array

@@ -1721,6 +1721,25 @@ func _run_test_flags() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
 				GameState.request("buy_treat", ["dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
+		if _args.has("garage"):  # test flag: own the Jeepney Garage at level N (b = Monster Jeep) beside the south lane
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				var s := GameState.s
+				s.money = 99999
+				if not s.has("tower_owned"):
+					s["tower_owned"] = []
+				s.tower_owned.append("garage")
+				var spec := str(_args["garage"])
+				var lvl := clampi(int(spec.substr(0, 1)), 1, 3)
+				if spec.ends_with("b"):
+					s["blueprints"] = s.get("blueprints", {})
+					s.blueprints["bp_monster"] = true
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(-4, 0, 12)) < (_towers.pads[y] as Vector3).distance_to(Vector3(-4, 0, 12)))
+				var pad: int = order[0]
+				GameState.request("build", [pad, "garage"])
+				for k in lvl - 1:
+					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
+				GameState.request("skip_prep"))
 		if _args.has("railgun"):  # test flag: own the railgun at level N (1-3, b = Prism Array) on the pad nearest the store
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

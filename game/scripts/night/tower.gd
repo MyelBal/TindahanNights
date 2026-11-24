@@ -29,6 +29,10 @@ var _beam_seen := 9.0
 var _beam_lv := 1
 var _beam_vis: Node3D
 var _arc_t := 0.0
+# Jeepney Garage: its vehicles on the lane, {id: {node, route, seg, along, hp, shell}} (every peer moves the
+# node; the host also rams and blows them up).
+var _vehicles := {}
+var _vehicle_id := 0
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -111,6 +115,8 @@ func _process(delta: float) -> void:
 	_track(delta)
 	if type == "railgun":
 		_draw_beam(delta)
+	if type == "garage":
+		_drive(delta)
 	for i in _spin.size():
 		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
 
@@ -125,6 +131,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if type == "railgun":
 		_railgun(delta)
+		return
+	if type == "garage":
+		_garage_host(delta)
 		return
 	if _cd > 0.0:
 		return
@@ -335,6 +344,172 @@ func _beam_seg(a: Vector3, b: Vector3, c: Color, thick: float, energy: float) ->
 func _exit_tree() -> void:
 	if _beam_vis and is_instance_valid(_beam_vis):
 		_beam_vis.queue_free()
+	_exit_tree_vehicles()
+
+
+## Jeepney Garage (host): send a vehicle down the nearest open lane every 1/rate seconds; ram what it meets;
+## blow it up when spent or at the entrance; the tank also shells creatures ahead.
+func _garage_host(delta: float) -> void:
+	for id in _vehicles.keys():
+		var v: Dictionary = _vehicles[id]
+		if not is_instance_valid(v.node):
+			continue
+		var at: Vector3 = (v.node as Node3D).global_position
+		for e in _enemies():
+			if e.flyer or int(v.hp) <= 0:
+				continue
+			if (e as Node3D).global_position.distance_to(at) < 1.1:
+				var r := RamRules.ram(int(v.hp), int(e.health.hp))
+				v.hp = int(r.left)
+				if is_instance_valid(e) and e.has_method("apply_hit"):
+					dealt += int(r.dealt)
+					e.apply_hit(int(r.dealt), TowerRules.shooter_id(pad), at + Vector3(0, 0.8, 0), true)
+		if _st.has("shell"):
+			v.shell = float(v.get("shell", 0.0)) - delta
+			if float(v.shell) <= 0.0:
+				var fwd := (v.node as Node3D).global_transform.basis.z
+				for e in _enemies():
+					var to_e: Vector3 = (e as Node3D).global_position - at
+					if not e.flyer and to_e.length() < 7.0 and to_e.normalized().dot(fwd) > 0.6:
+						v.shell = 1.0
+						var aim: Vector3 = (e as Node3D).global_position + Vector3(0, 0.9, 0)
+						fx.rpc("ball", at + Vector3(0, 1.0, 0), aim, 3)
+						get_tree().create_timer(0.4).timeout.connect(_splash.bind(aim, int(_st.shell), 1.8, 0.0))
+						break
+		if int(v.hp) <= 0 or bool(v.get("done", false)):
+			_boom(id, at)
+	if _cd > 0.0:
+		return
+	var lanes: Array = GameState.s.get("night", {}).get("lanes", [])
+	var best := ""
+	var bd := float(_st.range)
+	for lane in lanes:
+		var d := RamRules.dist_to_path(LaneMap.path(lane), global_position)
+		if d < bd:
+			bd = d
+			best = lane
+	if best == "" or _enemies().is_empty():
+		return
+	_cd = 1.0 / float(_st.rate)
+	_vehicle_id += 1
+	send_vehicle.rpc(_vehicle_id, RamRules.route(LaneMap.path(best), global_position), _fx_lv())
+
+
+## The spent vehicle explodes: splash damage with knockback around it.
+func _boom(id: int, at: Vector3) -> void:
+	var r := float(_st.radius)
+	for e in _enemies():
+		if not e.flyer and (e as Node3D).global_position.distance_to(at) <= r:
+			dealt += int(_st.blast)
+			e.apply_hit(int(_st.blast), TowerRules.shooter_id(pad), at, true)
+	vehicle_boom.rpc(id, at)
+
+
+## Every peer: a vehicle sets off along `route` (it moves the same way everywhere).
+@rpc("authority", "call_local", "reliable")
+func send_vehicle(id: int, route: PackedVector3Array, lv: int) -> void:
+	var node := _vehicle_model(lv)
+	_fx_root().add_child(node)
+	node.global_position = route[0]
+	_vehicles[id] = {"node": node, "route": route, "seg": 1, "hp": int(_st.dmg), "shell": 0.5, "lv": lv}
+	Snd.play(self, "build", route[0], -6.0)
+
+
+@rpc("authority", "call_local", "reliable")
+func vehicle_boom(id: int, at: Vector3) -> void:
+	var v: Dictionary = _vehicles.get(id, {})
+	if not v.is_empty() and is_instance_valid(v.node):
+		(v.node as Node3D).queue_free()
+	_vehicles.erase(id)
+	_explosion(at + Vector3(0, 0.6, 0), Color("ffb347"), float(_st.get("radius", 2.0)), true)
+	Snd.play(self, "thud", at, 0.0)
+
+
+## Every peer: drive each vehicle along its route at the tower's speed (bouncing a little on its wheels).
+func _drive(delta: float) -> void:
+	for id in _vehicles.keys():
+		var v: Dictionary = _vehicles[id]
+		var n: Node3D = v.node
+		if not is_instance_valid(n):
+			continue
+		var route: PackedVector3Array = v.route
+		var seg := int(v.seg)
+		if seg >= route.size():
+			v.done = true
+			continue
+		var target := route[seg]
+		var to := target - n.global_position
+		to.y = 0.0
+		var step := float(_st.get("speed", 6.0)) * delta
+		if to.length() <= step:
+			n.global_position = Vector3(target.x, n.global_position.y, target.z)
+			v.seg = seg + 1
+		else:
+			n.global_position += to.normalized() * step
+			n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
+		(n.get_child(0) as Node3D).position.y = absf(sin(_t * 18.0 + id)) * 0.03
+
+
+## Car (level 1), jeepney (2), tank (Tangke), giant painted jeepney (Monster Jeep): boxes, facing +Z.
+func _vehicle_model(lv: int) -> Node3D:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	root.add_child(body)
+	var parts: Array = []
+	match lv:
+		1:   # a little red car
+			parts = [[Vector3(0, 0.35, 0), Vector3(0.9, 0.35, 1.5), Color("d8352f")], [Vector3(0, 0.65, -0.1), Vector3(0.8, 0.3, 0.8), Color("bfe3f2")]]
+		2:   # a jeepney: long, chrome front, a colorful roof sign
+			parts = [[Vector3(0, 0.5, 0), Vector3(1.1, 0.6, 2.4), Color("f2c94c")], [Vector3(0, 0.9, -0.1), Vector3(1.15, 0.2, 2.2), Color("3a7bd5")],
+				[Vector3(0, 0.55, 1.22), Vector3(1.0, 0.4, 0.1), Color("d9d9d9")], [Vector3(0, 1.08, 0.9), Vector3(0.9, 0.18, 0.1), Color("d8352f")]]
+		3:   # Tangke: an olive tank with a turret and a long barrel
+			parts = [[Vector3(0, 0.4, 0), Vector3(1.4, 0.5, 2.2), Color("5b6340")], [Vector3(0, 0.85, -0.1), Vector3(0.9, 0.4, 1.0), Color("4a5233")],
+				[Vector3(0, 0.88, 0.9), Vector3(0.14, 0.14, 1.4), Color("2b2f37")], [Vector3(-0.72, 0.25, 0), Vector3(0.18, 0.4, 2.3), Color("2b2f37")],
+				[Vector3(0.72, 0.25, 0), Vector3(0.18, 0.4, 2.3), Color("2b2f37")]]
+		_:   # Monster Jeep: a giant armored jeepney on huge wheels
+			parts = [[Vector3(0, 1.0, 0), Vector3(1.8, 0.9, 3.4), Color("3a7bd5")], [Vector3(0, 1.55, -0.1), Vector3(1.85, 0.25, 3.2), Color("ffd166")],
+				[Vector3(0, 1.0, 1.75), Vector3(1.7, 0.6, 0.15), Color("d9d9d9")], [Vector3(0, 1.75, 1.2), Vector3(1.4, 0.25, 0.1), Color("7dff9a")]]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = p[2]
+		mat.roughness = 0.5
+		bm.material = mat
+		mi.mesh = bm
+		mi.position = p[0]
+		body.add_child(mi)
+	var wheel_y := 0.18 if lv < 4 else 0.45
+	var wheel_r := 0.18 if lv < 4 else 0.45
+	if lv != 3:
+		for x in [-0.5, 0.5]:
+			for z in [-0.6, 0.6]:
+				var w := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = wheel_r
+				cm.bottom_radius = wheel_r
+				cm.height = 0.16
+				var wm := StandardMaterial3D.new()
+				wm.albedo_color = Color("1f1a1a")
+				cm.material = wm
+				w.mesh = cm
+				w.rotation.z = PI * 0.5
+				w.position = Vector3(x * (1.0 if lv < 4 else 2.0), wheel_y, z * (1.0 if lv < 4 else 2.2))
+				body.add_child(w)
+	var light := OmniLight3D.new()   # headlights on the lane
+	light.light_color = Color("fff1c2")
+	light.light_energy = 1.5
+	light.omni_range = 4.0
+	light.position = Vector3(0, 0.6, 1.4)
+	body.add_child(light)
+	return root
+
+
+func _exit_tree_vehicles() -> void:
+	for id in _vehicles:
+		if is_instance_valid(_vehicles[id].node):
+			(_vehicles[id].node as Node3D).queue_free()
 
 
 ## Big Bomb: one huge bomb (or, as the Cluster Bomb, five bomblets scattered around the target).
