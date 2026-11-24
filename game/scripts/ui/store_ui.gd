@@ -344,8 +344,15 @@ func _refresh() -> void:
 		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱"
 		_speed.visible = not prep
 		_speed.text = "Speed 1x  [J]" if int(n.get("speed", 1)) == 2 else "Speed 2x  [J]"
-		_skip.position.y = maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0)  # always under the (wrapping) night text
-		_toasts.position.y = _skip.position.y + (_skip.size.y + 8.0 if _skip.visible else 0.0)   # toasts never cover the night text
+		# (Placed from the Speed button, whose right edge sits 30 px in from the screen's right: `position` set
+		# here ignores anchors.)
+		var right := _speed.global_position.x + 230.0
+		if prep:   # build phase: centered under the night text
+			_skip.global_position = Vector2(right * 0.5 - _skip.size.x * 0.5, maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0))
+			_toasts.position.y = _skip.position.y + (_skip.size.y + 8.0 if _skip.visible else 0.0)   # toasts never cover the night text
+		else:   # the fight: Call next wave joins the right-hand buttons (Speed, view), off the middle of the screen
+			_skip.global_position = Vector2(_speed.global_position.x + _speed.size.x - _skip.size.x, _speed.global_position.y + 108.0)
+			_toasts.position.y = _night_hud.position.y + _night_hud.size.y + 12.0
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 
