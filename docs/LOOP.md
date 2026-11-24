@@ -100,14 +100,14 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] (2026-11-22, first pass) End-to-end test and polish of the business layer: multiple branches, store tiers, blueprints (tower and loot blueprints) and the like. A scripted multi-day run (headless sim plus one light in-game run) that buys a branch, upgrades a tier, uses a blueprint, and checks money, UI and visuals at each step; fix what breaks.
   - [x] (2026-11-23) Mainland expansion: a bigger main map with biomes (river, bamboo, rice field and more), more ground to explore.
   - [x] (2026-11-23) More to defend at night: the bigger map brings more lanes and things worth protecting (branches, houses), not only the store. Done 2026-11-23: a 4th lane (south, up from the rice fields to the store front) from night 3 and in endless nights. Neighbor houses done 2026-11-23 (HouseRules). Branches live in the forest, not the mainland, so they are not raided.
-- [ ] **USER REQUEST 2026-11-22 #4 (top priority):**
+- [x] (done 2026-11-24) **USER REQUEST 2026-11-22 #4 (top priority):**
   - [x] Study the reference recording (C:/Users/bauti/Videos/Screen Recordings/Screen Recording 2026-11-22 183305.mp4): HUD, skill slots, map border, icons, buttons, HP bar, animation. Match that taste in our brand.
   - [x] Brand the night HUD top bar: store health, night and wave indicators, money, each as a designed widget with icons. Animate: shake on damage, a falling "-₱120" when money is spent (towers, upgrades, fines) and "+₱" when earned.
   - [x] Revise every card and button against the reference (results board, tower cards, payment modals, title menu).
   - [x] Towers: high-level intentional designs per level (silhouette, trims, glow), still on brand.
   - [x] Creature attack animations (wind-up, lunge, swipe, recoil).
   - [x] (first pass) Harder by default (more creatures, tougher, smarter pacing); re-balance the economy.
-  - [ ] General gameplay polish pass. Done so far: settings toggles with icons; dawn report full-screen (DawnScreen); navigation checked (0 stuck events in a towerless night 3 with raids, STUCK log line under --log). Next ideas: creatures stuck on houses (H2 navigation), day-1 economy too rich (Store polish).
+  - [x] (2026-11-24: navigation 0 STUCK on a 10-lane night, day-1 economy and nights 1/6 balance checked, HUD overlaps fixed) General gameplay polish pass. Done so far: settings toggles with icons; dawn report full-screen (DawnScreen); navigation checked (0 stuck events in a towerless night 3 with raids, STUCK log line under --log). Next ideas: creatures stuck on houses (H2 navigation), day-1 economy too rich (Store polish).
 - [x] **USER REQUEST 2026-11-22 #3:**
   - [x] Designed HUD (one brand color system): a graphic red health bar, ammo, skills with icons, custom cards. Icons and small pictures for controls placed around the screen without clutter. QA every screen.
   - [x] Hotbar at the bottom center: gun slots (click or 1-4). In build mode the hotbar holds the towers: click one and a hologram of it follows the cursor, placeable (snapping) only on designated pads.
@@ -160,7 +160,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Pure rules in a `TowerRules` static class with tests: cost, upgrade cost, sell refund, targeting (first / strongest / nearest), DPS table.
 - [x] **U1. Polished game shell.** Done 2026-11-22: minimap and full map (M), pause menu with saved settings, Fredoka font, app icon (.png/.ico), title intro.
 - [x] **U1b. UI kit pass.** Done 2026-11-22: `UiKit` (tested), used by store_ui, tower_ui, hud and pause_menu. Was: One shared `UiKit` for buttons and panels (stamped borders, signage colors) used by every panel (store_ui, tower_ui, hud, pause). Sound on hover and click.
-- [ ] **ORDER NOTE (2026-11-22, gift priority):** after T1b and U1b do J (audio and juice), then Save/load, T2 guns + shop, L memory chapter, K pets, T3 enemy tiers, S2 store tiers, C1 campaign/big world, S3 staff, A1 portals.
+- [x] (all items in it done) **ORDER NOTE (2026-11-22, gift priority):** after T1b and U1b do J (audio and juice), then Save/load, T2 guns + shop, L memory chapter, K pets, T3 enemy tiers, S2 store tiers, C1 campaign/big world, S3 staff, A1 portals.
 - [ ] ~~U1 original spec below~~
   - Circular minimap in a corner. It must not block play.
     - Marks: red for enemies, gold for the main store, pins for other stores and branches, players as arrows, tower pads.
@@ -258,7 +258,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Feed and pet in the store with clear heart feedback.
   - Bond levels: a store perk (faster restock, coin magnet, tip luck) and a night assist (pounce, bark stun, peck).
 - [x] **L. Memory chapter 1 "How it started".** Done 2026-11-22: MemoryRules (tested, AI plays both roles), MemoryStage (classroom and plaza sets, puppets, cinematic camera), MemoryUI (letterbox, captions, meters). Lines are in data/memory_chapter1.json. Debug with `--solo --memory`.
-- [ ] **L2. More memory chapters.** Ask the user for the next memories; build them on the same framework, unlocking at later milestones (night 3, store tier 2...). Hook up his recorded voice per line (voice/<chapter>_<n>.ogg).
+- [ ] (BLOCKED ON USER 2026-11-24: needs their real memories; no invented events. Placeholder: the chapter 5 capsule lets them add their own photos and words) **L2. More memory chapters.** Ask the user for the next memories; build them on the same framework, unlocking at later milestones (night 3, store tier 2...). Hook up his recorded voice per line (voice/<chapter>_<n>.ogg).
 - [ ] ~~L original~~
   - Unlocks after night 1.
   - Classroom (window seat, pen-spin rhythm input for her, his "turuan mo ako" approach), then a montage, then a bike lesson co-op mini-game, ending with the title card "Good friends".
