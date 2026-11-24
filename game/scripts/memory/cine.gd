@@ -132,14 +132,27 @@ static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: floa
 	elif side.dot(side_ref - mid) < 0.0:
 		side = -side
 	var push := 1.0 - 0.14 * minf(1.0, lt / 4.0)
+	if d < 1.1:   # close together (a hug, an apology at the gate): no shoulder to look over. Stand where
+		# the speaker's face points (their neck turn included), swung toward the listener's side, so the
+		# speaker is seen from the front three-quarter and the listener in profile beside them.
+		var f := (speaker.get_node("Torso/Head") as Node3D).global_basis.z
+		f.y = 0.0
+		f = f.normalized() if f.length() > 0.1 else side
+		var at2 := sh.lerp(lh, 0.3) + Vector3(0, -0.1, 0)
+		var from2 := sh + (f - axis * 0.55).normalized() * (2.9 * push) + Vector3(0, 0.1, 0)
+		for i in 10:
+			if _seg_dist(lh, from2, sh) > 0.55:
+				break
+			from2 += f.cross(Vector3.UP).normalized() * 0.2 * (1.0 if f.cross(Vector3.UP).dot(sh - lh) > 0.0 else -1.0)
+		return [from2, at2]
 	var from: Vector3
 	if line % 2 == 0:   # over the listener's shoulder: their shoulder at the frame's edge, the speaker's face in it
 		from = lh - axis * 1.9 * push + side * 1.05 + Vector3(0, 0.22, 0)
 	else:   # a clean single from the front three-quarter
 		from = sh - axis * (d + 0.6) * push + side * 1.5 + Vector3(0, 0.0, 0)
 	var at := sh + Vector3(0, -0.06, 0) + side * 0.05
-	for i in 8:   # clear the listener out of the way
-		if _seg_dist(lh, from, at) > 0.62:
+	for i in 12:   # clear the listener (and their hair) out of the way
+		if _seg_dist(lh, from, at) > 0.75:
 			break
 		from += side * 0.18
 	return [from, at]

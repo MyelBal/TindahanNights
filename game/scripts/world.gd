@@ -1759,8 +1759,8 @@ func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0) -> void:
 		ring.mesh = tm
 		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(ring)
-		ring.global_position = origin + Vector3(0, 0.25 + i * 0.5, 0)
-		ring.scale = Vector3(0.5, 0.6, 0.5)
+		ring.global_position = origin + Vector3(0, 0.2 + i * 0.35, 0)   # below eye level: first person sees it sweep out
+		ring.scale = Vector3(1.1, 0.4, 1.1)
 		var tw := ring.create_tween().set_parallel(true)
 		tw.tween_interval(i * 0.07)
 		tw.chain().tween_property(ring, "scale", Vector3(reach, 0.25, reach), GunRules.WHIRL_SEC).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
@@ -1779,12 +1779,12 @@ func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0) -> void:
 		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(bit)
 		var a0 := float(i) / 18.0 * TAU
-		var h := 0.4 + fmod(float(i) * 0.37, 1.1)
+		var h := 0.2 + fmod(float(i) * 0.37, 0.75)
 		var spin := func(k: float) -> void:   # around and out: a third of a turn while flying to the reach
 			if is_instance_valid(bit):
 				var a := a0 + k * 2.2
-				var r := lerpf(0.5, reach, k)
-				bit.global_position = origin + Vector3(cos(a) * r, h + sin(k * PI) * 0.4, sin(a) * r)
+				var r := lerpf(1.1, reach, k)   # from arm's length out, never inside the first-person camera
+				bit.global_position = origin + Vector3(cos(a) * r, h + sin(k * PI) * 0.3, sin(a) * r)
 				bit.rotation = Vector3(k * 6.0, -a, 0)
 				bit.scale = Vector3.ONE * (1.0 - k * 0.7)
 		spin.call(0.0)
