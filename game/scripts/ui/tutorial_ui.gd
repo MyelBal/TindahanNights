@@ -58,10 +58,10 @@ const PAGES := [
 		+ "- [b]Armory[/b]: guns, upgrades and armor, shared by both of you.\n\n"
 		+ "Press [b]Close the store, Night[/b] when you are ready."],
 	["Night: build your defense", "build",
-		"Night starts with a [b]25 second build phase[/b]. Red [color=#ff6b6b]INCOMING[/color] arrows show which paths the creatures will use, and the top line says what is coming.\n\n"
+		"Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight lasts [b]4 minutes[/b]: ten waves, each tougher and stranger, until sunrise.\n\n"
 		+ "Press {B} for build mode, then click a glowing [b]pad[/b] beside a path and choose a tower:\n"
 		+ "[b]Turret[/b] (fast), [b]Albularyo Tower[/b] (magic splash), [b]Lantaka Cannon[/b] (heavy splash), [b]Asin Shrine[/b] (slows everything near it).\n\n"
-		+ "{N} starts the night early. Every creature you defeat pays a bounty."],
+		+ "{N} starts the night early; in the fight it calls the next wave once the current one is all out (bonus money). {J} fights at 2x speed, {T} switches first and third person. Every creature you defeat pays a bounty."],
 	["Towers: upgrade and evolve", "tower",
 		"Click any tower to see its range circle, stats and its own damage numbers.\n\n"
 		+ "- [b]Upgrade[/b] to level 2.\n"
