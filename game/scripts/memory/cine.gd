@@ -141,8 +141,8 @@ static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: floa
 		# seen from the front, the listener not in the way, and on the side the set's camera already is
 		# (`side_ref`: the open side, never through a wall behind them).
 		var cs := close_shot(speaker, listener, side_ref, push)
-		if near_ref < INF and (cs[0] as Vector3).distance_to(side_ref) > near_ref:
-			cs[0] = side_ref + ((cs[0] as Vector3) - side_ref).limit_length(near_ref)
+		if near_ref < INF and (cs[0] as Vector3).distance_to(side_ref) > near_ref + 1.0:
+			cs[0] = side_ref + ((cs[0] as Vector3) - side_ref).limit_length(near_ref + 1.0)
 		return cs
 	var from: Vector3
 	if line % 2 == 0:   # over the listener's shoulder: their shoulder at the frame's edge, the speaker's face in it
@@ -173,7 +173,7 @@ static func close_shot(speaker: Node3D, listener: Node3D, side_ref: Vector3, pus
 	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
 	var open := side_ref - (sh + lh) * 0.5
 	open.y = 0.0
-	var reach := clampf(open.length() + 0.3, 1.6, 3.1) * push   # not past the set's own shot
+	var reach := clampf(open.length() + 1.2, 2.4, 3.1) * push   # a two-shot needs room; not far past the set's shot
 	open = open.normalized() if open.length() > 0.1 else f
 	# Face to face, the speaker's front is the listener: the frame is a profile two-shot from the open side
 	# of the pair, turned a little toward the speaker's face.
@@ -182,14 +182,20 @@ static func close_shot(speaker: Node3D, listener: Node3D, side_ref: Vector3, pus
 	var prof := Vector3(-across.z, 0, across.x).normalized() if across.length() > 0.05 else open
 	if prof.dot(open) < 0.0:
 		prof = -prof
+	# Long hair (a `long_hair` meta on the puppet) hides the side of the face and takes room: a long-haired
+	# speaker needs the camera turned further toward her face, a long-haired listener a wider berth.
+	var turn := 1.0 if speaker.get_meta("long_hair", false) else 0.5
+	var clear := 0.8 if listener.get_meta("long_hair", false) else 0.55
 	var at := sh.lerp(lh, 0.3) + Vector3(0, -0.1, 0)
 	var best := []
 	var best_score := -INF
 	for i in 16:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, float(i) * TAU / 16.0)
 		var from := sh + dir * reach + Vector3(0, 0.12, 0)
-		var score := dir.dot(f) * 0.6 + dir.dot(prof) * 1.5 + dir.dot(open) * 0.4
-		if _seg_dist(lh, from, sh) < 0.5:
+		# About 40 degrees off the profile toward the speaker's face: a pure profile shows only the side
+		# of the head (long hair hides her face there).
+		var score := dir.dot(f) * turn + dir.dot(prof) * 1.2 + dir.dot(open) * 0.3
+		if _seg_dist(lh, from, sh) < clear:
 			score -= 3.0
 		if dir.dot(open) < 0.15:   # never round to the far side (a wall, the gate)
 			score -= 5.0

@@ -279,6 +279,8 @@ func pose(m: Dictionary, delta: float) -> void:
 	_animate_people(step, speaker, delta)
 	if step in ["talk", "bike_intro", "ending", "done"]:
 		Cine.converse(her, him, (him if speaker == "him" else her) if speaker != "" else null, _t)
+	for p: Node3D in [her, him]:
+		Cine.animate_face(p, speaker != "" and p == (him if speaker == "him" else her), float(m.get("t", 0.0)), delta)
 
 
 ## The opening: from the far end of the school corridor, gliding past the windows (the class inside,
@@ -563,6 +565,9 @@ func _puppet(look: String) -> Node3D:
 	if gun:
 		gun.visible = false
 	add_child(m)
+	Cine.add_face(m, CharacterBuilder.LOOKS[look].skin)   # blinking eyes, a mouth that moves with the words
+	if look == "her":
+		m.set_meta("long_hair", true)
 	return m
 
 

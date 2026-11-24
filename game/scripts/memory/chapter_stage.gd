@@ -961,6 +961,7 @@ func _ensure_built() -> void:
 	her = _puppet(CharacterBuilder.LOOKS["her"])
 	him = _puppet(CharacterBuilder.LOOKS["him"])
 	Cine.add_face(her, CharacterBuilder.LOOKS["her"].skin)
+	her.set_meta("long_hair", true)
 	Cine.add_face(him, CharacterBuilder.LOOKS["him"].skin)
 	var ate_look := CharacterBuilder.random_look(7311)
 	ate_look.long_hair = true
