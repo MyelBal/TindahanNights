@@ -87,6 +87,29 @@ static func head_toward(p: Node3D, target: Vector3, w: float) -> void:
 	head.rotation.x = lerpf(head.rotation.x, -pitch, w)
 
 
+## Heads never pass through each other: a voxel head is about 0.5 m wide and the face sits about 0.38 m in
+## front of the neck, so when the two stand closer than HEAD_GAP (head to head, across the ground) both are
+## eased apart along the line between them: close enough to talk, never face-in-face.
+const HEAD_GAP := 1.3   # head 0.75 m wide, 0.7 m deep with hair: about 0.5 m of air between faces
+
+
+static func keep_apart(a: Node3D, b: Node3D) -> void:
+	if not (a.visible and b.visible):
+		return
+	var push := apart(head_point(a), head_point(b), HEAD_GAP * maxf(a.scale.x, b.scale.x))
+	a.global_position -= push
+	b.global_position += push
+
+
+## How far to move `b` (and `a` the opposite way) so heads at `ha` and `hb` end `gap` apart on the ground.
+static func apart(ha: Vector3, hb: Vector3, gap: float) -> Vector3:
+	var d := hb - ha
+	d.y = 0.0
+	if d.length() >= gap or d.length() < 0.001:
+		return Vector3.ZERO
+	return d.normalized() * (gap - d.length()) * 0.5
+
+
 ## The two of them in conversation: each looks at the other's face (head and neck), the speaker nods and
 ## tilts with the words, the listener nods now and then and tilts a little. Skipped when they are far
 ## apart (different rooms) or the listener stands with their back to the speaker.
@@ -136,7 +159,7 @@ static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: floa
 	elif facing.dot(side) < 0.0:   # planned shot on their line: go where their faces point
 		side = -side
 	var push := 1.0 - 0.14 * minf(1.0, lt / 4.0)
-	if d < 1.1:   # close together (a hug, an apology at the gate): no shoulder to look over. Try camera
+	if d < 1.5:   # close together (a hug, an apology at the gate): no shoulder to look over. Try camera
 		# spots on a circle around the speaker and keep the best: the speaker's face (neck turn included)
 		# seen from the front, the listener not in the way, and on the side the set's camera already is
 		# (`side_ref`: the open side, never through a wall behind them).

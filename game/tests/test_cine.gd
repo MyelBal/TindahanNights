@@ -20,3 +20,13 @@ func test_the_lines_keep_the_real_events() -> void:
 	var d: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/memory_chapter1.json"))
 	assert_eq(d.talk.size(), 4, "the pen talk keeps its four lines")
 	assert_true(str(d.ending).begins_with("That day, we became good friends."))
+
+
+func test_heads_never_overlap() -> void:
+	var ha := Vector3(0, 1.2, 0)
+	var hb := Vector3(0.5, 1.25, 0.1)
+	var push := Cine.apart(ha, hb, Cine.HEAD_GAP)
+	var d := (hb + push) - (ha - push)
+	d.y = 0.0
+	assert_almost(d.length(), Cine.HEAD_GAP, 0.001)
+	assert_vec_almost(Cine.apart(ha, Vector3(1.4, 1.2, 0), Cine.HEAD_GAP), Vector3.ZERO)

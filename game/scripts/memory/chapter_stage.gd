@@ -159,6 +159,7 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 		"capsule_garden":
 			_pose_garden(o, kind, m, speaker)
 	_pose_prop(o, str(b.get("prop", "")), m)
+	Cine.keep_apart(her, him)
 	_converse(m, b, kind, speaker, delta)
 	if _cut:
 		_cut = false
