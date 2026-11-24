@@ -92,6 +92,14 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
 			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
 			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
+		"kidlat":   # a lightning bolt
+			ci.draw_colored_polygon(PackedVector2Array([o + Vector2(2, -9) * u, o + Vector2(-5, 1) * u, o + Vector2(0, 1) * u,
+				o + Vector2(-3, 9) * u, o + Vector2(6, -2) * u, o + Vector2(1, -2) * u]), Color("bfe8ff"))
+		"bakod":   # a little bamboo fence
+			for x in [-6.0, -2.0, 2.0, 6.0]:
+				ci.draw_line(o + Vector2(x, 7) * u, o + Vector2(x, -6) * u, c, 2.0 * u)
+			for y in [-2.0, 3.0]:
+				ci.draw_line(o + Vector2(-8, y) * u, o + Vector2(8, y) * u, c.darkened(0.25), 1.6 * u)
 		"bolo":   # a long curved blade with a wooden grip
 			ci.draw_colored_polygon(PackedVector2Array([o + Vector2(-7, 5) * u, o + Vector2(4, -6) * u, o + Vector2(7, -6) * u, o + Vector2(-4, 7) * u]), Color("d9dde3"))
 			ci.draw_line(o + Vector2(-7, 5) * u, o + Vector2(-9, 8) * u, Color("6b4a2f"), 3.0 * u)

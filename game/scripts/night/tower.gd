@@ -46,6 +46,11 @@ var _boost := 1.0
 var _boost_t := 0.0
 # Kampanaryo: how hard the bell is still swinging (every peer, from the ring fx).
 var _swing := 0.0
+# Bakod: its fence across the lane (every peer shows it; the host tracks its health and the rebuild).
+var _fence: Node3D
+var _fence_down := 0.0
+var _fence_hp_seen := 0
+var _thorn_cd := 0.0
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -134,6 +139,8 @@ func _process(delta: float) -> void:
 		_fly(delta)
 	if type == "barracks":
 		_troops_show(delta)
+	if type == "bakod":
+		_fence_show()
 	if type == "lechon" and _muzzle:   # the pig turns on its spit
 		_muzzle.rotation.x += delta * 1.2
 	if type == "kampana" and _muzzle:
@@ -157,6 +164,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if type == "kampana":
 		_bell_host()
+		return
+	if type == "bakod":
+		_fence_host(delta)
 		return
 	if type == "lechon":
 		_pit_host()
@@ -394,6 +404,8 @@ func _exit_tree() -> void:
 			(tr.node as Node3D).queue_free()
 	if _lamp and is_instance_valid(_lamp):
 		_lamp.queue_free()
+	if _fence and is_instance_valid(_fence):
+		_fence.queue_free()
 
 
 ## Jeepney Garage (host): send a vehicle down the nearest open lane every 1/rate seconds; ram what it meets;
@@ -883,6 +895,107 @@ func _beacon_boost() -> float:
 			var st: Dictionary = (t as Tower)._st
 			beacons.append({"pos": (t as Node3D).global_position, "range": float(st.range), "buff": float(st.buff)})
 	return TowerRules.boost(beacons, global_position)
+
+
+## Every peer: build the fence across the lane at the rally point (bamboo poles or sandbags, thorns on the
+## Thorn Fence); it is a "troops" target the creatures stop to break (its hp meta).
+func _fence_show() -> void:
+	if _rally == Vector3.INF or Engine.get_process_frames() % 90 == 0:
+		_rally = _rally_point()
+	if _rally == Vector3.INF:
+		return
+	var lv := _fx_lv()
+	if _fence and int(_fence.get_meta("lv", 0)) != lv:
+		_fence.queue_free()
+		_fence = null
+	if _fence == null:
+		_fence = Node3D.new()
+		_fence.set_meta("lv", lv)
+		_fence.add_to_group("troops")
+		_fence.set_meta("hp", int(_st.hp))
+		_fence.set_meta("wall", true)
+		var sand := lv == 3
+		for i in range(-4, 5):
+			var post := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			var mat := StandardMaterial3D.new()
+			if sand:
+				bm.size = Vector3(0.42, 0.9, 0.5)
+				mat.albedo_color = Color("c9b48a").darkened(0.06 * (absi(i) % 2))
+				post.position = Vector3(i * 0.4, 0.45, 0)
+			else:
+				bm.size = Vector3(0.12, 1.25 + 0.12 * (absi(i) % 2), 0.12)
+				mat.albedo_color = Color("b5a05a").darkened(0.05 * (absi(i) % 3))
+				post.position = Vector3(i * 0.34, bm.size.y * 0.5, 0)
+			bm.material = mat
+			post.mesh = bm
+			_fence.add_child(post)
+		if not sand:
+			for y in [0.35, 0.9]:   # cross rails
+				var rail := MeshInstance3D.new()
+				var rb := BoxMesh.new()
+				rb.size = Vector3(3.1, 0.08, 0.1)
+				var rm := StandardMaterial3D.new()
+				rm.albedo_color = Color("8a7a40")
+				rb.material = rm
+				rail.mesh = rb
+				rail.position = Vector3(0, y, 0.08)
+				_fence.add_child(rail)
+		if lv == 4:   # Thorn Fence: spikes out toward the creatures
+			for i in range(-4, 5):
+				var sp := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.0
+				cm.bottom_radius = 0.05
+				cm.height = 0.5
+				var sm := StandardMaterial3D.new()
+				sm.albedo_color = Color("e8e0c0")
+				cm.material = sm
+				sp.mesh = cm
+				sp.rotation.x = PI * 0.5
+				sp.position = Vector3(i * 0.34, 0.7, 0.3)
+				_fence.add_child(sp)
+		_fx_root().add_child(_fence)
+	_fence.global_position = _rally
+	_fence.rotation.y = atan2(_rally_dir.x, _rally_dir.z)   # spikes face down the lane, toward the entrance
+	_fence.visible = _fence_down <= 0.0
+
+
+## Host: the fence breaks at 0 health (dust, a crack) and is rebuilt after `rebuild` s; the Thorn Fence
+## pricks the creatures hitting it.
+func _fence_host(delta: float) -> void:
+	if _fence == null:
+		return
+	if _fence_down > 0.0:
+		_fence_down -= delta
+		if _fence_down <= 0.0:
+			_fence.set_meta("hp", int(_st.hp))
+			fence_state.rpc(true)
+		return
+	var hp := int(_fence.get_meta("hp", 0))
+	if hp <= 0:
+		_fence_down = float(_st.rebuild)
+		fence_state.rpc(false)
+		return
+	_thorn_cd -= delta
+	if int(_st.dmg) > 0 and hp < _fence_hp_seen and _thorn_cd <= 0.0:
+		_thorn_cd = 1.0
+		for e in _enemies():
+			if not e.flyer and (e as Node3D).global_position.distance_to(_fence.global_position) < 1.8:
+				_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
+	_fence_hp_seen = hp
+
+
+## Every peer: the fence breaks (splinters) or stands again (a little dust).
+@rpc("authority", "call_local", "reliable")
+func fence_state(up: bool) -> void:
+	_fence_down = 0.0 if up else float(_st.rebuild)
+	if OS.get_cmdline_user_args().has("--log"):
+		print("FENCE %s t=%.1f" % ["up" if up else "broken", Time.get_ticks_msec() / 1000.0])
+	if _fence:
+		_fence.visible = up
+		_burst(_fence.global_position + Vector3(0, 0.6, 0), Color("b5a05a") if not up else Color("d8d2c4"), 14)
+		Snd.play(self, "thud" if not up else "build", _fence.global_position, -2.0)
 
 
 ## Lechon Pit (host): once a second, singe and ignite every ground creature in range; with `spread`, any

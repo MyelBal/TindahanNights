@@ -157,6 +157,8 @@ func _draw() -> void:
 	var ms := GunRules.melee_stats(GameState.s)
 	var skills := [[GunRules.melee(GameState.s), "V", player.melee_cd, float(ms.cd)], ["dash", "Shift", player.dash_cd, GunRules.DASH_COOLDOWN],
 		["heal", "H", player.heal_cd, GunRules.HEAL_COOLDOWN], ["reload", "R", player.reload_t, float(st.reload)]]
+	if GunRules.has_kidlat(GameState.s):
+		skills.append(["kidlat", "L", float(player.kidlat_cd), float(GunRules.KIDLAT.cd)])
 	if GunRules.has_tsinelas(GameState.s):   # slippers left (ready while any are left; the bar shows the next one coming back)
 		skills.append(["tsinelas", "G", 0.0 if int(player.slippers) > 0 else float(player.slipper_t), float(GunRules.TSINELAS.recharge)])
 	for i in skills.size():

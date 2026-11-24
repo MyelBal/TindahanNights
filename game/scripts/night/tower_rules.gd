@@ -9,13 +9,14 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "bakod", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
 ## How long a Lechon Pit's fire keeps burning a creature after it leaves the coals.
 const FIRE_SEC := 3.0
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
+	"bakod": {"cost": 300, "day": 2},
 	"barracks": {"cost": 600, "day": 3},
 	"parol": {"cost": 750, "day": 4},
 	"lechon": {"cost": 700, "day": 4},
@@ -62,6 +63,17 @@ const TOWERS := {
 			{"dmg": 2, "rate": 1.0, "range": 4.0, "slow": 0.35},
 			{"dmg": 4, "rate": 1.0, "range": 4.6, "slow": 0.45, "cost": 90},
 			{"dmg": 8, "rate": 1.0, "range": 5.5, "slow": 0.55, "freeze": 1.2, "freeze_every": 4.0, "cost": 280, "evolve": "Holy Spring"},
+		],
+	},
+	# Bakod (barricade): a bamboo fence across the nearest lane point (within `range`). Creatures must stop
+	# and break it (`hp`); once broken it is rebuilt after `rebuild` s. The Thorn Fence also pricks every
+	# creature hitting it for `dmg` once a second.
+	"bakod": {
+		"name": "Bakod", "desc": "A bamboo fence across the lane: creatures must stop and break it.", "cost": 140,
+		"levels": [
+			{"dmg": 0, "rate": 1.0, "range": 8.0, "hp": 260, "rebuild": 18.0},
+			{"dmg": 0, "rate": 1.0, "range": 9.0, "hp": 520, "rebuild": 15.0, "cost": 160},
+			{"dmg": 0, "rate": 1.0, "range": 10.0, "hp": 1100, "rebuild": 12.0, "cost": 420, "evolve": "Sandbag Wall"},
 		],
 	},
 	# Tanod Outpost: `troops` barangay tanods hold the nearest lane point (within `range`): creatures stop to
@@ -159,6 +171,8 @@ const BRANCH_B := {
 		"blurb": "A huge garlic ring that slows and hurts."},
 	"bomb": {"dmg": 70, "rate": 0.4, "range": 11.5, "splash": 2.4, "cluster": 5, "cost": 520, "evolve": "Cluster Bomb",
 		"blurb": "The bomb bursts into five bomblets that blanket the lane."},
+	"bakod": {"dmg": 14, "rate": 1.0, "range": 10.0, "hp": 700, "rebuild": 12.0, "cost": 420, "evolve": "Thorn Fence",
+		"blurb": "Bamboo spikes: everything that hits it bleeds."},
 	"barracks": {"dmg": 10, "rate": 1.2, "range": 10.0, "troops": 5, "hp": 95, "cost": 520, "evolve": "Bayanihan Brigade",
 		"blurb": "Five neighbors with brooms and bolos: a wall across the lane."},
 	"parol": {"dmg": 0, "rate": 1.0, "range": 11.5, "buff": 0.3, "slow": 0.3, "cost": 560, "evolve": "Star of Bethlehem",
@@ -184,6 +198,7 @@ const BLURB_A := {
 	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
 	"airfield": "Two jets loop the figure-eight, twice the strafing.",
 	"barracks": "Three veteran tanods, tough as nails.",
+	"bakod": "Sandbags stacked chest-high: four times the bamboo.",
 	"parol": "The biggest boost, and flyers crawl through its light.",
 	"kampana": "The evening bell: creatures freeze for two whole seconds.",
 	"lechon": "The hottest coals: the fire leaps from creature to creature.",
@@ -224,6 +239,8 @@ static func dps(type: String, level: int, branch := "a") -> float:
 	var st := stats(type, level, branch)
 	if st.has("buff"):
 		return 0.0
+	if st.has("rebuild"):   # a wall: only the thorns hurt
+		return float(st.dmg)
 	if st.has("fire"):   # the singe plus the burn it keeps up
 		return float(st.dmg) * float(st.rate) + float(st.fire)
 	if st.has("troops"):
@@ -239,6 +256,8 @@ static func dps(type: String, level: int, branch := "a") -> float:
 ## One line about what a tower does at this level: "DPS 40", or for a support tower "+30% damage nearby".
 static func power(type: String, level: int, branch := "a") -> String:
 	var st := stats(type, level, branch)
+	if st.has("rebuild"):
+		return "Wall %d HP" % int(st.hp) + (("  thorns %d" % int(st.dmg)) if int(st.dmg) > 0 else "")
 	if st.has("buff"):
 		return "+%d%% tower damage" % int(round(float(st.buff) * 100.0))
 	return "DPS %d" % int(dps(type, level, branch))
@@ -365,6 +384,8 @@ static func hits_air(type: String) -> bool:
 	if type == "airfield":
 		return true
 	if type == "barracks":
+		return false
+	if type == "bakod":
 		return false
 	if type == "parol":
 		return false

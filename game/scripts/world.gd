@@ -1426,6 +1426,87 @@ func request_melee(origin: Vector3, dir: Vector3) -> void:
 	_melee_fx.rpc(origin, dir)
 
 
+## Kidlat (host): lightning on the nearest creature to `origin`, leaping on to the next ones.
+@rpc("any_peer", "call_local", "reliable")
+func request_kidlat(origin: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	var enemies := get_node_or_null("Enemies")
+	var list: Array = []
+	var pos: Array = []
+	if enemies:
+		for e in enemies.get_children():
+			if e.visible and e.get("health") and not e.health.is_dead():
+				list.append(e)
+				pos.append(e.global_position)
+	var pts := PackedVector3Array()
+	for i in GunRules.kidlat_targets(origin, pos):
+		var e: Node3D = list[i]
+		pts.append(e.global_position + Vector3(0, 1.0 + (1.5 if e.get("flyer") else 0.0), 0))
+		e.apply_status("freeze", 0.0, float(GunRules.KIDLAT.stun))
+		e.apply_hit(int(GunRules.KIDLAT.dmg), sender, e.global_position + Vector3(0, 1, 0), true)
+	if _args.has("log"):
+		print("KIDLAT struck %d" % pts.size())
+	_kidlat_fx.rpc(pts)
+
+
+## Every peer: a jagged bolt from the sky onto the first creature, then arcs to the others, a blue-white
+## flash lighting the ground, and thunder.
+@rpc("authority", "call_local", "unreliable")
+func _kidlat_fx(pts: PackedVector3Array) -> void:
+	if pts.is_empty():
+		Snd.play(self, "click", null, -6.0)
+		return
+	var chain := PackedVector3Array([pts[0] + Vector3(randf_range(-1, 1), 14.0, randf_range(-1, 1))])
+	chain.append_array(pts)
+	var root := Node3D.new()
+	add_child(root)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("dff6ff")
+	mat.emission_enabled = true
+	mat.emission = Color("8fd3ff")
+	mat.emission_energy_multiplier = 6.0
+	for i in range(1, chain.size()):
+		var a := chain[i - 1]
+		var b := chain[i]
+		var prev := a
+		for k in range(1, 6):   # zig-zag segments
+			var p := a.lerp(b, k / 5.0)
+			if k < 5:
+				p += Vector3(randf_range(-0.4, 0.4), randf_range(-0.2, 0.2), randf_range(-0.4, 0.4))
+			var seg := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			var len := prev.distance_to(p)
+			bm.size = Vector3(0.09 if i == 1 else 0.06, 0.09 if i == 1 else 0.06, len)
+			bm.material = mat
+			seg.mesh = bm
+			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			root.add_child(seg)
+			seg.global_position = (prev + p) * 0.5
+			if len > 0.001:
+				seg.look_at(p, Vector3.UP if absf((p - prev).normalized().y) < 0.99 else Vector3.RIGHT)
+			prev = p
+	var light := OmniLight3D.new()
+	light.light_color = Color("bfe8ff")
+	light.light_energy = 8.0
+	light.omni_range = 12.0
+	root.add_child(light)
+	light.global_position = pts[0] + Vector3(0, 2.0, 0)
+	var tw := root.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.45)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.45)
+	tw.tween_callback(root.queue_free)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	Snd.play(self, "zap", pts[0], 4.0)
+	Snd.play(self, "boom", pts[0], -4.0)
+	if is_instance_valid(_me) and _me.global_position.distance_to(pts[0]) < 15.0:
+		_rig.shake(0.25)
+
+
 ## A thrown tsinelas (host): it smacks the first creature on its line (damage and a short stun).
 @rpc("any_peer", "call_local", "reliable")
 func request_throw(origin: Vector3, dir: Vector3) -> void:
@@ -1877,8 +1958,12 @@ func _run_test_flags() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
 				GameState.request("buy_treat", ["dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
-		if _args.has("arms"):  # test flag: own the bolo and the tsinelas; --throw-at=S throws one toward the nearest creature
-			GameState.s["melee_owned"] = ["bolo", "tsinelas"]
+		if _args.has("arms"):  # test flag: own the bolo, the tsinelas and Kidlat; --throw-at=S throws a slipper, --kidlat-at=S calls lightning
+			GameState.s["melee_owned"] = ["bolo", "tsinelas", "kidlat"]
+			if _args.has("kidlat-at"):
+				get_tree().create_timer(float(_args["kidlat-at"])).timeout.connect(func() -> void:
+					if is_instance_valid(_me):
+						request_kidlat(_me.global_position))
 			if _args.has("throw-at"):
 				get_tree().create_timer(float(_args["throw-at"])).timeout.connect(func() -> void:
 					var en := get_node_or_null("Enemies")
@@ -1886,6 +1971,23 @@ func _run_test_flags() -> void:
 						var e: Node3D = en.get_child(0)
 						var d := e.global_position - _me.global_position
 						request_throw(_me.global_position + Vector3(0, 1.1, 0), d.normalized()))
+		if _args.has("bakod"):  # test flag: own the Bakod at level N (b = Thorn Fence) right beside the south lane
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				var s := GameState.s
+				s.money = 99999
+				if not s.has("tower_owned"):
+					s["tower_owned"] = []
+				s.tower_owned.append("bakod")
+				var spec := str(_args["bakod"])
+				if spec.ends_with("b"):
+					s["blueprints"] = s.get("blueprints", {})
+					s.blueprints["bp_thorn"] = true
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[x]) + (_towers.pads[x] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3 < RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[y]) + (_towers.pads[y] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3)
+				GameState.request("build", [order[0], "bakod"])
+				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
+					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+				GameState.request("skip_prep"))
 		if _args.has("lechon"):  # test flag: own the Lechon Pit at level N (b = Mayon Pit) right beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

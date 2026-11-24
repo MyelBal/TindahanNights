@@ -21,6 +21,7 @@ var reload_t := 0.0
 var melee_cd := 0.0
 var slippers := 3          # tsinelas left to throw (G)
 var slipper_t := 0.0       # time to the next one coming back
+var kidlat_cd := 0.0       # Kidlat lightning (L) cooldown
 var dash_cd := 0.0
 var sprinting := false
 var _last_carry := ""
@@ -536,6 +537,7 @@ func _weapons(delta: float) -> void:
 			ammo = int(_gun_stats().mag)
 			reload_t = 0.0
 	melee_cd -= delta
+	kidlat_cd -= delta
 	if slippers < int(GunRules.TSINELAS.charges):
 		slipper_t -= delta
 		if slipper_t <= 0.0:
@@ -554,6 +556,9 @@ func _weapons(delta: float) -> void:
 				slipper_t = float(GunRules.TSINELAS.recharge)
 			_recoil = 0.6
 			get_tree().current_scene.request_throw.rpc_id(1, global_position + Vector3(0, 1.1, 0), _aim)
+		if Input.is_action_just_pressed("kidlat") and kidlat_cd <= 0.0 and GunRules.has_kidlat(_state()):
+			kidlat_cd = float(GunRules.KIDLAT.cd)
+			get_tree().current_scene.request_kidlat.rpc_id(1, global_position)
 		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
 			dash_cd = GunRules.DASH_COOLDOWN
 			_dash_t = 0.18

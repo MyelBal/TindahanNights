@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -61,6 +61,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"parol": _parol(r, 3, true)
 			"kampana": _kampana(r, 3, true)
 			"lechon": _lechon(r, 3, true)
+			"bakod": _bakod(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -75,6 +76,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"parol": _parol(r, level, false)
 		"kampana": _kampana(r, level, false)
 		"lechon": _lechon(r, level, false)
+		"bakod": _bakod(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -350,9 +352,33 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a"), "bakod": Color("ff5a5a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a"), "bakod": Color("d9c28a")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Bakod -> Sandbag Wall / Thorn Fence
+
+## The builders' supply yard: a stack of bamboo poles (or sandbags) with a little work light.
+static func _bakod(r: Dictionary, level: int, thorn: bool) -> void:
+	var m := VoxelMesher.new()
+	var bamboo := Color("b5a05a")
+	if level >= 3 and not thorn:   # Sandbag Wall: a pile of sandbags
+		for y in 4:
+			for x in range(-6 + y, 6 - y, 3):
+				_box(m, Vector3i(x, y * 3, -3), Vector3i(x + 2, y * 3 + 2, 3), Color("c9b48a").darkened(0.05 * ((x + y) % 2)))
+	else:
+		for y in 2 + level:
+			for z in range(-5, 6, 2):
+				_box(m, Vector3i(-7, y * 2, z), Vector3i(6, y * 2 + 1, z), bamboo.darkened(0.06 * ((y + z) % 3)))
+		if thorn:
+			for z in range(-5, 6, 2):
+				_box(m, Vector3i(7, (2 + level) * 2 - 1, z), Vector3i(9, (2 + level) * 2 - 1, z), Color("e8e0c0"))
+	_box(m, Vector3i(-8, 0, 6), Vector3i(-8, 10, 6), Color("6b4a2f"))
+	_mesh(r.root, m)
+	_glow(r.root, Vector3(-8, 11, 6), Vector3(1.2, 1.2, 1.2), Color("ffd166"), 2.0)
+	r.head = null
+	r.muzzle = _node(r.root, Vector3(0, 6, 0))
 
 
 # ------------------------------------------------------------------ Lechon Pit -> Inihaw Inferno / Mayon Pit

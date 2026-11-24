@@ -542,7 +542,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					toast("Name: %s" % str(data.name), ROSE)
 				"melee_buy":
 					match str(data.result):
-						"ok": toast("Bought! %s" % ("Throw tsinelas with G at night." if data.id == "tsinelas" else "The bolo replaces the walis (V)."), GREEN)
+						"ok": toast("Bought! %s" % {"tsinelas": "Throw tsinelas with G at night.", "kidlat": "Call lightning with L at night.", "bolo": "The bolo replaces the walis (V)."}.get(str(data.id), ""), GREEN)
 						"money": toast("Not enough money!", RED)
 				"pet_coat":
 					if data.result == "bond":

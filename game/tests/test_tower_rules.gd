@@ -209,3 +209,17 @@ func test_lechon_pit_sets_creatures_on_fire() -> void:
 	assert_true(float(TowerRules.stats("lechon", 3, "b").range) > 1.5 * float(TowerRules.stats("lechon", 3).range), "Mayon: a huge area")
 	assert_true(TowerRules.FIRE_SEC > 1.0)
 	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.lechon))
+
+
+func test_bakod_is_a_wall_that_comes_back() -> void:
+	var s := StoreRules.new_game()
+	s.money = 99999
+	s.day = 2
+	assert_eq(TowerRules.unlock(s, "bakod"), "ok", "an early, cheap line")
+	assert_true(int(TowerRules.stats("bakod", 3).hp) > int(TowerRules.stats("bakod", 1).hp) * 3, "Sandbag Wall: far tougher")
+	assert_true(float(TowerRules.stats("bakod", 3).rebuild) < float(TowerRules.stats("bakod", 1).rebuild), "and rebuilt sooner")
+	assert_eq(TowerRules.dps("bakod", 2), 0.0, "plain bamboo hurts nobody")
+	assert_true(TowerRules.dps("bakod", 3, "b") > 0.0, "the Thorn Fence pricks")
+	assert_eq(TowerRules.power("bakod", 1), "Wall 260 HP")
+	assert_true(not TowerRules.hits_air("bakod"))
+	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.bakod))

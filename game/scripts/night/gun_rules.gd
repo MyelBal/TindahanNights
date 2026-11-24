@@ -57,6 +57,46 @@ const MELEES := {
 const TSINELAS := {"name": "Tsinelas", "cost": 250, "dmg": 26, "range": 14.0, "stun": 0.6, "charges": 3, "recharge": 6.0, "width": 0.9}
 
 
+## Kidlat (L): call down lightning on the nearest creature within `range` m (flyers too); it leaps to up
+## to `chain` more within `leap` m of the last. Each is hit for `dmg` and stunned `stun` s. Long cooldown.
+const KIDLAT := {"name": "Kidlat", "cost": 800, "dmg": 80, "range": 12.0, "chain": 3, "leap": 3.5, "stun": 1.0, "cd": 25.0}
+
+
+static func has_kidlat(s: Dictionary) -> bool:
+	return (s.get("melee_owned", []) as Array).has("kidlat")
+
+
+## Indices of the creatures a bolt from `origin` strikes: the nearest within range, then each next nearest
+## within `leap` of the last (none twice). Empty when nothing is in range.
+static func kidlat_targets(origin: Vector3, targets: Array) -> Array:
+	var out: Array = []
+	var best := -1
+	var bd := float(KIDLAT.range)
+	for i in targets.size():
+		var d := Vector2((targets[i] as Vector3).x - origin.x, (targets[i] as Vector3).z - origin.z).length()
+		if d <= bd:
+			bd = d
+			best = i
+	if best < 0:
+		return out
+	out.append(best)
+	while out.size() < 1 + int(KIDLAT.chain):
+		var last: Vector3 = targets[out[out.size() - 1]]
+		var nx := -1
+		var nd := float(KIDLAT.leap)
+		for i in targets.size():
+			if out.has(i):
+				continue
+			var d2 := (targets[i] as Vector3).distance_to(last)
+			if d2 <= nd:
+				nd = d2
+				nx = i
+		if nx < 0:
+			break
+		out.append(nx)
+	return out
+
+
 ## The melee weapon the couple fights with (the best they own).
 static func melee(s: Dictionary) -> String:
 	return "bolo" if (s.get("melee_owned", []) as Array).has("bolo") else "walis"
@@ -73,6 +113,8 @@ static func buy_extra(s: Dictionary, id: String) -> String:
 		cost = int(MELEES[id].cost)
 	elif id == "tsinelas":
 		cost = int(TSINELAS.cost)
+	elif id == "kidlat":
+		cost = int(KIDLAT.cost)
 	else:
 		return "bad"
 	if not s.has("melee_owned"):

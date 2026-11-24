@@ -15,6 +15,7 @@ const KEYS := {
 	"dash": [KEY_SHIFT],
 	"heal": [KEY_H],
 	"throw": [KEY_G],
+	"kidlat": [KEY_L],
 }
 
 
