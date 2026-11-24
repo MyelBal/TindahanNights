@@ -1,9 +1,9 @@
 class_name LaneFlow
 extends RefCounted
-## The build phase's "creatures come this way" marks: on every open path one small group of chevrons
-## (GROUP of them, GAP apart) glides from the entry point all the way to the store, then starts over. The
-## groups are in step: every path's group reaches the store at the same moment (shorter paths start later
-## in the cycle). Paths opened for the first time tonight are also highlighted red from start to finish.
+## The build phase's "creatures come this way" arrow: each open path's big red INCOMING arrow travels from
+## its entrance along the path to the store, then starts over at the entrance. The arrows are in step:
+## every path's arrow reaches the store at the same moment (shorter paths set off later in the cycle).
+## group() gives GROUP points GAP apart (the arrow uses the lead one).
 
 const GROUP := 3
 const GAP := 1.1

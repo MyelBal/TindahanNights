@@ -608,6 +608,24 @@ func _build_lane_arrows() -> void:
 		root.name = "LaneArrow_" + lane
 		root.position = p[0] + dir * 2.2 + Vector3(0, 0.08, 0)
 		root.rotation.y = atan2(dir.x, dir.z)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("ff3b3b")
+		mat.emission_enabled = true
+		mat.emission = Color("ff3b3b")
+		mat.emission_energy_multiplier = 3.0
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		for i in 3:
+			for side in [-1, 1]:
+				var bar := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(0.16, 0.06, 0.9)
+				bm.material = mat
+				bar.mesh = bm
+				bar.position = Vector3(side * 0.3, 0, i * 1.1)
+				bar.rotation.y = -side * 0.75
+				bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(bar)
 		var l := Label3D.new()
 		l.text = "INCOMING"
 		l.font_size = 48
@@ -625,115 +643,38 @@ func _build_lane_arrows() -> void:
 		light.position = Vector3(0, 0.8, 1.0)
 		root.add_child(light)
 		root.visible = false
+		root.set_meta("mat", mat)
 		root.set_meta("label", l)
 		add_child(root)
 		_lane_arrows[lane] = root
-	# Gliding chevrons along every open path (LaneFlow): one multimesh, one draw.
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:   # a flat "V" pointing +z, 1.2 m wide
-		var a := Vector3(side * 0.6, 0, -0.4)
-		var b := Vector3(0, 0, 0.3)
-		var n := Vector3(-(b - a).z, 0, (b - a).x).normalized() * 0.11
-		for v in [a - n, b - n, b + n, a - n, b + n, a + n]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(v)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.vertex_color_use_as_albedo = true
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mesh := st.commit()
-	mesh.surface_set_material(0, mat)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	_lane_flow = MultiMeshInstance3D.new()
-	_lane_flow.name = "LaneFlow"
-	_lane_flow.multimesh = mm
-	_lane_flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_lane_flow.visible = false
-	add_child(_lane_flow)
 
 
-var _lane_flow: MultiMeshInstance3D
-var _lane_ribbons := {}   # lane -> red ribbon along the whole path (shown for tonight's new paths)
-const FLOW_OLD := Color("ffc04d")
-const FLOW_NEW := Color("ff3b3b")
-
-
-## A flat glowing strip along a lane's whole path, from its entry to the store.
-func _lane_ribbon(lane: String) -> MeshInstance3D:
-	var p := LaneMap.path(lane)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half := LaneMap.WIDTH * 0.42
-	for i in range(1, p.size()):
-		var a := p[i - 1]
-		var b := p[i]
-		var dir := (b - a).normalized()
-		var n := Vector3(-dir.z, 0, dir.x) * half
-		a -= dir * half   # overlap at the bends
-		b += dir * half
-		for v in [a - n, b - n, b + n, a - n, b + n, a + n]:
-			st.set_normal(Vector3.UP)
-			st.add_vertex(v + Vector3(0, 0.035, 0))
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(FLOW_NEW, 0.3)
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	var mi := MeshInstance3D.new()
-	mi.mesh = st.commit()
-	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visible = false
-	add_child(mi)
-	return mi
-
-
-## Build phase: an INCOMING (or NEW PATH) sign at each open entry; on every path a small group of chevrons
-## glides from the entry to the store and starts over, all groups in step (LaneFlow); tonight's new paths
-## glow red from start to finish.
+## Build phase: the big red INCOMING arrow of each open path travels from its entrance along the path to
+## the store, then starts again at the entrance; all paths' arrows reach the store together (LaneFlow).
+## A path opened for the first time tonight says NEW PATH.
 func _update_lane_arrows() -> void:
 	var s := GameState.s
 	var night: Dictionary = s.get("night", {})
 	var on: bool = s.get("phase", "") == "night" and int(night.get("prep", 0)) > 0
 	var lanes: Array = night.get("lanes", [])
 	var fresh := LaneFlow.new_lanes(int(s.get("day", 1)))
-	var pulse := 0.6 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
+	var cyc := LaneFlow.longest(lanes) if on else 0.0
+	var t := Time.get_ticks_msec() / 1000.0
 	for lane in _lane_arrows:
 		var a: Node3D = _lane_arrows[lane]
-		a.visible = on and lanes.has(lane)
-		if a.visible:
-			var l: Label3D = a.get_meta("label")
-			l.text = "NEW PATH" if fresh.has(lane) else "INCOMING"
-		var show_ribbon: bool = a.visible and fresh.has(lane)
-		if show_ribbon and not _lane_ribbons.has(lane):
-			_lane_ribbons[lane] = _lane_ribbon(lane)
-		if _lane_ribbons.has(lane):
-			var rb: MeshInstance3D = _lane_ribbons[lane]
-			rb.visible = show_ribbon
-			if show_ribbon:
-				(rb.material_override as StandardMaterial3D).albedo_color.a = 0.1 + 0.08 * pulse   # overlapping ribbons (shared trunk) stack, so keep each light
-	_lane_flow.visible = on and not lanes.is_empty()
-	if not _lane_flow.visible:
-		return
-	var mm := _lane_flow.multimesh
-	var count := lanes.size() * LaneFlow.GROUP
-	if mm.instance_count != count:
-		mm.instance_count = count
-	var cyc := LaneFlow.longest(lanes)
-	var t := Time.get_ticks_msec() / 1000.0
-	var k := 0
-	for lane in lanes:
-		for m in LaneFlow.group(lane, t, cyc):
-			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, float(m.yaw)), (m.pos as Vector3) + Vector3(0, 0.07, 0)))
-			var c: Color = FLOW_NEW if fresh.has(lane) else FLOW_OLD
-			c.a = float(m.alpha) * 0.95
-			mm.set_instance_color(k, c)
-			k += 1
+		if not (on and lanes.has(lane)):
+			a.visible = false
+			continue
+		var m: Dictionary = LaneFlow.group(lane, t, cyc)[0]
+		a.visible = float(m.alpha) > 0.0
+		if not a.visible:
+			continue
+		a.position = (m.pos as Vector3) + Vector3(0, 0.08, 0)
+		a.rotation.y = float(m.yaw)
+		(a.get_meta("mat") as StandardMaterial3D).albedo_color.a = pulse * float(m.alpha)
+		(a.get_meta("label") as Label3D).text = "NEW PATH" if fresh.has(lane) else "INCOMING"
+		(a.get_meta("label") as Label3D).modulate.a = float(m.alpha)
 
 
 ## Test helper: jump next to the nearest lot for sale (or owned branch) in this expedition.
