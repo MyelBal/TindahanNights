@@ -22,6 +22,7 @@ const BLUEPRINTS := {
 	"bp_bomber": {"name": "Bomber Wing blueprint", "rarity": "legendary", "unlocks": "Air Base evolves into Bomber Wing"},
 	"bp_brigade": {"name": "Bayanihan Brigade blueprint", "rarity": "rare", "unlocks": "Tanod Outpost evolves into Bayanihan Brigade"},
 	"bp_balangiga": {"name": "Bells of Balangiga blueprint", "rarity": "legendary", "unlocks": "Kampanaryo evolves into Bells of Balangiga"},
+	"bp_mayon": {"name": "Mayon Pit blueprint", "rarity": "epic", "unlocks": "Lechon Pit evolves into Mayon Pit"},
 	"bp_star": {"name": "Star of Bethlehem blueprint", "rarity": "epic", "unlocks": "Parol Beacon evolves into Star of Bethlehem"},
 	"bp_battery": {"name": "Vulcan blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Vulcan"},
 	"bp_motor": {"name": "Motorbike blueprint", "rarity": "epic", "unlocks": "Build the motorbike in the Garage"},
@@ -37,7 +38,7 @@ const MATERIALS := {
 }
 ## Tower branch B forms and the blueprint each needs.
 const BRANCH_BP := {"turret": "bp_sniper", "wizard": "bp_babaylan", "cannon": "bp_battery", "salt": "bp_bawang", "bomb": "bp_cluster",
-	"railgun": "bp_prism", "garage": "bp_monster", "airfield": "bp_bomber", "barracks": "bp_brigade", "parol": "bp_star", "kampana": "bp_balangiga"}
+	"railgun": "bp_prism", "garage": "bp_monster", "airfield": "bp_bomber", "barracks": "bp_brigade", "parol": "bp_star", "kampana": "bp_balangiga", "lechon": "bp_mayon"}
 
 
 ## Rarity weights for a chest `dist` chunks from the portal.

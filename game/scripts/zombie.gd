@@ -79,6 +79,7 @@ var _slow_t := 0.0
 var _frozen_t := 0.0
 var _burn_dps := 0.0
 var _burn_t := 0.0
+var _burn_by := -2   # who lit the fire (a tower's shooter id), credited for burn damage
 var _burn_acc := 0.0
 var _hp_fg: MeshInstance3D
 var _hp_root: Node3D
@@ -426,7 +427,7 @@ func _roar(kind: String) -> void:
 
 
 ## Host only: towers slow, freeze or burn. `amount` = slow fraction or burn damage per second.
-func apply_status(kind: String, amount: float, dur: float) -> void:
+func apply_status(kind: String, amount: float, dur: float, by := -2) -> void:
 	if not multiplayer.is_server() or health.is_dead():
 		return
 	match kind:
@@ -438,6 +439,8 @@ func apply_status(kind: String, amount: float, dur: float) -> void:
 		"burn":
 			_burn_dps = maxf(_burn_dps, amount)
 			_burn_t = maxf(_burn_t, dur)
+			if by != -2:
+				_burn_by = by
 	_show_status.rpc(kind)
 
 
@@ -455,7 +458,7 @@ func _tick_status(delta: float) -> void:
 		if _burn_acc >= 1.0:
 			var d := int(_burn_acc)
 			_burn_acc -= d
-			apply_hit(d, -2, global_position + Vector3(0, 1, 0))
+			apply_hit(d, _burn_by, global_position + Vector3(0, 1, 0))
 
 
 @rpc("authority", "call_local", "unreliable")

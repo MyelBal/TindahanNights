@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -60,6 +60,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"barracks": _barracks(r, 3, true)
 			"parol": _parol(r, 3, true)
 			"kampana": _kampana(r, 3, true)
+			"lechon": _lechon(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -73,6 +74,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"barracks": _barracks(r, level, false)
 		"parol": _parol(r, level, false)
 		"kampana": _kampana(r, level, false)
+		"lechon": _lechon(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -348,9 +350,65 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Lechon Pit -> Inihaw Inferno / Mayon Pit
+
+## A stone pit of glowing coals with two forked posts and a pig on a spit (the muzzle node, which the tower
+## turns slowly); the Mayon Pit is a little volcano cone with a lava mouth instead.
+static func _lechon(r: Dictionary, level: int, mayon: bool) -> void:
+	var m := VoxelMesher.new()
+	var stone := Color("5c5650")
+	if mayon:
+		for y in 14:
+			var rad := 10.0 - y * 0.6
+			for x in range(-10, 11):
+				for z in range(-10, 11):
+					var d := Vector2(x, z).length()
+					if d <= rad and d > rad - 2.2:
+						m.add(Vector3i(x, y, z), Color("6a5f55").lerp(Color("3a3430"), y / 14.0))
+		_mesh(r.root, m)
+		_glow(r.root, Vector3(0, 13, 0), Vector3(3.5, 0.6, 3.5), Color("ff5a1a"), 5.0)
+		var lava := _node(r.root, Vector3(0, 14, 0))
+		r.head = null
+		r.muzzle = lava
+		var light := OmniLight3D.new()
+		light.light_color = Color("ff6a2a")
+		light.light_energy = 3.0
+		light.omni_range = 6.0
+		lava.add_child(light)
+		return
+	for x in range(-7, 7):   # the pit's stone rim
+		for z in range(-5, 5):
+			if x == -7 or x == 6 or z == -5 or z == 4:
+				for y in 3:
+					m.add(Vector3i(x, y, z), stone.darkened(0.1 * float((x + z + y) % 2)))
+	for x in [-8, 7]:   # forked posts
+		_box(m, Vector3i(x, 0, 0), Vector3i(x, 9, 0), Color("6b4a2f"))
+	_box(m, Vector3i(-8, 9, 0), Vector3i(7, 9, 0), Color("8a8f96"))   # the spit
+	_mesh(r.root, m)
+	_glow(r.root, Vector3(-0.5, 1.5, -0.5), Vector3(12, 0.6, 8), Color("ff5a1a") if level < 3 else Color("ffd23a"), 2.0 + level)
+	var pig := _node(r.root, Vector3(0, 9, 0))
+	var pm := VoxelMesher.new()
+	var skin := Color("b5622a").lerp(Color("7a3a14"), 0.15 * level)
+	for x in range(-6, 6):
+		for y in range(-3, 4):
+			for z in range(-3, 4):
+				if Vector3((x + 0.5) / 6.0, y / 3.2, z / 3.2).length() <= 1.0:
+					pm.add(Vector3i(x, y, z), skin.lightened(0.12 if y > 1 else 0.0))
+	pm.add(Vector3i(6, 0, 0), Color("e8384f"))   # an apple in its mouth
+	_mesh(pig, pm)
+	var light := OmniLight3D.new()
+	light.light_color = Color("ff7a2a")
+	light.light_energy = 1.5 + level * 0.5
+	light.omni_range = 4.0 + level
+	light.position = Vector3(0, -0.4, 0)
+	pig.add_child(light)
+	r.head = null
+	r.muzzle = pig
 
 
 # ------------------------------------------------------------------ Kampanaryo -> Angelus / Bells of Balangiga

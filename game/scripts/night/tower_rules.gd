@@ -9,13 +9,16 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "parol", "kampana", "garage", "airfield", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
+## How long a Lechon Pit's fire keeps burning a creature after it leaves the coals.
+const FIRE_SEC := 3.0
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
 	"barracks": {"cost": 600, "day": 3},
 	"parol": {"cost": 750, "day": 4},
+	"lechon": {"cost": 700, "day": 4},
 	"kampana": {"cost": 1100, "day": 6},
 	"garage": {"cost": 900, "day": 5},
 	"airfield": {"cost": 1400, "day": 7},
@@ -80,6 +83,17 @@ const TOWERS := {
 			{"dmg": 0, "rate": 1.0, "range": 6.0, "buff": 0.2},
 			{"dmg": 0, "rate": 1.0, "range": 7.0, "buff": 0.3, "cost": 240},
 			{"dmg": 0, "rate": 1.0, "range": 8.0, "buff": 0.4, "slow": 0.3, "cost": 560, "evolve": "Grand Parol"},
+		],
+	},
+	# Lechon Pit: glowing coals under a roasting pig. Every 1/rate seconds each ground creature in `range`
+	# is singed for `dmg` and set on FIRE for `fire` damage a second over FIRE_SEC; from level 3 (`spread`)
+	# the fire jumps from burning creatures to their neighbors.
+	"lechon": {
+		"name": "Lechon Pit", "desc": "Hot coals set creatures on fire; they keep burning as they walk.", "cost": 240,
+		"levels": [
+			{"dmg": 3, "rate": 1.0, "range": 4.5, "fire": 7},
+			{"dmg": 5, "rate": 1.0, "range": 5.0, "fire": 12, "cost": 220},
+			{"dmg": 8, "rate": 1.0, "range": 5.5, "fire": 20, "spread": 1.6, "cost": 520, "evolve": "Inihaw Inferno"},
 		],
 	},
 	# Kampanaryo: a bell tower; every 1/rate seconds it rings: a shockwave that hits every ground creature in
@@ -149,6 +163,8 @@ const BRANCH_B := {
 		"blurb": "Five neighbors with brooms and bolos: a wall across the lane."},
 	"parol": {"dmg": 0, "rate": 1.0, "range": 11.5, "buff": 0.3, "slow": 0.3, "cost": 560, "evolve": "Star of Bethlehem",
 		"blurb": "A blazing star: a smaller boost over a huge area."},
+	"lechon": {"dmg": 6, "rate": 1.0, "range": 9.0, "fire": 13, "spread": 1.6, "cost": 520, "evolve": "Mayon Pit",
+		"blurb": "A little volcano: lava bombs set a huge area ablaze."},
 	"kampana": {"dmg": 110, "rate": 0.25, "range": 7.0, "stun": 0.7, "cost": 600, "evolve": "Bells of Balangiga",
 		"blurb": "Three bells, one thunderous peal: each ring hits hard."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
@@ -170,6 +186,7 @@ const BLURB_A := {
 	"barracks": "Three veteran tanods, tough as nails.",
 	"parol": "The biggest boost, and flyers crawl through its light.",
 	"kampana": "The evening bell: creatures freeze for two whole seconds.",
+	"lechon": "The hottest coals: the fire leaps from creature to creature.",
 }
 
 
@@ -207,6 +224,8 @@ static func dps(type: String, level: int, branch := "a") -> float:
 	var st := stats(type, level, branch)
 	if st.has("buff"):
 		return 0.0
+	if st.has("fire"):   # the singe plus the burn it keeps up
+		return float(st.dmg) * float(st.rate) + float(st.fire)
 	if st.has("troops"):
 		return float(st.dmg) * float(st.rate) * float(st.troops)
 	if st.has("jets"):
@@ -350,6 +369,8 @@ static func hits_air(type: String) -> bool:
 	if type == "parol":
 		return false
 	if type == "kampana":
+		return false
+	if type == "lechon":
 		return false
 	return type != "cannon" and type != "bomb"
 

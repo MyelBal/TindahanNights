@@ -134,6 +134,8 @@ func _process(delta: float) -> void:
 		_fly(delta)
 	if type == "barracks":
 		_troops_show(delta)
+	if type == "lechon" and _muzzle:   # the pig turns on its spit
+		_muzzle.rotation.x += delta * 1.2
 	if type == "kampana" and _muzzle:
 		_swing = maxf(0.0, _swing - delta * 0.5)
 		_muzzle.rotation.x = sin(_t * 10.0) * 0.55 * _swing
@@ -155,6 +157,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if type == "kampana":
 		_bell_host()
+		return
+	if type == "lechon":
+		_pit_host()
 		return
 	if type == "salt":
 		_aura()
@@ -880,6 +885,34 @@ func _beacon_boost() -> float:
 	return TowerRules.boost(beacons, global_position)
 
 
+## Lechon Pit (host): once a second, singe and ignite every ground creature in range; with `spread`, any
+## burning creature also ignites the creatures within `spread` meters of it.
+func _pit_host() -> void:
+	if _cd > 0.0:
+		return
+	_cd = 1.0 / float(_st.rate)
+	var enemies := _enemies()
+	var lit: Array = []
+	for e in enemies:
+		if not e.flyer and (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+			lit.append(e)
+	if _st.has("spread"):
+		var burning: Array = enemies.filter(func(e): return not e.flyer and float(e.get("_burn_t")) > 0.0)
+		for e in enemies:
+			if e.flyer or e in lit:
+				continue
+			for b in burning:
+				if b != e and (b as Node3D).global_position.distance_to((e as Node3D).global_position) <= float(_st.spread):
+					lit.append(e)
+					break
+	for e in lit:
+		e.apply_status("burn", float(_st.fire) * _boost, TowerRules.FIRE_SEC, TowerRules.shooter_id(pad))
+		if (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+			_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
+	if not lit.is_empty():
+		fx.rpc("embers", global_position, (lit[0] as Node3D).global_position, _fx_lv())
+
+
 ## Kampanaryo (host): ring when a ground creature is in range: every ground creature in range is hit,
 ## stunned and knocked back.
 func _bell_host() -> void:
@@ -924,7 +957,7 @@ func _splash(at: Vector3, dmg: int, radius: float, burn: float) -> void:
 		if e.global_position.distance_to(at - Vector3(0, 0.9, 0)) <= radius:
 			_hit(e, dmg, e.global_position + Vector3(0, 1.0, 0))
 			if burn > 0.0:
-				e.apply_status("burn", burn, 3.0)
+				e.apply_status("burn", burn, 3.0, TowerRules.shooter_id(pad))
 
 
 func _chain_targets(first: Node3D, enemies: Array, count: int) -> Array:
@@ -986,6 +1019,10 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			Snd.play(self, "thud", from, -2.0)
 		"bomblet":
 			_projectile(from, to, Color("ffd166"), 0.16, 0.3, true)
+		"embers":   # sparks fly from the coals to the creature
+			_burst(from + Vector3(0, 0.6, 0), Color("ff7a1a") if lv < 3 else Color("ffd23a"), 8)
+			_burst(to + Vector3(0, 0.9, 0), Color("ff5a1a"), 6)
+			Snd.play(self, "zap", from, -18.0)
 		"bell":   # a ring: the bell swings, two golden shockwaves roll out
 			_swing = 1.0
 			var c := TowerModels.evolve_color("kampana", "b" if lv == 4 else "a") if lv >= 3 else Color("ffd166")

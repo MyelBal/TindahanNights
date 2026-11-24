@@ -1759,6 +1759,23 @@ func _run_test_flags() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
 				GameState.request("buy_treat", ["dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
+		if _args.has("lechon"):  # test flag: own the Lechon Pit at level N (b = Mayon Pit) right beside the south lane
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				var s := GameState.s
+				s.money = 99999
+				if not s.has("tower_owned"):
+					s["tower_owned"] = []
+				s.tower_owned.append("lechon")
+				var spec := str(_args["lechon"])
+				if spec.ends_with("b"):
+					s["blueprints"] = s.get("blueprints", {})
+					s.blueprints["bp_mayon"] = true
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[x]) + (_towers.pads[x] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3 < RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[y]) + (_towers.pads[y] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3)
+				GameState.request("build", [order[0], "lechon"])
+				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
+					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+				GameState.request("skip_prep"))
 		if _args.has("kampana"):  # test flag: own the Kampanaryo at level N (b = Bells of Balangiga) right beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s
