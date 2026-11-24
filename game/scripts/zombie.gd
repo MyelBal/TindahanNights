@@ -516,6 +516,43 @@ func die(at: Vector3) -> void:
 	visible = false
 	Snd.play(self, "kill", at, -3.0)
 	_poof(at)
+	_coin_pop(at)
+
+
+## The bounty: a few gold coins pop up out of it, spin, glint and fade (more for bosses).
+func _coin_pop(at: Vector3) -> void:
+	var host := _fx_parent()
+	if host == null:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("ffd166")
+	mat.metallic = 0.8
+	mat.roughness = 0.25
+	mat.emission_enabled = true
+	mat.emission = Color("ffb020")
+	mat.emission_energy_multiplier = 1.6
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var n := 8 if type.begins_with("boss") else 3
+	for i in n:
+		var c := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.09
+		cm.bottom_radius = 0.09
+		cm.height = 0.03
+		cm.material = mat
+		c.mesh = cm
+		c.rotation.x = PI * 0.5
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		host.add_child(c)
+		var start := Vector3(at.x, global_position.y + 1.0, at.z)
+		c.global_position = start
+		var up := start + Vector3(randf_range(-0.5, 0.5), randf_range(0.9, 1.5), randf_range(-0.5, 0.5))
+		var tw := c.create_tween()
+		tw.set_parallel(true)
+		tw.tween_property(c, "global_position", up, 0.45 + i * 0.04).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BACK)
+		tw.tween_property(c, "rotation:y", TAU * 2.0, 0.7)
+		tw.chain().tween_property(c, "scale", Vector3.ZERO, 0.25)
+		tw.chain().tween_callback(c.queue_free)
 
 
 # --- Cosmetics (every peer) --------------------------------------------------------

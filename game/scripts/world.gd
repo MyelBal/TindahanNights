@@ -305,6 +305,9 @@ func _process(_delta: float) -> void:
 	# 2x speed for the fight (s.night.speed, any peer can toggle; everyone follows); normal otherwise.
 	var n: Dictionary = GameState.s.get("night", {})
 	var ts := 2.0 if GameState.s.get("phase", "") == "night" and int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0 and not get_tree().paused else 1.0
+	if _hitstop > 0.0:   # a beat of hit-stop on your own kills (real seconds, not scaled)
+		_hitstop -= _delta / maxf(Engine.time_scale, 0.01)
+		ts *= 0.12
 	if Engine.time_scale != ts:
 		Engine.time_scale = ts
 	if _grass_stream and is_instance_valid(_me):
@@ -389,6 +392,7 @@ func _apply_night(t: float) -> void:
 
 
 var _dusk_amount := 0.0
+var _hitstop := 0.0   # real seconds of hit-stop left
 
 
 ## The forest at dusk (0 = day, 1 = sunset): a low orange sun, long shadows, a pink-and-purple sky, warm haze.
@@ -923,6 +927,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		var idx := 0 if multiplayer.is_server() else 1
 		_teleport_fx(ExpeditionRules.ORIGIN + Vector3(idx * 1.2 - 0.6, 0, -1.5))
 		return
+	if name == "kill" and int(_data.get("by", 0)) == multiplayer.get_unique_id() and not _args.has("no-hitstop"):
+		_hitstop = 0.2 if str(_data.get("type", "")).begins_with("boss") else 0.05
 	if name == "expedition_end":
 		get_tree().create_timer(0.3).timeout.connect(_exp.end)
 		if _dusk_amount > 0.0:   # home in the town's own light
