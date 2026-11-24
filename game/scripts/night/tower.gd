@@ -131,6 +131,7 @@ func _track(delta: float) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_track(delta)
+	_boost_star(delta)
 	if type == "railgun":
 		_draw_beam(delta)
 	if type == "garage":
@@ -874,6 +875,37 @@ func _aura() -> void:
 		if pulse_freeze:
 			_freeze_cd = float(_st.freeze_every)
 		fx.rpc("pulse", global_position, global_position, _fx_lv())
+
+
+var _star: Label3D
+var _star_t := 0.0
+
+
+## Every peer: a little gold star floats over a tower while a Parol Beacon boosts it (twinkling).
+func _boost_star(delta: float) -> void:
+	_star_t -= delta
+	if _star_t <= 0.0:
+		_star_t = 0.5
+		if not multiplayer.is_server():   # the host refreshes _boost in _physics_process
+			_boost = _beacon_boost()
+	var on := _boost > 1.001 and type != "parol"
+	if on and _star == null:
+		if OS.get_cmdline_user_args().has("--log"):
+			print("BOOSTED %s pad %d x%.2f" % [type, pad, _boost])
+		_star = Label3D.new()
+		_star.text = "★"
+		_star.font_size = 56
+		_star.outline_size = 8
+		_star.pixel_size = 0.006
+		_star.modulate = Color("ffd166")
+		_star.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_star.position = Vector3(0, 2.6, 0)
+		add_child(_star)
+	if _star:
+		_star.visible = on
+		if on:
+			_star.modulate.a = 0.7 + 0.3 * sin(_t * 4.0 + pad)
+			_star.position.y = 2.6 + sin(_t * 1.6 + pad) * 0.08
 
 
 ## The damage boost from the parol beacons around this tower (not itself).

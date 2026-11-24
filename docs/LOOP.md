@@ -258,9 +258,16 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Feed and pet in the store with clear heart feedback.
   - Bond levels: a store perk (faster restock, coin magnet, tip luck) and a night assist (pounce, bark stun, peck).
 - [x] **L. Memory chapter 1 "How it started".** Done 2026-11-22: MemoryRules (tested, AI plays both roles), MemoryStage (classroom and plaza sets, puppets, cinematic camera), MemoryUI (letterbox, captions, meters). Lines are in data/memory_chapter1.json. Debug with `--solo --memory`.
-- [ ] **Q1 (QA ideas, 2026-11-24).**
+- [ ] **USER REQUEST 2026-11-24 #14 (top priority, in this order):**
+  - [ ] Bullets leave from the gun's muzzle, not the arm.
+  - [ ] Ctrl lock-on: shots go where the aim points (at the locked creature, any height), not straight ahead.
+  - [ ] First-person combat: a gun viewmodel at eye level with recoil and reload animations; aim freely up and down (the body, neck and arms follow in third person too).
+  - [ ] First-person build mode: the tower hologram follows the crosshair/mouse the same way.
+  - [ ] Overdue creatures: a red arrow above their heads instead of the screen-edge arrows.
+  - [ ] Petting your partner in combat first person: the gun is holstered (animated, to the back or waist); only within reach; the partner sees your arm reach to their head (first and third person).
+- [x] (done 2026-11-24) **Q1 (QA ideas, 2026-11-24).**
   - [x] (2026-11-24) Placement preview: while placing a Bakod or Tanod Outpost (hologram on a pad), show where its fence / tanods will stand on the lane.
-  - [ ] Parol Beacon: tint towers inside its glow (a small gold star over each boosted tower) so the buff is visible.
+  - [x] (2026-11-24) Parol Beacon: tint towers inside its glow (a small gold star over each boosted tower) so the buff is visible.
 - [ ] (BLOCKED ON USER 2026-11-24: needs their real memories; no invented events. Placeholders: the chapter 5 capsule, and chapter 6 "Noche Buena", a forward-looking Christmas Eve wish to swap for a real memory) **L2. More memory chapters.** Ask the user for the next memories; build them on the same framework, unlocking at later milestones (night 3, store tier 2...). Hook up his recorded voice per line (voice/<chapter>_<n>.ogg).
 - [ ] ~~L original~~
   - Unlocks after night 1.
@@ -277,6 +284,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: Q1 parol feedback: a twinkling gold star floats over every tower a Parol Beacon boosts (every peer computes the boost from the tower positions; BOOSTED log line: a turret by a level-2 beacon x1.30).
 - 2026-11-24: Q1 placement preview: placing a Bakod shows a ghost fence across the lane where it will stand, a Tanod Outpost three ghost tanods; red (and no ghost) when no open lane is in reach (RamRules.rally, tested; the towers use the same rule). --holo-near=X,Z aims the build hologram without a mouse. 295 tests. Exported.
 - 2026-11-24: QA sweep: headless bot runs (day 1 -> night 1; day 4 -> night 4 with P3000) show no script errors. Fixed the navmesh precision warnings (agent radius/height/climb now whole cells, same baked result). How to Play brought up to date: a new page "The Armory: more towers" (loadout, every new tower line, bolo, tsinelas G, Kidlat L; picture from a real Kidlat screenshot, tutorial/kidlat.jpg), 2x speed explained (only the night speeds up), the NEXT WAVE timer, warp stones, lost pets and the heart pins, forest dusk/sunset, the pet panel, treats (K) and carrying pets (P). Exported.
 - 2026-11-24: Chapter props: a beat may ask for "prop": "lantern" (a glowing paper sky lantern with a red rim, a flame and a warm light, held at their chests between them, rising as both hold F) or "lantern_sky" (the lantern drifting up among the stars). Chapter 6 uses both (ChapterStage._pose_prop). Screenshots: the lantern lighting both faces; the lantern high in the sky over the couple and the pets. Exported.
