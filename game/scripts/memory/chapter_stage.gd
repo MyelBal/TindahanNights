@@ -9,6 +9,8 @@ extends Node3D
 ## (the walk home past an acacia and street stalls), alley_gate (the shortcut into the village at dusk).
 
 const BASE := Vector3(600, 0, 0)
+## Sets under a roof: no establishing crane there (it would go through the ceiling).
+const INDOORS := ["online_class", "classroom", "classroom_rain", "her_home", "her_home_movie", "her_home_evening", "cinema", "mall"]
 ## Places that are built (each gets its own spot far from the town).
 const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate", "film_court", "house_gate",
 	"her_home", "cinema", "mall", "food_court", "capsule_garden"]
@@ -161,6 +163,15 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 	_pose_prop(o, str(b.get("prop", "")), m)
 	Cine.keep_apart(her, him)
 	_converse(m, b, kind, speaker, delta)
+	# Film grammar over the set's shot: establishing crane outdoors (a wider lens indoors), slow push-ins
+	# through narration, and a closing crane on the chapter's last beat.
+	var outdoors: bool = not (GEOM.get(set_name, set_name) in INDOORS)
+	var close_sec := 0.0
+	if int(m.get("beat", 0)) >= (data.get("beats", []) as Array).size() - 1:   # the closing crane spans the last beat
+		close_sec = float(b.get("sec", NARRATE_SEC)) * maxf(1.0, (b.get("lines", []) as Array).size())
+	_cam_goal = Cine.grammar(_cam_goal, _set_t, float(m.get("t", 0.0)), kind, outdoors, close_sec)
+	if not outdoors and kind != "dialogue" and _set_t < Cine.EST_SEC:
+		cam.fov = Cine.establish_fov(45.0, _set_t)
 	if _cut:
 		_cut = false
 		cam.global_transform = _cam_goal

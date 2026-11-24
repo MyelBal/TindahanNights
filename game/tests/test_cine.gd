@@ -30,3 +30,21 @@ func test_heads_never_overlap() -> void:
 	d.y = 0.0
 	assert_almost(d.length(), Cine.HEAD_GAP, 0.001)
 	assert_vec_almost(Cine.apart(ha, Vector3(1.4, 1.2, 0), Cine.HEAD_GAP), Vector3.ZERO)
+
+
+func test_camera_grammar_cranes_pushes_and_closes() -> void:
+	var goal := Transform3D(Basis.looking_at(Vector3(0, -0.2, -1), Vector3.UP), Vector3(0, 1.6, 5))
+	var target := goal.origin + (-goal.basis.z) * 4.0
+	var est := Cine.grammar(goal, 0.0, 0.0, "narrate", true, 0.0)
+	assert_true(est.origin.y > goal.origin.y + 3.0, "outdoors a new place opens high")
+	assert_true(est.origin.z > goal.origin.z + 4.0, "...and back")
+	assert_true((-est.basis.z).dot((target - est.origin).normalized()) > 0.999, "still looking at the set's subject")
+	var settled := Cine.grammar(goal, Cine.EST_SEC, 0.0, "narrate", true, 0.0)
+	assert_vec_almost(settled.origin, goal.origin)
+	assert_vec_almost(Cine.grammar(goal, 0.0, 0.0, "narrate", false, 0.0).origin, goal.origin)
+	var pushed := Cine.grammar(goal, 10.0, 20.0, "narrate", true, 0.0)
+	assert_almost(pushed.origin.distance_to(goal.origin), Cine.PUSH_MAX, 0.001)
+	assert_true(Cine.grammar(goal, 10.0, 5.0, "narrate", true, 5.0).origin.y > goal.origin.y + 2.5, "closing crane rises")
+	assert_vec_almost(Cine.grammar(goal, 0.0, 3.0, "dialogue", true, 5.0).origin, goal.origin)
+	assert_almost(Cine.establish_fov(45.0, 0.0), 57.0, 0.01)
+	assert_almost(Cine.establish_fov(45.0, Cine.EST_SEC), 45.0, 0.01)

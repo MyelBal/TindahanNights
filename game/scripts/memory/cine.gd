@@ -234,6 +234,40 @@ static func _seg_dist(p: Vector3, a: Vector3, b: Vector3) -> float:
 	return p.distance_to(a + ab * k)
 
 
+# ------------------------------------------------------------------ camera grammar
+
+const EST_SEC := 4.0       # an establishing move when a new place appears
+const PUSH_MAX := 0.7      # how far a narration push-in travels (m)
+
+## The film grammar laid over a set's own shot `goal` (not on dialogue lines, which frame themselves):
+##  - outdoors, a new place opens high and back and cranes down into the set's shot (`set_t` s in);
+##  - narration and together beats push in slowly (`beat_t` s into the beat);
+##  - the chapter's last beat cranes up and away to close, over `close_sec` (its length; 0 = not the last).
+## The camera keeps looking at the point the set's shot looks at (`look_d` m ahead of it).
+static func grammar(goal: Transform3D, set_t: float, beat_t: float, kind: String, outdoors: bool, close_sec: float, look_d := 4.0) -> Transform3D:
+	if kind == "dialogue":
+		return goal
+	var fwd := -goal.basis.z.normalized()
+	var target := goal.origin + fwd * look_d
+	var flat := Vector3(fwd.x, 0, fwd.z)
+	flat = flat.normalized() if flat.length() > 0.05 else Vector3.FORWARD
+	var from := goal.origin + fwd * minf(PUSH_MAX, beat_t * 0.07)
+	if outdoors and set_t < EST_SEC:
+		var k := 1.0 - smoothstep(0.0, EST_SEC, set_t)
+		from += (-flat * 4.5 + Vector3.UP * 3.2) * k
+	if close_sec > 0.0:
+		var c := smoothstep(0.0, close_sec, beat_t)
+		from += (-flat * 3.0 + Vector3.UP * 2.8) * c
+	if from.distance_to(target) < 0.3:
+		return goal
+	return Transform3D(Basis.looking_at(target - from, Vector3.UP), from)
+
+
+## Indoors there is no room to crane: a new place opens a little wider and settles in (field of view).
+static func establish_fov(base_fov: float, set_t: float) -> float:
+	return lerpf(base_fov + 12.0, base_fov, smoothstep(0.0, EST_SEC, set_t))
+
+
 # ------------------------------------------------------------------ sky
 
 ## Give `env` a gradient sky made from a set's background color (`bg`): deeper above, the set's color at
