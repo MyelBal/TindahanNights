@@ -365,6 +365,8 @@ func _update_hover() -> void:
 ## Someone patted this player's head: every peer shows the reaction bubble and plays the reaction.
 @rpc("any_peer", "call_local", "reliable")
 func patted(mood: String, text: String) -> void:
+	if OS.get_cmdline_user_args().has("--log"):
+		print("PATTED %s mood=%s on peer %d" % [name, mood, multiplayer.get_unique_id()])
 	_react_mood = mood
 	_react_t = 2.6
 	_react.text = text
@@ -438,6 +440,8 @@ func _combat_pat_try() -> void:
 ## Every peer: play the pat on this player's body: face the partner, gun away, arm up to their head, stroke.
 @rpc("any_peer", "call_local", "unreliable")
 func pat_anim(who: String) -> void:
+	if OS.get_cmdline_user_args().has("--log"):
+		print("PATANIM %s -> %s on peer %d" % [name, who, multiplayer.get_unique_id()])
 	_pat_anim = 2.0
 	_pat_who = who
 

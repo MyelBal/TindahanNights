@@ -2311,6 +2311,15 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(8.0).timeout.connect(GameState.start_chapter.bind(int(_args["chapter"])))
 	elif _args.has("join"):
 		_start_join(_args["join"])
+	if _args.has("pat-at"):  # test flag: at S seconds stand beside the partner and pat them (combat pat)
+		get_tree().create_timer(float(_args["pat-at"])).timeout.connect(func() -> void:
+			if not is_instance_valid(_me):
+				return
+			for p in _players.get_children():
+				if p != _me:
+					_me.teleport(p.global_position + Vector3(0.8, 0, 0))
+					get_tree().create_timer(0.3).timeout.connect(_me._combat_pat_try)
+					return)
 	if _args.has("bot"):
 		Net.connected.connect(func() -> void: _bot_client_wait())
 	if _args.has("shot") and not _args.has("burst") and not _args.has("ch-tour") and not _args.has("carry-pet"):
