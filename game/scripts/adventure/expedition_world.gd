@@ -83,7 +83,10 @@ func stream(player_pos: Vector3) -> void:
 		_queue.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(cc) < b.distance_squared_to(cc))
 		var k: Vector2i = _queue.pop_front()
 		if not _chunks.has(k):
+			var t0 := Time.get_ticks_usec()
 			_chunks[k] = _build_chunk(k)
+			if OS.get_cmdline_user_args().has("--log"):
+				print("CHUNK %s %s %.1f ms" % [k, ExpeditionRules.biome(seed_value, k.x, k.y), (Time.get_ticks_usec() - t0) / 1000.0])
 	for k in _chunks.keys():
 		if (k - cc).length() > RADIUS + 1.5:
 			_chunks[k].queue_free()
@@ -318,6 +321,9 @@ func _build_chunk(k: Vector2i) -> Node3D:
 			grass = [Color("8a9a4a"), Color("9aa854"), Color("7f8f42"), Color("a3b05e")]
 		"bamboo":
 			grass = [Color("5a8a3c"), Color("648f40"), Color("527f36"), Color("6b9846")]
+	# The ground is one flat plane per chunk with a pixel per voxel (meshing 1024 flat voxels cost most of
+	# a chunk's 15-35 ms build; the plane is the same look for almost nothing).
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
 	for x in n:
 		for z in n:
 			var wx := bx + x
@@ -325,7 +331,7 @@ func _build_chunk(k: Vector2i) -> Node3D:
 			var g: Color = grass[absi(hash(Vector2i(wx / 3, wz / 3))) % grass.size()]
 			if bio == "paddy" and (wx % 6 == 0 or wz % 6 == 0):
 				g = Color("8a6a3e")   # the dikes between the flooded plots
-			m.add(Vector3i(wx, -1, wz), g)
+			img.set_pixel(x, z, g)
 			if bio == "paddy" and wx % 6 != 0 and wz % 6 != 0 and (wx + wz) % 2 == 0:
 				small.add(Vector3i(wx * 4 + 1, 0, wz * 4 + 1), Color("7fbf4a"))   # rice seedlings in rows
 				small.add(Vector3i(wx * 4 + 1, 1, wz * 4 + 1), Color("a8d860"))
@@ -380,16 +386,46 @@ func _build_chunk(k: Vector2i) -> Node3D:
 				for z in range(-4, 5):
 					if Vector3(x, y * 1.2, z).length() < rad + rng.randf_range(-0.4, 0.3):
 						m.add(Vector3i(tx + x, h + y, tz + z), grass[rng.randi() % 3].darkened(0.05))
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(ExpeditionRules.CHUNK, ExpeditionRules.CHUNK)
+	var gm := StandardMaterial3D.new()
+	gm.albedo_texture = ImageTexture.create_from_image(img)
+	gm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	gm.roughness = 1.0
+	pm.material = gm
+	ground.mesh = pm
+	ground.position = Vector3((bx + n * 0.5) * V, 0.0, (bz + n * 0.5) * V)
+	root.add_child(ground)
 	for mesh in m.build_chunks(V, 1000):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		mi.material_override = mat
 		root.add_child(mi)
-	for mesh in small.build_chunks(0.125, 1000):
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
+	# Flowers, seedlings, grass tufts and mushrooms: thousands of tiny cubes, drawn as one MultiMesh (meshing
+	# them face by face cost paddy and kogon chunks 10+ ms).
+	var vox := small.voxels()
+	if not vox.is_empty():
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		var cube := BoxMesh.new()
+		cube.size = Vector3.ONE * 0.125
+		var cm := StandardMaterial3D.new()
+		cm.vertex_color_use_as_albedo = true
+		cm.roughness = 0.9
+		cube.material = cm
+		mm.mesh = cube
+		mm.instance_count = vox.size()
+		var i := 0
+		for c: Vector3i in vox:
+			mm.set_instance_transform(i, Transform3D(Basis.IDENTITY, (Vector3(c) + Vector3.ONE * 0.5) * 0.125))
+			mm.set_instance_color(i, vox[c])
+			i += 1
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mmi)
 	var f := ExpeditionRules.feature(seed_value, k.x, k.y)
 	if _owned_chunks.has(k):
 		f = {"kind": ""}

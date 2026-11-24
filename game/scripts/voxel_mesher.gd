@@ -25,6 +25,11 @@ func add(c: Vector3i, color: Color) -> void:
 	_vox[c] = color
 
 
+## The voxels as {Vector3i: Color} (read-only use: e.g. to draw them as instanced cubes instead).
+func voxels() -> Dictionary:
+	return _vox
+
+
 func has(c: Vector3i) -> bool:
 	return _vox.has(c)
 
