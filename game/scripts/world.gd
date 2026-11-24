@@ -631,10 +631,10 @@ func _build_lane_arrows() -> void:
 	# Gliding chevrons along every open path (LaneFlow): one multimesh, one draw.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1.0, 1.0]:   # a flat "V" pointing +z, 0.84 m wide
-		var a := Vector3(side * 0.42, 0, -0.25)
-		var b := Vector3(0, 0, 0.25)
-		var n := Vector3(-(b - a).z, 0, (b - a).x).normalized() * 0.09
+	for side in [-1.0, 1.0]:   # a flat "V" pointing +z, 1.2 m wide
+		var a := Vector3(side * 0.6, 0, -0.4)
+		var b := Vector3(0, 0, 0.3)
+		var n := Vector3(-(b - a).z, 0, (b - a).x).normalized() * 0.11
 		for v in [a - n, b - n, b + n, a - n, b + n, a + n]:
 			st.set_normal(Vector3.UP)
 			st.add_vertex(v)
@@ -658,40 +658,82 @@ func _build_lane_arrows() -> void:
 
 
 var _lane_flow: MultiMeshInstance3D
-const FLOW_SPACING := 1.8   # meters between chevrons
-const FLOW_SPEED := 2.6     # meters per second toward the store
+var _lane_ribbons := {}   # lane -> red ribbon along the whole path (shown for tonight's new paths)
 const FLOW_OLD := Color("ffc04d")
 const FLOW_NEW := Color("ff3b3b")
 
 
-## Build phase: an INCOMING (or NEW PATH) sign at each open entry, and chevrons gliding along each whole
-## path to the store, all in step; tonight's new paths in red.
+## A flat glowing strip along a lane's whole path, from its entry to the store.
+func _lane_ribbon(lane: String) -> MeshInstance3D:
+	var p := LaneMap.path(lane)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := LaneMap.WIDTH * 0.42
+	for i in range(1, p.size()):
+		var a := p[i - 1]
+		var b := p[i]
+		var dir := (b - a).normalized()
+		var n := Vector3(-dir.z, 0, dir.x) * half
+		a -= dir * half   # overlap at the bends
+		b += dir * half
+		for v in [a - n, b - n, b + n, a - n, b + n, a + n]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v + Vector3(0, 0.035, 0))
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(FLOW_NEW, 0.3)
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visible = false
+	add_child(mi)
+	return mi
+
+
+## Build phase: an INCOMING (or NEW PATH) sign at each open entry; on every path a small group of chevrons
+## glides from the entry to the store and starts over, all groups in step (LaneFlow); tonight's new paths
+## glow red from start to finish.
 func _update_lane_arrows() -> void:
 	var s := GameState.s
 	var night: Dictionary = s.get("night", {})
 	var on: bool = s.get("phase", "") == "night" and int(night.get("prep", 0)) > 0
 	var lanes: Array = night.get("lanes", [])
 	var fresh := LaneFlow.new_lanes(int(s.get("day", 1)))
+	var pulse := 0.6 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
 	for lane in _lane_arrows:
 		var a: Node3D = _lane_arrows[lane]
 		a.visible = on and lanes.has(lane)
 		if a.visible:
 			var l: Label3D = a.get_meta("label")
 			l.text = "NEW PATH" if fresh.has(lane) else "INCOMING"
+		var show_ribbon: bool = a.visible and fresh.has(lane)
+		if show_ribbon and not _lane_ribbons.has(lane):
+			_lane_ribbons[lane] = _lane_ribbon(lane)
+		if _lane_ribbons.has(lane):
+			var rb: MeshInstance3D = _lane_ribbons[lane]
+			rb.visible = show_ribbon
+			if show_ribbon:
+				(rb.material_override as StandardMaterial3D).albedo_color.a = 0.1 + 0.08 * pulse   # overlapping ribbons (shared trunk) stack, so keep each light
 	_lane_flow.visible = on and not lanes.is_empty()
 	if not _lane_flow.visible:
 		return
-	var marks := LaneFlow.chevrons(lanes, fresh, Time.get_ticks_msec() / 1000.0 * FLOW_SPEED, FLOW_SPACING)
 	var mm := _lane_flow.multimesh
-	if mm.instance_count != marks.size():
-		mm.instance_count = marks.size()
-	var pulse := 0.6 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
-	for k in marks.size():
-		var m: Dictionary = marks[k]
-		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, float(m.yaw)), (m.pos as Vector3) + Vector3(0, 0.07, 0)))
-		var c: Color = FLOW_NEW if m.fresh else FLOW_OLD
-		c.a = pulse * float(m.fade)
-		mm.set_instance_color(k, c)
+	var count := lanes.size() * LaneFlow.GROUP
+	if mm.instance_count != count:
+		mm.instance_count = count
+	var cyc := LaneFlow.longest(lanes)
+	var t := Time.get_ticks_msec() / 1000.0
+	var k := 0
+	for lane in lanes:
+		for m in LaneFlow.group(lane, t, cyc):
+			mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, float(m.yaw)), (m.pos as Vector3) + Vector3(0, 0.07, 0)))
+			var c: Color = FLOW_NEW if fresh.has(lane) else FLOW_OLD
+			c.a = float(m.alpha) * 0.95
+			mm.set_instance_color(k, c)
+			k += 1
 
 
 ## Test helper: jump next to the nearest lot for sale (or owned branch) in this expedition.
@@ -1845,8 +1887,8 @@ func _storebot(delta: float) -> void:
 			if _args.has("near-pad") and is_instance_valid(_me):
 				_me.teleport(_towers.pads[int(_args["select"])] + Vector3(4.5, 0, 4.5))
 				_me.bot = false
-		if not _args.has("keep-prep"):
-			GameState.request("skip_prep")
+		if not _args.has("keep-prep") and int(s.get("night", {}).get("prep", 0)) > 0:
+			GameState.request("skip_prep")   # build phase only (in the fight N calls the next wave)
 		return
 	var c := StoreRules.front(s)
 	if bool(s.get("shutter", false)) and (c.is_empty() or not c.get("disguised", false)):
