@@ -388,6 +388,26 @@ func _apply_night(t: float) -> void:
 		(l.get_meta("bulb") as StandardMaterial3D).emission_energy_multiplier = 4.0 * t
 
 
+var _dusk_amount := 0.0
+
+
+## The forest at dusk (0 = day, 1 = sunset): a low orange sun, long shadows, a pink-and-purple sky, warm haze.
+## Back to the day look at 0 (going home resets it).
+func _apply_dusk(k: float) -> void:
+	_dusk_amount = k
+	var sun := get_node("Sun") as DirectionalLight3D
+	sun.light_energy = lerpf(1.6, 0.75, k)
+	sun.light_color = Color("ffe4c2").lerp(Color("ff8a4a"), k)
+	sun.rotation_degrees = Vector3(lerpf(-46.0, -14.0, k), lerpf(-38.0, -80.0, k), 0)
+	(get_node("SkyFill") as DirectionalLight3D).light_energy = lerpf(0.18, 0.08, k)
+	_env.ambient_light_energy = lerpf(0.55, 0.32, k)
+	_env.volumetric_fog_albedo = Color("ffe8cf").lerp(Color("ff9a6a"), k)
+	_env.volumetric_fog_density = lerpf(0.006, 0.016, k)
+	_sky_mat.sky_top_color = Color("6fa4d8").lerp(Color("3a2a6a"), k)
+	_sky_mat.sky_horizon_color = Color("f2d7b6").lerp(Color("ff7a5a"), k)
+	_sky_mat.ground_horizon_color = Color("d9b99a").lerp(Color("6a3a4a"), k)
+
+
 func _memory_frame(delta: float) -> void:
 	var m: Dictionary = GameState.s.get("memory", {})
 	var later := int(m.get("chapter", 1)) >= 2
@@ -433,6 +453,9 @@ func _portal_frame(delta: float) -> void:
 		if _args.has("exp-soak"):
 			_soak_tick(delta, pos)
 		_ambush_tick(delta, pos)
+		var dk := ExpeditionRules.dusk(float(GameState.s.get("expedition", {}).get("t", 0.0)))
+		if absf(dk - _dusk_amount) > 0.01:   # the forest light turns orange, then dim, toward sunset
+			_apply_dusk(dk)
 		_exp.stream(pos)
 		_exp.sync_opened(GameState.s.expedition.opened)
 		var branches := BranchRules.list(GameState.s)
@@ -771,16 +794,29 @@ func _soak_tick(delta: float, pos: Vector3) -> void:
 func _ambush_tick(delta: float, pos: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
+	# The forest clock (host): dusk, then sunset pulls everyone home.
+	var ex: Dictionary = GameState.s.expedition
+	var before := int(float(ex.get("t", 0.0)))
+	ex["t"] = float(ex.get("t", 0.0)) + delta
+	var t := float(ex.t)
+	if int(t) != before:
+		GameState.touch()
+		if before < int(ExpeditionRules.DAY_SEC * ExpeditionRules.DUSK_AT) and int(t) >= int(ExpeditionRules.DAY_SEC * ExpeditionRules.DUSK_AT):
+			GameState.host_event("dusk", {})
+		if ExpeditionRules.is_sunset(t):
+			GameState.host_event("sunset", {})
+			GameState.request("go_home")
+			return
 	_ambush_t -= delta
 	var enemies := get_node_or_null("Enemies")
-	if _ambush_t > 0.0 or enemies == null or enemies.get_child_count() >= ExpeditionRules.ambush_cap(int(GameState.s.day)):
-		return
-	_ambush_t = randf_range(10.0, 18.0)
-	if pos.distance_to(_exp.home_portal.global_position) < 8.0:
+	if _ambush_t > 0.0 or enemies == null or enemies.get_child_count() >= ExpeditionRules.ambush_cap_at(int(GameState.s.day), t):
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	for type in ExpeditionRules.ambush_types(int(GameState.s.day), rng):
+	_ambush_t = ExpeditionRules.ambush_gap(t, rng)
+	if pos.distance_to(_exp.home_portal.global_position) < 8.0:
+		return
+	for type in ExpeditionRules.ambush_types_at(int(GameState.s.day), t, rng):
 		var a := rng.randf() * TAU
 		_night.spawn_ambush(type, pos + Vector3(cos(a), 0, sin(a)) * rng.randf_range(12.0, 16.0))
 	GameState.host_event("ambush", {})
@@ -884,6 +920,9 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		return
 	if name == "expedition_end":
 		get_tree().create_timer(0.3).timeout.connect(_exp.end)
+		if _dusk_amount > 0.0:   # home in the town's own light
+			_apply_dusk(0.0)
+			_apply_night(_night_amount)
 		if multiplayer.is_server():
 			_night.stop()
 	if name == "memory_start":
@@ -2003,6 +2042,8 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "dawn"
 				GameState.request("expedition")
+				if _args.has("exp-clock"):   # test flag: start the forest clock at S seconds (dusk/sunset tests)
+					GameState.s.expedition["t"] = float(_args["exp-clock"])
 				if _args.has("exp-lot") or _args.has("exp-chest"):
 					get_tree().create_timer(1.5).timeout.connect(_tp_to_lot)
 				if _args.has("exp-walk"):

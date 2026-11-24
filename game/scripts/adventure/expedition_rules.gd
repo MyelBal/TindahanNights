@@ -9,7 +9,48 @@ const ORIGIN := Vector3(-1000, 0, 0)
 
 static func start(s: Dictionary) -> void:
 	s.phase = "expedition"
-	s.expedition = {"seed": int(s.day) * 7919 + 13, "opened": [], "coins": 0, "kills": 0}
+	s.expedition = {"seed": int(s.day) * 7919 + 13, "opened": [], "coins": 0, "kills": 0, "t": 0.0}
+
+
+## The forest's daylight: DAY_SEC seconds from the portal to sunset. From DUSK_AT of it the light turns
+## orange and the forest gets dangerous (more ambushes, sooner, and the will-o'-wisps (santelmo) and
+## duwende come out); at sunset the portal pulls everyone home.
+const DAY_SEC := 180.0
+const DUSK_AT := 0.62
+
+
+## How far into dusk (0 = full day, 1 = sunset).
+static func dusk(t: float) -> float:
+	return clampf((t / DAY_SEC - DUSK_AT) / (1.0 - DUSK_AT), 0.0, 1.0)
+
+
+## Seconds of daylight left.
+static func left(t: float) -> float:
+	return maxf(0.0, DAY_SEC - t)
+
+
+static func is_sunset(t: float) -> bool:
+	return t >= DAY_SEC
+
+
+## Most creatures alive at once at time `t` (two more at dusk).
+static func ambush_cap_at(day: int, t: float) -> int:
+	return ambush_cap(day) + (2 if dusk(t) > 0.0 else 0)
+
+
+## Seconds between ambushes: 10-18 by day, down to 5-9 at sunset.
+static func ambush_gap(t: float, rng: RandomNumberGenerator) -> float:
+	var k := 1.0 - 0.5 * dusk(t)
+	return rng.randf_range(10.0, 18.0) * k
+
+
+## One ambush at time `t`: the day's creatures, plus a wisp (santelmo) and a duwende at dusk.
+static func ambush_types_at(day: int, t: float, rng: RandomNumberGenerator) -> Array[String]:
+	var out := ambush_types(day, rng)
+	if dusk(t) > 0.0:
+		out.append("santelmo")
+		out.append("duwende")
+	return out
 
 
 ## Creatures in one forest ambush: more of them, and tougher kinds, on later days.

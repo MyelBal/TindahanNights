@@ -51,3 +51,28 @@ func test_ambushes_grow_with_days_and_pay_bounty() -> void:
 	assert_eq(s.money, 100 + c)
 	assert_eq(s.expedition.coins, c)
 	assert_eq(s.expedition.kills, 1)
+
+
+func test_the_forest_gets_dark_and_dangerous_toward_sunset() -> void:
+	var s := {"day": 4, "phase": "dawn"}
+	ExpeditionRules.start(s)
+	assert_almost(float(s.expedition.t), 0.0, 0.001)
+	assert_almost(ExpeditionRules.dusk(10.0), 0.0, 0.001)   # full day at first
+	var mid := ExpeditionRules.DAY_SEC * (ExpeditionRules.DUSK_AT + 1.0) * 0.5
+	assert_almost(ExpeditionRules.dusk(mid), 0.5, 0.01)
+	assert_almost(ExpeditionRules.dusk(ExpeditionRules.DAY_SEC), 1.0, 0.001)
+	assert_true(not ExpeditionRules.is_sunset(ExpeditionRules.DAY_SEC - 1.0))
+	assert_true(ExpeditionRules.is_sunset(ExpeditionRules.DAY_SEC))
+	assert_eq(ExpeditionRules.ambush_cap_at(4, 10.0), ExpeditionRules.ambush_cap(4))
+	assert_eq(ExpeditionRules.ambush_cap_at(4, mid), ExpeditionRules.ambush_cap(4) + 2, "more of them at dusk")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var day_types := ExpeditionRules.ambush_types_at(4, 10.0, rng)
+	assert_true(not day_types.has("santelmo"), "no wisps by day")
+	var dusk_types := ExpeditionRules.ambush_types_at(4, mid, rng)
+	assert_true(dusk_types.has("santelmo") and dusk_types.has("duwende"), "wisps and duwende at dusk")
+	rng.seed = 7
+	var g_day := ExpeditionRules.ambush_gap(0.0, rng)
+	rng.seed = 7
+	var g_late := ExpeditionRules.ambush_gap(ExpeditionRules.DAY_SEC, rng)
+	assert_almost(g_late, g_day * 0.5, 0.001)   # ambushes twice as often at sunset

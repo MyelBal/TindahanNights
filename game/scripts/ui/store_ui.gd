@@ -401,6 +401,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 			_chapter_banner(int(data.index), str(data.title), int(data.reward))
 		"ambush":
 			toast("Something is coming through the trees...", RED)
+		"dusk":
+			toast("Dusk falls: wisps and duwende come out. Head home before sunset!", Color("ff9a5a"))
+		"sunset":
+			toast("Sunset! The portal pulls you home.", Color("c37bff"))
 		"prep":
 			toast("Build phase! Press B to place towers on the glowing pads.", GOLD)
 		"store_fell":

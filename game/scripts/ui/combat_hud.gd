@@ -299,8 +299,13 @@ func _draw_forest_top() -> void:
 	var cx := size.x * 0.5
 	var er := Rect2(cx - 430, 18, 170, 52)
 	Ornate.plate(self, er, false)
-	draw_string(f, er.position + Vector2(0, 24), "FOREST", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, Color("8fd3a0"))
-	draw_string(f, er.position + Vector2(0, 43), "DAY %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 13, Color(CREAM, 0.7))
+	var et := float(e.get("t", 0.0))
+	var dusky := ExpeditionRules.dusk(et) > 0.0
+	draw_string(f, er.position + Vector2(0, 24), "DUSK" if dusky else "FOREST", HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, Color("ff9a5a") if dusky else Color("8fd3a0"))
+	# Daylight left: sunset sends everyone home (red and pulsing in the last 10 s).
+	var lf := int(ceil(ExpeditionRules.left(et)))
+	draw_string(f, er.position + Vector2(6, 45), "SUNSET", HORIZONTAL_ALIGNMENT_CENTER, er.size.x * 0.55, 13, Color(CREAM, 0.75))
+	_countdown(f, er.position + Vector2(er.size.x * 0.76, 40), "%d:%02d" % [lf / 60, lf % 60], 15, Color("ffd166") if dusky else CREAM, lf, "sunset")
 	# Compass to HOME.
 	var cr := Rect2(cx - 240, 18, 480, 42)
 	Ornate.plate(self, cr, false)
