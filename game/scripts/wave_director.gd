@@ -21,7 +21,18 @@ const WAVE_GAP_SEC := 6.0
 ## the roster grows as the night goes on (UNLOCK: the first wave each kind may appear in); the bosses
 ## close the last wave.
 const WAVES := 10
-const UNLOCK := {"walker": 1, "runner": 3, "flyer": 5, "brute": 6}
+const UNLOCK := {"walker": 1, "duwende": 2, "runner": 3, "flyer": 5, "brute": 6, "santelmo": 7, "sigbin": 8}
+## The newer creatures join the nights as they go on (count by night): duwende swarms from night 2,
+## santelmo fire spirits from night 3, armored sigbin from night 4.
+static func newcomers(n: int) -> Dictionary:
+	var out := {}
+	if n >= 2:
+		out["duwende"] = 6 + 3 * n
+	if n >= 3:
+		out["santelmo"] = 2 + n
+	if n >= 4:
+		out["sigbin"] = 1 + n / 2
+	return out
 ## Calling the next wave early pays this much per second skipped.
 const CALL_BONUS_PER_SEC := 2.0
 ## Spawn times are jittered by +/- this fraction of interval_sec (deterministic per seed).
@@ -74,7 +85,7 @@ func waves_for_night(n: int) -> Array:
 	if base.is_empty():
 		return []
 	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
-	var out := ten_waves(base)
+	var out := ten_waves(base, newcomers(n))
 	for w in out:
 		w.spawn_points = LaneMap.lanes_for_night(n)
 	return out
@@ -83,8 +94,8 @@ func waves_for_night(n: int) -> Array:
 ## Spread a night's creatures (the authored or endless waves) over WAVES waves: each kind from its UNLOCK
 ## wave on, more in every later wave (weights 1, 2, 3...), so wave 1 is a few aswang and wave 10 is the
 ## biggest and strangest mix; bosses (and a horde) close the last wave; spawns come faster late on.
-static func ten_waves(base: Array) -> Array:
-	var totals := {}
+static func ten_waves(base: Array, extra := {}) -> Array:
+	var totals := extra.duplicate()
 	var bosses := {}
 	var iv := 0.0
 	var horde := false

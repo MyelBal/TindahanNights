@@ -5,7 +5,10 @@ extends RefCounted
 ## Returns {model, body, head, arm_l, arm_r, leg_l, leg_r, meshes}. Model faces +Z.
 
 const V := 0.0625
-const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "flyer": "Manananggal"}
+const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "flyer": "Manananggal",
+	"duwende": "Duwende", "santelmo": "Santelmo", "sigbin": "Sigbin"}
+## Creatures that fly straight over houses to the store (no lane, hovering).
+const FLYING := ["flyer", "santelmo"]
 
 
 static func display_name(type: String) -> String:
@@ -19,6 +22,9 @@ static func build(type: String) -> Dictionary:
 		"brute", "boss_kapre": r = _kapre()
 		"boss": r = _tikbalang()
 		"flyer": r = _manananggal()
+		"duwende": r = _duwende()
+		"santelmo": r = _santelmo()
+		"sigbin": r = _sigbin()
 		_: r = _aswang()
 	if type.begins_with("boss"):
 		_crown(r.head, Color("ffd166") if type != "boss_aswang" else Color("ff3b6b"))
@@ -176,6 +182,95 @@ static func _manananggal() -> Dictionary:
 	_attach(r, r.head, h)
 	_glow(r.head, Vector3(-1.5, 4.5, 4.1), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
 	_glow(r.head, Vector3(1.5, 4.5, 4.1), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
+	return r
+
+
+# ------------------------------------------------------------------ Duwende (late waves: swarms)
+
+## A knee-high goblin of the anthills: red pointed cap, white beard, earthy coat, glinting gold eyes.
+static func _duwende() -> Dictionary:
+	var skin := Color("a9805a")
+	var coat := Color("5d6b2f")
+	var cap := Color("c0392b")
+	var r := _rig(3, 1.5, 5, 3.5)
+	_attach(r, r.leg_l, _limb(r, r.leg_l, 2, 3, 2, coat, Color("3b2a1d"), 2))
+	_attach(r, r.leg_r, _limb(r, r.leg_r, 2, 3, 2, coat, Color("3b2a1d"), 2))
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-3, 0, -2), Vector3i(2, 5, 2), coat, 0.2, 31)
+	_fill(t, Vector3i(-3, 1, -2), Vector3i(2, 1, 2), Color("3b2a1d"))   # belt
+	_attach(r, r.body, t)
+	_attach(r, r.arm_l, _limb(r, r.arm_l, 2, 4, 2, coat, skin, 2))
+	_attach(r, r.arm_r, _limb(r, r.arm_r, 2, 4, 2, coat, skin, 2))
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-3, 0, -3), Vector3i(2, 5, 2), skin)
+	_fill(h, Vector3i(-3, -2, 2), Vector3i(2, 1, 3), Color("eeeae0"))       # beard
+	_fill(h, Vector3i(-4, 5, -4), Vector3i(3, 6, 3), cap)                    # cap brim
+	_fill(h, Vector3i(-3, 7, -3), Vector3i(2, 9, 2), cap)
+	_fill(h, Vector3i(-2, 10, -2), Vector3i(1, 12, 1), cap)
+	h.add(Vector3i(0, 13, 1), cap)                                           # the tip bends forward
+	_fill(h, Vector3i(-5, 2, -1), Vector3i(-4, 4, 0), skin)                  # pointy ears
+	_fill(h, Vector3i(3, 2, -1), Vector3i(4, 4, 0), skin)
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 3.5, 3.1), Vector3(1.2, 1.0, 0.4), Color("ffd23b"), 3.0)
+	_glow(r.head, Vector3(1.5, 3.5, 3.1), Vector3(1.2, 1.0, 0.4), Color("ffd23b"), 3.0)
+	return r
+
+
+# ------------------------------------------------------------------ Santelmo (late waves: flies)
+
+## A floating ball of ghost fire: a white-hot core in layered orange flames, trailing embers; no limbs.
+static func _santelmo() -> Dictionary:
+	var r := _rig(0, 0.0, 6, 0.0)
+	_glow(r.body, Vector3(0, 3, 0), Vector3(5, 5, 5), Color("fff3c2"), 6.0)       # core
+	_glow(r.body, Vector3(0, 3, 0), Vector3(8, 7, 8), Color(1.0, 0.55, 0.12, 0.85), 3.0)
+	_glow(r.body, Vector3(0, 6.5, 0), Vector3(4, 5, 4), Color(1.0, 0.35, 0.08, 0.8), 3.0)   # flame tip
+	for i in 5:
+		var a := TAU * i / 5.0
+		_glow(r.body, Vector3(cos(a) * 3.5, 0.5 - i * 0.6, sin(a) * 3.5), Vector3(1.2, 1.2, 1.2), Color("ffb347"), 4.0)
+	var light := OmniLight3D.new()
+	light.light_color = Color("ff9a3c")
+	light.light_energy = 2.2
+	light.omni_range = 4.5
+	light.position = Vector3(0, 3, 0) * V
+	r.body.add_child(light)
+	var h := VoxelMesher.new()   # a hollow face in the fire
+	_fill(h, Vector3i(-2, -2, 3), Vector3i(-1, -1, 3), Color("2a0c06"))
+	_fill(h, Vector3i(1, -2, 3), Vector3i(2, -1, 3), Color("2a0c06"))
+	_fill(h, Vector3i(-1, -5, 3), Vector3i(1, -4, 3), Color("2a0c06"))
+	_attach(r, r.head, h)
+	return r
+
+
+# ------------------------------------------------------------------ Sigbin (late waves: armored)
+
+## A hunched hound-beast that walks backward with its head low between its legs: grey hide with bony
+## plates down the back, huge ears, a long whip tail, ember eyes. Tough (plated).
+static func _sigbin() -> Dictionary:
+	var hide := Color("5d5a62")
+	var plate := Color("8c8794")
+	var r := _rig(6, 3.0, 6, 4.0)
+	for leg in [r.leg_l, r.leg_r]:
+		_attach(r, leg, _limb(r, leg, 3, 6, 3, hide, hide.darkened(0.3), 3, 0.2))
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-5, 0, -9), Vector3i(4, 6, 4), hide, 0.25, 41)
+	for z in range(-8, 4, 3):   # bony plates down the back
+		_fill(t, Vector3i(-2, 7, z), Vector3i(1, 8, z + 1), plate)
+	for k in 8:                 # the whip tail curls up behind
+		t.add(Vector3i(0, 6 + k / 2, -10 - k), hide.darkened(0.2))
+	_attach(r, r.body, t)
+	_attach(r, r.arm_l, _limb(r, r.arm_l, 3, 6, 3, hide, hide.darkened(0.3), 3, 0.2))
+	_attach(r, r.arm_r, _limb(r, r.arm_r, 3, 6, 3, hide, hide.darkened(0.3), 3, 0.2))
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-3, -4, 2), Vector3i(2, 1, 9), hide, 0.2, 42)     # long low snout
+	_fill(h, Vector3i(-5, 1, 2), Vector3i(-4, 7, 4), hide.darkened(0.15))   # huge ears
+	_fill(h, Vector3i(3, 1, 2), Vector3i(4, 7, 4), hide.darkened(0.15))
+	_fill(h, Vector3i(-2, -4, 9), Vector3i(1, -3, 9), Color("2a0c10"))
+	for x in [-2, 1]:
+		h.add(Vector3i(x, -5, 8), Color("f2efe6"))   # fangs
+	_attach(r, r.head, h)
+	r.head.position.y -= 3 * V   # head low
+	_glow(r.head, Vector3(-1.5, -0.5, 8.6), Vector3(1.2, 1.0, 0.4), Color("ff6a2a"), 4.0)
+	_glow(r.head, Vector3(1.5, -0.5, 8.6), Vector3(1.2, 1.0, 0.4), Color("ff6a2a"), 4.0)
 	return r
 
 

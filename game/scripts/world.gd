@@ -875,8 +875,9 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		if _args.has("store-hp") and multiplayer.is_server():
 			GameState.s.store_hp = int(_args["store-hp"])
 		if _args.has("spawn") and multiplayer.is_server():
-			for i in 3:
-				get_tree().create_timer(1.0 + i * 0.6).timeout.connect(_night._spawn.bind(str(_args["spawn"]), str(_args.get("spawn-lane", "south_w"))))
+			var kinds: PackedStringArray = str(_args["spawn"]).split(",")   # one kind, or several: --spawn=a,b,c
+			for i in 3 * kinds.size():
+				get_tree().create_timer(1.0 + i * 0.6).timeout.connect(_night._spawn.bind(kinds[i % kinds.size()], str(_args.get("spawn-lane", "south_w"))))
 		if _args.has("night-tp") and is_instance_valid(_me):
 			var xz: PackedStringArray = _args["night-tp"].split(",")
 			get_tree().create_timer(0.3).timeout.connect(func() -> void:

@@ -20,6 +20,10 @@ const STATS := {
 	"boss_aswang": {"hp": 600, "speed": 2.4, "dmg": 18, "scale": 1.8, "knock": 0.1, "reach": 1.4},
 	"boss_kapre": {"hp": 900, "speed": 1.5, "dmg": 28, "scale": 2.2, "knock": 0.05, "reach": 1.7},
 	"flyer": {"hp": 85, "speed": 3.1, "dmg": 10, "scale": 1.15, "knock": 0.6, "reach": 1.2},
+	# Late waves: swarming duwende, flying santelmo fire spirits, armored sigbin.
+	"duwende": {"hp": 20, "speed": 4.8, "dmg": 4, "scale": 0.75, "knock": 1.4, "reach": 0.9},
+	"santelmo": {"hp": 45, "speed": 3.9, "dmg": 9, "scale": 0.9, "knock": 0.9, "reach": 1.1},
+	"sigbin": {"hp": 150, "speed": 3.0, "dmg": 14, "scale": 1.1, "knock": 0.45, "reach": 1.1},
 }
 ## Flyers (Manananggal) hover this high and fly straight over houses to the store.
 const HOVER := 1.5
@@ -205,7 +209,7 @@ func _set_type(v: String) -> void:
 
 func _apply_type() -> void:
 	_s = stats(type)
-	flyer = type == "flyer"
+	flyer = type in FolkloreModels.FLYING
 	if flyer:
 		collision_mask = 0  # passes over houses, trees and fences
 	if elite:
@@ -644,7 +648,7 @@ func _build_model() -> void:
 	_leg_l = r.leg_l
 	_leg_r = r.leg_r
 	_mats = r.meshes
-	if type != "flyer":
+	if not flyer:
 		_arm_l.rotation.x = -1.35
 		_arm_r.rotation.x = -1.25
 
@@ -653,7 +657,7 @@ func _build_hp_bar(sc: float) -> void:
 	if _hp_root:
 		_hp_root.queue_free()
 	_hp_root = Node3D.new()
-	_hp_root.position = Vector3(0, 2.25 * sc + 0.2 + (HOVER + 0.4 if type == "flyer" else 0.0), 0)
+	_hp_root.position = Vector3(0, 2.25 * sc + 0.2 + (HOVER + 0.4 if flyer else 0.0), 0)
 	add_child(_hp_root)
 	var w := 0.9 if type != "boss" else 2.2
 	var bg := _bar_quad(Vector2(w + 0.06, 0.14), Color(0.08, 0.05, 0.08, 0.85), 0)

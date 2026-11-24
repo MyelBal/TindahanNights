@@ -103,7 +103,7 @@ func test_spawn_queue_entries_valid_and_ordered() -> void:
 		last_wave = int(e["wave"])
 		var w: Dictionary = waves[int(e["wave"]) - 1]
 		assert_true(e["spawn_point"] in w["spawn_points"], "spawn point from wave")
-		assert_true(e["type"] in ["walker", "runner", "brute", "boss", "boss_aswang", "boss_kapre", "flyer"])
+		assert_true(FolkloreModels.NAMES.has(e["type"]), "a known creature: %s" % e["type"])
 	assert_true(float(q[0]["delay"]) > 0.0)
 	d.free()
 
@@ -255,7 +255,10 @@ func test_every_night_is_ten_waves_growing_stranger() -> void:
 	var ten := 0
 	for w in d.waves_for_night(2):
 		ten += int(w.count)
-	assert_true(absi(ten - authored) <= 12, "about the same creatures in all (%d vs %d)" % [ten, authored])
+	var newcomers := 0
+	for t in WaveDirector.newcomers(2):
+		newcomers += int(WaveDirector.newcomers(2)[t])
+	assert_true(absi(ten - newcomers - authored) <= 12, "the authored creatures plus the newcomers (%d vs %d + %d)" % [ten, authored, newcomers])
 	assert_true(bool(d.waves_for_night(2)[9].get("boss", false)), "the boss closes the last wave")
 
 
@@ -276,4 +279,26 @@ func test_calling_the_next_wave_early() -> void:
 		if int(e["wave"]) > 1:
 			next_started = true
 	assert_true(next_started or float(d.queue[0]["delay"]) < before, "the next wave comes now")
+	d.free()
+
+
+
+func test_newer_stranger_creatures_join_later_waves_and_nights() -> void:
+	var d := _make()
+	assert_true(WaveDirector.newcomers(1).is_empty(), "night 1: the classics only")
+	assert_true(WaveDirector.newcomers(4).has("sigbin") and WaveDirector.newcomers(4).has("santelmo"))
+	var waves: Array = d.waves_for_night(5)
+	for k in waves.size():
+		for t in waves[k].types:
+			var first := int(WaveDirector.UNLOCK.get(t, 1))
+			if not str(t).begins_with("boss"):
+				assert_true(k + 1 >= first, "%s not before wave %d (seen in %d)" % [t, first, k + 1])
+	var seen := {}
+	for w in waves:
+		for t in w.types:
+			seen[t] = true
+	for t in ["duwende", "santelmo", "sigbin"]:
+		assert_true(seen.has(t), t + " comes on night 5")
+		assert_true(FolkloreModels.NAMES.has(t), t + " has a name")
+	assert_true(FolkloreModels.FLYING.has("santelmo"), "santelmo flies over houses")
 	d.free()

@@ -148,7 +148,7 @@ func _spawn(type: String, lane: String) -> void:
 	var z := ZOMBIE_SCENE.instantiate()
 	z.type = type
 	# Walk down the hill trail to the lane, then follow it.
-	z.path = p.slice(0, p.size() - 1) if type != "flyer" else PackedVector3Array()
+	z.path = p.slice(0, p.size() - 1) if not (type in FolkloreModels.FLYING) else PackedVector3Array()
 	z.store_pos = p[p.size() - 1]
 	var dir := (p[0] - start).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
@@ -160,7 +160,7 @@ func _spawn(type: String, lane: String) -> void:
 	if type.begins_with("boss"):
 		GameState.host_event("boss_arrive", {"type": type})
 	var raid := {}
-	if _raid > 0.0 and type != "flyer" and not type.begins_with("boss") and _rng.randf() < _raid:
+	if _raid > 0.0 and not (type in FolkloreModels.FLYING) and not type.begins_with("boss") and _rng.randf() < _raid:
 		raid = HouseRules.target_for_lane(GameState.s, lane)
 	if raid.is_empty():
 		z.hit_store.connect(_on_hit_store)
