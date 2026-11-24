@@ -49,19 +49,63 @@ var _total := 1
 
 ## Share of the terrain chunks built so far (0..1).
 func progress() -> float:
-	return 1.0 - float(_todo.size()) / float(maxi(1, _total))
+	return 1.0 - float(_todo.size() + _pending.size()) / float(maxi(1, _total))
+
+
+## Cached chunks load on background threads (decompressing them took ~55 ms a frame on the main thread,
+## a stutter at startup); the main thread only places the finished ones, within a small time budget.
+const IN_FLIGHT := 8
+const PLACE_BUDGET_USEC := 5000
+var _pending := {}   # chunk -> resource path being loaded in the background
 
 
 func _process(_d: float) -> void:
-	if _todo.is_empty():
+	if _todo.is_empty() and _pending.is_empty():
 		if not done:
 			done = true
 			set_process(false)
 		return
-	for i in PER_FRAME:
-		if _todo.is_empty():
+	while _pending.size() < IN_FLIGHT and not _todo.is_empty():
+		var c: Vector2i = _todo.pop_front()
+		var src := _source(c)
+		if src == "":   # not cached yet: build it here (one per frame, then saved for next time)
+			_build_chunk(c)
 			break
-		_build_chunk(_todo.pop_front())
+		if ResourceLoader.load_threaded_request(src) != OK:
+			_build_chunk(c)
+			break
+		_pending[c] = src
+	var t0 := Time.get_ticks_usec()
+	for c in _pending.keys():
+		var src: String = _pending[c]
+		var st := ResourceLoader.load_threaded_get_status(src)
+		if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			continue
+		_pending.erase(c)
+		var ps := ResourceLoader.load_threaded_get(src) as PackedScene if st == ResourceLoader.THREAD_LOAD_LOADED else null
+		if ps == null:
+			_build_chunk(c)
+		else:
+			_place(ps.instantiate() as Node3D)
+		if Time.get_ticks_usec() - t0 > PLACE_BUDGET_USEC:
+			break
+
+
+## Where a chunk's ready-made scene is: the copy baked into the export, else this machine's cache, else "".
+func _source(c: Vector2i) -> String:
+	var path := _cache_path(c)
+	var baked := "res://terrain_bake/%s/%d_%d.scn" % [_cache_dir.get_file(), c.x, c.y]
+	if ResourceLoader.exists(baked):
+		if not _said_baked:
+			_said_baked = true
+			print("BOOT terrain from the baked copy in the export")
+		return baked
+	return path if FileAccess.file_exists(path) else ""
+
+
+func _place(holder: Node3D) -> void:
+	_dress(holder)
+	add_child(holder)
 
 
 ## Top color of the ground for a biome.
