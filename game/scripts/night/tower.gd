@@ -262,15 +262,35 @@ func _draw_beam(delta: float) -> void:
 	var lv := _beam_lv
 	var c: Color = BEAM_COLORS.get(lv, Color("4fe8ff"))
 	var w: float = BEAM_WIDTH.get(lv, 0.08) * (1.0 + 0.15 * sin(_t * 40.0))
-	for ch in _beam_vis.get_children():
-		if ch is MeshInstance3D:
-			ch.queue_free()
 	var from := _beam_pts[0]
-	for i in range(1, _beam_pts.size()):
-		var to := _beam_pts[i]
-		var ray_c: Color = c if lv != 4 else [Color("ff5c8a"), Color("7dff9a"), Color("6fb0ff")][(i - 1) % 3]
-		_beam_seg(from, to, ray_c, w * 2.6, 2.5)          # glow
-		_beam_seg(from, to, Color(1, 1, 1), w * 0.9, 8.0)  # white-hot core
+	var rays := _beam_pts.size() - 1
+	for i in 3:   # up to three rays, each a glow and a white-hot core (persistent meshes, updated in place)
+		var on_ray := i < rays
+		for layer in 2:
+			var mi := _beam_vis.get_node_or_null("R%d_%d" % [i, layer]) as MeshInstance3D
+			if mi == null:
+				mi = MeshInstance3D.new()
+				mi.name = "R%d_%d" % [i, layer]
+				var bm := BoxMesh.new()
+				bm.size = Vector3.ONE
+				mi.mesh = bm
+				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				_beam_vis.add_child(mi)
+			mi.visible = on_ray
+			if not on_ray:
+				continue
+			var to := _beam_pts[i + 1]
+			var ray_c: Color = c if lv != 4 else [Color("ff5c8a"), Color("7dff9a"), Color("6fb0ff")][i % 3]
+			var col: Color = ray_c if layer == 0 else Color(1, 1, 1)
+			var mat := mi.material_override as StandardMaterial3D
+			if mat == null or mat.albedo_color != col:
+				mi.material_override = _emissive(col, 2.2 if layer == 0 else 8.0)
+			var thick := w * (2.6 if layer == 0 else 0.9)
+			var len := maxf(from.distance_to(to), 0.01)
+			mi.global_transform = Transform3D(Basis(), (from + to) * 0.5)
+			if len > 0.02:
+				mi.look_at(to, Vector3.UP, true)
+			mi.scale = Vector3(thick, thick, len)
 	var l0 := _beam_vis.get_node("L0") as OmniLight3D
 	l0.global_position = _beam_pts[1]
 	l0.light_color = c
