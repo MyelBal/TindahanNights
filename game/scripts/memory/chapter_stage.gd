@@ -158,6 +158,7 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 			_pose_food(o, kind, m, speaker)
 		"capsule_garden":
 			_pose_garden(o, kind, m, speaker)
+	_pose_prop(o, str(b.get("prop", "")), m)
 	for p: Node3D in [her, him]:
 		if p.visible and speaker != "" and p == (her if speaker == "her" else him):
 			(p.get_node("Torso/Head") as Node3D).rotation.x = sin(_t * 2.4) * 0.05
@@ -457,6 +458,37 @@ func _pose_food(o: Vector3, kind: String, m: Dictionary, speaker: String) -> voi
 
 
 # ---- chapter 5: Happy Monthsarry
+
+var _lantern: Node3D
+
+
+## Props a beat can ask for ("prop" in the chapter script): "lantern", a paper sky lantern held between
+## them that rises as they hold F (the meter); "lantern_sky", the same lantern drifting up among the stars.
+func _pose_prop(o: Vector3, prop: String, m: Dictionary) -> void:
+	if _lantern == null:
+		_lantern = Node3D.new()
+		add_child(_lantern)
+		_box(_lantern, Vector3(0, 0.25, 0), Vector3(0.34, 0.46, 0.34), Color("ffb066"), 2.2)   # glowing paper
+		_box(_lantern, Vector3(0, 0.49, 0), Vector3(0.36, 0.03, 0.36), Color("e8563a"), 0.6)   # red rim
+		_box(_lantern, Vector3(0, 0.03, 0), Vector3(0.1, 0.06, 0.1), Color("fff1a8"), 4.0)     # the flame
+		var l := OmniLight3D.new()
+		l.light_color = Color("ffb870")
+		l.light_energy = 1.6
+		l.omni_range = 3.5
+		l.position = Vector3(0, 0.2, 0)
+		_lantern.add_child(l)
+	_lantern.visible = prop.begins_with("lantern")
+	if not _lantern.visible:
+		return
+	var t := float(m.get("t", 0.0))
+	if prop == "lantern":
+		var rise := float(m.get("meter", 0.0))
+		_lantern.position = o + Vector3(0, 0.62 + rise * 1.1, 0.5)   # at their chests (not over their faces), up as they lift it
+		_lantern.rotation.y = sin(_t * 0.8) * 0.2
+	else:
+		_lantern.position = o + Vector3(0.6 + sin(_t * 0.3) * 0.4, 3.0 + t * 0.35, -2.5 - t * 0.6)
+		_lantern.rotation.y = _t * 0.3
+
 
 func _pose_garden(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
 	# A rooftop garden at night: they sit on the bench under fairy lights and their photos; all the pets play.
