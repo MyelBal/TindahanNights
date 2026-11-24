@@ -284,8 +284,8 @@ func refresh() -> void:
 func _restock_cards(s: Dictionary) -> void:
 	for pid in Catalog.ORDER:
 		var info: Dictionary = Catalog.info(pid)
-		if int(info.unlock_day) > int(s.day) + 1:
-			continue
+		if int(info.unlock_day) > int(s.day) + 1 or Catalog.tier_of(pid) > int(s.get("store_tier", 1)):
+			continue   # not yet, or the store is not big enough for it
 		var cost: int = int(info.cost) * Catalog.CRATE_UNITS
 		var soon := int(info.unlock_day) > int(s.day)
 		var sub := "Bodega %d  ·  Shelf %d" % [int(s.bodega.get(pid, 0)), int(s.shelf.get(pid, 0))]

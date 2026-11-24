@@ -474,6 +474,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"tier_up":
 					if data.result == "ok":
 						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))
+						var back := int(GameState.s.get("tier_refund", 0))
+						if back > 0:
+							toast("The new building covers part of the lot: towers there were packed up, ₱%d back." % back, GOLD)
+							GameState.s.erase("tier_refund")
 					elif data.result == "rep":
 						toast("Your reputation is not high enough yet.", RED)
 				"pet_pick":

@@ -92,7 +92,9 @@ func _ready() -> void:
 	_towers = TowerManager.new()
 	add_child(_towers)
 	_boot_mark("add_child(_towers)")
-	_towers.setup(town.pads)
+	var all_pads := town.pads.duplicate()
+	all_pads.append_array(StoreLayout.lot_pads())   # pads on the store's lot, open while it is not built over
+	_towers.setup(all_pads, town.pads.size())
 	_build_lane_arrows()
 	_tower_ui = TowerUI.new()
 	_tower_ui.manager = _towers
@@ -521,7 +523,7 @@ func _update_holo() -> void:
 	_holo_pad = -1
 	var best := 2.2
 	for i in _towers.pads.size():
-		if GameState.s.towers.has(str(i)):
+		if GameState.s.towers.has(str(i)) or not TowerRules.pad_usable(GameState.s, i):
 			continue
 		var d := Vector2(_towers.pads[i].x - p.x, _towers.pads[i].z - p.z).length()
 		if d < best:

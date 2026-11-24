@@ -127,6 +127,18 @@ func _replace(c: Vector3i, color: Color, jitter := 0.04) -> void:
 	_put(c, color, jitter)
 
 
+var _lot_pads := PackedVector3Array()
+
+
+func _near_lot_pad(p: Vector3) -> bool:
+	if _lot_pads.is_empty():
+		_lot_pads = StoreLayout.lot_pads()
+	for q in _lot_pads:
+		if Vector2(q.x - p.x, q.z - p.z).length() < 1.0:
+			return true
+	return false
+
+
 ## On the lot the store grows into (StoreLayout.MAX_RECT grown by `pad` meters).
 static func _on_lot(p: Vector2, pad: float) -> bool:
 	return StoreLayout.MAX_RECT.grow(pad).has_point(p)
@@ -188,8 +200,9 @@ func _ground() -> void:
 				if _rng.randf() < 0.75:
 					var gp := Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S)
 					if _on_lot(Vector2(gp.x, gp.z), LOT_PAD):
-						lot_grass_points.append(gp)
-						lot_grass_colors.append(c)
+						if not _near_lot_pad(gp):
+							lot_grass_points.append(gp)
+							lot_grass_colors.append(c)
 					else:
 						grass_points.append(gp)
 						grass_colors.append(c)

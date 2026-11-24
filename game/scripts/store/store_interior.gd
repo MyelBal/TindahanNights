@@ -124,7 +124,7 @@ func _ready() -> void:
 	_cur = _t1
 	_slots = SLOTS.duplicate(true)
 	_build_light()
-	for pid in Catalog.ORDER:
+	for pid in Catalog.for_tier(1):
 		_build_slot(pid)
 	_build_crates()
 	_build_decor()
@@ -390,9 +390,12 @@ func _build_slot(pid: String) -> void:
 	tag.position = slot.get("tag_pos", slot.pos + slot.dir * 0.65 + Vector3(0, -0.06, 0.15 if slot.dir.x != 0.0 else 0.0) + (Vector3(0.15, 0, 0) if slot.dir.x == 0.0 else Vector3.ZERO))
 	tag.rotation.y = slot.face
 	tag.modulate = Color("fff4d6")
-	if slot.has("stand"):   # a grown store: tags turn to face you (read from any aisle, never edge-on)
+	if slot.has("stand"):
+		# A grown store: tags turn to face you and stand out in the aisle (never behind their own board),
+		# but the gondolas hide the next aisle's tags (no labels floating through shelves).
 		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		tag.visibility_range_end = 5.5
+		tag.no_depth_test = false
+		tag.visibility_range_end = 6.5
 	_cur.add_child(tag)
 	_tag_nodes[pid] = tag
 
@@ -402,7 +405,7 @@ func _build_decor() -> void:
 	r.seed = 99
 	for d in DECOR:
 		for i in int(d[3]):
-			var pid: String = Catalog.ORDER[r.randi() % Catalog.ORDER.size()]
+			var pid: String = Catalog.ORDER[r.randi() % 8]   # the sari-sari store's own goods
 			if d[0].z < -11.0 and d[0].x > 0.0:
 				pid = "softdrinks"
 			var m := Catalog.build_model(pid)
@@ -430,7 +433,7 @@ func _build_crates() -> void:
 		for z in [RACK_Z - 0.21, RACK_Z + 0.21]:
 			_rack_part(Vector3(x, 0.8, z), Vector3(0.06, 1.6, 0.06), dark)
 	var i := 0
-	for pid in Catalog.ORDER:
+	for pid in Catalog.for_tier(1):
 		var pos := Vector3(RACK_X[i % 4], RACK_Y[i / 4], RACK_Z)
 		var slot := Node3D.new()
 		slot.name = "Boxes_" + pid
@@ -790,7 +793,7 @@ func _build_wing(open: bool, info: Dictionary) -> void:
 		_panel(base + Vector3(0, 0.8, 0), Vector3(0.06, 1.6, 5.6 if rack[1] else 4.4), wood.darkened(0.3))
 		_solid(base + Vector3(0, 0.8, 0), Vector3(0.5, 1.6, 5.6 if rack[1] else 4.4))
 	var i := 0
-	for pid in Catalog.ORDER:
+	for pid in Catalog.for_tier(1):
 		var holder := Node3D.new()
 		var on_wall := i < 4
 		var row_y := 0.12 if i % 2 == 0 else 0.77
@@ -1009,7 +1012,7 @@ func _build_grown(t: int, info: Dictionary) -> void:
 	_grown_counter(L)
 	_slots = _grown_slots(L)
 	_grown_shelves(L, info)
-	for pid in Catalog.ORDER:
+	for pid in Catalog.for_tier(t):
 		_build_slot(pid)
 	_grown_bodega(L)
 	_grown_lights(L)
@@ -1098,7 +1101,7 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 	_panel(Vector3(xl + wt + 0.005, 2.5, cz), Vector3(0.01, 0.14, r.size.y - 0.4), info.band)
 	_panel(Vector3(cx, 2.5, back + wt + 0.005), Vector3(r.size.x - 0.4, 0.14, 0.01), info.band)
 	_panel(Vector3(cx, h - 0.03, cz), Vector3(r.size.x - 0.4, 0.04, r.size.y - 0.4), Color("f4f2ec"))
-	_panel(Vector3(cx, h + 0.1, cz), Vector3(r.size.x + 0.5, 0.2, r.size.y + 0.5), info.band.darkened(0.35))
+	_panel(Vector3(cx, h + 0.1, cz), Vector3(r.size.x + 0.5, 0.2, r.size.y + 0.5), (info.board as Color).darkened(0.25))   # roof in the brand color
 	# The sign over the windows.
 	var sw := minf(r.size.x * 0.8, 12.0)
 	_panel(Vector3(cx, h - 0.55, fz + 0.1), Vector3(sw, 0.85, 0.08), info.board)
@@ -1198,7 +1201,7 @@ func _grown_counter(L: Dictionary) -> void:
 
 ## Where each product sits: on the shelf face of its category (StoreLayout.product_slots).
 func _grown_slots(L: Dictionary) -> Dictionary:
-	return StoreLayout.product_slots(L, PRODUCT_CAT, Catalog.ORDER)
+	return StoreLayout.product_slots(L, PRODUCT_CAT, Catalog.for_tier(int(L.tier)))
 
 ## Gondolas and wall shelves (boards at 0.75, 1.5 and 2.23 m, a price strip in the brand color), display
 ## goods, and a sign over every aisle naming the categories on each side.
@@ -1326,9 +1329,10 @@ func _grown_bodega(L: Dictionary) -> void:
 			_rack_part(Vector3(px, 0.8, rz + dz), Vector3(0.06, 1.6, 0.06), dark)
 		px += 1.2
 	_gsolid(Vector3(rx, 0.8, rz), Vector3(rack.size.x, 1.6, rack.size.y))
-	var n := Catalog.ORDER.size()
+	var goods := Catalog.for_tier(int(L.tier))
+	var n := goods.size()
 	var i := 0
-	for pid in Catalog.ORDER:
+	for pid in goods:
 		var pos := Vector3(rx + (i - (n - 1) * 0.5) * 0.62, RACK_Y[0], rz)
 		var slot := Node3D.new()
 		slot.name = "Boxes_" + pid
@@ -1842,11 +1846,13 @@ func _refresh() -> void:
 	for k in _closed_nodes:
 		if is_instance_valid(_closed_nodes[k]):
 			(_closed_nodes[k] as Node3D).visible = not open.has(k)
-	for pid in Catalog.ORDER:
+	for pid in _slots:
+		if not _slot_counts.has(pid):
+			continue   # no slot built for it in this store
 		var n := int(s.shelf.get(pid, 0))
 		if n != _slot_counts[pid]:
 			_fill_slot(pid, n)
-		var unlocked: bool = Catalog.info(pid).unlock_day <= int(s.day)
+		var unlocked: bool = Catalog.info(pid).unlock_day <= int(s.day) and Catalog.tier_of(pid) <= int(s.get("store_tier", 1))
 		var boxes := int(ceil(float(int(s.bodega.get(pid, 0))) / Catalog.CRATE_UNITS))
 		var shown := boxes if unlocked else 0
 		if _box_counts.get(pid, -1) != shown:

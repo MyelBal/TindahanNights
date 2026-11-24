@@ -45,7 +45,7 @@ static func start_day(s: Dictionary) -> void:
 		"angry": 0, "caught": 0, "rep_start": s.rep}
 	s.log.unlocked = []
 	s.log.pets_new = PetRules.new_day(s)
-	for pid in Catalog.unlocked(s.day):
+	for pid in Catalog.unlocked(s.day, int(s.get("store_tier", 1))):
 		if not s.shelf.has(pid):
 			s.shelf[pid] = 0
 		if Catalog.info(pid).unlock_day == s.day and s.day > 1:
@@ -188,7 +188,7 @@ static func apologize(s: Dictionary) -> String:
 ## Products a customer can ask for: unlocked and physically in the store (shelf or bodega).
 static func in_stock(s: Dictionary) -> Array[String]:
 	var out: Array[String] = []
-	for pid in Catalog.unlocked(s.day):
+	for pid in Catalog.unlocked(s.day, int(s.get("store_tier", 1))):
 		if int(s.shelf.get(pid, 0)) + int(s.bodega.get(pid, 0)) > 0:
 			out.append(pid)
 	return out

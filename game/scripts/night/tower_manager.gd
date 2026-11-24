@@ -16,15 +16,24 @@ var _ring: Node3D
 var _t := 0.0
 
 
-func setup(pad_positions: PackedVector3Array) -> void:
+var _lot_marks := {}   # lot pad index -> its drawn disc (the town's pads are voxels)
+var _pick_bodies := {}  # pad index -> its click body
+
+
+func setup(pad_positions: PackedVector3Array, lot_from := -1) -> void:
 	name = "Towers"
 	pads = pad_positions
+	TowerRules.pad_positions = pad_positions
+	TowerRules.lot_from = lot_from if lot_from >= 0 else pad_positions.size()
+	for i in range(TowerRules.lot_from, pads.size()):
+		_lot_marks[i] = _lot_disc(pads[i])
 	for i in pads.size():
 		var body := StaticBody3D.new()
 		body.collision_layer = PICK_LAYER
 		body.collision_mask = 0
 		body.position = pads[i] + Vector3(0, 0.6, 0)
 		body.set_meta("pad", i)
+		_pick_bodies[i] = body
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = Vector3(1.6, 1.4, 1.6)
@@ -139,8 +148,42 @@ func _make_range_ring() -> Node3D:
 	return root
 
 
+## A stone pad disc like the town's (outer ring darker), for pads on the store's lot.
+func _lot_disc(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = Vector3(at.x, 0, at.z)
+	for d in [[0.8, Color("6f6a62"), 0.24], [0.58, Color("9b968c"), 0.25]]:
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = d[0]
+		cm.bottom_radius = d[0]
+		cm.height = d[2]
+		cm.radial_segments = 20
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = d[1]
+		mat.roughness = 0.95
+		cm.material = mat
+		mi.mesh = cm
+		mi.position.y = d[2] * 0.5
+		root.add_child(mi)
+	add_child(root)
+	return root
+
+
+## Lot pads show (and take clicks) only while the store's building leaves them free.
+func _sync_lot_pads(s: Dictionary) -> void:
+	for i in _lot_marks:
+		var open := TowerRules.pad_usable(s, i)
+		(_lot_marks[i] as Node3D).visible = open
+		if _pick_bodies.has(i):
+			(_pick_bodies[i].get_child(0) as CollisionShape3D).disabled = not open
+		if i < _markers.size():
+			_markers[i].visible = open
+
+
 func _sync() -> void:
 	var s := GameState.s
+	_sync_lot_pads(s)
 	for key in s.towers:
 		var pad := int(key)
 		var t: Dictionary = s.towers[key]

@@ -202,7 +202,9 @@ static func stand(face: Dictionary, t: float) -> Vector3:
 ## Which shelf category each product sits in.
 const PRODUCT_CAT := {"sardinas": "Canned goods", "canton": "Noodles", "kape": "Coffee and drinks",
 	"softdrinks": "Coffee and drinks", "pandesal": "Bakery", "itlog": "Eggs and dairy", "sabon": "Household",
-	"bigas": "Rice and grains"}
+	"bigas": "Rice and grains", "corned": "Canned goods", "gatas": "Eggs and dairy", "chicharon": "Snacks",
+	"mami": "Noodles", "tinapay": "Bakery", "juice": "Coffee and drinks", "shampoo": "Personal care",
+	"toyo": "Condiments", "suka": "Condiments", "toothpaste": "Personal care", "biskwit": "Snacks", "patis": "Condiments"}
 ## Shelf length one product takes (four across, 0.34 m apart).
 const SEG := 1.55
 
@@ -233,7 +235,44 @@ static func product_slots(L: Dictionary, cats: Dictionary, order: Array) -> Dict
 		var z0 := rr.end.y - 0.2 - k * SEG
 		out[pid] = {"pos": Vector3(face_x - nrm.x * 0.2, 0.75, z0), "dir": Vector3(0, 0, -1), "face": atan2(nrm.x, nrm.z),
 			"stand": Vector3(face_x + nrm.x * 0.6, 0, z0 - 0.62),
-			"tag_pos": Vector3(face_x + nrm.x * 0.03, 0.69, z0 - 0.62),
+			"tag_pos": Vector3(face_x + nrm.x * 0.14, 0.62, z0 - 0.62),
 			"target_center": Vector3(face_x + nrm.x * 0.05, 1.15, z0 - 0.62), "target_size": Vector3(0.5, 0.95, 1.4),
 			"rows": [Vector3.ZERO, Vector3(-nrm.x * 0.13, 0, 0), Vector3(0, 0.75, 0)], "face_i": fi, "seg": k}
 	return out
+
+
+## The sari-sari store's footprint (the town's voxel building).
+const SARI_RECT := Rect2(-5.0, -12.25, 10.0, 8.0)
+const PAD_STEP := 3.0
+const PAD_REACH := 6.5   # lot pads sit within a tower's reach of a creature lane (strategic spots only)
+const PAD_CLEAR := 1.2   # a pad keeps this far from the building
+
+
+## Tower pads on the lot the store grows into (a fixed list: tower ids stay stable). A pad is open while
+## the building that stands does not cover it (pad_open): the sari-sari store leaves the whole plot behind
+## it for towers guarding the north lanes; every tier covers more of it.
+static func lot_pads() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var area := MAX_RECT.grow(-0.8)   # 2.4 m clear of the town's own pads (kept 1.6 m off the lot)
+	var z := area.position.y + 0.5
+	while z <= area.end.y - 0.5:
+		var x := area.position.x + 0.5
+		while x <= area.end.x - 0.5:
+			var p := Vector3(x, 0.25, z)
+			var lane := LaneMap.dist_to_lanes(p)
+			if lane >= 1.6 and lane <= PAD_REACH and not SARI_RECT.grow(PAD_CLEAR).has_point(Vector2(x, z)):
+				out.append(p)
+			x += PAD_STEP
+		z += PAD_STEP
+	return out
+
+
+## The building's footprint at `tier`.
+static func footprint(tier: int) -> Rect2:
+	var L := build(tier)
+	return L.rect if not L.is_empty() else SARI_RECT
+
+
+## Is this lot spot free of the building at `tier` (with PAD_CLEAR around it)?
+static func pad_open(p: Vector3, tier: int) -> bool:
+	return not footprint(tier).grow(PAD_CLEAR).has_point(Vector2(p.x, p.z))

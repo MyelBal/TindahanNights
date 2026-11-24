@@ -85,8 +85,8 @@ func test_shelf_stands_are_in_the_aisles() -> void:
 func test_every_product_fits_on_its_category_shelf() -> void:
 	for t in [2, 3, 4, 5]:
 		var L := StoreLayout.build(t)
-		var slots := StoreLayout.product_slots(L, StoreLayout.PRODUCT_CAT, Catalog.ORDER)
-		assert_eq(slots.size(), Catalog.ORDER.size())
+		var slots := StoreLayout.product_slots(L, StoreLayout.PRODUCT_CAT, Catalog.for_tier(t))
+		assert_eq(slots.size(), Catalog.for_tier(t).size())
 		for pid in slots:
 			var sl: Dictionary = slots[pid]
 			var f: Dictionary = L.faces[sl.face_i]
@@ -94,3 +94,81 @@ func test_every_product_fits_on_its_category_shelf() -> void:
 			var last_unit: Vector3 = sl.pos + sl.dir * (0.1 + 3 * 0.34)
 			assert_true((f.rect as Rect2).grow(0.01).has_point(Vector2(f.rect.get_center().x, last_unit.z)), "tier %d %s fits on the shelf" % [t, pid])
 			assert_true(not StoreLayout.blocked(L, sl.stand, 0.2), "tier %d %s: staff can stand there" % [t, pid])
+
+
+
+func test_a_bigger_store_sells_more_each_on_its_category_shelf() -> void:
+	assert_eq(Catalog.for_tier(1).size(), 8, "the sari-sari store's eight")
+	for t in [2, 3, 4, 5]:
+		assert_eq(Catalog.new_at(t).size(), 3, "three new products at tier %d" % t)
+		assert_true(Catalog.for_tier(t).size() > Catalog.for_tier(t - 1).size())
+	for pid in Catalog.ORDER:
+		assert_true(StoreLayout.PRODUCT_CAT.has(pid), pid + " has a shelf category")
+		var cat: String = StoreLayout.PRODUCT_CAT[pid]
+		var t := Catalog.tier_of(pid)
+		var faces: int = (StoreLayout.build(maxi(t, 2)).faces as Array).size()
+		assert_true(StoreLayout.CATEGORIES.find(cat) < faces, "%s's shelf (%s) exists at tier %d" % [pid, cat, t])
+	assert_true(not Catalog.unlocked(9).has("corned"), "not in the sari-sari store")
+	assert_true(Catalog.unlocked(9, 2).has("corned"), "on sale at Dale")
+
+
+func test_growing_brings_starter_crates_of_the_new_goods() -> void:
+	var s := StoreRules.new_game()
+	s.day = 9
+	StoreRules.start_day(s)
+	s.money = 99999
+	s.rep = 100
+	assert_eq(StoreTiers.upgrade(s), "ok")
+	for pid in Catalog.new_at(2):
+		assert_true(int(s.bodega[pid]) > 0 and int(s.shelf[pid]) > 0, pid + " arrives stocked")
+	assert_true(StoreRules.in_stock(s).has("chicharon"), "customers can order it")
+
+
+func test_lot_pads_guard_the_back_until_the_store_grows_over_them() -> void:
+	var pads := StoreLayout.lot_pads()
+	assert_true(pads.size() >= 4, "towers can stand behind the sari-sari store (%d pads)" % pads.size())
+	for i in pads.size():
+		assert_true(LaneMap.dist_to_lanes(pads[i]) >= 1.6, "off the creature lanes")
+		assert_true(LaneMap.dist_to_lanes(pads[i]) <= StoreLayout.PAD_REACH, "but within a tower's reach of one")
+		assert_true(StoreLayout.MAX_RECT.has_point(Vector2(pads[i].x, pads[i].z)), "on the lot")
+		for j in range(i + 1, pads.size()):
+			assert_true(Vector2(pads[i].x - pads[j].x, pads[i].z - pads[j].z).length() >= 2.4, "spaced out")
+	var last := 999
+	for t in [1, 2, 3, 4, 5]:
+		var open := 0
+		for p in pads:
+			if StoreLayout.pad_open(p, t):
+				open += 1
+				assert_true(not StoreLayout.footprint(t).has_point(Vector2(p.x, p.z)), "never inside the building")
+		assert_true(open <= last, "a bigger store leaves fewer (tier %d: %d)" % [t, open])
+		last = open
+	assert_eq(last, 0, "SN Save No fills the whole lot")
+
+
+func test_growing_over_a_tower_packs_it_up_with_a_full_refund() -> void:
+	var pads := PackedVector3Array([Vector3(30, 0.25, 30)])
+	pads.append_array(StoreLayout.lot_pads())
+	TowerRules.pad_positions = pads
+	TowerRules.lot_from = 1
+	var covered := -1
+	for i in range(1, pads.size()):
+		if StoreLayout.pad_open(pads[i], 1) and not StoreLayout.pad_open(pads[i], 2):
+			covered = i
+			break
+	assert_true(covered > 0, "some pad is covered at Dale")
+	var s := StoreRules.new_game()
+	s.day = 9
+	StoreRules.start_day(s)
+	s.money = 10000
+	s.rep = 100
+	assert_eq(TowerRules.build(s, covered, "turret"), "ok")
+	assert_eq(TowerRules.build(s, 0, "turret"), "ok")
+	var spent := int(s.towers[str(covered)].spent)
+	var before := int(s.money)
+	assert_eq(StoreTiers.upgrade(s), "ok")
+	assert_true(not s.towers.has(str(covered)), "packed up")
+	assert_true(s.towers.has("0"), "a town pad keeps its tower")
+	assert_eq(int(s.money), before - int(StoreTiers.TIERS[1].cost) + spent, "full refund")
+	assert_eq(TowerRules.build(s, covered, "turret"), "closed", "the building stands there now")
+	TowerRules.pad_positions = PackedVector3Array()
+	TowerRules.lot_from = 1 << 30

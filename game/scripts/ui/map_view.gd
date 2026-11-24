@@ -185,7 +185,7 @@ func _draw() -> void:
 		var pads: PackedVector3Array = tm.pads
 		for i in pads.size():
 			var pt := _to_px(pads[i], origin, scale)
-			if not inside.call(pt):
+			if not inside.call(pt) or not TowerRules.pad_usable(GameState.s, i):
 				continue
 			if towers.has(str(i)):
 				var t: Dictionary = towers[str(i)]

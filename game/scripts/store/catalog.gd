@@ -1,8 +1,11 @@
 class_name Catalog
 extends RefCounted
-## Products sold in the tindahan. Prices in pesos. `unlock_day` = first day the product line is available.
+## Products sold in the tindahan. Prices in pesos. `unlock_day` = first day the product line is available;
+## `tier` (default 1) = the store tier that first stocks it: a grown store sells more, one more shelf
+## category at a time (StoreLayout.PRODUCT_CAT puts each on its category's shelf).
 
-const ORDER := ["sardinas", "canton", "kape", "softdrinks", "pandesal", "itlog", "sabon", "bigas"]
+const ORDER := ["sardinas", "canton", "kape", "softdrinks", "pandesal", "itlog", "sabon", "bigas",
+	"corned", "gatas", "chicharon", "mami", "tinapay", "juice", "shampoo", "toyo", "suka", "toothpaste", "biskwit", "patis"]
 
 const PRODUCTS := {
 	"sardinas": {"name": "Sardinas", "price": 28, "cost": 21, "unlock_day": 1, "colors": [Color("c7362f"), Color("f2e6c8")]},
@@ -13,6 +16,22 @@ const PRODUCTS := {
 	"itlog": {"name": "Itlog", "price": 9, "cost": 6, "unlock_day": 2, "colors": [Color("f3e7d3"), Color("c9a77c")]},
 	"sabon": {"name": "Sabon", "price": 35, "cost": 26, "unlock_day": 3, "colors": [Color("3a7bd5"), Color("f4f4f4")]},
 	"bigas": {"name": "Bigas (1 kilo)", "price": 52, "cost": 42, "unlock_day": 4, "colors": [Color("efe6cf"), Color("3a8d4a")]},
+	# Dale
+	"corned": {"name": "Corned Beef", "price": 42, "cost": 32, "unlock_day": 1, "tier": 2, "colors": [Color("b8302a"), Color("e8c34a")]},
+	"gatas": {"name": "Evap Milk", "price": 32, "cost": 24, "unlock_day": 1, "tier": 2, "colors": [Color("2f6fb8"), Color("f4f4f4")]},
+	"chicharon": {"name": "Chicharon", "price": 20, "cost": 14, "unlock_day": 1, "tier": 2, "colors": [Color("e07b28"), Color("8a4a1c")]},
+	# Osev
+	"mami": {"name": "Cup Mami", "price": 30, "cost": 22, "unlock_day": 1, "tier": 3, "colors": [Color("f4f1ea"), Color("d8352f")]},
+	"tinapay": {"name": "Tasty Bread", "price": 48, "cost": 36, "unlock_day": 1, "tier": 3, "colors": [Color("c98a45"), Color("f6ead2")]},
+	"juice": {"name": "Juice Pack", "price": 22, "cost": 16, "unlock_day": 1, "tier": 3, "colors": [Color("f29b20"), Color("47a35a")]},
+	# PureG
+	"shampoo": {"name": "Shampoo Sachet", "price": 8, "cost": 5, "unlock_day": 1, "tier": 4, "colors": [Color("8e4fc4"), Color("ff9cc2")]},
+	"toyo": {"name": "Toyo", "price": 26, "cost": 19, "unlock_day": 1, "tier": 4, "colors": [Color("3a2418"), Color("d8352f")]},
+	"suka": {"name": "Suka", "price": 24, "cost": 17, "unlock_day": 1, "tier": 4, "colors": [Color("e9e4d4"), Color("2fa84f")]},
+	# SN Save No
+	"toothpaste": {"name": "Toothpaste", "price": 55, "cost": 41, "unlock_day": 1, "tier": 5, "colors": [Color("f4f4f4"), Color("d8352f")]},
+	"biskwit": {"name": "Biskwit", "price": 15, "cost": 10, "unlock_day": 1, "tier": 5, "colors": [Color("f2c94c"), Color("1f4fa8")]},
+	"patis": {"name": "Patis", "price": 30, "cost": 22, "unlock_day": 1, "tier": 5, "colors": [Color("b8741a"), Color("f2e6c8")]},
 }
 
 const SHELF_MAX := 8
@@ -23,10 +42,33 @@ static func info(pid: String) -> Dictionary:
 	return PRODUCTS[pid]
 
 
-static func unlocked(day: int) -> Array[String]:
+## Products on sale on `day` in a store of `tier` (the sari-sari store by default).
+static func unlocked(day: int, tier := 1) -> Array[String]:
 	var out: Array[String] = []
 	for pid in ORDER:
-		if PRODUCTS[pid].unlock_day <= day:
+		if PRODUCTS[pid].unlock_day <= day and tier_of(pid) <= tier:
+			out.append(pid)
+	return out
+
+
+## Products a store of `tier` has a shelf slot for (whatever the day).
+static func for_tier(tier: int) -> Array[String]:
+	var out: Array[String] = []
+	for pid in ORDER:
+		if tier_of(pid) <= tier:
+			out.append(pid)
+	return out
+
+
+static func tier_of(pid: String) -> int:
+	return int(PRODUCTS[pid].get("tier", 1))
+
+
+## The products a store gets when it grows to `tier` (each comes with a free starter crate).
+static func new_at(tier: int) -> Array[String]:
+	var out: Array[String] = []
+	for pid in ORDER:
+		if tier_of(pid) == tier:
 			out.append(pid)
 	return out
 
@@ -68,6 +110,45 @@ static func build_model(pid: String) -> Node3D:
 		"bigas":
 			_box(m, Vector3i(-3, 0, -2), Vector3i(2, 6, 1), a)
 			_box(m, Vector3i(-3, 2, 2), Vector3i(2, 3, 2), b)
+		"corned":   # a tall trapezoid-ish tin with a key on top
+			_cyl(m, 2, 4, a)
+			_cyl_band(m, 2, 2, b)
+			_box(m, Vector3i(-1, 5, 0), Vector3i(0, 5, 0), Color("c9c9c9"))
+		"gatas":    # an evaporated milk can
+			_cyl(m, 2, 3, b)
+			_cyl_band(m, 2, 1, a)
+			_cyl_band(m, 2, 3, a)
+		"chicharon":   # a puffed snack bag
+			_box(m, Vector3i(-2, 0, -1), Vector3i(1, 5, 1), a)
+			_box(m, Vector3i(-1, 2, 2), Vector3i(0, 3, 2), b)
+			_box(m, Vector3i(-2, 6, 0), Vector3i(1, 6, 0), a.darkened(0.2))
+		"mami":     # a noodle cup with a lid
+			_cyl(m, 2, 4, a)
+			_cyl_band(m, 2, 2, b)
+			_box(m, Vector3i(-2, 5, -2), Vector3i(1, 5, 1), Color("d9d9d9"))
+		"tinapay":  # a sliced loaf
+			_box(m, Vector3i(-3, 0, -2), Vector3i(2, 4, 1), b)
+			_box(m, Vector3i(-3, 5, -2), Vector3i(2, 5, 1), a)
+			_box(m, Vector3i(-1, 2, 2), Vector3i(0, 3, 2), a)
+		"juice":    # a drink box with a straw
+			_box(m, Vector3i(-1, 0, -1), Vector3i(1, 5, 0), a)
+			_box(m, Vector3i(-1, 2, 1), Vector3i(1, 3, 1), b)
+			_box(m, Vector3i(1, 6, -1), Vector3i(1, 8, -1), Color("f4f4f4"))
+		"shampoo":  # a strip of sachets
+			for i in 3:
+				_box(m, Vector3i(-2, i * 3, 0), Vector3i(1, i * 3 + 2, 0), a if i % 2 == 0 else b)
+		"toyo", "suka", "patis":   # a bottle with a cap and a label
+			_cyl(m, 1, 6, a)
+			_cyl_band(m, 1, 3, b)
+			_box(m, Vector3i(-1, 7, -1), Vector3i(0, 8, 0), b.darkened(0.3))
+		"toothpaste":   # a long box
+			_box(m, Vector3i(-4, 0, -1), Vector3i(3, 1, 0), a)
+			_box(m, Vector3i(-2, 1, 1), Vector3i(1, 1, 1), b)
+		"biskwit":  # a biscuit pack
+			_box(m, Vector3i(-3, 0, -1), Vector3i(2, 3, 0), a)
+			_box(m, Vector3i(-2, 1, 1), Vector3i(1, 2, 1), b)
+		_:
+			_box(m, Vector3i(-2, 0, -1), Vector3i(1, 3, 1), a)
 	var root := Node3D.new()
 	root.name = "Product_" + pid
 	for mesh in m.build_chunks(0.03125, 4096):

@@ -59,4 +59,14 @@ static func upgrade(s: Dictionary) -> String:
 		return "money"
 	s.money -= int(nt.cost)
 	s.store_tier = int(s.get("store_tier", 1)) + 1
+	# The new shelves come stocked: a starter crate of each new product, half of it on the shelf.
+	# Towers on the lot the new building covers are packed up and refunded in full.
+	if s.has("towers"):
+		var back := TowerRules.clear_covered(s)
+		if back > 0:
+			s["tier_refund"] = back
+	if s.has("bodega") and s.has("shelf"):
+		for pid in Catalog.new_at(int(s.store_tier)):
+			s.bodega[pid] = int(s.bodega.get(pid, 0)) + Catalog.CRATE_UNITS / 2
+			s.shelf[pid] = int(s.shelf.get(pid, 0)) + Catalog.CRATE_UNITS / 2
 	return "ok"

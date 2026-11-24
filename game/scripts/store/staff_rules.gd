@@ -59,7 +59,7 @@ static func manager_order(s: Dictionary) -> int:
 	if not bool(s.get("staff", {}).get("manager", false)):
 		return 0
 	var spent := 0
-	for pid in Catalog.unlocked(int(s.day)):
+	for pid in Catalog.unlocked(int(s.day), int(s.get("store_tier", 1))):
 		var guard := 0
 		while int(s.bodega.get(pid, 0)) + int(s.shelf.get(pid, 0)) < StoreTiers.shelf_max(s) and guard < 10:
 			guard += 1
@@ -98,7 +98,7 @@ static func restock_pick(s: Dictionary, skip := "") -> String:
 		for pid in want:
 			if pid != skip and int(shelf.get(pid, 0)) < int(want[pid]) and int(bodega.get(pid, 0)) > 0:
 				return str(pid)
-	for pid in Catalog.unlocked(int(s.get("day", 1))):
+	for pid in Catalog.unlocked(int(s.get("day", 1)), int(s.get("store_tier", 1))):
 		if pid != skip and int(shelf.get(pid, 0)) <= 0 and int(bodega.get(pid, 0)) > 0:
 			return pid
 	return ""

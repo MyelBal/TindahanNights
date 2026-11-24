@@ -166,9 +166,35 @@ static func cycle_mode(s: Dictionary, pad: int) -> String:
 
 # ------------------------------------------------------------------ state ops (host)
 
+## Every pad's position (the town's pads, then StoreLayout.lot_pads()); set when the town is built.
+static var pad_positions := PackedVector3Array()
+## Pads from this index on are lot pads (open only while the store's building does not cover them).
+static var lot_from := 1 << 30
+
+
+## Can a tower stand on `pad` now? Town pads always; lot pads while the store has not grown over them.
+static func pad_usable(s: Dictionary, pad: int) -> bool:
+	if pad < lot_from or pad >= pad_positions.size():
+		return pad >= 0
+	return StoreLayout.pad_open(pad_positions[pad], int(s.get("store_tier", 1)))
+
+
+## The store grew over some lot pads: their towers are packed up and fully refunded. Returns the refund.
+static func clear_covered(s: Dictionary) -> int:
+	var back := 0
+	for key in s.get("towers", {}).keys():
+		if not pad_usable(s, int(key)):
+			back += int(s.towers[key].get("spent", 0))
+			s.towers.erase(key)
+	s.money = int(s.money) + back
+	return back
+
+
 static func build(s: Dictionary, pad: int, type: String) -> String:
 	if not TOWERS.has(type):
 		return "bad"
+	if not pad_usable(s, pad):
+		return "closed"
 	if s.towers.has(str(pad)):
 		return "taken"
 	var cost := build_cost(type)
