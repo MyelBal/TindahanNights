@@ -637,12 +637,16 @@ func _weapons(delta: float) -> void:
 			melee_cd = float(GunRules.melee_stats(_state()).cd)
 			_recoil = 1.0
 			get_tree().current_scene.request_melee.rpc_id(1, global_position, _aim)
+			if fp_arms and fps_combat:
+				fp_arms.swipe()
 		if Input.is_action_just_pressed("throw") and slippers > 0 and GunRules.has_tsinelas(_state()):
 			slippers -= 1
 			if slipper_t <= 0.0:
 				slipper_t = float(GunRules.TSINELAS.recharge)
 			_recoil = 0.6
 			get_tree().current_scene.request_throw.rpc_id(1, global_position + Vector3(0, 1.1, 0), _aim)
+			if fp_arms and fps_combat:
+				fp_arms.toss()
 		if Input.is_action_just_pressed("kidlat") and kidlat_cd <= 0.0 and GunRules.has_kidlat(_state()):
 			kidlat_cd = float(GunRules.KIDLAT.cd)
 			get_tree().current_scene.request_kidlat.rpc_id(1, global_position)

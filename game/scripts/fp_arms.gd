@@ -39,6 +39,16 @@ const GRIPS := {
 }
 const ARM_LEN := 0.21   # an arm's hand sits this far ahead of its root (the elbow), at scale 1
 var _body: Node3D       # the gun mesh inside _gun (rotated so the barrel points along -Z)
+var _swipe := 0.0       # melee (V): the gun swings across the view, 1 -> 0
+var _toss := 0.0        # tsinelas (G): the left arm throws, 1 -> 0
+
+
+func swipe() -> void:
+	_swipe = 1.0
+
+
+func toss() -> void:
+	_toss = 1.0
 
 
 func setup(skin: Color, sleeve: Color) -> void:
@@ -190,15 +200,18 @@ func set_reload(frac: float) -> void:
 
 func _combat_frame(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 7.0)
+	_swipe = move_toward(_swipe, 0.0, delta / 0.35)
+	_toss = move_toward(_toss, 0.0, delta / 0.4)
 	_holster = move_toward(_holster, 1.0 if holstered else 0.0, delta * 4.0)
 	var t := Time.get_ticks_msec() * 0.001
 	var dip := sin(_reload * PI)   # down and back up through a reload
 	var h := ease(_holster, 0.6)
 	var hold := GUN_AT.lerp(ADS_AT, ease(ads, 0.6))
-	var at := hold + Vector3(0.12 * h, -0.08 * dip - 0.55 * h, 0.07 * _kick + 0.05 * h)
+	var sw := sin((1.0 - _swipe) * PI) if _swipe > 0.0 else 0.0   # out and back
+	var at := hold + Vector3(0.12 * h - 0.2 * sw, -0.08 * dip - 0.55 * h + 0.06 * sw, 0.07 * _kick + 0.05 * h - 0.12 * sw)
 	at.y += sin(t * 1.7) * 0.004 * (1.0 - 0.7 * ads)   # breathing (steadier in the sights)
 	_gun.position = at
-	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04, -0.7 * dip + 0.5 * h)
+	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04 + 1.1 * sw, -0.7 * dip + 0.5 * h - 0.5 * sw)
 	# Each hand on its grip point of this gun; each forearm runs from an elbow below the view to its hand.
 	var g: Array = GRIPS.get(_gun_id, GRIPS.pistol)
 	var to_view := _gun.transform * _body.transform
@@ -206,7 +219,11 @@ func _combat_frame(delta: float) -> void:
 	var hand_l: Vector3 = to_view * ((g[1] as Vector3) * CharacterBuilder.V)
 	if _busy <= 0.0:   # (the right hand is free while it pets)
 		_place_arm(_r, hand_r, hand_r + Vector3(0.1, -0.16, 0.2))
-	if h < 0.5:
+	if _toss > 0.0:   # the left arm winds back, then flings forward and up
+		var k := 1.0 - _toss
+		var reach := Vector3(-0.2, -0.26, -0.3).lerp(Vector3(-0.1, -0.04, -0.5), clampf((k - 0.25) / 0.45, 0.0, 1.0))
+		_place_arm(_l, reach, reach + Vector3(-0.07, -0.13, 0.17))   # a natural forearm length, not stretched
+	elif h < 0.5:
 		_place_arm(_l, hand_l, hand_l + Vector3(-0.16, -0.17, 0.17))
 	else:   # the gun is away: the left arm rests
 		_l.transform = Transform3D(Basis.from_euler(Vector3(0.12, 0.18, 0)), REST_L)

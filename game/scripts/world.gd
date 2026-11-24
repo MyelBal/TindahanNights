@@ -1995,7 +1995,9 @@ func _run_test_flags() -> void:
 				set_build_mode(false)
 				_set_fps_combat(true)
 				if _args.has("ads") and is_instance_valid(_me):
-					_me.test_ads = true)
+					_me.test_ads = true
+				if _args.has("fp-anim") and is_instance_valid(_me) and _me.fp_arms:   # --fp-anim=swipe|toss, 2 s later
+					get_tree().create_timer(2.0).timeout.connect(Callable(_me.fp_arms, str(_args["fp-anim"]))))
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(func() -> void:
 				_pause.open()

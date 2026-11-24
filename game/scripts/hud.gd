@@ -258,6 +258,8 @@ func _build_menu() -> void:
 class Reticle:
 	extends Control
 
+	var _gap_shown := 4.0
+
 	func _process(_d: float) -> void:
 		queue_redraw()
 
@@ -267,21 +269,27 @@ class Reticle:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			p = size * 0.5
 		var me = get_tree().current_scene.get("_me") if get_tree().current_scene else null
-		var gap := 5.0
+		var gap := 4.0
 		var gun := "pistol"
+		var aimed := false
 		if me and is_instance_valid(me) and me.has_method("spread_cone"):
 			gun = str(me.gun)
-			var cam := get_viewport().get_camera_3d()
-			var fov := deg_to_rad(cam.fov if cam else 70.0)
-			gap = 3.0 + tan(deg_to_rad(me.spread_cone())) / tan(fov * 0.5) * size.y * 0.5   # the cone, in pixels
+			aimed = me.is_aimed()
+			# A compact crosshair: a tight gap that grows a little with the spread, blooms out on each shot
+			# and settles back; aiming pulls it in.
+			var bloom := float(me.get("_recoil")) if me.get("_recoil") != null else 0.0
+			_gap_shown = lerpf(_gap_shown, 3.0 + me.spread_cone() * 1.3 + bloom * 9.0, 0.35)
+			gap = _gap_shown
 		var c := Color(1, 1, 1, 0.9)
+		if aimed:   # aimed: the lines close in and a thin ring encloses them
+			draw_arc(p, gap + 13.0, 0, TAU, 32, Color(1, 1, 1, 0.55), 1.5)
 		if gun == "shotgun":   # a ring the size of the pellet fan, with a dot
-			var fan := tan(deg_to_rad(float(GunRules.GUNS.shotgun.spread) * 0.5)) * size.y * 0.5 * 0.8 + gap
+			var fan := 16.0 + gap * 1.6   # the pellet fan: a ring that blooms with each shot
 			draw_arc(p, fan, 0, TAU, 40, c, 2.0)
 			draw_arc(p, fan + 3.0, 0, TAU, 40, Color(0, 0, 0, 0.35), 1.0)
 			draw_circle(p, 2.0, Color("ff7aa8"))
 			return
 		for a in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var d := Vector2.from_angle(a)
-			draw_line(p + d * gap, p + d * (gap + 10.0), c, 2.0)
+			draw_line(p + d * gap, p + d * (gap + 8.0), c, 2.0)
 		draw_circle(p, 1.6, Color("ff7aa8"))
