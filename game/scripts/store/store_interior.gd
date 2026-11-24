@@ -545,16 +545,23 @@ func _tier_interior(t: int, info: Dictionary) -> void:
 			_coolers()
 
 
-## A tiled floor (two colors, square tiles of `tile` meters), as one textured slab.
+## A tiled floor (two colors, square tiles of `tile` meters, thin grout lines), as one textured slab.
+## The texture has mipmaps and anisotropic filtering: a tiny nearest-filtered checker shimmers and seems to
+## crawl as you walk (the "moving tiles").
 func _tiles(center: Vector3, size: Vector2, a: Color, b: Color, tile: float) -> void:
-	var img := Image.create(2, 2, false, Image.FORMAT_RGB8)
-	img.set_pixel(0, 0, a)
-	img.set_pixel(1, 1, a)
-	img.set_pixel(1, 0, b)
-	img.set_pixel(0, 1, b)
+	const PX := 32   # pixels per tile
+	var img := Image.create(PX * 2, PX * 2, false, Image.FORMAT_RGB8)
+	var grout := a.darkened(0.18).lerp(b.darkened(0.18), 0.5)
+	for y in PX * 2:
+		for x in PX * 2:
+			var c := a if (x / PX + y / PX) % 2 == 0 else b
+			if x % PX == 0 or y % PX == 0:
+				c = grout
+			img.set_pixel(x, y, c)
+	img.generate_mipmaps()
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = ImageTexture.create_from_image(img)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.uv1_scale = Vector3(size.x / (tile * 2.0), size.y / (tile * 2.0), 1)
 	mat.roughness = 0.35
 	var pm := PlaneMesh.new()
@@ -649,11 +656,8 @@ func _build_wing(open: bool, info: Dictionary) -> void:
 		_solid(Vector3(-5.0, 1.1, -5.375), Vector3(0.25, 2.25, 1.25))
 		return
 	var wall := Color("6fb3a8")
-	_panel(Vector3(-7.15, -0.02, -8.25), Vector3(4.3, 0.04, 7.5), Color("e8eef6"))                 # floor
-	for gx in range(-9, -5):
-		for gz in range(-12, -4):
-			if (gx + gz) % 2 == 0:
-				_panel(Vector3(gx + 0.5, 0.005, gz + 0.5), Vector3(0.98, 0.01, 0.98), Color("d4dce8"))
+	# Floor: one tiled slab a little above the paving (a slab flush with the ground z-fights and flickers).
+	_tiles(Vector3(-7.15, 0.012, -8.25), Vector2(4.3, 7.5), Color("e8eef6"), Color("d4dce8"), 0.5)
 	_panel(Vector3(-9.3, 1.75, -8.25), Vector3(0.2, 3.5, 7.5), wall)                              # west wall
 	_panel(Vector3(-7.15, 1.75, -12.0), Vector3(4.5, 3.5, 0.2), wall)                             # back wall
 	_panel(Vector3(-7.15, 1.75, -4.5), Vector3(4.5, 3.5, 0.2), wall)                              # front wall
@@ -900,6 +904,19 @@ func _make_staff(who: String) -> Node3D:
 	tag.position = Vector3(0, 2.5, 0)
 	tag.modulate = Color("ffd166")
 	root.add_child(tag)
+	# Click target: the tindera switches who serves; the others say what they do.
+	var target := StaticBody3D.new()
+	target.collision_layer = INTERACT_LAYER
+	target.collision_mask = 0
+	target.set_meta("kind", "staff")
+	target.set_meta("pid", who)
+	var tcs := CollisionShape3D.new()
+	var tbs := BoxShape3D.new()
+	tbs.size = Vector3(0.6, 1.9, 0.5)
+	tcs.shape = tbs
+	tcs.position = Vector3(0, 0.95, 0)
+	target.add_child(tcs)
+	root.add_child(target)
 	root.position = TINDERA_HOME if who == "tindera" else (StoreNav.NODES.restocker if who == "restocker" else MANAGER_SPOT)
 	root.rotation.y = 0.0 if who != "restocker" else PI * 0.5
 	if who == "manager":
@@ -954,7 +971,7 @@ func _make_staff(who: String) -> Node3D:
 		cm.albedo_color = Color("c49a62")
 		cb.material = cm
 		box.mesh = cb
-		box.position = Vector3(0, 0.72, 0.36)  # chest height, in front of him
+		box.position = Vector3(0, 0.86, 0.42)  # held in both hands at chest height
 		box.visible = false
 		root.add_child(box)
 	add_child(root)
@@ -995,6 +1012,13 @@ func _update_staff(delta: float) -> void:
 			face = float(SLOTS[goal_id].face) + PI
 		_staff_walk(t, goal, face, delta, 2.2)
 		_tindera_props(t, s)
+		# Arms: one holds the basket; at a shelf she reaches up for the item.
+		var tjob: Dictionary = s.get("tindera_job", {})
+		var at_shelf: bool = goal_id != "" and goal_id != "window" and t.position.distance_to(goal) < 0.1
+		var reach := 0.0
+		if at_shelf:
+			reach = clampf(float(tjob.get("t", 0.0)) / StaffRules.PICK_SEC, 0.0, 1.0)
+		_staff_arms(t, -1.65 * sin(reach * PI) - 0.25 if at_shelf else 0.0, -0.75 if not tjob.is_empty() else 0.0, delta)
 	var r: Node3D = _staff.get("restocker")
 	if r:
 		var rg := StaffRules.restocker_goal(s) if day else {"goal": "", "carry": false}
@@ -1010,6 +1034,55 @@ func _update_staff(delta: float) -> void:
 		var box := r.get_node_or_null("Box") as Node3D
 		if box:
 			box.visible = bool(rg.carry)
+		# Both arms out under the box while he carries it; lifted to the shelf when he is there.
+		var lift := -1.25 if bool(rg.carry) else 0.0
+		if bool(rg.carry) and rg.goal != "bodega" and r.position.distance_to(goal2) < 0.1:
+			lift = -1.25 - 0.35 * absf(sin(_t * 3.0))
+			if box:
+				box.position.y = 0.86 + 0.18 * absf(sin(_t * 3.0))
+		elif box:
+			box.position.y = 0.86
+		_staff_arms(r, lift, lift, delta)
+	var mg: Node3D = _staff.get("manager")
+	if mg:
+		_manager_walk(mg, day, delta)
+
+
+## The manager walks the floor: from spot to spot (the wing too, once it is open), stopping a few seconds at
+## each with her clipboard up, checking the shelves.
+const MANAGER_ROUND := ["front_mid", "left_mid", "gondola_front", "back_mid", "right_mid", "fridge_front"]
+
+
+func _manager_walk(mg: Node3D, day: bool, delta: float) -> void:
+	var wait: float = float(mg.get_meta("wait", 0.0)) - delta
+	var goal: Vector3 = mg.get_meta("goal", MANAGER_SPOT)
+	if not day:
+		goal = MANAGER_SPOT
+	elif mg.position.distance_to(goal) < 0.1:
+		if wait <= 0.0:
+			var spots: Array = MANAGER_ROUND.duplicate()
+			if StoreTiers.has_wing(GameState.s):
+				spots.append_array(["wing_hub", "wing_aisle_mid"])
+			var next: String = spots[randi() % spots.size()]
+			goal = StoreNav.NODES[next] + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15))
+			mg.set_meta("goal", goal)
+			wait = randf_range(3.0, 6.0)
+	mg.set_meta("wait", wait)
+	_staff_walk(mg, goal, mg.rotation.y, delta, 1.4)
+	var still := mg.position.distance_to(goal) < 0.1
+	_staff_arms(mg, -0.9 if still else -0.5, -0.9 if still else -0.5, delta)   # clipboard up to read while she stands
+
+
+## Arm poses (radians on the shoulder's x axis; negative = forward). Eased so they never snap.
+func _staff_arms(n: Node3D, right: float, left: float, delta: float) -> void:
+	var model := n.get_child(0) as Node3D
+	var ar := model.get_node_or_null("Torso/ArmR") as Node3D
+	var al := model.get_node_or_null("Torso/ArmL") as Node3D
+	var k := 1.0 - exp(-10.0 * delta)
+	if ar:
+		ar.rotation.x = lerpf(ar.rotation.x, right, k)
+	if al:
+		al.rotation.x = lerpf(al.rotation.x, left, k)
 
 
 ## Walk `n` toward `goal` along the walkways; faces `face` once there.

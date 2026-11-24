@@ -949,6 +949,13 @@ func store_interact(kind: String, pid: String) -> void:
 			GameState.request("handover")
 		"fridge":
 			_store.toggle_fridge()
+		"staff":
+			if pid == "tindera":
+				GameState.request("tindera_toggle")
+			elif pid == "manager":
+				_store_ui.toast("Ma'am Cora: \"I order stock every morning. Keep the shelves full, hija!\"", Color("c9f2b0"))
+			else:
+				_store_ui.toast("Kuya Ramon: \"I refill the shelves when they run low or an order needs it.\"", Color("8fd3ff"))
 		"pet":
 			var pet: Node3D = _store._pets.get(pid)
 			if pet and not ReactionRules.in_reach(_me.global_position, pet.global_position):

@@ -81,7 +81,7 @@ static func restocker_goal(s: Dictionary) -> Dictionary:
 	if float(rj.t) < RESTOCK_FETCH:
 		return {"goal": "bodega", "carry": false}
 	return {"goal": str(rj.pid), "carry": true}
-const SERVE_AFTER := 6.0
+const SERVE_AFTER := 2.0   # seconds a customer waits at the window before she steps in
 const RESTOCK_EVERY := 3.0   # how often the restocker checks the shelves
 const FAKE_SPOT := 0.85
 const PICK_SEC := 1.4      # per item (walk to the shelf and take it)
@@ -104,7 +104,19 @@ static func spot_chance(seen: int) -> float:
 static func player_busy(s: Dictionary) -> bool:
 	if not s.has("player_touch"):
 		return false
-	return (float(s.clock) - float(s.player_touch)) * StoreRules.DAY_SECONDS < PLAYER_IDLE
+	var since := (float(s.clock) - float(s.player_touch)) * StoreRules.DAY_SECONDS
+	return since >= 0.0 and since < PLAYER_IDLE   # a touch from yesterday's clock (larger) does not count
+
+
+## Click the tindera: she serves the window (on, the default) or stands aside so you serve (off).
+## Returns the new state.
+static func toggle_tindera(s: Dictionary) -> bool:
+	s["tindera_on"] = not tindera_on(s)
+	return bool(s.tindera_on)
+
+
+static func tindera_on(s: Dictionary) -> bool:
+	return bool(s.get("tindera_on", true))
 
 
 ## Where the tindera is headed: a product id (its shelf), "window", or "" (her spot at the counter).
@@ -217,8 +229,9 @@ static func _tindera(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Ar
 	var c := StoreRules.front(s)
 	var job: Dictionary = s.get("tindera_job", {})
 	if job.is_empty():
+		# She serves whenever she is on (click her to switch), except an order you are already picking.
 		if c.is_empty() or c.state != "waiting" or c.get("claimed", false) or c.get("disguised", false) or int(s.cashier) != 0 \
-				or not s.tray.is_empty() or player_busy(s):
+				or not s.tray.is_empty() or not tindera_on(s):
 			s.serve_t = 0.0
 			return ev
 		s.serve_t = float(s.get("serve_t", 0.0)) + dt

@@ -210,6 +210,11 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text = ("%s   [F] Upgrade to level %d  ₱%d  (₱%d/day)" % [b.name, int(b.level) + 1, c, BranchRules.income(int(b.level) + 1)]) if c > 0 else "%s   Fully upgraded   ₱%d/day" % [b.get("name", "Branch"), BranchRules.income(3)]
 		"partner":
 			_prompt.text = "[Click] Pat your partner's head ♥"
+		"staff":
+			if pid == "tindera":
+				_prompt.text = "[Click] %s   %s" % [StaffRules.STAFF.tindera.name, "She serves the window. Click: you serve" if StaffRules.tindera_on(s) else "You serve. Click: let her serve"]
+			else:
+				_prompt.text = "%s (%s)" % [StaffRules.STAFF[pid].name, StaffRules.STAFF[pid].role]
 		"pet":
 			var info: Dictionary = PetRules.PETS[pid]
 			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [info.name, PetRules.bond(s, pid), int(s.pets[pid].today)]
@@ -475,6 +480,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Your partner is holding %s." % PetRules.PETS[data.pid].name, CREAM)
 					elif data.result == "full":
 						toast("Your arms are full. Put the other one down first (P).", CREAM)
+				"tindera_toggle":
+					toast("%s: \"%s\"" % [StaffRules.STAFF.tindera.name, "Ako na sa bintana! I'll serve." if data.on else "Sige, ikaw muna. You serve, I'll wait."], Color("ffd166"))
 				"pet_wear":
 					var acc_name: String = PetRules.ACCESSORIES[data.acc].name if PetRules.ACCESSORIES.has(data.acc) else "no accessory"
 					toast("%s: %s" % [PetRules.PETS[data.pid].name, acc_name], ROSE)

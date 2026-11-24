@@ -101,7 +101,7 @@ func test_tindera_gives_back_items_if_the_customer_leaves() -> void:
 	_waiting(s)
 	var before := int(s.shelf.kape)
 	var r := _rng()
-	for i in 75:
+	for i in int((StaffRules.SERVE_AFTER + 1.5) / 0.1):   # she is mid-order
 		StaffRules.tick(s, 0.1, r)
 	s.queue.clear()
 	StaffRules.tick(s, 0.1, r)
@@ -232,3 +232,23 @@ func test_walkway_segments_never_cut_through_a_shelf() -> void:
 			var q := a.lerp(b, k / 40.0)
 			for r in shelves:
 				assert_true(not r.grow(0.2).has_point(Vector2(q.x, q.z)), "%s-%s clips %s at %s" % [e[0], e[1], r, q])
+
+
+
+func test_tindera_serves_the_first_customer_and_toggles_on_click() -> void:
+	var s := StoreRules.new_game()
+	s.player_touch = 0.95   # yesterday, late
+	StoreRules.start_day(s)
+	assert_true(not StaffRules.player_busy(s), "yesterday's touch does not count")
+	s.money = 5000
+	StaffRules.hire(s, "tindera")
+	s.player_touch = 0.9    # even a stale touch from a bigger clock is ignored
+	assert_true(not StaffRules.player_busy(s))
+	s.queue = [{"id": 1, "state": "waiting", "order": {"kape": 1}, "patience": 99.0, "max_patience": 99.0, "seed": 3, "name": "Aling Test", "pay": "cash", "paid": 999, "total": 10}]
+	var rng := RandomNumberGenerator.new()
+	for i in 40:
+		StaffRules.tick(s, 0.25, rng)
+	assert_true(not s.get("tindera_job", {}).is_empty() or s.queue.is_empty() or s.queue[0].state != "waiting", "she took the first customer")
+	assert_true(StaffRules.tindera_on(s), "on by default")
+	assert_eq(StaffRules.toggle_tindera(s), false, "click: you serve")
+	assert_eq(StaffRules.toggle_tindera(s), true, "click again: she serves")

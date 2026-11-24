@@ -1,7 +1,8 @@
 class_name PauseMenu
 extends CanvasLayer
-## Esc menu: Resume, Settings (volume, mouse sensitivity, graphics quality, fullscreen), Controls,
-## Quit to title, Quit game. Pauses the game only in solo (online play keeps running).
+## Esc menu, full screen: a side panel of tabs (Resume, How to play, Campaign, Settings, Controls, Credits,
+## Quit to title, Quit game) and the chosen page beside it, scrolling inside its own panel so nothing runs off
+## the screen. Pauses the game only in solo (online play keeps running).
 
 signal resume
 signal quit_to_menu
@@ -14,6 +15,8 @@ const RED := Color("d8352f")
 
 var _root: Control
 var _page: VBoxContainer
+var _scroll: ScrollContainer
+var _tabs := {}          # tab name -> Button (the selected one is lit)
 var _prev_mouse := Input.MOUSE_MODE_VISIBLE
 
 
@@ -26,14 +29,52 @@ func _ready() -> void:
 	dim.color = Color(0.05, 0.02, 0.06, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
-	var panel := UiKit.panel(GOLD, PLUM, 28)
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(460, 0)
-	panel.position = Vector2(-230, -250)
-	_root.add_child(panel)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 40)
+	_root.add_child(margin)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	margin.add_child(row)
+	# Side panel: the tabs.
+	var side := UiKit.panel(GOLD, PLUM, 24)
+	side.custom_minimum_size = Vector2(300, 0)
+	row.add_child(side)
+	var tabs := VBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 10)
+	side.add_child(tabs)
+	tabs.add_child(_title("PAUSED"))
+	tabs.add_child(_tab("Resume", GOLD, close, "play"))
+	tabs.add_child(_tab("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit(), "book"))
+	tabs.add_child(_tab("Campaign", Color("c9f2b0"), _campaign_page, "flag"))
+	tabs.add_child(_tab("Settings", CREAM, _settings_page, "gear"))
+	tabs.add_child(_tab("Controls", CREAM, _controls_page, "keys"))
+	tabs.add_child(_tab("Credits", Color("ffb3c7"), _credits_page, "heart"))
+	var gap := Control.new()
+	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.add_child(gap)
+	tabs.add_child(_tab("Quit to title", Color("e7a18f"), func() -> void:
+		close()
+		quit_to_menu.emit(), "door"))
+	tabs.add_child(_tab("Quit game", RED.lightened(0.2), func() -> void:
+		get_tree().paused = false
+		var w := get_tree().current_scene
+		if w and w.has_method("safe_quit"):
+			w.safe_quit()
+		else:
+			get_tree().quit(), "power"))
+	# The page: fills the rest of the screen and scrolls inside its panel.
+	var body := UiKit.panel(GOLD, PLUM, 28)
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(body)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(_scroll)
 	_page = VBoxContainer.new()
 	_page.add_theme_constant_override("separation", 12)
-	panel.add_child(_page)
+	_page.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_page)
 	add_child(_root)
 	visible = false
 
@@ -48,7 +89,7 @@ func open() -> void:
 	visible = true
 	if multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		get_tree().paused = true
-	_main_page()
+	_settings_page()
 
 
 func close() -> void:
@@ -58,34 +99,28 @@ func close() -> void:
 	resume.emit()
 
 
-func _clear() -> void:
+## Clear the page for tab `tab` (lit in the side panel) and scroll back to the top.
+func _clear(tab := "") -> void:
 	for c in _page.get_children():
 		c.queue_free()
+	_scroll.scroll_vertical = 0
+	for t in _tabs:
+		(_tabs[t] as Button).modulate = Color.WHITE if t == tab else Color(1, 1, 1, 0.62)
+
+
+func _tab(t: String, c: Color, cb: Callable, icon := "") -> Button:
+	var b := _btn(t, c, cb, icon)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_tabs[t] = b
+	return b
 
 
 func _main_page() -> void:
-	_clear()
-	_page.add_child(_title("PAUSED"))
-	_page.add_child(_btn("Resume", GOLD, close, "play"))
-	_page.add_child(_btn("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit(), "book"))
-	_page.add_child(_btn("Campaign", Color("c9f2b0"), _campaign_page, "flag"))
-	_page.add_child(_btn("Settings", CREAM, _settings_page, "gear"))
-	_page.add_child(_btn("Controls", CREAM, _controls_page, "keys"))
-	_page.add_child(_btn("Credits", Color("ffb3c7"), _credits_page, "heart"))
-	_page.add_child(_btn("Quit to title", Color("e7a18f"), func() -> void:
-		close()
-		quit_to_menu.emit(), "door"))
-	_page.add_child(_btn("Quit game", RED.lightened(0.2), func() -> void:
-		get_tree().paused = false
-		var w := get_tree().current_scene
-		if w and w.has_method("safe_quit"):
-			w.safe_quit()
-		else:
-			get_tree().quit(), "power"))
+	_settings_page()
 
 
 func _campaign_page() -> void:
-	_clear()
+	_clear("Campaign")
 	var s: Dictionary = get_tree().root.get_node("GameState").s
 	_page.add_child(_title("CAMPAIGN"))
 	var cur := CampaignRules.current(s)
@@ -98,11 +133,10 @@ func _campaign_page() -> void:
 		_page.add_child(l)
 		if i == cur:
 			_page.add_child(UiKit.label("    " + CampaignRules.goal_text(ch) + "   reward ₱%d" % ch.reward, 15, CREAM, false))
-	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
 func _settings_page() -> void:
-	_clear()
+	_clear("Settings")
 	var game := get_tree().root.get_node("Game")
 	_page.add_child(_title("SETTINGS"))
 	_page.add_child(_slider("Master volume", 0.0, 1.0, game.volume, func(v: float) -> void: game.volume = v, "speaker"))
@@ -117,32 +151,26 @@ func _settings_page() -> void:
 	_page.add_child(_toggle("Minimap turns with you", game.minimap_rotate, func(on: bool) -> void: game.minimap_rotate = on, "map"))
 	_page.add_child(_toggle("Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
 		func(on: bool) -> void: game.fullscreen = on, "screen"))
-	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
 ## Credits: who made it, the engine and the fonts, with their full license texts (scrolls).
 func _credits_page() -> void:
-	_clear()
+	_clear("Credits")
 	_page.add_child(_title("CREDITS"))
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size = Vector2(620, 420)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var l := Label.new()
 	l.text = Credits.text()
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(590, 0)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.add_theme_font_size_override("font_size", 15)
 	l.add_theme_color_override("font_color", CREAM)
-	scroll.add_child(l)
-	_page.add_child(scroll)
-	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
+	_page.add_child(l)
 
 
 func _controls_page() -> void:
-	_clear()
+	_clear("Controls")
 	_page.add_child(_title("CONTROLS"))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 6)
 	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
@@ -170,9 +198,9 @@ func _controls_page() -> void:
 		l.text = row[1]
 		l.add_theme_font_size_override("font_size", 16)
 		l.add_theme_color_override("font_color", CREAM)
+		l.custom_minimum_size = Vector2(330, 0)
 		grid.add_child(l)
 	_page.add_child(grid)
-	_page.add_child(_btn("Back", GOLD, _main_page, "back"))
 
 
 func _title(t: String) -> Label:

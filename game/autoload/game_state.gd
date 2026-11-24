@@ -215,6 +215,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": PetRules.pick_up(s, args[0], peer), "pid": args[0]}
 		"pet_drop":
 			r = {"pid": PetRules.put_down(s, peer, Vector3(float(args[0]), float(args[1]), float(args[2])))}
+		"tindera_toggle":
+			r = {"on": StaffRules.toggle_tindera(s)}
 		"pet_wear":
 			r = {"acc": PetRules.next_acc(s, args[0]), "pid": args[0]}
 		"expedition":
