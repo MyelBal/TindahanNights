@@ -1,0 +1,23 @@
+{
+  "_note": "PLACEHOLDER (2026-11-24), not a real memory yet: a short Christmas Eve wish for the future, so the story does not stop after chapter 5. It claims nothing about the past. Replace it with your next real memory (same format as chapters 2-4: speaker is him or her; narration has no speaker), no code changes needed. Sets used: capsule_garden (rooftop at night, fairy lights, the pets).",
+  "title": "Memory 6",
+  "subtitle": "Noche Buena",
+  "unlock_after_night": 6,
+  "reward_money": 600,
+  "beats": [
+    {"set": "capsule_garden", "kind": "narrate", "lines": ["Christmas Eve.", "The store is closed. The town is quiet. Somewhere, a parol is blinking."]},
+    {"set": "capsule_garden", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "Merry Christmas."},
+      {"speaker": "him", "text": "Merry Christmas. You know what I want next year?"},
+      {"speaker": "her", "text": "What?"},
+      {"speaker": "him", "text": "This. Exactly this. Just more of it."}
+    ]},
+    {"set": "capsule_garden", "kind": "together", "sec": 3.0, "prompt": "Light the lantern together. Both hold F.", "lines": ["We let the lantern go and watched it until it was just another star."]},
+    {"set": "capsule_garden", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "What did you wish for?"},
+      {"speaker": "him", "text": "If I tell you, it won't come true."},
+      {"speaker": "her", "text": "...Then I'll just stay until it does."}
+    ]},
+    {"set": "capsule_garden", "kind": "narrate", "sec": 5.0, "lines": ["To every night we defend, and every morning we open the store together.", "To many more Christmases."]}
+  ]
+}
