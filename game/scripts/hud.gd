@@ -281,8 +281,10 @@ class Reticle:
 			_gap_shown = lerpf(_gap_shown, 3.0 + me.spread_cone() * 1.3 + bloom * 9.0, 0.35)
 			gap = _gap_shown
 		var c := Color(1, 1, 1, 0.9)
-		if aimed:   # aimed: the lines close in and a thin ring encloses them
+		if aimed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:   # first-person sights: a thin ring around it
 			draw_arc(p, gap + 13.0, 0, TAU, 32, Color(1, 1, 1, 0.55), 1.5)
+		elif aimed:   # third person (a Ctrl lock): no ring, the lines just pull in tight
+			gap = maxf(2.0, gap * 0.6)
 		if gun == "shotgun":   # a ring the size of the pellet fan, with a dot
 			var fan := 16.0 + gap * 1.6   # the pellet fan: a ring that blooms with each shot
 			draw_arc(p, fan, 0, TAU, 40, c, 2.0)
