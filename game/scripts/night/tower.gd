@@ -33,6 +33,9 @@ var _arc_t := 0.0
 # node; the host also rams and blows them up).
 var _vehicles := {}
 var _vehicle_id := 0
+# Air Base: its jets (every peer flies them from the same clock; the host strafes or bombs).
+var _jets: Array = []
+var _jet_t := 0.0
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -117,6 +120,8 @@ func _process(delta: float) -> void:
 		_draw_beam(delta)
 	if type == "garage":
 		_drive(delta)
+	if type == "airfield":
+		_fly(delta)
 	for i in _spin.size():
 		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
 
@@ -134,6 +139,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if type == "garage":
 		_garage_host(delta)
+		return
+	if type == "airfield":
+		_air_host()
 		return
 	if _cd > 0.0:
 		return
@@ -345,6 +353,9 @@ func _exit_tree() -> void:
 	if _beam_vis and is_instance_valid(_beam_vis):
 		_beam_vis.queue_free()
 	_exit_tree_vehicles()
+	for j in _jets:
+		if is_instance_valid(j):
+			(j as Node3D).queue_free()
 
 
 ## Jeepney Garage (host): send a vehicle down the nearest open lane every 1/rate seconds; ram what it meets;
@@ -510,6 +521,80 @@ func _exit_tree_vehicles() -> void:
 	for id in _vehicles:
 		if is_instance_valid(_vehicles[id].node):
 			(_vehicles[id].node as Node3D).queue_free()
+
+
+## Every peer: the jets loop the figure-eight (evenly spaced along it), banking into the turns.
+func _fly(delta: float) -> void:
+	var n := int(_st.get("jets", 1))
+	while _jets.size() < n:
+		var j := _jet_model(_fx_lv())
+		_fx_root().add_child(j)
+		_jets.append(j)
+	while _jets.size() > n:
+		(_jets.pop_back() as Node3D).queue_free()
+	_jet_t += AirRules.rate(float(_st.speed), float(_st.range)) * delta
+	for k in _jets.size():
+		var j: Node3D = _jets[k]
+		var t := _jet_t + TAU * k / float(n)
+		var p := global_position + AirRules.lemniscate(t, float(_st.range)) + Vector3(0, AirRules.ALTITUDE + k * 0.6, 0)
+		var ahead := global_position + AirRules.lemniscate(t + 0.05, float(_st.range)) + Vector3(0, AirRules.ALTITUDE + k * 0.6, 0)
+		j.global_position = p
+		var dir := ahead - p
+		if dir.length() > 0.001:
+			j.look_at(ahead, Vector3.UP, true)
+			j.rotate_object_local(Vector3(0, 0, 1), clampf(-dir.normalized().cross(Vector3.UP).y * 3.0, -0.7, 0.7))
+
+
+## Host: each jet hits a creature under it (strafe) or, as the Bomber Wing, drops a bomb on it.
+func _air_host() -> void:
+	if _cd > 0.0:
+		return
+	_cd = 1.0 / float(_st.rate)
+	var enemies := _enemies()
+	for j in _jets:
+		var under: Vector3 = (j as Node3D).global_position
+		var best: Node3D = null
+		var bd := AirRules.STRAFE
+		for e in enemies:
+			var d := Vector2((e as Node3D).global_position.x - under.x, (e as Node3D).global_position.z - under.z).length()
+			if d < bd:
+				bd = d
+				best = e
+		if best == null:
+			continue
+		var aim := best.global_position + Vector3(0, 0.9 + (1.5 if best.flyer else 0.0), 0)
+		if _st.has("splash"):
+			fx.rpc("bomb", under, aim, 3)
+			get_tree().create_timer(0.6).timeout.connect(_splash.bind(aim, int(_st.dmg), float(_st.splash), 0.0))
+		else:
+			_hit(best, int(_st.dmg), aim)
+			fx.rpc("tracer", under, aim, 3 if level >= 3 else 1)
+
+
+## A small jet (gull wings, tail fin, a glowing engine), or a fat bomber, nose along +Z.
+func _jet_model(lv: int) -> Node3D:
+	var root := Node3D.new()
+	var bomber := lv == 4
+	var c := Color("ff8a5a") if bomber else Color("8fd3ff")
+	var body := Color("c9ced6") if not bomber else Color("5b6340")
+	var parts := [[Vector3(0, 0, 0), Vector3(0.3, 0.3, 1.6 if not bomber else 2.0), body],
+		[Vector3(0, 0, -0.1), Vector3(1.8 if not bomber else 2.6, 0.06, 0.5), body],
+		[Vector3(0, 0.25, -0.7), Vector3(0.06, 0.45, 0.35), body],
+		[Vector3(0, 0, -0.84 if not bomber else -1.04), Vector3(0.22, 0.22, 0.1), c]]
+	for p in parts:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = p[1]
+		bm.material = _emissive(p[2], 3.0) if p[2] == c else null
+		if p[2] != c:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = p[2]
+			bm.material = m
+		mi.mesh = bm
+		mi.position = p[0]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+	return root
 
 
 ## Big Bomb: one huge bomb (or, as the Cluster Bomb, five bomblets scattered around the target).

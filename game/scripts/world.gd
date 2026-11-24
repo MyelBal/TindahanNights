@@ -1721,6 +1721,24 @@ func _run_test_flags() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
 				GameState.request("buy_treat", ["dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
+		if _args.has("airfield"):  # test flag: own the Air Base at level N (b = Bomber Wing) by the store front
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				var s := GameState.s
+				s.money = 99999
+				if not s.has("tower_owned"):
+					s["tower_owned"] = []
+				s.tower_owned.append("airfield")
+				var spec := str(_args["airfield"])
+				if spec.ends_with("b"):
+					s["blueprints"] = s.get("blueprints", {})
+					s.blueprints["bp_bomber"] = true
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(3, 0, 6)) < (_towers.pads[y] as Vector3).distance_to(Vector3(3, 0, 6)))
+				var pad: int = order[0]
+				GameState.request("build", [pad, "airfield"])
+				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
+					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
+				GameState.request("skip_prep"))
 		if _args.has("garage"):  # test flag: own the Jeepney Garage at level N (b = Monster Jeep) beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

@@ -9,10 +9,11 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "garage", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
 const UNLOCKS := {
 	"garage": {"cost": 900, "day": 5},
+	"airfield": {"cost": 1400, "day": 7},
 	"railgun": {"cost": 2500, "day": 8, "bp": "bp_railgun"},
 }
 ## The railgun's blueprint can also be bought in the Armory, at a steep price (if no chest gives it).
@@ -65,6 +66,16 @@ const TOWERS := {
 			{"dmg": 220, "rate": 0.085, "range": 11.0, "speed": 4.2, "blast": 90, "radius": 3.0, "shell": 40, "cost": 650, "evolve": "Tangke"},
 		],
 	},
+	# Air Base: `jets` jets fly a figure-eight (AirRules.lemniscate) of half-width `range` over the base and
+	# strafe a creature under them (within STRAFE m) `rate` times a second; they hit flyers too.
+	"airfield": {
+		"name": "Air Base", "desc": "A jet loops a figure-eight above, strafing whatever is under it.", "cost": 450,
+		"levels": [
+			{"dmg": 7, "rate": 5.0, "range": 6.0, "speed": 9.0, "jets": 1},
+			{"dmg": 10, "rate": 6.0, "range": 7.0, "speed": 10.0, "jets": 1, "cost": 380},
+			{"dmg": 12, "rate": 7.0, "range": 8.0, "speed": 11.0, "jets": 2, "cost": 800, "evolve": "Sky Lancers"},
+		],
+	},
 	# Railgun Laser: charges for `charge` seconds, then a beam for `beam` seconds that deals `dmg` per second
 	# and leaps to the next creature the moment one dies. The hardest tower to unlock.
 	"railgun": {
@@ -100,6 +111,8 @@ const BRANCH_B := {
 		"blurb": "The bomb bursts into five bomblets that blanket the lane."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
+	"airfield": {"dmg": 55, "rate": 1.2, "range": 8.0, "speed": 8.0, "jets": 1, "splash": 2.2, "cost": 800, "evolve": "Bomber Wing",
+		"blurb": "A heavy bomber: bombs instead of bullets, splashing the lane below."},
 	"railgun": {"dmg": 70, "rate": 1.0, "range": 13.0, "charge": 3.2, "beam": 3.4, "split": 3, "cost": 1300, "evolve": "Prism Array",
 		"blurb": "The beam splits into three rays, each on its own creature."},
 }
@@ -111,6 +124,7 @@ const BLURB_A := {
 	"bomb": "One gigantic bomb with a blast you can feel.",
 	"railgun": "A white-hot lance crackling with arcs of raw power.",
 	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
+	"airfield": "Two jets loop the figure-eight, twice the strafing.",
 }
 
 
@@ -146,6 +160,8 @@ static func blurb(type: String, branch: String) -> String:
 
 static func dps(type: String, level: int, branch := "a") -> float:
 	var st := stats(type, level, branch)
+	if st.has("jets"):
+		return float(st.dmg) * float(st.rate) * float(st.jets) * 0.6   # strafing: the jet is over creatures ~60% of the loop
 	if st.has("beam"):   # beam damage per second, averaged over the charge
 		return float(st.dmg) * float(st.beam) / (float(st.beam) + float(st.charge)) * float(st.get("split", 1))
 	# The Cluster Bomb's bomblets each deal the bomb's damage too.
@@ -260,6 +276,8 @@ static func hits_air(type: String) -> bool:
 		return true
 	if type == "garage":
 		return false
+	if type == "airfield":
+		return true
 	return type != "cannon" and type != "bomb"
 
 

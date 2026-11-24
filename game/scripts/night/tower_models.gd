@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -56,6 +56,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"bomb": _bomb(r, 3, true)
 			"railgun": _railgun(r, 3, true)
 			"garage": _garage(r, 3, true)
+			"airfield": _airfield(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -65,6 +66,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"bomb": _bomb(r, level, false)
 		"railgun": _railgun(r, level, false)
 		"garage": _garage(r, level, false)
+		"airfield": _airfield(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -340,9 +342,33 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Air Base -> Sky Lancers / Bomber Wing
+
+## A short runway with blinking lights and a little control tower with a radar dish that turns.
+static func _airfield(r: Dictionary, level: int, bomber: bool) -> void:
+	var m := VoxelMesher.new()
+	_box(m, Vector3i(-3, 0, -9), Vector3i(2, 0, 8), Color("3a3f4b"))                 # runway
+	for z in range(-8, 8, 3):
+		_box(m, Vector3i(0, 1, z), Vector3i(0, 1, z + 1), Color("f4f4f4"))            # center line
+	_box(m, Vector3i(4, 0, -3), Vector3i(8, 10 + level * 2, 2), Color("d9d4c7"), 0.1)   # control tower
+	_box(m, Vector3i(3, 11 + level * 2, -4), Vector3i(9, 13 + level * 2, 3), Color("8fd3ff"))   # glass cab
+	_mesh(r.root, m)
+	var c: Color = Color("ff8a5a") if bomber else Color("8fd3ff")
+	for z in [-8, 8]:
+		_glow(r.root, Vector3(-3, 1.2, z), Vector3(0.8, 0.8, 0.8), c, 4.0)
+		_glow(r.root, Vector3(2, 1.2, z), Vector3(0.8, 0.8, 0.8), c, 4.0)
+	var dish := _node(r.root, Vector3(6, 14 + level * 2, 0))
+	var dm := VoxelMesher.new()
+	_box(dm, Vector3i(-3, 0, 0), Vector3i(2, 2, 0), Color("c9ced6"))
+	_mesh(dish, dm)
+	r.spin.append(dish)
+	r.head = null
+	r.muzzle = _node(r.root, Vector3(0, 2, 0))
 
 
 # ------------------------------------------------------------------ Jeepney Garage -> Tangke / Monster Jeep
