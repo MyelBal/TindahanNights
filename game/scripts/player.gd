@@ -482,7 +482,7 @@ func _local_control(delta: float) -> void:
 			var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
 			fp_arms.set_combat(true, gun, lk)
 			fp_arms.set_reload(1.0 - reload_t / maxf(0.01, float(_gun_stats().reload)) if reload_t > 0.0 else 0.0)
-			fp_arms.holstered = _pat_holster > 0.0
+			fp_arms.holstered = _pat_holster > 0.0 or build_mode   # hands free while building
 		_pat_holster = maxf(0.0, _pat_holster - delta)
 		_weapons(delta)
 		return

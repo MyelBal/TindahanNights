@@ -509,6 +509,8 @@ var _holo: Node3D
 var _holo_type := ""
 var _holo_pad := -1
 var _holo_mat: StandardMaterial3D
+var _holo_dist := 8.0           # first-person build: how far ahead the hologram is (E / Q / wheel)
+const HOLO_SPEED := 9.0         # m/s while E or Q is held
 
 
 ## Hotbar slot (click or 1-5): a tower to place in build mode (five), otherwise a gun (four).
@@ -591,11 +593,21 @@ func _update_holo() -> void:
 	if absf(n.y) < 0.001:
 		return
 	var p := o + n * (-o.y / n.y)
+	if _fps_combat and is_instance_valid(_me):   # first person: straight ahead along the crosshair, _holo_dist away
+		var f := -_me.fps_cam.global_transform.basis.z
+		f.y = 0.0
+		var dt := get_process_delta_time()
+		if Input.is_key_pressed(KEY_E):
+			_holo_dist += HOLO_SPEED * dt
+		if Input.is_key_pressed(KEY_Q):
+			_holo_dist -= HOLO_SPEED * dt
+		_holo_dist = clampf(_holo_dist, 2.0, 30.0)
+		p = _me.global_position + f.normalized() * _holo_dist
 	if _args.has("holo-near"):   # test flag: aim the hologram at X,Z instead of the mouse
 		var hz: PackedStringArray = str(_args["holo-near"]).split(",")
 		p = Vector3(float(hz[0]), 0, float(hz[1]))
 	_holo_pad = -1
-	var best := 2.2 if not _args.has("holo-near") else 99.0
+	var best := (3.0 if _fps_combat else 2.2) if not _args.has("holo-near") else 99.0
 	for i in _towers.pads.size():
 		if GameState.s.towers.has(str(i)) or not TowerRules.pad_usable(GameState.s, i):
 			continue
@@ -928,12 +940,12 @@ func is_first_person() -> bool:
 func _set_fps_combat(on: bool) -> void:
 	if on == _fps_combat or not is_instance_valid(_me):
 		return
-	if on and _build_mode:
-		set_build_mode(false)
 	_fps_combat = on
 	_me.set_fps(on, _me.aim_yaw - PI, true)
 	_rig.input_enabled = not on
 	_blend_to(_me.fps_cam if on else _rig.camera)
+	if _build_mode:
+		set_build_mode(true)   # re-applies the mouse mode for the new view
 	_store_ui.toast("First person: look with the mouse, click to shoot. T to go back." if on else "Back to the overhead view.", Color("fff4d6"))
 
 
@@ -1214,14 +1226,18 @@ func skip_prep() -> void:
 
 
 func set_build_mode(on: bool) -> void:
-	if on and _fps_combat:
-		_set_fps_combat(false)
+	# First person keeps first person: the hologram follows the crosshair (E farther, Q closer).
 	_build_mode = on and GameState.s.phase in ["night", "dawn"] and is_instance_valid(_me) and not _fps_on
 	_tower_ui.set_build_mode(_build_mode)
 	if is_instance_valid(_me):
 		_me.build_mode = _build_mode
 	_hud.set_reticle(not _build_mode and not _fps_on)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
+	if _fps_combat:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		if _build_mode:
+			_store_ui.toast("Build: aim at a pad. E farther, Q closer (or the wheel), click to build. B to fight.", Color("fff4d6"))
+	else:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
 	if not _build_mode:
 		_towers.select(-1)
 		_set_holo("")
@@ -1285,6 +1301,10 @@ func _input(event: InputEvent) -> void:
 		if get_viewport().gui_get_hovered_control() != null or _store_ui.combat.hotbar_has_point(event.position):
 			return
 		if _holo_type != "":
+			if _fps_combat and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+				_holo_dist += 1.5 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.5
+				get_viewport().set_input_as_handled()
+				return
 			if event.button_index == MOUSE_BUTTON_LEFT and _holo_pad >= 0:
 				GameState.request("build", [_holo_pad, _holo_type])
 				if int(GameState.s.money) < TowerRules.build_cost(_holo_type) * 2:
@@ -1294,7 +1314,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var hit := _towers.pick(_rig.camera, event.position)
+			var pick_cam: Camera3D = _me.fps_cam if _fps_combat and is_instance_valid(_me) else _rig.camera
+			var hit := _towers.pick(pick_cam, get_viewport().get_visible_rect().size * 0.5 if _fps_combat else event.position)
 			if hit.kind != "":
 				_towers.select(hit.pad)
 				get_viewport().set_input_as_handled()
