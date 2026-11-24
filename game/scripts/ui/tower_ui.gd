@@ -80,8 +80,9 @@ func _build_cards() -> void:
 			line = "Slows %d%%   Range %.1f m" % [int(float(st.slow) * 100), float(st.range)]
 		card.add_child(_text(line, 15, TEAL.lightened(0.4)))
 		var affordable := int(GameState.s.money) >= int(info.cost)
-		var b := _button("Build  ₱%d" % info.cost, GOLD if affordable else Color("7a6f68"))
-		b.disabled = not affordable
+		var fits := TowerRules.fits(_pad, t)
+		var b := _button(("Build  ₱%d" % info.cost) if fits else "Not on the roof", GOLD if affordable and fits else Color("7a6f68"))
+		b.disabled = not affordable or not fits
 		b.pressed.connect(func() -> void: GameState.request("build", [_pad, t]))
 		card.add_child(b)
 		row.add_child(card)

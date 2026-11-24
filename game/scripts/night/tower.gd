@@ -112,7 +112,7 @@ func _track(delta: float) -> void:
 			list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
 		var gs := get_tree().root.get_node_or_null("GameState")
 		var mode: String = gs.s.towers.get(str(pad), {}).get("mode", "first") if gs else "first"
-		var i := TowerRules.pick_target(global_position, float(_st.range), list, mode, TowerRules.hits_air(type))
+		var i := TowerRules.pick_target(_ground(), float(_st.range), list, mode, TowerRules.hits_air(type))
 		if i >= 0:
 			_aim_at = (enemies[i] as Node3D).global_position
 	if _aim_at == Vector3.INF:
@@ -194,7 +194,7 @@ func _physics_process(delta: float) -> void:
 	for e in enemies:
 		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
 	var mode: String = GameState.s.towers.get(str(pad), {}).get("mode", "first") if get_tree().root.has_node("GameState") else "first"
-	var i := TowerRules.pick_target(global_position, float(_st.range), list, mode, TowerRules.hits_air(type))
+	var i := TowerRules.pick_target(_ground(), float(_st.range), list, mode, TowerRules.hits_air(type))
 	if i < 0:
 		return
 	_cd = 1.0 / float(_st.rate)
@@ -275,7 +275,7 @@ func _pick_beam_targets() -> Array:
 	var out: Array = []
 	var split := int(_st.get("split", 1))
 	for k in split:
-		var i := TowerRules.pick_target(global_position, float(_st.range), list, mode, true)
+		var i := TowerRules.pick_target(_ground(), float(_st.range), list, mode, true)
 		if i < 0:
 			break
 		out.append(enemies[i])
@@ -865,7 +865,7 @@ func _aura() -> void:
 	var hit_any := false
 	var pulse_freeze: bool = _st.has("freeze") and _freeze_cd <= 0.0
 	for e in _enemies():
-		if e.global_position.distance_to(global_position) <= float(_st.range):
+		if e.global_position.distance_to(_ground()) <= float(_st.range):
 			hit_any = true
 			e.apply_status("slow", float(_st.slow), 1.2)
 			if pulse_freeze:
@@ -1028,7 +1028,7 @@ func _pit_host() -> void:
 	var enemies := _enemies()
 	var lit: Array = []
 	for e in enemies:
-		if not e.flyer and (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			lit.append(e)
 	if _st.has("spread"):
 		var burning: Array = enemies.filter(func(e): return not e.flyer and float(e.get("_burn_t")) > 0.0)
@@ -1041,7 +1041,7 @@ func _pit_host() -> void:
 					break
 	for e in lit:
 		e.apply_status("burn", float(_st.fire) * _boost, TowerRules.FIRE_SEC, TowerRules.shooter_id(pad))
-		if (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+		if (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
 	if not lit.is_empty():
 		fx.rpc("embers", global_position, (lit[0] as Node3D).global_position, _fx_lv())
@@ -1054,7 +1054,7 @@ func _bell_host() -> void:
 		return
 	var hit: Array = []
 	for e in _enemies():
-		if not e.flyer and (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			hit.append(e)
 	if hit.is_empty():
 		return
@@ -1073,7 +1073,7 @@ func _parol_host() -> void:
 		return
 	_cd = 1.0
 	for e in _enemies():
-		if e.flyer and (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+		if e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			e.apply_status("slow", float(_st.slow), 1.3)
 
 
@@ -1377,3 +1377,9 @@ func _pulse(at: Vector3, c: Color, radius: float) -> void:
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), 0.5).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(mi.queue_free)
+
+
+## Where reach is measured from: the ground under the tower (a tower on the store's roof reaches as far
+## as one on the street).
+func _ground() -> Vector3:
+	return Vector3(global_position.x, minf(global_position.y, 0.25), global_position.z)

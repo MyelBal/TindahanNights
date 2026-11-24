@@ -469,10 +469,25 @@ static func cycle_mode(s: Dictionary, pad: int) -> String:
 static var pad_positions := PackedVector3Array()
 ## Pads from this index on are lot pads (open only while the store's building does not cover them).
 static var lot_from := 1 << 30
+## Pads from this index on sit on the grown store's roof (StoreLayout.ROOF_PADS, open from their tier).
+static var roof_from := 1 << 30
+## Towers that send things out onto the ground (a fence, tanods, a jeep) cannot stand on the roof.
+const NOT_ON_ROOF := ["bakod", "barracks", "garage"]
+
+
+static func is_roof(pad: int) -> bool:
+	return pad >= roof_from and pad < pad_positions.size()
+
+
+## Can `type` stand on `pad`? Everything can, except NOT_ON_ROOF up on the roof.
+static func fits(pad: int, type: String) -> bool:
+	return not (is_roof(pad) and type in NOT_ON_ROOF)
 
 
 ## Can a tower stand on `pad` now? Town pads always; lot pads while the store has not grown over them.
 static func pad_usable(s: Dictionary, pad: int) -> bool:
+	if is_roof(pad):
+		return StoreLayout.roof_open(pad - roof_from, int(s.get("store_tier", 1)))
 	if pad < lot_from or pad >= pad_positions.size():
 		return pad >= 0
 	return StoreLayout.pad_open(pad_positions[pad], int(s.get("store_tier", 1)))
@@ -494,6 +509,8 @@ static func build(s: Dictionary, pad: int, type: String) -> String:
 		return "bad"
 	if not pad_usable(s, pad):
 		return "closed"
+	if not fits(pad, type):
+		return "roof"
 	if s.towers.has(str(pad)):
 		return "taken"
 	var cost := build_cost(type)

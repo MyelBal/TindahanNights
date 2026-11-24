@@ -94,7 +94,9 @@ func _ready() -> void:
 	_boot_mark("add_child(_towers)")
 	var all_pads := town.pads.duplicate()
 	all_pads.append_array(StoreLayout.lot_pads())   # pads on the store's lot, open while it is not built over
-	_towers.setup(all_pads, town.pads.size())
+	var roof_from := all_pads.size()
+	all_pads.append_array(StoreLayout.roof_pads())   # and on a grown store's roof, from tier 3
+	_towers.setup(all_pads, town.pads.size(), roof_from)
 	_build_lane_arrows()
 	_build_caves()
 	_tower_ui = TowerUI.new()
@@ -2025,6 +2027,14 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
 				GameState._advance_phase())
+		if _args.has("roof-towers"):  # test flag: a tower on every open roof pad (use with --tier=N), waves start after S s
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				GameState.s.money = 99999
+				var kinds := ["turret", "wizard", "cannon", "salt", "bomb", "turret"]
+				for i in StoreLayout.ROOF_PADS.size():
+					print("ROOF pad %d -> %s" % [TowerRules.roof_from + i, TowerRules.build(GameState.s, TowerRules.roof_from + i, kinds[i])])
+				GameState.touch()
+				get_tree().create_timer(float(_args["roof-towers"])).timeout.connect(func() -> void: GameState.request("skip_prep")))
 		if _args.has("towers-evolved"):  # test flag: 8 evolved towers (both branches) by the store, waves start
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				GameState.s.money = 99999

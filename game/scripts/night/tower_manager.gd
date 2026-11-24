@@ -20,11 +20,12 @@ var _lot_marks := {}   # lot pad index -> its drawn disc (the town's pads are vo
 var _pick_bodies := {}  # pad index -> its click body
 
 
-func setup(pad_positions: PackedVector3Array, lot_from := -1) -> void:
+func setup(pad_positions: PackedVector3Array, lot_from := -1, roof_from := -1) -> void:
 	name = "Towers"
 	pads = pad_positions
 	TowerRules.pad_positions = pad_positions
 	TowerRules.lot_from = lot_from if lot_from >= 0 else pad_positions.size()
+	TowerRules.roof_from = roof_from if roof_from >= 0 else pad_positions.size()
 	for i in range(TowerRules.lot_from, pads.size()):
 		_lot_marks[i] = _lot_disc(pads[i])
 	for i in pads.size():
@@ -151,7 +152,7 @@ func _make_range_ring() -> Node3D:
 ## A stone pad disc like the town's (outer ring darker), for pads on the store's lot.
 func _lot_disc(at: Vector3) -> Node3D:
 	var root := Node3D.new()
-	root.position = Vector3(at.x, 0, at.z)
+	root.position = Vector3(at.x, at.y - 0.25, at.z)   # on the ground, or up on the roof
 	for d in [[0.8, Color("6f6a62"), 0.24], [0.58, Color("9b968c"), 0.25]]:
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
