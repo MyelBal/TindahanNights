@@ -13,8 +13,36 @@ const STAFF := {
 		"desc": "Refills low shelves from the bodega."},
 	"manager": {"name": "Ma'am Cora", "role": "Manager", "hire": 600, "wage": 120,
 		"desc": "Keeps the staff moving faster and orders stock every morning."},
+	# A grown store's extra windows (WindowLines) and a second restocker (StoreLayout.restockers).
+	"tindera2": {"name": "Ate Bing", "role": "Tindera, window 2", "hire": 450, "wage": 90, "window": 1,
+		"desc": "Opens the second window and serves its line on her own."},
+	"restocker2": {"name": "Kuya Jun", "role": "Restocker", "hire": 300, "wage": 70, "restocker": 2,
+		"desc": "A second pair of hands: refills a different shelf than Kuya Ramon."},
+	"tindera3": {"name": "Ate Mila", "role": "Tindera, window 3", "hire": 500, "wage": 95, "window": 2,
+		"desc": "Opens the third window and serves its line on her own."},
+	"tindera4": {"name": "Ate Rose", "role": "Tindera, window 4", "hire": 550, "wage": 100, "window": 3,
+		"desc": "Opens the fourth window and serves its line on her own."},
 }
-const ORDER := ["tindera", "restocker", "manager"]
+const ORDER := ["tindera", "restocker", "manager", "tindera2", "restocker2", "tindera3", "tindera4"]
+
+
+## Can `who` be hired in this store? Extra tinderas need their window, a second restocker a big store.
+static func available(s: Dictionary, who: String) -> bool:
+	var info: Dictionary = STAFF.get(who, {})
+	var tier := int(s.get("store_tier", 1))
+	if info.has("window"):
+		return StoreLayout.windows(tier) > int(info.window)
+	if info.has("restocker"):
+		return StoreLayout.restockers(tier) >= int(info.restocker)
+	return not info.is_empty()
+
+
+## The first store tier where `who` can be hired.
+static func needs_tier(who: String) -> int:
+	for t in range(1, 6):
+		if available({"store_tier": t}, who):
+			return t
+	return 99
 ## With a manager the tindera and restocker work this much faster.
 const MANAGER_SPEED := 1.35
 ## Money the manager never spends on her morning order.
@@ -49,33 +77,36 @@ const RESTOCK_CARRY := 2.6
 
 ## What the restocker should fetch next, or "": only a shelf that is EMPTY, or that holds fewer than the
 ## customers in line have ordered (the front customer first), and only if the bodega has some.
-static func restock_pick(s: Dictionary) -> String:
+static func restock_pick(s: Dictionary, skip := "") -> String:
 	var shelf: Dictionary = s.get("shelf", {})
 	var bodega: Dictionary = s.get("bodega", {})
 	var demand := {}
 	var front := {}
-	var queue: Array = s.get("queue", [])
-	for i in queue.size():
-		var c: Dictionary = queue[i]
-		if c.get("disguised", false):
-			continue
-		for pid in c.get("order", {}):
-			demand[pid] = int(demand.get(pid, 0)) + int(c.order[pid])
-			if i == 0:
-				front[pid] = int(c.order[pid])
+	var lines: Array = [s.get("queue", [])]
+	for key in s.get("lines", {}):
+		lines.append(s.lines[key])
+	for queue: Array in lines:
+		for i in queue.size():
+			var c: Dictionary = queue[i]
+			if c.get("disguised", false):
+				continue
+			for pid in c.get("order", {}):
+				demand[pid] = int(demand.get(pid, 0)) + int(c.order[pid])
+				if i == 0:
+					front[pid] = int(front.get(pid, 0)) + int(c.order[pid])
 	for want in [front, demand]:
 		for pid in want:
-			if int(shelf.get(pid, 0)) < int(want[pid]) and int(bodega.get(pid, 0)) > 0:
+			if pid != skip and int(shelf.get(pid, 0)) < int(want[pid]) and int(bodega.get(pid, 0)) > 0:
 				return str(pid)
 	for pid in Catalog.unlocked(int(s.get("day", 1))):
-		if int(shelf.get(pid, 0)) <= 0 and int(bodega.get(pid, 0)) > 0:
+		if pid != skip and int(shelf.get(pid, 0)) <= 0 and int(bodega.get(pid, 0)) > 0:
 			return pid
 	return ""
 
 
 ## Where the restocker is headed and whether he carries a box: {"goal": "bodega" | pid | "", "carry": bool}.
-static func restocker_goal(s: Dictionary) -> Dictionary:
-	var rj: Dictionary = s.get("restock_job", {})
+static func restocker_goal(s: Dictionary, key := "restock_job") -> Dictionary:
+	var rj: Dictionary = s.get(key, {})
 	if rj.is_empty():
 		return {"goal": "", "carry": false}
 	if float(rj.t) < RESTOCK_FETCH:
@@ -141,6 +172,8 @@ static func hire(s: Dictionary, who: String) -> String:
 		s.staff = {}
 	if s.staff.get(who, false):
 		return "hired"
+	if not available(s, who):
+		return "tier"
 	if int(s.money) < int(STAFF[who].hire):
 		return "money"
 	s.money -= int(STAFF[who].hire)
@@ -171,28 +204,38 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 		return ev
 	dt *= speed(s)   # a manager keeps everyone moving
 	if staff.get("restocker", false):
-		var rj: Dictionary = s.get("restock_job", {})
-		if not rj.is_empty():
-			# He walks to the bodega, takes a box, carries it to the shelf: it fills when he gets there.
-			rj.t = float(rj.t) + dt
-			if float(rj.t) >= RESTOCK_FETCH + RESTOCK_CARRY:
-				var pid: String = rj.pid
-				var moved := mini(StoreTiers.shelf_max(s) - int(s.shelf.get(pid, 0)), int(s.bodega.get(pid, 0)))
-				if moved > 0:
-					s.shelf[pid] = int(s.shelf.get(pid, 0)) + moved
-					s.bodega[pid] = int(s.bodega[pid]) - moved
-					ev.append("staff_restocked")
-				s.restock_job = {}
-		else:
-			s.restock_t = float(s.get("restock_t", 0.0)) + dt
-			if s.restock_t >= RESTOCK_EVERY:
-				s.restock_t = 0.0
-				var pid := restock_pick(s)
-				if pid != "":
-					s.restock_job = {"pid": pid, "t": 0.0}
+		ev.append_array(_restocker(s, dt, "restock_job", "restock_t", str(s.get("restock_job2", {}).get("pid", ""))))
+	if staff.get("restocker2", false) and available(s, "restocker2"):
+		ev.append_array(_restocker(s, dt, "restock_job2", "restock_t2", str(s.get("restock_job", {}).get("pid", ""))))
+	ev.append_array(WindowLines.serve(s, dt, rng))
 	if staff.get("tindera", false):
 		ev.append_array(_watch_for_aswang(s, dt, rng))
 		ev.append_array(_tindera(s, dt, rng))
+	return ev
+
+
+## One restocker's work (job in s[key]): he walks to the bodega, takes a box, carries it to the shelf: it
+## fills when he gets there. `skip`: the product the other restocker is already on.
+static func _restocker(s: Dictionary, dt: float, key: String, timer: String, skip: String) -> Array[String]:
+	var ev: Array[String] = []
+	var rj: Dictionary = s.get(key, {})
+	if not rj.is_empty():
+		rj.t = float(rj.t) + dt
+		if float(rj.t) >= RESTOCK_FETCH + RESTOCK_CARRY:
+			var pid: String = rj.pid
+			var moved := mini(StoreTiers.shelf_max(s) - int(s.shelf.get(pid, 0)), int(s.bodega.get(pid, 0)))
+			if moved > 0:
+				s.shelf[pid] = int(s.shelf.get(pid, 0)) + moved
+				s.bodega[pid] = int(s.bodega[pid]) - moved
+				ev.append("staff_restocked")
+			s[key] = {}
+	else:
+		s[timer] = float(s.get(timer, 0.0)) + dt
+		if float(s[timer]) >= RESTOCK_EVERY:
+			s[timer] = 0.0
+			var pid := restock_pick(s, skip)
+			if pid != "":
+				s[key] = {"pid": pid, "t": 0.0}
 	return ev
 
 

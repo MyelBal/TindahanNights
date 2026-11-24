@@ -35,6 +35,7 @@ static func start_day(s: Dictionary) -> void:
 	s.phase = "day"
 	s.clock = 0.0
 	s.queue = []
+	s["lines"] = {}
 	s.tray = {}
 	s.carrying = {}
 	s.cashier = 0
@@ -58,7 +59,9 @@ static func start_day(s: Dictionary) -> void:
 static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 	var base: float = 11.0 - s.rep * 0.05 - (s.day - 1) * 0.6
 	var opening := 1.3 if int(s.day) <= 1 else 1.0  # soft opening: a calmer first day
-	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25)
+	# Every open extra window (WindowLines) draws more customers.
+	var windows := 1.0 + 0.6 * WindowLines.open(s).size()
+	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25) / windows
 
 
 ## Disguised aswang: from day 2 a "customer" may be an aswang in disguise (pale, red eyes, twitchy, creepy
@@ -84,7 +87,10 @@ static func toggle_shutter(s: Dictionary) -> bool:
 static func reveal(s: Dictionary) -> int:
 	s.store_hp = maxi(1, int(s.get("store_hp", STORE_HP_MAX)) - REVEAL_STORE_DMG)
 	_rep(s, -REVEAL_REP)
-	var fled: int = s.queue.size() - 1
+	var fled: int = s.queue.size() - 1 + WindowLines.total(s)
+	for c in WindowLines.all(s):   # the other windows' lines run off too
+		WindowLines._gone(s, c, false)
+	s["lines"] = {}
 	s.log.angry = int(s.log.angry) + fled
 	s.tray = {}
 	s.cashier = 0
@@ -100,11 +106,18 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 		return events
 	s.clock = minf(1.0, s.clock + dt / DAY_SECONDS)
 	s.spawn_timer -= dt
-	if s.spawn_timer <= 0.0 and s.clock < LAST_CALL and s.queue.size() < QUEUE_MAX:
+	var room := WindowLines.pick(s, {})   # the shortest line has room?
+	var room_n: int = s.queue.size() if room == 0 else WindowLines.line(s, room).size()
+	if s.spawn_timer <= 0.0 and s.clock < LAST_CALL and room_n < QUEUE_MAX:
 		s.spawn_timer = spawn_interval(s, rng)
 		var c := make_customer(s, rng)
 		if not c.is_empty():
-			s.queue.append(c)
+			var k := WindowLines.pick(s, c)
+			if k == 0 and s.queue.size() < QUEUE_MAX:
+				s.queue.append(c)
+			elif k > 0:
+				c.win = k
+				WindowLines.line(s, k).append(c)
 			events.append("arrive")
 	var shut := bool(s.get("shutter", false))
 	if shut:
@@ -134,7 +147,8 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 			s.log.angry += 1
 			_rep(s, -5)
 			events.append("angry")
-	if s.clock >= 1.0 and s.queue.is_empty():
+	events.append_array(WindowLines.patience(s, dt, QUEUE_MAX))
+	if s.clock >= 1.0 and s.queue.is_empty() and WindowLines.total(s) == 0:
 		s.phase = "summary"
 		events.append("closed")
 	return events

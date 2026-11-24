@@ -150,7 +150,7 @@ func _process(_d: float) -> void:
 	_center.text = ""
 	if night and is_instance_valid(player):
 		var hpv: int = player.hp
-		var bars := int(round(hpv / 10.0))
+		var bars := clampi(int(round(hpv / 10.0)), 0, 10)
 		var st := player._gun_stats()
 		var ammo_txt := ("RELOADING..." if player.reload_t > 0.0 else "%d / %d" % [maxi(player.ammo, 0), int(st.mag)])
 		var guns := ""
@@ -231,7 +231,8 @@ func _refresh() -> void:
 	var s := GameState.s
 	if s.phase == "menu":
 		return
-	var stars := "★".repeat(int(s.rep) / 20 + 1) + "☆".repeat(5 - (int(s.rep) / 20 + 1))
+	var lit := clampi(int(s.rep) / 20 + 1, 1, 5)   # reputation 100 is still five stars
+	var stars := "★".repeat(lit) + "☆".repeat(5 - lit)
 	var carrying: String = s.carrying.get(str(my_id), "")
 	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
 	_top.visible = s.phase not in ["night", "expedition"]  # CombatHud shows those top bars
@@ -293,7 +294,7 @@ func _refresh() -> void:
 			for e in enemies.get_children():
 				if String(e.get("type")).begins_with("boss") and e.visible and e.health:
 					var f := float(e.health.hp) / float(e.health.max_hp)
-					var segs := int(round(f * 30.0))
+					var segs := clampi(int(round(f * 30.0)), 0, 30)
 					boss_line = "\n%s   %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(30 - segs)]
 					break
 		_night_hud.text += boss_line
@@ -436,6 +437,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("%s joined the store!" % StaffRules.STAFF[data.who].name, GREEN)
 					elif data.result == "money":
 						toast("Not enough money!", RED)
+					elif data.result == "tier":
+						toast("The store needs to grow first (another window or more aisles).", RED)
 				"chest":
 					if int(data.coins) > 0:
 						toast("Treasure! +₱%d" % data.coins, GOLD)

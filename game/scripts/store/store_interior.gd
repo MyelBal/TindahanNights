@@ -31,9 +31,31 @@ static func window_x() -> float:
 	return float(StoreNav.layout.windows[0]) if StoreNav.active() else 0.0
 
 
-## Customer line spot `i` (0 = at the window).
-static func queue_at(i: int) -> Vector3:
-	return QUEUE_POS[mini(i, QUEUE_POS.size() - 1)] + Vector3(window_x(), 0, 0)
+## Customer line spot `i` (0 = at the window) of window `k` (0 = the main one; WindowLines).
+static func queue_at(i: int, k := 0) -> Vector3:
+	var x := window_x()
+	if k > 0 and StoreNav.active() and k < (StoreNav.layout.windows as Array).size():
+		x = float(StoreNav.layout.windows[k])
+	return QUEUE_POS[mini(i, QUEUE_POS.size() - 1)] + Vector3(x, 0, 0)
+
+
+## Where window k's tindera stands to serve (behind it).
+static func window_spot(k: int) -> Vector3:
+	if StoreNav.active() and StoreNav.layout.nodes.has("w%d" % k):
+		return StoreNav.layout.nodes["w%d" % k]
+	return StoreNav.spot("window")
+
+
+## Where a staff member waits when there is nothing to do.
+static func staff_home(who: String) -> Vector3:
+	match who:
+		"tindera":
+			return StoreNav.spot("counter")
+		"tindera2", "tindera3", "tindera4":
+			return window_spot(WindowLines.EXTRA.find(who) + 1) + Vector3(0.9, 0, -0.3)
+		"restocker", "restocker2", "manager":
+			return StoreNav.spot(who)
+	return StoreNav.spot("manager")
 const ROAD_OUT := Vector3(12.0, 0, 3.0)
 
 ## pid -> {pos: Vector3 (start of the row), dir: Vector3 (row direction), face: float (yaw)}.
@@ -69,7 +91,8 @@ var _cur: Node3D
 var _slots := {}          # pid -> slot in use: SLOTS (sari-sari) or a grown store's (with "stand", "tag_pos"...)
 var _box_nodes := {}      # pid -> bodega rack slot node
 var _tag_nodes := {}      # pid -> shelf price tag
-var _grown_bodies: Array[Node3D] = []   # a grown store's colliders (under the town's Blockers, for the navmesh)
+var _grown_bodies: Array[Node3D] = []
+var _closed_nodes := {}   # extra window k -> its shutter and "closed" sign (hidden once its tindera works)   # a grown store's colliders (under the town's Blockers, for the navmesh)
 var _shell: Node3D        # the town's voxel sari-sari building (hidden once the store grows)
 var _shell_shapes: Array = []
 var _lot_grass: Node3D
@@ -967,6 +990,7 @@ func _build_grown(t: int, info: Dictionary) -> void:
 		if is_instance_valid(b):
 			b.queue_free()
 	_grown_bodies.clear()
+	_closed_nodes.clear()
 	_wing_racks.clear()
 	_wing_shown.clear()
 	_doors.clear()
@@ -1063,8 +1087,9 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 		_panel(Vector3(wx, 2.33, fz + 0.03), Vector3(b - a + 0.16, 0.08, 0.1), Color("6b6f78"))
 		_panel(Vector3(wx, 1.03, fz + 0.08), Vector3(b - a + 0.16, 0.06, 0.24), Color("6b6f78"))   # sill
 		_panel(Vector3(wx, 2.55, fz + 0.45), Vector3(b - a + 0.5, 0.06, 0.9), info.band)           # awning
-		if absf(wx - float(L.windows[0])) > 0.01:
-			_closed_window(wx, fz)
+		var wk := (L.windows as Array).find(wxv)
+		if wk > 0:
+			_closed_nodes[wk] = _closed_window(wx, fz)
 		x = b
 	if xr - x > 0.01:
 		_panel(Vector3((x + xr) * 0.5, h * 0.5, fz - wt * 0.5), Vector3(xr - x, h, wt), wall)
@@ -1124,10 +1149,15 @@ func _gwall(pos: Vector3, size: Vector3, c: Color) -> void:
 
 
 ## A serving window not open yet: shuttered, with a "closed" sign both ways.
-func _closed_window(wx: float, fz: float) -> void:
+func _closed_window(wx: float, fz: float) -> Node3D:
+	var box := Node3D.new()
+	_decor.add_child(box)
+	var keep := _decor
+	_decor = box   # _panel builds into _decor
 	_panel(Vector3(wx, 1.68, fz + 0.06), Vector3(StoreLayout.WINDOW_W + 0.1, 1.3, 0.05), Color("8d949c"))
 	for k in 5:
 		_panel(Vector3(wx, 1.15 + k * 0.26, fz + 0.09), Vector3(StoreLayout.WINDOW_W + 0.1, 0.03, 0.02), Color("6b7178"))
+	_decor = keep
 	for side in [1.0, -1.0]:
 		var l := Label3D.new()
 		l.text = "SARADO\nclosed"
@@ -1137,7 +1167,8 @@ func _closed_window(wx: float, fz: float) -> void:
 		l.modulate = Color("ff8a7a")
 		l.position = Vector3(wx, 1.7, fz + (0.13 if side > 0 else -0.25))
 		l.rotation.y = 0.0 if side > 0 else PI
-		_decor.add_child(l)
+		box.add_child(l)
+	return box
 
 
 ## The long counter behind the front wall, with the tray, the window and the register at the main window.
@@ -1428,10 +1459,11 @@ const MANAGER_SPOT := Vector3(-1.9, 0, -6.4)
 
 func _make_staff(who: String) -> Node3D:
 	var root := Node3D.new()
-	var look := CharacterBuilder.random_look({"tindera": 777, "restocker": 4242, "manager": 909}.get(who, 1))
-	look.shirt = {"tindera": Color("d8352f"), "restocker": Color("3a7bd5"), "manager": Color("2f5d43")}.get(who, Color.WHITE)
-	look.skirt = who != "restocker"
-	look.long_hair = who != "restocker"
+	var look := CharacterBuilder.random_look({"tindera": 777, "restocker": 4242, "manager": 909, "tindera2": 313,
+		"tindera3": 525, "tindera4": 646, "restocker2": 8080}.get(who, 1))
+	look.shirt = Color("d8352f") if who.begins_with("tindera") else (Color("3a7bd5") if who.begins_with("restocker") else Color("2f5d43"))
+	look.skirt = not who.begins_with("restocker")
+	look.long_hair = not who.begins_with("restocker")
 	var m := CharacterBuilder.build_look(look)
 	m.scale = Vector3.ONE * 1.2
 	root.add_child(m)
@@ -1457,7 +1489,7 @@ func _make_staff(who: String) -> Node3D:
 	tcs.position = Vector3(0, 0.95, 0)
 	target.add_child(tcs)
 	root.add_child(target)
-	root.position = StoreNav.spot({"tindera": "counter", "restocker": "restocker"}.get(who, "manager"))
+	root.position = staff_home(who)
 	root.rotation.y = 0.0 if who != "restocker" else PI * 0.5
 	if who == "manager":
 		# A clipboard in her hands: she keeps the list of what to order.
@@ -1471,7 +1503,7 @@ func _make_staff(who: String) -> Node3D:
 		board.position = Vector3(0.0, 1.05, 0.32)
 		board.rotation.x = -0.6
 		root.add_child(board)
-	if who == "tindera":
+	if who.begins_with("tindera"):
 		# A woven basket held in front, filled with what she picks, and her checklist above her head.
 		var basket := Node3D.new()
 		basket.name = "Basket"
@@ -1549,51 +1581,68 @@ func _update_staff(delta: float) -> void:
 	var day: bool = s.get("phase", "") == "day"
 	var t: Node3D = _staff.get("tindera")
 	if t:
-		var goal_id := StaffRules.tindera_goal(s) if day else ""
-		var goal := StoreNav.spot("counter")
-		if goal_id == "window":
-			goal = StoreNav.spot("window")
-		elif goal_id != "":
-			goal = _stand(goal_id)
-		var face := PI
-		if goal_id != "" and goal_id != "window" and _slots.has(goal_id):
-			face = float(_slots[goal_id].face) + PI
-		_staff_walk(t, goal, face, delta, 2.2)
-		_tindera_props(t, s)
-		# Arms: one holds the basket; at a shelf she reaches up for the item.
-		var tjob: Dictionary = s.get("tindera_job", {})
-		var at_shelf: bool = goal_id != "" and goal_id != "window" and t.position.distance_to(goal) < 0.1
-		var reach := 0.0
-		if at_shelf:
-			reach = clampf(float(tjob.get("t", 0.0)) / StaffRules.PICK_SEC, 0.0, 1.0)
-		_staff_arms(t, -1.65 * sin(reach * PI) - 0.25 if at_shelf else 0.0, -0.75 if not tjob.is_empty() else 0.0, delta)
-	var r: Node3D = _staff.get("restocker")
-	if r:
-		var rg := StaffRules.restocker_goal(s) if day else {"goal": "", "carry": false}
-		var goal2: Vector3 = StoreNav.spot("restocker")
-		var face2 := PI * 0.5
-		if rg.goal == "bodega":
-			goal2 = StoreNav.spot("bodega")
-			face2 = PI
-		elif rg.goal != "":
-			goal2 = _stand(str(rg.goal))
-			face2 = float(_slots[str(rg.goal)].face) + PI if _slots.has(str(rg.goal)) else PI
-		_staff_walk(r, goal2, face2, delta, 2.0)
-		var box := r.get_node_or_null("Box") as Node3D
-		if box:
-			box.visible = bool(rg.carry)
-		# Both arms out under the box while he carries it; lifted to the shelf when he is there.
-		var lift := -1.25 if bool(rg.carry) else 0.0
-		if bool(rg.carry) and rg.goal != "bodega" and r.position.distance_to(goal2) < 0.1:
-			lift = -1.25 - 0.35 * absf(sin(_t * 3.0))
-			if box:
-				box.position.y = 0.86 + 0.18 * absf(sin(_t * 3.0))
-		elif box:
-			box.position.y = 0.86
-		_staff_arms(r, lift, lift, delta)
+		_tindera_frame(t, StaffRules.tindera_goal(s) if day else "", s.get("tindera_job", {}), StoreRules.front(s),
+			staff_home("tindera"), StoreNav.spot("window"), delta)
+	for k in range(1, WindowLines.EXTRA.size() + 1):
+		var tk: Node3D = _staff.get(WindowLines.EXTRA[k - 1])
+		if tk:
+			var ln: Array = s.get("lines", {}).get(str(k), [])
+			var fc: Dictionary = ln[0] if not ln.is_empty() else {}
+			_tindera_frame(tk, WindowLines.goal(s, k) if day else "", fc.get("job", {}), fc, staff_home(WindowLines.EXTRA[k - 1]),
+				window_spot(k), delta)
+	for who in ["restocker", "restocker2"]:
+		var rn: Node3D = _staff.get(who)
+		if rn:
+			_restocker_frame(rn, StaffRules.restocker_goal(s, "restock_job" if who == "restocker" else "restock_job2") if day \
+				else {"goal": "", "carry": false}, staff_home(who), delta)
 	var mg: Node3D = _staff.get("manager")
 	if mg:
 		_manager_walk(mg, day, delta)
+
+
+## A tindera: to each shelf of her order (reaching up for every item), then to her window; home otherwise.
+func _tindera_frame(t: Node3D, goal_id: String, job: Dictionary, c: Dictionary, home: Vector3, win: Vector3, delta: float) -> void:
+	var goal := home
+	if goal_id == "window":
+		goal = win
+	elif goal_id != "":
+		goal = _stand(goal_id)
+	var face := PI
+	if goal_id != "" and goal_id != "window" and _slots.has(goal_id):
+		face = float(_slots[goal_id].face) + PI
+	_staff_walk(t, goal, face, delta, 2.2)
+	_tindera_props(t, job, c)
+	# Arms: one holds the basket; at a shelf she reaches up for the item.
+	var at_shelf: bool = goal_id != "" and goal_id != "window" and t.position.distance_to(goal) < 0.1
+	var reach := 0.0
+	if at_shelf:
+		reach = clampf(float(job.get("t", 0.0)) / StaffRules.PICK_SEC, 0.0, 1.0)
+	_staff_arms(t, -1.65 * sin(reach * PI) - 0.25 if at_shelf else 0.0, -0.75 if not job.is_empty() else 0.0, delta)
+
+
+## A restocker: to the bodega, back with a box in both hands to the shelf; home otherwise.
+func _restocker_frame(r: Node3D, rg: Dictionary, home: Vector3, delta: float) -> void:
+	var goal2: Vector3 = home
+	var face2 := PI * 0.5
+	if rg.goal == "bodega":
+		goal2 = StoreNav.spot("bodega")
+		face2 = PI
+	elif rg.goal != "":
+		goal2 = _stand(str(rg.goal))
+		face2 = float(_slots[str(rg.goal)].face) + PI if _slots.has(str(rg.goal)) else PI
+	_staff_walk(r, goal2, face2, delta, 2.0)
+	var box := r.get_node_or_null("Box") as Node3D
+	if box:
+		box.visible = bool(rg.carry)
+	# Both arms out under the box while he carries it; lifted to the shelf when he is there.
+	var lift := -1.25 if bool(rg.carry) else 0.0
+	if bool(rg.carry) and rg.goal != "bodega" and r.position.distance_to(goal2) < 0.1:
+		lift = -1.25 - 0.35 * absf(sin(_t * 3.0))
+		if box:
+			box.position.y = 0.86 + 0.18 * absf(sin(_t * 3.0))
+	elif box:
+		box.position.y = 0.86
+	_staff_arms(r, lift, lift, delta)
 
 
 ## The manager walks the floor: from spot to spot (the wing too, once it is open), stopping a few seconds at
@@ -1660,8 +1709,8 @@ func _staff_walk(n: Node3D, goal: Vector3, face: float, delta: float, speed: flo
 
 
 ## The tindera's basket (items she has picked) and her checklist of the order.
-func _tindera_props(t: Node3D, s: Dictionary) -> void:
-	var job: Dictionary = s.get("tindera_job", {})
+func _tindera_props(t: Node3D, job: Dictionary, c: Dictionary) -> void:
+	var s: Dictionary = GameState.s
 	var basket := t.get_node_or_null("Basket") as Node3D
 	var list := t.get_node_or_null("Checklist") as Label3D
 	if basket == null or list == null:
@@ -1677,8 +1726,8 @@ func _tindera_props(t: Node3D, s: Dictionary) -> void:
 		n += int(got[pid])
 	var items := basket.get_node("Items") as Node3D
 	if items.get_child_count() != n:
-		for c in items.get_children():
-			c.queue_free()
+		for old in items.get_children():
+			old.queue_free()
 		var k := 0
 		for pid in got:
 			for u in int(got[pid]):
@@ -1692,7 +1741,6 @@ func _tindera_props(t: Node3D, s: Dictionary) -> void:
 				mi.position = Vector3(-0.08 + (k % 3) * 0.08, 0.06 + (k / 3) * 0.06, 0)
 				items.add_child(mi)
 				k += 1
-	var c := StoreRules.front(s)
 	var lines := ["ORDER"]
 	if not c.is_empty():
 		for pid in c.order:
@@ -1790,6 +1838,10 @@ func _refresh() -> void:
 	var s := GameState.s
 	if int(s.get("store_tier", 1)) != _tier_shown:
 		_build_tier_decor(int(s.get("store_tier", 1)))
+	var open := WindowLines.open(s)
+	for k in _closed_nodes:
+		if is_instance_valid(_closed_nodes[k]):
+			(_closed_nodes[k] as Node3D).visible = not open.has(k)
 	for pid in Catalog.ORDER:
 		var n := int(s.shelf.get(pid, 0))
 		if n != _slot_counts[pid]:
@@ -1869,23 +1921,33 @@ func _fill_slot(pid: String, n: int) -> void:
 
 func _sync_customers(s: Dictionary) -> void:
 	var alive := {}
+	var entries: Array = []   # [customer, window, place in its line]
 	for i in s.queue.size():
-		var c: Dictionary = s.queue[i]
+		entries.append([s.queue[i], 0, i])
+	for key in s.get("lines", {}):
+		var ln: Array = s.lines[key]
+		for i in ln.size():
+			entries.append([ln[i], int(key), i])
+	for e in entries:
+		var c: Dictionary = e[0]
+		var win: int = e[1]
+		var i: int = e[2]
 		alive[c.id] = true
 		var node: Node3D = _customers.get(c.id)
 		if node == null:
 			node = _make_customer(c)
 			_customers[c.id] = node
-		var goal: Vector3 = queue_at(i)
+		var goal: Vector3 = queue_at(i, win)
+		node.set_meta("win", win)
 		if c.get("disguised", false):
 			goal += Vector3(0, 0, 0.55)  # stands back: never pushes its face through the window or shutter
 		node.set_meta("goal", goal)
-		node.set_meta("front", i == 0)
+		node.set_meta("front", i == 0 and win == 0)
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
 		var suki: bool = c.get("suki", false)
 		bubble.text = ""  # speech shows as a subtitle with a babble voice (Subtitles, Sfx.babble)
-		if i == 0:
+		if i == 0 and win == 0:   # only the main window talks (four windows at once would drown each other)
 			var aswang: bool = c.get("disguised", false)
 			var line := CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
 			if aswang:
@@ -1894,7 +1956,7 @@ func _sync_customers(s: Dictionary) -> void:
 			if front_ready(int(c.id)):
 				_speak(node, str(c.name), line, int(c.seed), aswang, "")
 		var bar := node.get_node("Patience") as Label3D
-		var filled := int(round(mood * 6.0))
+		var filled := clampi(int(round(mood * 6.0)), 0, 6)
 		bar.text = "■".repeat(filled) + "□".repeat(6 - filled)
 		bar.modulate = Color("7ee081").lerp(Color("ff5a5a"), 1.0 - mood)
 	for id in _customers.keys():
@@ -1912,7 +1974,8 @@ func _sync_customers(s: Dictionary) -> void:
 				if last_sorry != "" and int(s.get("last_sorry_id", -1)) == int(id):
 					kind = last_sorry
 				var bye := CustomerTalk.line(kind, int(node.get_meta("seed", 0)), node.get_meta("suki", false) and kind == "thanks")
-				_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
+				if int(node.get_meta("win", 0)) == 0:
+					_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
 			(node.get_node("Patience") as Label3D).text = ""
 			_leaving.append(node)
 

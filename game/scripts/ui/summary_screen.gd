@@ -304,6 +304,12 @@ func _store_cards(s: Dictionary) -> void:
 	for who in StaffRules.ORDER:
 		var info: Dictionary = StaffRules.STAFF[who]
 		var hired: bool = s.get("staff", {}).get(who, false)
+		if not hired and not StaffRules.available(s, who):
+			var need := StaffRules.needs_tier(who)
+			var tname: String = StoreTiers.TIERS[clampi(need - 1, 0, StoreTiers.TIERS.size() - 1)].name
+			_body.add_child(_card(CREAM, "heart", "%s, %s" % [info.name, info.role], "%s  Opens with %s" % [info.desc, tname],
+				"", -1, Callable()))
+			continue
 		_body.add_child(_card(CREAM, "heart", "%s, %s" % [info.name, info.role], "%s  Wage ₱%d/day" % [info.desc, info.wage],
 			"Hired" if hired else "Hire  ₱%d" % info.hire, -1 if hired else int(info.hire),
 			func() -> void: GameState.request("hire", [who])))

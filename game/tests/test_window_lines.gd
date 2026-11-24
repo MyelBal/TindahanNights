@@ -1,0 +1,120 @@
+extends TestCase
+
+
+func _store(tier: int) -> Dictionary:
+	var s := StoreRules.new_game()
+	s.day = 9
+	StoreRules.start_day(s)
+	s.store_tier = tier
+	s.money = 99999
+	s.rep = 80
+	for pid in s.shelf:
+		s.shelf[pid] = 12
+	return s
+
+
+func _customer(id: int, order: Dictionary, pay := "cash") -> Dictionary:
+	var total := StoreRules.order_total(order)
+	return {"id": id, "seed": id * 7, "name": "Suki %d" % id, "order": order, "total": total, "pay": pay, "paid": total,
+		"state": "waiting", "patience": 60.0, "max_patience": 60.0, "walk": 0.0}
+
+
+func test_extra_windows_open_with_their_tindera_and_the_tier() -> void:
+	var s := _store(3)
+	assert_true(WindowLines.open(s).is_empty(), "no tindera for window 2 yet")
+	assert_eq(StaffRules.hire(s, "tindera3"), "tier", "Osev has only two windows")
+	assert_eq(StaffRules.hire(s, "tindera2"), "ok")
+	assert_eq(WindowLines.open(s), [1] as Array[int])
+	s.store_tier = 5
+	StaffRules.hire(s, "tindera3")
+	StaffRules.hire(s, "tindera4")
+	assert_eq(WindowLines.open(s), [1, 2, 3] as Array[int])
+	assert_eq(StaffRules.needs_tier("tindera4"), 5)
+	assert_eq(StaffRules.needs_tier("restocker2"), 4)
+	var small := _store(2)
+	assert_eq(StaffRules.hire(small, "tindera2"), "tier", "Dale has one window")
+
+
+func test_new_customers_join_the_shortest_line_and_an_aswang_the_main_one() -> void:
+	var s := _store(5)
+	for who in ["tindera2", "tindera3"]:
+		StaffRules.hire(s, who)
+	s.queue = [_customer(1, {"kape": 1}), _customer(2, {"kape": 1})]
+	WindowLines.line(s, 1).append(_customer(3, {"kape": 1}))
+	assert_eq(WindowLines.pick(s, {}), 2, "window 3 has nobody")
+	WindowLines.line(s, 2).append(_customer(4, {"kape": 1}))
+	assert_eq(WindowLines.pick(s, {}), 1, "a tie between windows 2 and 3: the first")
+	assert_eq(WindowLines.pick(s, {"disguised": true}), 0, "an aswang goes to the main window")
+
+
+func test_an_extra_tindera_serves_her_line_alone() -> void:
+	var s := _store(3)
+	StaffRules.hire(s, "tindera2")
+	var before := int(s.money)
+	var kape := int(s.shelf.kape)
+	WindowLines.line(s, 1).append(_customer(5, {"kape": 2, "sardinas": 1}))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1
+	for i in 200:
+		StaffRules.tick(s, 0.1, rng)
+		StoreRules.tick(s, 0.0, rng)
+	assert_eq(WindowLines.total(s), 0, "served and gone")
+	assert_eq(int(s.shelf.kape), kape - 2, "she took the goods off the shelf")
+	assert_true(int(s.money) >= before + StoreRules.order_total({"kape": 2, "sardinas": 1}), "paid (maybe a tip too)")
+	assert_eq(int(s.log.served), 1)
+	assert_eq(s.gone[5], true, "a happy goodbye")
+
+
+func test_waiting_in_an_extra_line_wears_patience_but_being_served_does_not() -> void:
+	var s := _store(3)
+	StaffRules.hire(s, "tindera2")
+	var a := _customer(6, {"kape": 1})
+	a.job = {"plan": ["kape"], "got": {}, "t": 0.0, "wait": 0.0}
+	var b := _customer(7, {"kape": 1})
+	b.patience = 1.0
+	WindowLines.line(s, 1).append_array([a, b])
+	var ev := WindowLines.patience(s, 3.0, StoreRules.QUEUE_MAX)
+	assert_eq(float(a.patience), 60.0, "being served: no patience lost")
+	assert_true(ev.has("angry"), "the one behind ran out")
+	assert_eq(WindowLines.line(s, 1).size(), 1)
+
+
+func test_the_day_closes_only_when_every_line_is_empty() -> void:
+	var s := _store(3)
+	StaffRules.hire(s, "tindera2")
+	s.clock = 0.999
+	WindowLines.line(s, 1).append(_customer(8, {"kape": 1}))
+	var rng := RandomNumberGenerator.new()
+	StoreRules.tick(s, 1.0, rng)
+	assert_eq(s.phase, "day", "a customer still waits at window 2")
+	WindowLines.line(s, 1).clear()
+	StoreRules.tick(s, 1.0, rng)
+	assert_eq(s.phase, "summary")
+
+
+func test_two_restockers_fetch_different_products() -> void:
+	var s := _store(4)
+	StaffRules.hire(s, "restocker")
+	assert_eq(StaffRules.hire(s, "restocker2"), "ok")
+	for pid in s.shelf:
+		s.shelf[pid] = 6
+	s.shelf.kape = 0
+	s.shelf.sardinas = 0
+	s.bodega.kape = 20
+	s.bodega.sardinas = 20
+	var rng := RandomNumberGenerator.new()
+	for i in 40:
+		StaffRules.tick(s, 0.1, rng)
+	var a := str(s.get("restock_job", {}).get("pid", ""))
+	var b := str(s.get("restock_job2", {}).get("pid", ""))
+	assert_true(a != "" and b != "" and a != b, "both busy, on different shelves (%s, %s)" % [a, b])
+
+
+func test_an_aswang_reveal_scares_off_every_line() -> void:
+	var s := _store(3)
+	StaffRules.hire(s, "tindera2")
+	s.queue = [_customer(9, {"kape": 1})]
+	WindowLines.line(s, 1).append(_customer(10, {"kape": 1}))
+	StoreRules.reveal(s)
+	assert_eq(WindowLines.total(s), 0)
+	assert_eq(s.gone[10], false)

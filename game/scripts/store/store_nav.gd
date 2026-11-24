@@ -88,6 +88,8 @@ static func spot(name: String) -> Vector3:
 			return NODES.left_mid + Vector3(-0.35, 0, 0)
 		if name == "manager":
 			return Vector3(-1.9, 0, -6.4)
+		if name == "restocker2":
+			return NODES.restocker + Vector3(0, 0, 0.8)
 		return NODES.get(name, NODES.counter)
 	var n: Dictionary = layout.nodes
 	match name:
@@ -97,6 +99,8 @@ static func spot(name: String) -> Vector3:
 			return n["w0"] + Vector3(1.0, 0, -0.35)
 		"restocker":
 			return layout.home.restocker
+		"restocker2":
+			return n["b0"]
 		"manager":
 			return layout.home.manager
 		"bodega":
