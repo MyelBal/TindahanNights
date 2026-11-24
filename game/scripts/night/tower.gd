@@ -653,21 +653,10 @@ func _exit_tree_vehicles() -> void:
 
 ## The lane spot the tanods hold: the nearest open lane point within range (on every peer the same).
 func _rally_point() -> Vector3:
-	var lanes: Array = GameState.s.get("night", {}).get("lanes", [])
-	var best := Vector3.INF
-	var bd := float(_st.range)
-	for lane in lanes:
-		var route := RamRules.route(LaneMap.path(lane), global_position)
-		var d := Vector2(route[0].x - global_position.x, route[0].z - global_position.z).length()
-		if d < bd:
-			bd = d
-			best = route[0]
-			if route.size() > 1:
-				var dir := route[1] - route[0]
-				dir.y = 0.0
-				if dir.length() > 0.01:
-					_rally_dir = dir.normalized()
-	return best
+	var r := RamRules.rally(GameState.s.get("night", {}).get("lanes", []), global_position, float(_st.range))
+	if r.pos != Vector3.INF:
+		_rally_dir = r.dir
+	return r.pos
 
 
 ## Every peer: keep one tanod per troop slot, standing in a short line across the lane at the rally point

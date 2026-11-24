@@ -54,6 +54,23 @@ static func sortie(path: PackedVector3Array, cave: Vector3) -> PackedVector3Arra
 	return out
 
 
+## Where a Bakod fence or the Tanod Outpost's tanods hold the lane for a tower at `at`: the nearest point of
+## any open lane within `reach` m, and the lane's direction there toward its entrance. {"pos": Vector3.INF}
+## when no lane is in reach.
+static func rally(lanes: Array, at: Vector3, reach: float) -> Dictionary:
+	var best := {"pos": Vector3.INF, "dir": Vector3.FORWARD}
+	var bd := reach
+	for lane in lanes:
+		var r := route(LaneMap.path(lane), at)
+		var d := Vector2(r[0].x - at.x, r[0].z - at.z).length()
+		if d < bd:
+			bd = d
+			var dir := (r[1] - r[0]) if r.size() > 1 else Vector3.FORWARD
+			dir.y = 0.0
+			best = {"pos": r[0], "dir": dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD}
+	return best
+
+
 ## Distance from `p` to the nearest point of `path` (ground plane).
 static func dist_to_path(path: PackedVector3Array, p: Vector3) -> float:
 	var bd := INF

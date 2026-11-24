@@ -49,3 +49,11 @@ func test_cave_mouths_sit_where_creatures_spawn() -> void:
 	assert_true(CaveMouth.is_opening(0, 2, 3), "a creature-sized opening")
 	assert_true(not CaveMouth.is_opening(10, 2, 3), "rock at the sides")
 	assert_true(not CaveMouth.is_opening(0, 15, 3), "rock overhead")
+
+
+func test_rally_is_the_nearest_lane_point_in_reach() -> void:
+	var near := RamRules.rally(["south_w"], Vector3(-8.0, 0, 13.0), 8.0)
+	assert_true(near.pos != Vector3.INF, "a lane within reach")
+	assert_true(RamRules.dist_to_path(LaneMap.path("south_w"), near.pos) < 0.05, "on the lane itself")
+	assert_true((near.dir as Vector3).length() > 0.99)
+	assert_true(RamRules.rally(["south_w"], Vector3(40, 0, -40), 8.0).pos == Vector3.INF, "too far: none")

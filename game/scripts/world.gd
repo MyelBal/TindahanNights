@@ -554,6 +554,30 @@ func _set_holo(type: String) -> void:
 	ring.position.y = 0.05
 	ring.scale.y = 0.15
 	_holo.add_child(ring)
+	if type in ["bakod", "barracks"]:   # where its fence / tanods will stand on the lane
+		var spot := Node3D.new()
+		spot.name = "Spot"
+		spot.top_level = true
+		if type == "bakod":
+			var f := MeshInstance3D.new()
+			var fb := BoxMesh.new()
+			fb.size = Vector3(3.1, 1.2, 0.14)
+			f.mesh = fb
+			f.position.y = 0.6
+			f.material_override = _holo_mat
+			spot.add_child(f)
+		else:
+			for k in 3:
+				var c := MeshInstance3D.new()
+				var cm := CylinderMesh.new()
+				cm.top_radius = 0.28
+				cm.bottom_radius = 0.28
+				cm.height = 1.5
+				c.mesh = cm
+				c.position = Vector3((k - 1) * 0.9, 0.75, 0)
+				c.material_override = _holo_mat
+				spot.add_child(c)
+		_holo.add_child(spot)
 	add_child(_holo)
 
 
@@ -567,8 +591,11 @@ func _update_holo() -> void:
 	if absf(n.y) < 0.001:
 		return
 	var p := o + n * (-o.y / n.y)
+	if _args.has("holo-near"):   # test flag: aim the hologram at X,Z instead of the mouse
+		var hz: PackedStringArray = str(_args["holo-near"]).split(",")
+		p = Vector3(float(hz[0]), 0, float(hz[1]))
 	_holo_pad = -1
-	var best := 2.2
+	var best := 2.2 if not _args.has("holo-near") else 99.0
 	for i in _towers.pads.size():
 		if GameState.s.towers.has(str(i)) or not TowerRules.pad_usable(GameState.s, i):
 			continue
@@ -580,6 +607,15 @@ func _update_holo() -> void:
 	if _holo_pad >= 0:
 		p = _towers.pads[_holo_pad]
 	_holo.global_position = Vector3(p.x, 0.0, p.z)
+	var spot := _holo.get_node_or_null("Spot") as Node3D
+	if spot:
+		var r := RamRules.rally(GameState.s.get("night", {}).get("lanes", []), Vector3(p.x, 0, p.z), float(TowerRules.stats(_holo_type, 1).range))
+		spot.visible = _holo_pad >= 0 and r.pos != Vector3.INF
+		if spot.visible:
+			spot.global_position = r.pos
+			spot.rotation = Vector3(0, atan2((r.dir as Vector3).x, (r.dir as Vector3).z), 0)
+		elif _holo_pad >= 0:
+			ok = false   # no lane in reach: it would stand idle
 	var pulse := 0.45 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
 	_holo_mat.albedo_color = Color(0.45, 1.0, 0.85, pulse) if ok else Color(1.0, 0.35, 0.35, pulse)
 
