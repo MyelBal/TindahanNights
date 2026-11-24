@@ -2127,6 +2127,18 @@ func _run_test_flags() -> void:
 					s["blueprints"] = s.get("blueprints", {})
 					s.blueprints["bp_prism"] = true
 				GameState.request("skip_prep"))
+		if _args.has("starter"):  # test flag: a typical night-1 defense: build N turrets (real prices) by the trunk junction
+			get_tree().create_timer(2.5).timeout.connect(func() -> void:
+				var order: Array = range(_towers.pads.size())
+				var j := Vector3(0.4, 0, 8.5)   # LaneMap J0, where the lanes join the trunk
+				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(j) < (_towers.pads[y] as Vector3).distance_to(j))
+				var built := 0
+				for i in order:
+					if built >= int(_args["starter"]) or int(GameState.s.money) < TowerRules.build_cost("turret"):
+						break
+					GameState.request("build", [i, "turret"])
+					built += 1
+				print("STARTER built %d turrets, money left %d" % [built, int(GameState.s.money)]))
 		if _args.has("fast"):  # test flag: fight at 2x once the night starts
 			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("speed"))
 		if _args.has("call-next"):  # test flag: call the next wave early at S seconds (game time)

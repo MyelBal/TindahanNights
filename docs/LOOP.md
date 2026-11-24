@@ -200,7 +200,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Lane warning markers: pulsing red chevrons plus INCOMING at each lane mouth the night uses, during the build phase. Done 2026-11-22.
   - [x] Manananggal flyer: hovers, flies straight over houses to the store, cannons cannot hit it (TowerRules.hits_air, tested). Appears from night 2; endless nights add more. Done 2026-11-22.
   - [x] Night 4+ scaling: WaveDirector.endless_night (+20% creatures per night, more brutes, faster waves, rotating bosses, 2 bosses from night 6) and hp_mult (+12% HP per night). Done 2026-11-22.
-  - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist.
+  - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist. 2026-11-24: with NO towers the store falls at wave 6 of night 1 (the test bot does not shoot, 0 kills): no-defense pressure is right. NEXT: run `--night-now --money=1150 --starter=7 --call-next=4 --fast --log --quit-at=135` (a typical day-1 budget) and check the store survives night 1 with HP to spare; tune hp_mult/WAVE_HP_STEP if not.
 - [x] **S1. Bigger walk-in store (user request 2026-11-22).** Done 2026-11-22.
   - A larger sari-sari interior to walk around.
   - Aisles of shelves, a glass-front cabinet (estante), a softdrinks refrigerator with a door that opens and cold items inside, the counter, the bodega.
