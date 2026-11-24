@@ -96,6 +96,25 @@ static func feature(seed_value: int, cx: int, cz: int) -> Dictionary:
 	return {"kind": kind, "pos": Vector3(cx * CHUNK + CHUNK * 0.5 + ox, 0, cz * CHUNK + CHUNK * 0.5 + oz), "id": "%d_%d" % [cx, cz]}
 
 
+## Forest biomes by chunk: a meadow around the portal, then broad regions (seeded noise, so they join up)
+## of bamboo grove, deep forest, rice paddies and kogon grass. Decoration only: walking is the same.
+const BIOMES := ["meadow", "bamboo", "deep", "paddy", "kogon"]
+static var _bnoise: FastNoiseLite
+
+
+static func biome(seed_value: int, cx: int, cz: int) -> String:
+	if maxi(absi(cx), absi(cz)) <= 1:
+		return "meadow"
+	if _bnoise == null or _bnoise.seed != seed_value:
+		_bnoise = FastNoiseLite.new()
+		_bnoise.seed = seed_value
+		_bnoise.noise_type = FastNoiseLite.TYPE_CELLULAR
+		_bnoise.frequency = 0.22
+		_bnoise.cellular_return_type = FastNoiseLite.RETURN_CELL_VALUE
+	var v := (_bnoise.get_noise_2d(cx, cz) + 1.0) * 0.5
+	return BIOMES[clampi(int(v * BIOMES.size()), 0, BIOMES.size() - 1)]
+
+
 ## Where a lost pet waits: a clearing two chunks from the portal, in its own direction (the same every day).
 static func stray_pos(pid: String) -> Vector3:
 	var a := float(absi(hash(pid)) % 360) * PI / 180.0

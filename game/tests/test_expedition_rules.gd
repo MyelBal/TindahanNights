@@ -76,3 +76,19 @@ func test_the_forest_gets_dark_and_dangerous_toward_sunset() -> void:
 	rng.seed = 7
 	var g_late := ExpeditionRules.ambush_gap(ExpeditionRules.DAY_SEC, rng)
 	assert_almost(g_late, g_day * 0.5, 0.001)   # ambushes twice as often at sunset
+
+
+func test_forest_biomes_join_up_and_start_with_a_meadow() -> void:
+	assert_eq(ExpeditionRules.biome(99, 0, 0), "meadow", "the portal clearing")
+	assert_eq(ExpeditionRules.biome(99, 1, -1), "meadow")
+	var seen := {}
+	var same_as_neighbor := 0
+	for cx in range(-12, 13):
+		for cz in range(-12, 13):
+			var b := ExpeditionRules.biome(99, cx, cz)
+			seen[b] = true
+			if b == ExpeditionRules.biome(99, cx + 1, cz):
+				same_as_neighbor += 1
+	assert_true(seen.size() >= 4, "several biomes out there")
+	assert_true(same_as_neighbor > 25 * 25 / 2, "regions, not a checkerboard")
+	assert_eq(ExpeditionRules.biome(99, 7, 3), ExpeditionRules.biome(99, 7, 3), "the same every time")

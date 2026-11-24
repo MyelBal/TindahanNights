@@ -216,7 +216,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **S3b. Managers and branches.** Branches done (see A2). Manager done 2026-11-24: Ma'am Cora (hire 600, wage 120) makes the tindera and restocker 35% faster and orders crates every morning up to a full shelf at the tier, keeping a 300 reserve (StaffRules.speed/manager_order, tested); she stands in the aisle with a clipboard; the summary notes her order. Branch warp stones done 2026-11-24. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
-- [ ] **A2. Expedition depth.**
+- [x] (done 2026-11-24) **A2. Expedition depth.**
   - [x] Ambushes: folklore creatures hunt explorers (ExpeditionRules.ambush_types/cap/kill, tested), bounty to wallet, toast, cleared on HOME. Done 2026-11-22.
   - [x] Day spirits to fight (wisps): santelmo and duwende join forest ambushes at dusk. Done 2026-11-24.
   - [x] Buy a LOT FOR SALE to open a branch. Done 2026-11-22: BranchRules (tested), up to 3 branches, levels 1-3, income every morning, voxel branch model in the forest, F to buy and upgrade.
@@ -224,7 +224,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Rescue pets out there (done 2026-11-24: lost cat and chick in forest clearings).
   - [x] Expedition timer and danger at dusk. Done 2026-11-24 (3-min daylight, dusk look, sunset sends you home).
   - [x] Map pins for chests (done 2026-11-22 with the branch pins).
-  - More biomes per chunk noise: river, bamboo, rice field.
+  - [x] More biomes per chunk noise (done 2026-11-24: bamboo, deep forest, rice paddy, kogon).
 - [ ] ~~A1 original~~
   - Expedition maps reached through glowing portals with a cool teleport animation: swirl shader, voxel dissolve-out/in, flash, camera FOV punch, sound.
   - Pets are rescued there. Portal network between branches.
@@ -250,7 +250,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] **Save/load.** Done 2026-11-22: user://save.dat (store_var); Continue in the title menu.
 - [ ] ~~Save/load (original)~~ The host writes `user://save.json` at dawn and at summary. Add Continue to the menu.
 - [x] **K. Pets.** Done 2026-11-22: Muning, Bantay, Sisiw arrive on days 2-4, wander the store, pet with a click (bond 0-5, perks).
-- [x] **K2 (part).** Pets follow at night; Bantay bark-freezes creatures. Still open: pet food product, rescue events.
+- [x] **K2 (part).** Pets follow at night; Bantay bark-freezes creatures. Pet treats (shop) and forest rescues done 2026-11-24.
 - [ ] ~~K2 original~~ Pets follow players outside at night (dog barks to stun), a pet food product, pet names editable, rescue events.
 - [x] Crate label grammar fixed.
 - [ ] ~~K original~~
@@ -274,6 +274,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: A2 forest biomes: past the portal meadow the expedition forest is broad regions (cellular noise per chunk, ExpeditionRules.biome, tested) of BAMBOO GROVE (clumps of tall jointed stalks with leaf tufts), DEEP FOREST (dark ground, more and taller trees, red-capped mushrooms), RICE PADDIES (flooded plots, dirt dikes, rows of seedlings, no trees) and KOGON fields (tall pale grass tufts, open). Chests, lots, shrines, strays and branches work the same everywhere. Screenshot: deep forest meeting a bamboo grove. One 123 ms hitch while streaming chunks (watch). 294 tests. Exported.
 - 2026-11-24: USER (2x speed): 2x no longer scales Engine.time_scale. Only the night speeds up: the wave clock and night countdown (WaveDirector.pace, tick(delta * pace)) and the lane creatures (Zombie._pace: move, attack, animate twice as fast; slows, stuns and burns stay real-time); towers, players, bullets, pets and effects keep their speed. Headless: waves every ~8.6 real s at 2x (17.3 at 1x). H2 balance: night 1 with a day-1 budget (P1150, 7 turrets by the trunk, --starter=7) survived to sunrise with 0 store damage and 28 kills; with no towers the store falls at wave 6. Night 1 is gentle by design; later nights carry the hard mode (hp_mult, WAVE_HP_STEP). Exported.
 - 2026-11-24: Branch portal network (C1/S3b/A1): every forest branch has a WARP stone beside its door (purple rune ring, glowing standing stone, light). F on it hops you to the next branch's stone, and from the last one back beside the HOME portal (BranchRules.warp_spot/warp_next, tested; each player warps themself with the teleport fx; prompt "[F] Warp to ..."). --exp-warp / --auto-warp flags (headless: WARP 1_-1 -> home). Per-gun models were already in (CharacterBuilder.gun_mesh); ticked. 293 tests. Exported.
 - 2026-11-24: J2 juice: gold coins pop out of every fallen creature, spin and fade (8 for bosses; Zombie._coin_pop); a beat of hit-stop on your own kills (0.05 s, 0.2 s on bosses; World._hitstop scales Engine.time_scale in real seconds, works with 2x speed; --no-hitstop). Not clearly caught in a screenshot yet (the belfry was in the way): check the coins next time a kill is framed. Exported.

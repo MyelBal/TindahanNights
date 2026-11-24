@@ -307,26 +307,71 @@ func _build_chunk(k: Vector2i) -> Node3D:
 	var n := int(ExpeditionRules.CHUNK / V)
 	var bx := k.x * n
 	var bz := k.y * n
+	var bio := ExpeditionRules.biome(seed_value, k.x, k.y)
 	var grass := [Color("4f7d34"), Color("5b8a3a"), Color("679644"), Color("3f6e2c")]
+	match bio:
+		"deep":
+			grass = [Color("2f5a26"), Color("365f2a"), Color("2a5022"), Color("3a6630")]
+		"paddy":
+			grass = [Color("5f8f6a"), Color("6a9a74"), Color("4f8060"), Color("709f78")]
+		"kogon":
+			grass = [Color("8a9a4a"), Color("9aa854"), Color("7f8f42"), Color("a3b05e")]
+		"bamboo":
+			grass = [Color("5a8a3c"), Color("648f40"), Color("527f36"), Color("6b9846")]
 	for x in n:
 		for z in n:
 			var wx := bx + x
 			var wz := bz + z
 			var g: Color = grass[absi(hash(Vector2i(wx / 3, wz / 3))) % grass.size()]
+			if bio == "paddy" and (wx % 6 == 0 or wz % 6 == 0):
+				g = Color("8a6a3e")   # the dikes between the flooded plots
 			m.add(Vector3i(wx, -1, wz), g)
+			if bio == "paddy" and wx % 6 != 0 and wz % 6 != 0 and (wx + wz) % 2 == 0:
+				small.add(Vector3i(wx * 4 + 1, 0, wz * 4 + 1), Color("7fbf4a"))   # rice seedlings in rows
+				small.add(Vector3i(wx * 4 + 1, 1, wz * 4 + 1), Color("a8d860"))
+			elif bio == "kogon" and rng.randf() < 0.35:   # tall pale cogon grass tufts
+				var gx := wx * 4 + rng.randi_range(0, 3)
+				var gz := wz * 4 + rng.randi_range(0, 3)
+				for y in rng.randi_range(2, 4):
+					small.add(Vector3i(gx, y, gz), Color("c9c27a").darkened(0.08 * y))
+			elif bio == "deep" and rng.randf() < 0.015:   # mushrooms in the gloom
+				var mx := wx * 4 + 2
+				var mz := wz * 4 + 2
+				small.add(Vector3i(mx, 0, mz), Color("e8e0d0"))
+				for o in [Vector3i(0, 1, 0), Vector3i(1, 1, 0), Vector3i(-1, 1, 0), Vector3i(0, 1, 1), Vector3i(0, 1, -1)]:
+					small.add(Vector3i(mx, 0, mz) + o, Color("d8352f") if o != Vector3i(0, 1, 0) else Color("f4efe6"))
+			if bio in ["paddy", "kogon"]:
+				continue
 			if rng.randf() < 0.05:
 				# Tiny flower (1/8 m voxels): green stem + colored head.
 				var fx := wx * 4 + rng.randi_range(0, 3)
 				var fz := wz * 4 + rng.randi_range(0, 3)
 				small.add(Vector3i(fx, 0, fz), Color("3f7a2c"))
 				small.add(Vector3i(fx, 1, fz), [Color("ff8fb1"), Color("ffd166"), Color("c9a4f5"), Color("f4efe6")][rng.randi() % 4])
-	# trees (not near the portal)
-	for i in rng.randi_range(3, 6):
+	# Bamboo groves: clumps of tall jointed stalks with leaf tufts.
+	if bio == "bamboo":
+		for c in rng.randi_range(4, 7):
+			var cx0 := bx + rng.randi_range(2, n - 3)
+			var cz0 := bz + rng.randi_range(2, n - 3)
+			if Vector2(cx0, cz0).length() < 10 or _near_branch(Vector2(cx0, cz0) * V, 4.5):
+				continue
+			for s in rng.randi_range(4, 7):
+				var sx := cx0 + rng.randi_range(-1, 1)
+				var sz := cz0 + rng.randi_range(-1, 1)
+				var h2 := rng.randi_range(9, 15)
+				for y in h2:
+					m.add(Vector3i(sx, y, sz), Color("8fb04a") if y % 3 != 2 else Color("6f8a36"))
+				m.add(Vector3i(sx + 1, h2 - 1, sz), Color("5f9a3a"))
+				m.add(Vector3i(sx - 1, h2, sz), Color("5f9a3a"))
+				m.add(Vector3i(sx, h2, sz + 1), Color("6aa842"))
+	# trees (not near the portal); the deep forest has more and taller ones, the open fields none
+	var tree_n := 0 if bio in ["paddy", "kogon"] else (rng.randi_range(1, 2) if bio == "bamboo" else (rng.randi_range(6, 9) if bio == "deep" else rng.randi_range(3, 6)))
+	for i in tree_n:
 		var tx := bx + rng.randi_range(2, n - 3)
 		var tz := bz + rng.randi_range(2, n - 3)
 		if Vector2(tx, tz).length() < 10 or _near_branch(Vector2(tx, tz) * V, 4.5):
 			continue
-		var h := rng.randi_range(5, 9)
+		var h := rng.randi_range(5, 9) + (4 if bio == "deep" else 0)
 		for y in h:
 			m.add(Vector3i(tx, y, tz), Color("6b4a2f"))
 		var rad := rng.randf_range(2.2, 3.4)
