@@ -29,6 +29,7 @@ const STATS := {
 const HOVER := 1.5
 const ATTACK_RANGE := 1.2
 const ATTACK_COOLDOWN := 1.0
+const WaveDirector := preload("res://scripts/wave_director.gd")
 const ATTACK_WINDUP := 0.35
 const AGGRO_RANGE := 8.0
 ## While walking a lane, creatures only leave it for players this close.
@@ -245,7 +246,12 @@ func _apply_type() -> void:
 		_model.add_child(aura)
 
 
+var _pace := 1.0   # 2 at 2x speed (lane creatures move, attack and animate twice as fast; statuses stay real-time)
+
+
 func _physics_process(delta: float) -> void:
+	_pace = 1.0 if hunter else WaveDirector.pace(get_tree().root.get_node_or_null("GameState"))
+	delta *= _pace
 	_t += delta
 	if state != State.DEAD and multiplayer.is_server():
 		_host_step(delta)
@@ -259,7 +265,7 @@ func _host_step(delta: float) -> void:
 	var positions: Array[Vector3] = []
 	for p in players:
 		positions.append(p.global_position)
-	_tick_status(delta)
+	_tick_status(delta / _pace)
 	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
 	var goal := store_pos if store_leg else path[_wp]

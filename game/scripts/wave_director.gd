@@ -394,7 +394,17 @@ func enemy_died() -> void:
 
 func _process(delta: float) -> void:
 	if running and multiplayer.is_server():
-		tick(delta)
+		tick(delta * pace(get_tree().root.get_node_or_null("GameState")))
+
+
+## The night's pace: 2 while the players have 2x speed on (the waves, the night clock and the creatures run
+## twice as fast; towers, players and bullets keep their speed), else 1.
+static func pace(gs: Node) -> float:
+	if gs == null:
+		return 1.0
+	var s: Dictionary = gs.s
+	var n: Dictionary = s.get("night", {})
+	return 2.0 if s.get("phase", "") == "night" and int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0 else 1.0
 
 
 func _check_cleared() -> void:

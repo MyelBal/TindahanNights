@@ -304,7 +304,7 @@ func _process(_delta: float) -> void:
 	_grass.set_player_positions(pp)
 	# 2x speed for the fight (s.night.speed, any peer can toggle; everyone follows); normal otherwise.
 	var n: Dictionary = GameState.s.get("night", {})
-	var ts := 2.0 if GameState.s.get("phase", "") == "night" and int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0 and not get_tree().paused else 1.0
+	var ts := 1.0   # 2x speed no longer scales time: only the waves, the night clock and the creatures speed up (WaveDirector.pace)
 	if _hitstop > 0.0:   # a beat of hit-stop on your own kills (real seconds, not scaled)
 		_hitstop -= _delta / maxf(Engine.time_scale, 0.01)
 		ts *= 0.12
