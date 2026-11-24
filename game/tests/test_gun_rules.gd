@@ -63,3 +63,23 @@ func test_every_gun_has_its_own_round_and_a_max_level_form() -> void:
 		var mx := GunRules.look(g, GunRules.MAX_LEVEL)
 		assert_true(mx.has("name") and mx.core != lk.core, g + " changes at max level")
 	assert_eq(cores.size(), GunRules.ORDER.size(), "four different rounds")
+
+
+func test_bolo_and_tsinelas_are_bought_once_and_hit_right() -> void:
+	var s := {"money": 1000}
+	assert_eq(GunRules.melee(s), "walis", "everyone starts with the walis")
+	assert_eq(GunRules.buy_extra(s, "bolo"), "ok")
+	assert_eq(int(s.money), 1000 - int(GunRules.MELEES.bolo.cost))
+	assert_eq(GunRules.melee(s), "bolo")
+	assert_eq(GunRules.buy_extra(s, "bolo"), "owned")
+	assert_true(int(GunRules.melee_stats(s).dmg) > GunRules.MELEE_DMG, "the bolo hits harder")
+	assert_true(not GunRules.has_tsinelas(s))
+	assert_eq(GunRules.buy_extra(s, "tsinelas"), "ok")
+	assert_true(GunRules.has_tsinelas(s))
+	s.money = 0
+	assert_eq(GunRules.buy_extra(s, "laser"), "bad")
+	var o := Vector3.ZERO
+	var targets := [Vector3(0, 0, 9), Vector3(0.4, 0, 5), Vector3(0, 0, -3), Vector3(3, 0, 4), Vector3(0, 0, 20)]
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), targets), 1, "the first creature on the line")
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, -1), [Vector3(0, 0, 9)]), -1, "not behind")
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), [Vector3(0, 0, 20)]), -1, "out of range")

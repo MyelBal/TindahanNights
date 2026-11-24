@@ -529,6 +529,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 					toast("%s: \"%s\"" % [StaffRules.STAFF.tindera.name, "Ako na sa bintana! I'll serve." if data.on else "Sige, ikaw muna. You serve, I'll wait."], Color("ffd166"))
 				"pet_name":
 					toast("Name: %s" % str(data.name), ROSE)
+				"melee_buy":
+					match str(data.result):
+						"ok": toast("Bought! %s" % ("Throw tsinelas with G at night." if data.id == "tsinelas" else "The bolo replaces the walis (V)."), GREEN)
+						"money": toast("Not enough money!", RED)
 				"pet_coat":
 					if data.result == "bond":
 						toast("Spend more time together to unlock that coat.", RED)

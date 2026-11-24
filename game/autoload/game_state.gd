@@ -232,6 +232,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"pid": args[0], "result": PetRules.set_acc(s, args[0], str(args[1]))}
 		"pet_pose":
 			r = {"pid": args[0], "result": PetRules.set_pose(s, args[0], str(args[1]))}
+		"melee_buy":
+			r = {"id": args[0], "result": GunRules.buy_extra(s, str(args[0]))}
 		"pet_coat":
 			r = {"pid": args[0], "result": PetRules.set_coat(s, args[0], str(args[1]))}
 		"pet_groom":

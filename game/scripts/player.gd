@@ -19,6 +19,8 @@ const MODEL_SCALE := 1.25
 var ammo := -1
 var reload_t := 0.0
 var melee_cd := 0.0
+var slippers := 3          # tsinelas left to throw (G)
+var slipper_t := 0.0       # time to the next one coming back
 var dash_cd := 0.0
 var sprinting := false
 var _last_carry := ""
@@ -225,6 +227,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## P in the store: pick up the pet you are looking at, or put down the one you hold where you look
 ## (the floor, the counter, a shelf).
+## The shared game state (looked up: this script also loads in tests without autoloads).
+func _state() -> Dictionary:
+	var gs := get_tree().root.get_node_or_null("GameState") if is_inside_tree() else null
+	return gs.s if gs else {}
+
+
 func _pet_carry_key() -> void:
 	var gs := get_tree().root.get_node_or_null("GameState")
 	if gs == null:
@@ -528,13 +536,24 @@ func _weapons(delta: float) -> void:
 			ammo = int(_gun_stats().mag)
 			reload_t = 0.0
 	melee_cd -= delta
+	if slippers < int(GunRules.TSINELAS.charges):
+		slipper_t -= delta
+		if slipper_t <= 0.0:
+			slippers += 1
+			slipper_t = float(GunRules.TSINELAS.recharge) if slippers < int(GunRules.TSINELAS.charges) else 0.0
 	dash_cd -= delta
 	heal_cd -= delta
 	if not locked and not build_mode:
 		if Input.is_action_just_pressed("melee") and melee_cd <= 0.0:
-			melee_cd = GunRules.MELEE_COOLDOWN
+			melee_cd = float(GunRules.melee_stats(_state()).cd)
 			_recoil = 1.0
 			get_tree().current_scene.request_melee.rpc_id(1, global_position, _aim)
+		if Input.is_action_just_pressed("throw") and slippers > 0 and GunRules.has_tsinelas(_state()):
+			slippers -= 1
+			if slipper_t <= 0.0:
+				slipper_t = float(GunRules.TSINELAS.recharge)
+			_recoil = 0.6
+			get_tree().current_scene.request_throw.rpc_id(1, global_position + Vector3(0, 1.1, 0), _aim)
 		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
 			dash_cd = GunRules.DASH_COOLDOWN
 			_dash_t = 0.18

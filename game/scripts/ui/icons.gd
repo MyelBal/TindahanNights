@@ -92,6 +92,15 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
 			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
 			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
+		"bolo":   # a long curved blade with a wooden grip
+			ci.draw_colored_polygon(PackedVector2Array([o + Vector2(-7, 5) * u, o + Vector2(4, -6) * u, o + Vector2(7, -6) * u, o + Vector2(-4, 7) * u]), Color("d9dde3"))
+			ci.draw_line(o + Vector2(-7, 5) * u, o + Vector2(-9, 8) * u, Color("6b4a2f"), 3.0 * u)
+		"tsinelas":   # a flip-flop seen from above
+			ci.draw_circle(o + Vector2(0, -3) * u, 3.6 * u, Color("3a7bd5"))
+			ci.draw_circle(o + Vector2(0, 3) * u, 3.2 * u, Color("3a7bd5"))
+			ci.draw_rect(Rect2(o + Vector2(-3.2, -3) * u, Vector2(6.4, 6) * u), Color("3a7bd5"))
+			ci.draw_line(o + Vector2(-3, 0) * u, o + Vector2(0, -4) * u, Color.WHITE, 1.4 * u)
+			ci.draw_line(o + Vector2(3, 0) * u, o + Vector2(0, -4) * u, Color.WHITE, 1.4 * u)
 		"lechon":   # a pig on a spit over flames
 			ci.draw_line(o + Vector2(-8, -2) * u, o + Vector2(8, -2) * u, Color("8a8f96"), 1.2 * u)
 			ci.draw_circle(o + Vector2(0, -2) * u, 4.0 * u, c.darkened(0.25))

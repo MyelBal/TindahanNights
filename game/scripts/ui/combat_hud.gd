@@ -154,8 +154,11 @@ func _draw() -> void:
 		draw_string(f, Vector2(bx + bw - 60, gy + 12), "%d/%d" % [ammo, mag], HORIZONTAL_ALIGNMENT_RIGHT, 60, 15, CREAM if ammo > mag / 4 else RED_LIGHT)
 	# Skills
 	var sy := gy + 42
-	var skills := [["walis", "V", player.melee_cd, GunRules.MELEE_COOLDOWN], ["dash", "Shift", player.dash_cd, GunRules.DASH_COOLDOWN],
+	var ms := GunRules.melee_stats(GameState.s)
+	var skills := [[GunRules.melee(GameState.s), "V", player.melee_cd, float(ms.cd)], ["dash", "Shift", player.dash_cd, GunRules.DASH_COOLDOWN],
 		["heal", "H", player.heal_cd, GunRules.HEAL_COOLDOWN], ["reload", "R", player.reload_t, float(st.reload)]]
+	if GunRules.has_tsinelas(GameState.s):   # slippers left (ready while any are left; the bar shows the next one coming back)
+		skills.append(["tsinelas", "G", 0.0 if int(player.slippers) > 0 else float(player.slipper_t), float(GunRules.TSINELAS.recharge)])
 	for i in skills.size():
 		var sk: Array = skills[i]
 		var r := Rect2(x + i * 54, sy, 46, 46)
@@ -167,6 +170,8 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * frac)), Color(0, 0, 0, 0.45))
 			draw_string(f, r.position + Vector2(0, 30), "%.0f" % ceilf(float(sk[2])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, CREAM)
 		_key_badge(Vector2(r.position.x + r.size.x * 0.5, r.end.y + 2), sk[1])
+		if sk[0] == "tsinelas":
+			draw_string(f, r.position + Vector2(r.size.x - 14, 14), str(int(player.slippers)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 
 
 ## Overtime: red arrows at the screen edge (or over them, when on screen) pointing at the last creatures.

@@ -46,6 +46,66 @@ const ARMOR := [
 const MELEE_DMG := 18
 const MELEE_RANGE := 2.2
 const MELEE_COOLDOWN := 0.6
+## Melee weapons (V), shared by the couple: the walis tingting everyone starts with, and the bolo (bought in
+## the Armory): harder, longer and wider (`arc`: the cosine of the half-angle it sweeps).
+const MELEES := {
+	"walis": {"name": "Walis tingting", "cost": 0, "dmg": MELEE_DMG, "range": MELEE_RANGE, "cd": MELEE_COOLDOWN, "arc": 0.5},
+	"bolo": {"name": "Bolo", "cost": 450, "dmg": 42, "range": 2.7, "cd": 0.7, "arc": 0.2},
+}
+## The tsinelas throw (G): bought once; up to `charges` slippers that come back one every `recharge` s;
+## each flies straight up to `range` m and smacks the first creature on its line: `dmg` and a short stun.
+const TSINELAS := {"name": "Tsinelas", "cost": 250, "dmg": 26, "range": 14.0, "stun": 0.6, "charges": 3, "recharge": 6.0, "width": 0.9}
+
+
+## The melee weapon the couple fights with (the best they own).
+static func melee(s: Dictionary) -> String:
+	return "bolo" if (s.get("melee_owned", []) as Array).has("bolo") else "walis"
+
+
+static func melee_stats(s: Dictionary) -> Dictionary:
+	return MELEES[melee(s)]
+
+
+## Buy a melee weapon ("bolo") or the tsinelas: "ok", "owned", "money", "bad".
+static func buy_extra(s: Dictionary, id: String) -> String:
+	var cost := 0
+	if MELEES.has(id) and id != "walis":
+		cost = int(MELEES[id].cost)
+	elif id == "tsinelas":
+		cost = int(TSINELAS.cost)
+	else:
+		return "bad"
+	if not s.has("melee_owned"):
+		s["melee_owned"] = []
+	if (s.melee_owned as Array).has(id):
+		return "owned"
+	if int(s.money) < cost:
+		return "money"
+	s.money -= cost
+	s.melee_owned.append(id)
+	return "ok"
+
+
+static func has_tsinelas(s: Dictionary) -> bool:
+	return (s.get("melee_owned", []) as Array).has("tsinelas")
+
+
+## Index of the first creature hit by a slipper thrown from `origin` along `dir` (ground plane): the
+## nearest one within `width` m of the line and `range` m ahead; -1 if none. `targets` are positions.
+static func throw_hit(origin: Vector3, dir: Vector3, targets: Array) -> int:
+	var d := Vector3(dir.x, 0, dir.z).normalized()
+	var best := -1
+	var bd := float(TSINELAS.range)
+	for i in targets.size():
+		var to: Vector3 = targets[i] - origin
+		to.y = 0
+		var along := to.dot(d)
+		if along <= 0.0 or along > bd:
+			continue
+		if (to - d * along).length() <= float(TSINELAS.width):
+			bd = along
+			best = i
+	return best
 const DASH_COOLDOWN := 3.0
 const HEAL_COOLDOWN := 20.0
 const HEAL_AMOUNT := 30

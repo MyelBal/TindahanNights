@@ -369,6 +369,16 @@ func _armory_cards(s: Dictionary) -> void:
 			"Upgrade  ₱%d" % int(nx.cost), int(nx.cost), func() -> void: GameState.request("armor_up")))
 	else:
 		_body.add_child(_card(CREAM, "heal", "Armor: " + str(cur.name), "Best armor", "", -1, Callable()))
+	var mo: Array = s.get("melee_owned", [])
+	for id in ["bolo", "tsinelas"]:
+		var info: Dictionary = GunRules.MELEES.get(id, GunRules.TSINELAS)
+		var sub := ("Melee (V): %d damage, wider and longer than the walis" % int(info.dmg)) if id == "bolo" else \
+			("Throw (G): %d damage and a stun, %d slippers that come back" % [int(info.dmg), int(info.charges)])
+		if mo.has(id):
+			_body.add_child(_card(CREAM, id, str(info.name), sub, "Owned", -1, Callable()))
+		else:
+			_body.add_child(_card(CREAM, id, str(info.name), sub, "Buy  ₱%d" % int(info.cost), int(info.cost),
+				func() -> void: GameState.request("melee_buy", [id])))
 	for g in GunRules.ORDER:
 		var owned: bool = s.guns.has(g)
 		var lv: int = int(s.guns[g].level) if owned else 0

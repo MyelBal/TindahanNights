@@ -1372,13 +1372,77 @@ func request_melee(origin: Vector3, dir: Vector3) -> void:
 	if sender == 0:
 		sender = 1
 	var enemies := get_node_or_null("Enemies")
+	var ms := GunRules.melee_stats(GameState.s)
 	if enemies:
 		for e in enemies.get_children():
 			var to: Vector3 = e.global_position - origin
 			to.y = 0
-			if to.length() < GunRules.MELEE_RANGE and to.normalized().dot(Vector3(dir.x, 0, dir.z).normalized()) > 0.5:
-				e.apply_hit(GunRules.MELEE_DMG, sender, origin, true)
+			if to.length() < float(ms.range) and to.normalized().dot(Vector3(dir.x, 0, dir.z).normalized()) > float(ms.arc):
+				e.apply_hit(int(ms.dmg), sender, origin, true)
 	_melee_fx.rpc(origin, dir)
+
+
+## A thrown tsinelas (host): it smacks the first creature on its line (damage and a short stun).
+@rpc("any_peer", "call_local", "reliable")
+func request_throw(origin: Vector3, dir: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var sender := multiplayer.get_remote_sender_id()
+	if sender == 0:
+		sender = 1
+	var enemies := get_node_or_null("Enemies")
+	var list: Array = []
+	var pos: Array = []
+	if enemies:
+		for e in enemies.get_children():
+			if e.visible and not e.get("flyer") and e.get("health") and not e.health.is_dead():
+				list.append(e)
+				pos.append(e.global_position)
+	var i := GunRules.throw_hit(origin, dir, pos)
+	var end := origin + Vector3(dir.x, 0, dir.z).normalized() * float(GunRules.TSINELAS.range)
+	if i >= 0:
+		var e: Node3D = list[i]
+		end = e.global_position + Vector3(0, 1.0, 0)
+		e.apply_status("freeze", 0.0, float(GunRules.TSINELAS.stun))
+		e.apply_hit(int(GunRules.TSINELAS.dmg), sender, end, true)
+	if _args.has("log"):
+		print("THROW from %s hit=%s" % [origin.snapped(Vector3.ONE * 0.1), i >= 0])
+	_throw_fx.rpc(origin, end, i >= 0)
+
+
+## Every peer: a rubber slipper spins through the air to where it lands (a smack if it hit).
+@rpc("authority", "call_local", "unreliable")
+func _throw_fx(from: Vector3, to: Vector3, hit: bool) -> void:
+	var s := Node3D.new()
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.12, 0.03, 0.3)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color("3a7bd5")
+	bm.material = m
+	mi.mesh = bm
+	s.add_child(mi)
+	var strap := MeshInstance3D.new()
+	var sb := BoxMesh.new()
+	sb.size = Vector3(0.13, 0.05, 0.04)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color("f4f4f4")
+	sb.material = sm
+	strap.mesh = sb
+	strap.position = Vector3(0, 0.03, 0.05)
+	s.add_child(strap)
+	add_child(s)
+	s.global_position = from
+	var t := from.distance_to(to) / 22.0
+	var tw := s.create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(s, "global_position", to, t)
+	tw.tween_property(s, "rotation:y", TAU * 3.0, t)
+	tw.chain().tween_callback(func() -> void:
+		if hit:
+			Snd.play(self, "thud", to, 2.0)
+		s.queue_free())
+	Snd.play(self, "take", from, -6.0)
 
 
 @rpc("authority", "call_local", "unreliable")
@@ -1769,6 +1833,15 @@ func _run_test_flags() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
 				GameState.request("buy_treat", ["dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
+		if _args.has("arms"):  # test flag: own the bolo and the tsinelas; --throw-at=S throws one toward the nearest creature
+			GameState.s["melee_owned"] = ["bolo", "tsinelas"]
+			if _args.has("throw-at"):
+				get_tree().create_timer(float(_args["throw-at"])).timeout.connect(func() -> void:
+					var en := get_node_or_null("Enemies")
+					if en and en.get_child_count() > 0 and is_instance_valid(_me):
+						var e: Node3D = en.get_child(0)
+						var d := e.global_position - _me.global_position
+						request_throw(_me.global_position + Vector3(0, 1.1, 0), d.normalized()))
 		if _args.has("lechon"):  # test flag: own the Lechon Pit at level N (b = Mayon Pit) right beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

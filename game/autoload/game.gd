@@ -14,6 +14,7 @@ const KEYS := {
 	"melee": [KEY_V],
 	"dash": [KEY_SHIFT],
 	"heal": [KEY_H],
+	"throw": [KEY_G],
 }
 
 
