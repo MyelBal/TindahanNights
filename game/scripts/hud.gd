@@ -276,7 +276,7 @@ class Reticle:
 			gap = 3.0 + tan(deg_to_rad(me.spread_cone())) / tan(fov * 0.5) * size.y * 0.5   # the cone, in pixels
 		var c := Color(1, 1, 1, 0.9)
 		if gun == "shotgun":   # a ring the size of the pellet fan, with a dot
-			var fan := tan(deg_to_rad(float(GunRules.GUNS.shotgun.spread) * 0.5)) * size.y * 0.5 / 0.7 + gap
+			var fan := tan(deg_to_rad(float(GunRules.GUNS.shotgun.spread) * 0.5)) * size.y * 0.5 * 0.8 + gap
 			draw_arc(p, fan, 0, TAU, 40, c, 2.0)
 			draw_arc(p, fan + 3.0, 0, TAU, 40, Color(0, 0, 0, 0.35), 1.0)
 			draw_circle(p, 2.0, Color("ff7aa8"))

@@ -242,7 +242,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			and not fps_combat and hovered_kind == "pet":
 		get_tree().current_scene.store_interact("pet_wear", hovered_pid)
 	elif event.is_action_pressed("interact"):
-		_use()
+		if fps_combat:
+			_combat_pat_try()
+		else:
+			_use()
 
 
 ## P in the store: pick up the pet you are looking at, or put down the one you hold where you look
@@ -409,6 +412,36 @@ func _animate_reaction(delta: float) -> void:
 			_model.position.y = absf(sin(t * 5.0)) * 0.04
 
 
+var _pat_anim := 0.0     # every peer: seconds left of the reach-and-stroke arm (gun put away)
+var _pat_who := ""
+
+
+## In a fight (first or third person): pat your partner if they stand within reach (and, in first person,
+## you are looking their way). The gun is put away first, then the hand reaches to their head.
+func _combat_pat_try() -> void:
+	for p in get_parent().get_children():
+		if p == self or not (p is Player) or p.downed or not ReactionRules.in_reach(global_position, p.global_position):
+			continue
+		if fps:
+			var f := -fps_cam.global_transform.basis.z
+			var to: Vector3 = p.global_position - global_position
+			if Vector2(f.x, f.z).normalized().dot(Vector2(to.x, to.z).normalized()) < 0.6:
+				continue
+		_pat_holster = 2.4
+		pat_anim.rpc(str(p.name))
+		get_tree().create_timer(0.35).timeout.connect(func() -> void:
+			if is_instance_valid(p):
+				pat(p))
+		return
+
+
+## Every peer: play the pat on this player's body: face the partner, gun away, arm up to their head, stroke.
+@rpc("any_peer", "call_local", "unreliable")
+func pat_anim(who: String) -> void:
+	_pat_anim = 2.0
+	_pat_who = who
+
+
 ## Local player: pat `other` (partner). Picks a mood from the moment and tells every peer.
 func pat(other: Node3D) -> String:
 	if not ReactionRules.in_reach(global_position, other.global_position):
@@ -487,6 +520,15 @@ func _local_control(delta: float) -> void:
 			return
 		if _since_hurt > 5.0 and hp < HP_MAX:
 			hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
+		if _lock_valid():   # lock-on: the view swings to keep the locked creature in the crosshair
+			var to := body_center(lock_target) - fps_cam.global_position
+			if to.length() > 0.3:
+				var d := to.normalized()
+				var want_yaw := atan2(-d.x, -d.z)
+				var want_pitch := asin(clampf(d.y, -1.0, 1.0))
+				var k := 1.0 - exp(-14.0 * delta)
+				_look_yaw = lerp_angle(_look_yaw, want_yaw, k)
+				_look_pitch = clampf(lerpf(_look_pitch, want_pitch, k), -1.35, 1.35)
 		_fps_control(delta)
 		var fwd := -fps_cam.global_transform.basis.z
 		fwd.y = 0.0
@@ -527,6 +569,8 @@ func _local_control(delta: float) -> void:
 		return
 	if _since_hurt > 5.0 and hp < HP_MAX:
 		hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
+	if Input.is_action_just_pressed("interact") and _partner_downed_near() == null and not build_mode:
+		_combat_pat_try()   # third person at night: F next to your partner pats their head
 	var partner := _partner_downed_near()
 	if partner and Input.is_action_pressed("interact"):
 		revive_progress += delta / REVIVE_SEC
@@ -842,6 +886,17 @@ func _animate(delta: float) -> void:
 		torso.rotation.x = 0.12 - 0.06 * _recoil
 		_model.position.y = -0.04
 	arm_r.position.z = -0.06 * _recoil
+	if _pat_anim > 0.0:   # patting: turn to the partner, gun away, the right arm up to their head and stroking
+		_pat_anim -= delta
+		var other := get_parent().get_node_or_null(_pat_who) as Node3D
+		if other:
+			var to := other.global_position - global_position
+			_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-12.0 * delta))
+		if gun:
+			gun.visible = false
+		arm_r.rotation.x = -2.45 + sin(_t * 10.0) * 0.18
+		arm_r.rotation.z = 0.25 + sin(_t * 10.0) * 0.12
+		arm_r.position.z = 0.0
 	var head := torso.get_node("Head") as Node3D
 	head.rotation.z = -s * 0.05 * _walk
 	head.rotation.x = -0.05 * _walk - (aim_pitch * 0.6 if not store_hours else 0.0)   # looks up and down with the aim

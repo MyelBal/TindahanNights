@@ -28,6 +28,17 @@ var _holster := 0.0     # 0 = in hand, 1 = put away
 var holstered := false  # the player wants it away (petting)
 var ads := 0.0          # 0..1 aiming down the sights: the gun comes to the centre of the view
 const ADS_AT := Vector3(0.0, -0.085, -0.4)
+## Where each hand holds each gun, in the gun mesh's voxels (barrel along -Y, grip toward +Z): [right hand on
+## the grip, left hand: under the grip (pistol), on the magazine (SMG), on the pump (shotgun), under the
+## barrel (rifle)].
+const GRIPS := {
+	"pistol": [Vector3(0, -0.5, 3.2), Vector3(-0.6, 0.2, 3.6)],
+	"smg": [Vector3(0, 0.3, 3.0), Vector3(-0.4, -3.0, 5.0)],
+	"shotgun": [Vector3(0, 1.0, 2.5), Vector3(0, -6.5, 1.8)],
+	"rifle": [Vector3(0, -0.5, 2.5), Vector3(0, -8.0, 1.8)],
+}
+const ARM_LEN := 0.21   # an arm's hand sits this far ahead of its root (the elbow), at scale 1
+var _body: Node3D       # the gun mesh inside _gun (rotated so the barrel points along -Z)
 
 
 func setup(skin: Color, sleeve: Color) -> void:
@@ -140,6 +151,7 @@ func set_combat(on: bool, gun_id: String, look: Dictionary) -> void:
 		body.rotation.x = PI * 0.5   # the voxel gun's barrel runs along -Y: point it along -Z
 		body.scale = Vector3.ONE * 0.34
 		_gun.add_child(body)
+		_body = body
 		var r := CharacterBuilder.gun_mesh(gun_id, look)
 		for mesh in (r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096):
 			var mi := MeshInstance3D.new()
@@ -187,16 +199,25 @@ func _combat_frame(delta: float) -> void:
 	at.y += sin(t * 1.7) * 0.004 * (1.0 - 0.7 * ads)   # breathing (steadier in the sights)
 	_gun.position = at
 	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04, -0.7 * dip + 0.5 * h)
-	if _busy > 0.0:   # the right hand is off petting: only the left hand stays near the gun
-		_l.position = REST_L
-		return
-	# Right hand on the grip, left hand under the barrel (or down while it is put away).
-	_r.scale = Vector3.ONE * 0.5   # slimmer arms up close to the eye
-	_l.scale = Vector3.ONE * 0.5
-	_r.position = at + _gun.basis * Vector3(0.0, -0.035, 0.15)   # the arm's root is its elbow: the hand lands on the grip
-	_r.rotation = _gun.rotation + Vector3(0.1, 0, 0)
-	_l.position = (at + _gun.basis * Vector3(-0.05, -0.05, 0.08)) if h < 0.5 else REST_L
-	_l.rotation = _gun.rotation + Vector3(0.1, 0.35, 0) if h < 0.5 else Vector3(0.12, 0.18, 0)
+	# Each hand on its grip point of this gun; each forearm runs from an elbow below the view to its hand.
+	var g: Array = GRIPS.get(_gun_id, GRIPS.pistol)
+	var to_view := _gun.transform * _body.transform
+	var hand_r: Vector3 = to_view * ((g[0] as Vector3) * CharacterBuilder.V)
+	var hand_l: Vector3 = to_view * ((g[1] as Vector3) * CharacterBuilder.V)
+	if _busy <= 0.0:   # (the right hand is free while it pets)
+		_place_arm(_r, hand_r, hand_r + Vector3(0.1, -0.16, 0.2))
+	if h < 0.5:
+		_place_arm(_l, hand_l, hand_l + Vector3(-0.16, -0.17, 0.17))
+	else:   # the gun is away: the left arm rests
+		_l.transform = Transform3D(Basis.from_euler(Vector3(0.12, 0.18, 0)), REST_L)
+
+
+## Put an arm so its hand lands on `hand` with its elbow at `elbow` (both in view space), stretched along its
+## length to fit, slim across.
+func _place_arm(arm: Node3D, hand: Vector3, elbow: Vector3) -> void:
+	var d := hand - elbow
+	var b := Basis.looking_at(d.normalized(), Vector3.UP)
+	arm.transform = Transform3D(b.scaled_local(Vector3(0.95, 0.95, d.length() / ARM_LEN)), elbow)
 
 
 func _process(delta: float) -> void:
