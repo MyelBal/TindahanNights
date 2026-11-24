@@ -57,6 +57,8 @@ func play_intro(rig: CameraRig) -> void:
 	_fade.color.a = 1.0
 	rig.distance = 60.0
 	rig.pitch = 70.0
+	if backdrop:
+		backdrop.intro()   # the title diorama's camera glides down too
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(_fade, "color:a", 0.0, 2.2).set_ease(Tween.EASE_IN)
 	tw.tween_property(rig, "distance", 26.0, 3.6).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)

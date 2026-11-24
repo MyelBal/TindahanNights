@@ -1,153 +1,120 @@
 class_name TitleBackdrop
 extends Control
-## The start screen's own painted scene, drawn in code (light: no 3D behind it): a dusk sky with stars and a
-## big moon, layered voxel hills that drift slowly, the sari-sari store glowing with string lights, the two
-## of them by the door with the two dogs, fireflies, and in the dark tree line pairs of red eyes that blink
-## now and then (the thrill under the cozy). A loading bar shows while the world finishes building behind.
+## The start screen: its own 3D diorama (TitleScene) rendered in a separate world through a SubViewport,
+## only while the title is visible, so the game world can finish building behind it. Over it: a soft
+## vignette and, while the world loads, a loading bar where a little dog trots along with the fill, the
+## status line and a rotating hint.
 
-const SKY_TOP := Color("1b1530")
-const SKY_LOW := Color("c2577a")
-const HILL := [Color("2a2342"), Color("231c38"), Color("1a142b")]
 const WARM := Color("ffd166")
+const ROSE := Color("ff7aa8")
 const CREAM := Color("fff4d6")
+const INK := Color("1a1428")
+const HINTS := [
+	"Tip: count the change right and customers come back as suki.",
+	"Tip: at night, salt and garlic slow the aswang down.",
+	"Tip: pets help in the fight once they trust you.",
+	"Tip: two can carry the store. Invite your partner.",
+	"Tip: the memories open as the nights go by.",
+]
 
 var progress := 1.0   # 0..1 while loading; 1 hides the bar
 var status := ""
+var scene: TitleScene
+var _view: SubViewport
+var _overlay: Control
 var _t := 0.0
+var _shown := 0.0     # the bar's fill, easing toward `progress`
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := SubViewportContainer.new()
+	box.stretch = true
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(box)
+	_view = SubViewport.new()
+	_view.own_world_3d = true
+	_view.msaa_3d = Viewport.MSAA_DISABLED
+	_view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	_view.audio_listener_enable_3d = false
+	box.add_child(_view)
+	scene = TitleScene.new()
+	_view.add_child(scene)
+	_overlay = Control.new()
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.draw.connect(_draw_overlay)
+	add_child(_overlay)
+
+
+func intro() -> void:
+	if scene:
+		scene.intro()
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	if is_visible_in_tree():
-		queue_redraw()
+	var on := is_visible_in_tree()
+	# The diorama renders only while the title is up (no cost during play).
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
+	scene.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	_shown = lerpf(_shown, progress, 1.0 - exp(-6.0 * delta))
+	if on:
+		_overlay.queue_redraw()
 
 
-func _draw() -> void:
+func _draw_overlay() -> void:
 	var w := size.x
 	var h := size.y
-	# Sky.
-	for i in 32:
-		var a := float(i) / 32.0
-		draw_rect(Rect2(0, a * h * 0.75, w, h * 0.75 / 32.0 + 1.0), SKY_TOP.lerp(SKY_LOW, pow(a, 1.6)))
-	draw_rect(Rect2(0, h * 0.75, w, h * 0.25), HILL[2])
-	# Stars (deterministic positions, twinkling).
-	for k in 70:
-		var x := fmod(float(k) * 137.3, w)
-		var y := fmod(float(k) * 71.7, h * 0.5)
-		var tw := 0.5 + 0.5 * sin(_t * (1.2 + float(k % 5) * 0.4) + k)
-		draw_circle(Vector2(x, y), 1.0 + float(k % 3) * 0.5, Color(CREAM, 0.25 + 0.55 * tw))
-	# Moon with a soft halo.
-	var moon := Vector2(w * 0.78, h * 0.2)
-	for r in [90.0, 70.0, 55.0]:
-		draw_circle(moon, r, Color(CREAM, 0.05))
-	draw_circle(moon, 42.0, Color("fdf3d2"))
-	draw_circle(moon + Vector2(12, -8), 9.0, Color("ece0b8"))
-	draw_circle(moon + Vector2(-14, 10), 6.0, Color("ece0b8"))
-	# Three layers of stepped voxel hills drifting at different speeds.
-	for layer in 3:
-		var base := h * (0.5 + 0.09 * layer)
-		var speed := 6.0 + layer * 10.0
-		var step := 24.0 - layer * 4.0
-		var pts := PackedVector2Array([Vector2(0, h)])
-		var x := -step
-		while x < w + step:
-			var wx := x + fmod(_t * speed, step * 40.0)
-			var hh := (sin(wx * 0.004 + layer * 1.7) * 0.5 + 0.5) * (80.0 - layer * 15.0) + sin(wx * 0.013 + layer) * 18.0
-			var y := snappedf(base - hh, 8.0)
-			# Equal neighbouring points (two steps at the same height) make the polygon fail to triangulate.
-			for pt: Vector2 in [Vector2(x, y), Vector2(x + step, y)]:
-				var n := pts.size()
-				if pts[n - 1] == pt:
-					continue
-				if n >= 2 and is_equal_approx(pts[n - 1].y, pt.y) and is_equal_approx(pts[n - 2].y, pt.y):
-					pts[n - 1] = pt   # extend a flat run instead of adding a collinear point
-				else:
-					pts.append(pt)
-			x += step
-		pts.append(Vector2(w, h))
-		draw_colored_polygon(pts, HILL[layer])
-		if layer == 1:
-			_eyes(base, w)
-	# The store, the two of them and the dogs.
-	_store(Vector2(w * 0.62, h * 0.86), h)
-	# Fireflies.
-	for k in 26:
-		var fx := fmod(float(k) * 211.0 + sin(_t * 0.6 + k) * 40.0 + _t * 8.0, w)
-		var fy := h * 0.55 + fmod(float(k) * 53.0, h * 0.35) + sin(_t * 1.3 + k * 0.7) * 14.0
-		var glow := 0.5 + 0.5 * sin(_t * 3.0 + k * 1.9)
-		draw_circle(Vector2(fx, fy), 6.0, Color(WARM, 0.08 * glow))
-		draw_circle(Vector2(fx, fy), 2.0, Color(WARM, 0.5 + 0.5 * glow))
-	# Loading bar.
-	if progress < 1.0:
-		var bw := 420.0
-		var r := Rect2((w - bw) * 0.5, h - 70.0, bw, 10.0)
-		draw_rect(r, Color(0, 0, 0, 0.45))
-		draw_rect(Rect2(r.position, Vector2(bw * clampf(progress, 0.0, 1.0), r.size.y)), WARM)
-		draw_string(get_theme_default_font(), Vector2(r.position.x, r.position.y - 10.0), status,
-			HORIZONTAL_ALIGNMENT_CENTER, bw, 16, Color(CREAM, 0.85))
+	# Vignette: darker corners and a soft dark band at the bottom for the bar and text.
+	for i in 12:
+		var k := float(i) / 12.0
+		_overlay.draw_rect(Rect2(0, h * (0.82 + k * 0.18), w, h * 0.016), Color(INK, 0.04 + k * 0.05))
+	for i in 10:
+		var k2 := float(i) / 10.0
+		_overlay.draw_rect(Rect2(0, 0, w * 0.035 * (1.0 - k2), h), Color(0, 0, 0, 0.035))
+		_overlay.draw_rect(Rect2(w - w * 0.035 * (1.0 - k2), 0, w * 0.035 * (1.0 - k2), h), Color(0, 0, 0, 0.035))
+	if progress >= 1.0 and _shown > 0.995:
+		return
+	# The loading bar: a rounded track, a warm fill, a dog trotting at its head.
+	var bw := minf(560.0, w * 0.42)
+	var bh := 14.0
+	var r := Rect2(Vector2(w * 0.5 - bw * 0.5 + w * 0.12, h - 92.0), Vector2(bw, bh))
+	_round(r.grow(3.0), Color(INK, 0.75))
+	_round(r, Color("3a2f52"))
+	var fill := clampf(_shown, 0.0, 1.0)
+	if fill > 0.01:
+		_round(Rect2(r.position, Vector2(maxf(bh, bw * fill), bh)), WARM)
+		_round(Rect2(r.position + Vector2(0, 2), Vector2(maxf(bh, bw * fill) - 4.0, 4.0)), Color(1, 1, 1, 0.35))
+	_dog(Vector2(r.position.x + bw * fill, r.position.y - 4.0))
+	var font := get_theme_default_font()
+	_overlay.draw_string_outline(font, Vector2(r.position.x, r.position.y - 26.0), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, 6, INK)
+	_overlay.draw_string(font, Vector2(r.position.x, r.position.y - 26.0), status, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, CREAM)
+	var hint: String = HINTS[int(_t / 5.0) % HINTS.size()]
+	_overlay.draw_string(font, Vector2(r.position.x, r.position.y + bh + 28.0), hint, HORIZONTAL_ALIGNMENT_LEFT, bw, 16, Color(CREAM, 0.75))
 
 
-## Red eyes in the tree line: each pair opens for a moment now and then.
-func _eyes(base: float, w: float) -> void:
-	for k in 5:
-		var cycle := fmod(_t + float(k) * 2.7, 9.0)
-		if cycle > 1.1:
-			continue
-		var open := sin(cycle / 1.1 * PI)
-		var x := fmod(float(k) * 331.0 + 120.0, w * 0.5)
-		var y := base - 22.0 - float(k % 3) * 14.0
-		for side in [-5.0, 5.0]:
-			draw_rect(Rect2(x + side - 2.0, y - 1.5 * open, 4.0, 3.0 * open), Color("ff3b3b"))
+func _round(r: Rect2, c: Color) -> void:
+	var rad := minf(r.size.y * 0.5, r.size.x * 0.5)
+	_overlay.draw_rect(Rect2(r.position + Vector2(rad, 0), Vector2(r.size.x - rad * 2.0, r.size.y)), c)
+	_overlay.draw_circle(r.position + Vector2(rad, rad), rad, c)
+	_overlay.draw_circle(r.position + Vector2(r.size.x - rad, rad), rad, c)
 
 
-func _store(at: Vector2, h: float) -> void:
-	var s := h / 900.0
-	var body := Rect2(at + Vector2(-150, -150) * s, Vector2(300, 150) * s)
-	draw_rect(body, Color("2f5b57"))
-	# Roof (stepped) and the red signboard.
-	for i in 5:
-		draw_rect(Rect2(body.position + Vector2(-20 + i * 14, -18 - i * 12) * s, Vector2(340 - i * 28, 14) * s), Color("8a3a26").darkened(0.06 * i))
-	draw_rect(Rect2(body.position + Vector2(10, 10) * s, Vector2(280, 26) * s), Color("c7362f"))
-	draw_string(get_theme_default_font(), body.position + Vector2(10, 30) * s, "SARI-SARI STORE", HORIZONTAL_ALIGNMENT_CENTER,
-		280.0 * s, int(18 * s), CREAM)
-	# Warm lit window.
-	var win := Rect2(body.position + Vector2(60, 50) * s, Vector2(180, 70) * s)
-	draw_rect(win.grow(10.0 * s), Color(WARM, 0.12))
-	draw_rect(win, Color("ffcf8a"))
-	for k in 6:
-		draw_rect(Rect2(win.position + Vector2(12 + k * 28, 40) * s, Vector2(16, 22) * s), [Color("c7362f"), Color("f29b20"), Color("3a7bd5")][k % 3])
-	# String lights across the front.
-	for k in 13:
-		var px := body.position.x + (k * 25.0) * s
-		var py := body.position.y - 4.0 * s + sin(float(k) / 12.0 * PI) * 16.0 * s
-		var on := 0.6 + 0.4 * sin(_t * 2.5 + k * 1.3)
-		draw_circle(Vector2(px, py), 4.0 * s, Color([WARM, Color("ff7aa8"), Color("8fd3c7")][k % 3], on))
-	# The two of them, side by side, and the dogs.
-	_person(at + Vector2(-200, 0) * s, s, Color("1f2a4a"), Color("2c1b14"), false)
-	_person(at + Vector2(-160, 0) * s, s, Color("f4f1ea"), Color("1d1712"), true)
-	_dog(at + Vector2(-235, 0) * s, s, Color("d9a35b"), Color("f4e6cf"))
-	_dog(at + Vector2(-110, 0) * s, s, Color("1d1a1e"), Color("8a8a90"))
-
-
-func _person(feet: Vector2, s: float, shirt: Color, hair: Color, long_hair: bool) -> void:
-	draw_rect(Rect2(feet + Vector2(-9, -34) * s, Vector2(18, 34) * s), Color("26272e"))
-	draw_rect(Rect2(feet + Vector2(-12, -70) * s, Vector2(24, 36) * s), shirt)
-	draw_rect(Rect2(feet + Vector2(-11, -96) * s, Vector2(22, 24) * s), Color("c98d64"))
-	draw_rect(Rect2(feet + Vector2(-12, -100) * s, Vector2(24, 10) * s), hair)
-	if long_hair:
-		draw_rect(Rect2(feet + Vector2(-13, -96) * s, Vector2(5, 30) * s), hair)
-		draw_rect(Rect2(feet + Vector2(8, -96) * s, Vector2(5, 30) * s), hair)
-
-
-func _dog(feet: Vector2, s: float, coat: Color, muzzle: Color) -> void:
-	var bob := sin(_t * 6.0 + feet.x) * 1.5 * s
-	draw_rect(Rect2(feet + Vector2(-14, -16 + bob / s) * s, Vector2(28, 14) * s), coat)
-	draw_circle(feet + Vector2(12, -24) * s + Vector2(0, bob), 11.0 * s, coat)
-	draw_circle(feet + Vector2(17, -21) * s + Vector2(0, bob), 5.0 * s, muzzle)
-	draw_circle(feet + Vector2(19, -22) * s + Vector2(0, bob), 1.6 * s, Color("120d0c"))
-	draw_rect(Rect2(feet + Vector2(-16, -22 + bob / s) * s, Vector2(6, 6) * s), coat)  # tail tuft
+## A little pixel shih tzu trotting (feet at `at`, facing right).
+func _dog(at: Vector2) -> void:
+	var s := 3.0
+	var bob := absf(sin(_t * 12.0)) * 2.0
+	var coat := Color("d9a35b")
+	var o := at + Vector2(-8 * s, -7 * s - bob)
+	_overlay.draw_rect(Rect2(o + Vector2(0, 2 * s), Vector2(7 * s, 3 * s)), coat)          # body
+	_overlay.draw_rect(Rect2(o + Vector2(6 * s, 0), Vector2(4 * s, 4 * s)), coat)          # head
+	_overlay.draw_rect(Rect2(o + Vector2(9 * s, 2 * s), Vector2(1.5 * s, 1.2 * s)), Color("6b4a2f"))  # muzzle
+	_overlay.draw_rect(Rect2(o + Vector2(8 * s, 1 * s), Vector2(1 * s, 1 * s)), INK)       # eye
+	_overlay.draw_rect(Rect2(o + Vector2(6 * s, -0.6 * s), Vector2(2 * s, 1 * s)), ROSE)   # headband bow
+	_overlay.draw_rect(Rect2(o + Vector2(-1.5 * s, 1 * s + sin(_t * 14.0) * s), Vector2(2 * s, 1 * s)), coat)  # tail
+	var step := sin(_t * 12.0) * s
+	for lx in [1.0, 5.0]:
+		_overlay.draw_rect(Rect2(o + Vector2(lx * s + step * 0.5, 5 * s), Vector2(1.2 * s, 2 * s + bob)), coat.darkened(0.2))
