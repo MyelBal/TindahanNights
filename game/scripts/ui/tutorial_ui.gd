@@ -61,7 +61,11 @@ const PAGES := [
 		"Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight lasts [b]4 minutes[/b]: ten waves, each tougher and stranger, until sunrise.\n\n"
 		+ "Press {B} for build mode, then click a glowing [b]pad[/b] beside a path and choose a tower:\n"
 		+ "[b]Turret[/b] (fast), [b]Albularyo Tower[/b] (magic splash), [b]Lantaka Cannon[/b] (heavy splash), [b]Asin Shrine[/b] (slows everything near it).\n\n"
-		+ "{N} starts the night early; in the fight it calls the next wave once the current one is all out (bonus money). {J} fights at 2x speed, {T} switches first and third person. Every creature you defeat pays a bounty."],
+		+ "{N} starts the night early; in the fight it calls the next wave once the current one is all out (bonus money). {J} runs the night at 2x (the waves, the clock and the creatures; your towers and you keep your speed). {T} switches first and third person. Every creature you defeat pays a bounty. The NEXT WAVE timer under the night badge counts down to each wave."],
+	["The Armory: more towers", "kidlat",
+		"You bring [b]five[/b] tower kinds into each night (keys {1} - {5} in build mode). In the closing summary's [b]Armory[/b] you unlock new kinds over the days and choose your loadout:\n\n"
+		+ "[b]Bakod[/b] (a bamboo fence across the path), [b]Tanod Outpost[/b] (tanods who block the path), [b]Parol Beacon[/b] (towers in its glow hit harder), [b]Lechon Pit[/b] (sets creatures on fire), [b]Kampanaryo[/b] (a bell that stuns), [b]Jeepney Garage[/b] (vehicles roll out of a hatch by the store and ram), [b]Air Base[/b] (jets loop overhead) and the [b]Railgun Laser[/b] (the hardest to get).\n\n"
+		+ "The Armory also sells the [b]bolo[/b] (a stronger {V}), [b]tsinelas[/b] to throw with {G}, and [b]Kidlat[/b]: lightning with {L}."],
 	["Towers: upgrade and evolve", "tower",
 		"Click any tower to see its range circle, stats and its own damage numbers.\n\n"
 		+ "- [b]Upgrade[/b] to level 2.\n"
@@ -71,7 +75,7 @@ const PAGES := [
 		+ "Cannons cannot hit flying creatures, so mix your towers."],
 	["Fighting the creatures", "creatures",
 		"[b]Left click[/b] shoots.   {R} reloads.   {1} - {4} switch guns.\n"
-		+ "{Ctrl} locks on to the creature under your cursor ({Tab} for the next).   {V} walis sweep (knocks back).   {Shift} dash.   {H} heal pulse (heals your partner too).\n\n"
+		+ "{Ctrl} locks on to the creature under your cursor ({Tab} for the next).   {V} walis sweep (knocks back).   {Shift} dash.   {H} heal pulse (heals your partner too).   {G} throws a tsinelas and {L} calls Kidlat, once you own them.\n\n"
 		+ "[b]Aswang[/b] walk, [b]Tiyanak[/b] run, [b]Kapre[/b] hit hard, the [b]Manananggal[/b] flies straight over the houses. Bosses wear crowns and have a health bar at the top.\n\n"
 		+ "If you go down, your partner holds {F} next to you to revive you. Keep the store's hearts above zero until dawn!"],
 	["Dawn and the expedition", "expedition",
@@ -79,10 +83,12 @@ const PAGES := [
 		+ "In the endless forest:\n"
 		+ "- {F} opens glowing [b]chests[/b]. The further out, the more coins.\n"
 		+ "- {F} at a [b]LOT FOR SALE[/b] opens a branch store that pays you every morning. {F} at your branch upgrades it.\n"
-		+ "- Watch out: creatures ambush explorers.\n\n"
+		+ "- A [b]WARP[/b] stone beside each branch ({F}) hops you to the next branch, and from the last one back to the HOME portal.\n"
+		+ "- Lost pets wait in clearings: follow the pink [b]heart[/b] on the map and press {F} to bring them home.\n"
+		+ "- Creatures ambush explorers. The forest has three minutes of daylight: at [b]dusk[/b] wisps and duwende come out, and at sunset the portal pulls you home.\n\n"
 		+ "Walk into the [b]HOME[/b] portal to sleep and start the next day."],
 	["Pets, map and campaign", "campaign",
-		"[b]Pets[/b] move into the store over the first days. Click them to pet them (3 times a day) and their bond grows, with perks for the store and help at night.\n\n"
+		"[b]Pets[/b] move into the store over the first days (two get lost in the forest: rescue them!). Click them to pet them (3 times a day) and their bond grows, with perks for the store and help at night. [b]Right click[/b] a pet for its panel: name, accessories, poses, tricks, grooming and coat colors. {K} holds up a treat (buy them in Restock) and the pets come running; {P} picks a pet up and puts it down, even on the counter or a shelf.\n\n"
 		+ "{M} (or a click on the round minimap) opens the map: red dots are creatures, the gold square is your store.\n\n"
 		+ "The green line under the top bar is your [b]campaign chapter[/b]. Finish its goal for a reward. {Esc} then [b]Campaign[/b] lists them all."],
 	["Playing together", "map",

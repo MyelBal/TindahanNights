@@ -594,9 +594,9 @@ func _bake_nav() -> void:
 		region.name = "TownNav"
 		add_child(region)
 	var nm := NavigationMesh.new()
-	nm.agent_radius = 0.45
-	nm.agent_height = 1.6
-	nm.agent_max_climb = 0.3
+	nm.agent_radius = 0.5    # whole cells (0.25 m): what the baker rounded 0.45 up to anyway
+	nm.agent_height = 1.75
+	nm.agent_max_climb = 0.25
 	nm.cell_size = 0.25
 	nm.cell_height = 0.25
 	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
