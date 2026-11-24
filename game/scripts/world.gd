@@ -788,6 +788,16 @@ func _capsule_overlay(on: bool) -> void:
 
 
 ## Key T outside the store: first person for the fight (look with the mouse, left click shoots), and back.
+## The View button / T: first person or third person, outside the store (night, forest, dawn).
+func toggle_view() -> void:
+	if is_instance_valid(_me) and not _fps_on and not _in_memory and GameState.s.phase in ["night", "expedition", "dawn"]:
+		_set_fps_combat(not _fps_combat)
+
+
+func is_first_person() -> bool:
+	return _fps_combat
+
+
 func _set_fps_combat(on: bool) -> void:
 	if on == _fps_combat or not is_instance_valid(_me):
 		return
@@ -1120,9 +1130,8 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
 			if _store.call_pets(_me.global_position) > 0:
 				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
-		elif event.keycode == KEY_T and is_instance_valid(_me) and not _fps_on and not _in_memory \
-				and GameState.s.phase in ["night", "expedition", "dawn"]:
-			_set_fps_combat(not _fps_combat)
+		elif event.keycode == KEY_T:
+			toggle_view()
 		elif event.keycode == KEY_M:
 			_toggle_full_map()
 		elif event.keycode == KEY_ESCAPE and _fullmap.visible:
@@ -1829,7 +1838,7 @@ func _storebot(delta: float) -> void:
 			if _args.has("near-pad") and is_instance_valid(_me):
 				_me.teleport(_towers.pads[int(_args["select"])] + Vector3(4.5, 0, 4.5))
 				_me.bot = false
-		if not _args.has("keep-prep") and int(s.get("night", {}).get("prep", 0)) > 0:
+		if not _args.has("keep-prep") and int(s.get("night", {}).get("prep", 1)) > 0:
 			GameState.request("skip_prep")   # build phase only (in the fight N calls the next wave)
 		return
 	var c := StoreRules.front(s)

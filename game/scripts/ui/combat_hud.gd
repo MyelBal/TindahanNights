@@ -171,7 +171,8 @@ func _draw() -> void:
 
 ## Overtime: red arrows at the screen edge (or over them, when on screen) pointing at the last creatures.
 func _draw_stragglers() -> void:
-	if int(GameState.s.get("night", {}).get("overtime", 0)) < 5:
+	var nn: Dictionary = GameState.s.get("night", {})
+	if int(nn.get("left", 999)) > 40 or int(nn.get("prep", 0)) > 0:   # the last 40 s before sunrise
 		return
 	var w := get_tree().current_scene
 	var enemies := w.get_node_or_null("Enemies") if w else null
@@ -360,6 +361,8 @@ func _draw_top() -> void:
 	var waves := maxi(1, int(n.get("waves", 10)))
 	var wave := int(n.get("wave", 0))
 	var wtxt := ("WAVE %d/%d" % [wave, waves]) if wave > 0 else ("%d WAVES" % waves)
+	if n.has("left") and int(n.get("prep", 0)) <= 0:
+		wtxt += "   %d:%02d" % [int(n.left) / 60, int(n.left) % 60]
 	if int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0:
 		wtxt += "  ▶▶"
 	draw_string(f, er.position + Vector2(0, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 15, CREAM)

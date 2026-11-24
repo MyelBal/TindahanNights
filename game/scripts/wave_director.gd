@@ -35,6 +35,15 @@ static func newcomers(n: int) -> Dictionary:
 	return out
 ## Calling the next wave early pays this much per second skipped.
 const CALL_BONUS_PER_SEC := 2.0
+## A night's fight lasts NIGHT_SEC on the clock (it counts down on the HUD). The ten waves start WAVE_SLOT
+## apart; at 0 the sun rises: whatever is left burns away and the night ends. Cleared sooner, it ends sooner.
+const NIGHT_SEC := 240.0
+const WAVE_SLOT := NIGHT_SEC * 0.72 / WAVES
+## The next wave can be called only once the current one is all out, and not again for CALL_COOLDOWN.
+const CALL_COOLDOWN := 12.0
+## Hard mode: every night's creatures are tougher than the last, and every wave within a night too.
+const NIGHT_HP_STEP := 0.1
+const WAVE_HP_STEP := 0.06
 ## Spawn times are jittered by +/- this fraction of interval_sec (deterministic per seed).
 const JITTER := 0.2
 ## A new wave never starts while creatures of the last one are alive. Once a wave's spawns are done and
@@ -55,7 +64,7 @@ var elapsed := 0.0
 var alive := 0
 var queue: Array[Dictionary] = []
 var current_wave := 0
-var _called := false   # the next wave was called early: do not hold for stragglers until it starts
+var _last_call := -999.0   # elapsed time of the last early call (CALL_COOLDOWN)
 
 
 func load_waves(path: String = DEFAULT_PATH) -> void:
@@ -190,9 +199,10 @@ static func endless_night(last: Array, extra: int) -> Array:
 	return out
 
 
-## Creature HP multiplier for a night: 1.0 for authored nights, +12% per extra night after.
+## Creature HP multiplier for a night (hard mode): +10% per night after the first, and +12% more per
+## night past the authored ones.
 static func hp_mult(n: int, authored: int) -> float:
-	return 1.0 + 0.12 * maxi(0, n - authored)
+	return 1.0 + NIGHT_HP_STEP * maxi(0, n - 1) + 0.12 * maxi(0, n - authored)
 
 
 ## Share of creature damage the store takes: the first nights are gentler, so a new player who has not
@@ -225,10 +235,10 @@ func build_spawn_queue(n: int, players: int, rng_seed: int) -> Array[Dictionary]
 	var out: Array[Dictionary] = []
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
-	var t := FIRST_DELAY_SEC
 	var wave_no := 0
 	for wave in waves_for_night(n):
 		wave_no += 1
+		var t := FIRST_DELAY_SEC + (wave_no - 1) * WAVE_SLOT
 		var types: Dictionary = wave.get("types", {})
 		if types.is_empty():
 			types = {"walker": int(wave.get("count", 1))}
@@ -256,7 +266,7 @@ func build_spawn_queue(n: int, players: int, rng_seed: int) -> Array[Dictionary]
 				t += interval * (1.0 + rng.randf_range(-JITTER, JITTER))
 			var point: String = points[rng.randi_range(0, points.size() - 1)]
 			out.append({"type": order[i], "spawn_point": point, "delay": t, "wave": wave_no})
-		t += WAVE_GAP_SEC
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["delay"]) < float(b["delay"]))
 	return out
 
 
@@ -272,6 +282,7 @@ func start_night(n: int, players: int, rng_seed: int) -> void:
 	elapsed = 0.0
 	alive = 0
 	current_wave = 0
+	_last_call = -999.0
 	running = not queue.is_empty()
 
 
@@ -298,27 +309,31 @@ func tick(delta: float) -> Array[Dictionary]:
 	var due: Array[Dictionary] = []
 	if not running:
 		return due
-	# Hold the clock while the current wave is fully spawned but not cleared.
-	var wave_done := queue.is_empty() or int(queue[0]["wave"]) != current_wave
-	if wave_done and alive > 0 and current_wave > 0 and not _called:
-		var before := fines_after(overtime)
-		overtime += delta
-		for i in fines_after(overtime) - before:
-			overtime_fine.emit(OVERTIME_FINE)
-		return due
-	overtime = 0.0
 	elapsed += delta
 	while not queue.is_empty() and float(queue[0]["delay"]) <= elapsed:
 		var e: Dictionary = queue.pop_front()
 		if int(e["wave"]) > current_wave:   # only forward (a called wave overlaps the one before)
 			current_wave = int(e["wave"])
-			_called = false
 			wave_started.emit(current_wave)
 		due.append(e)
 		alive += 1
 		spawn_requested.emit(e["type"], e["spawn_point"])
+	if time_left() <= 0.0:   # sunrise
+		running = false
+		night_cleared.emit(night)
+		return due
 	_check_cleared()
 	return due
+
+
+## Seconds until sunrise.
+func time_left() -> float:
+	return maxf(0.0, NIGHT_SEC + FIRST_DELAY_SEC - elapsed)
+
+
+## Creature HP multiplier for wave `k` of a night (hard mode: later waves are tougher).
+static func wave_mult(k: int) -> float:
+	return 1.0 + WAVE_HP_STEP * maxi(0, k - 1)
 
 
 ## Is there a wave after the current one still to come?
@@ -332,7 +347,7 @@ func has_next() -> bool:
 ## Bring the next wave forward to now (its spawns keep their spacing). Returns the seconds skipped (the
 ## bonus is paid on them), 0 when there is no next wave.
 func call_next() -> float:
-	if not running:
+	if not running or not can_call():
 		return 0.0
 	var idx := -1
 	for i in queue.size():
@@ -347,8 +362,19 @@ func call_next() -> float:
 	for i in range(idx, queue.size()):
 		queue[i]["delay"] = float(queue[i]["delay"]) - shift
 	queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["delay"]) < float(b["delay"]))
-	_called = true
+	_last_call = elapsed
 	return shift
+
+
+## Can the next wave be called now? Only once every creature of the current wave is out, and not within
+## CALL_COOLDOWN of the last call (so the night cannot be rushed to wave 10).
+func can_call() -> bool:
+	if elapsed - _last_call < CALL_COOLDOWN or current_wave <= 0:
+		return false
+	for e in queue:
+		if int(e["wave"]) <= current_wave:
+			return false
+	return has_next()
 
 
 ## Call when a zombie died (or was removed).

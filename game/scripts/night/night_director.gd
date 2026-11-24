@@ -47,11 +47,6 @@ func start(night: int, players: int) -> void:
 		var horde: bool = w - 1 < wl.size() and bool(wl[w - 1].get("horde", false))
 		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves, "horde": horde}))
 	_waves.night_cleared.connect(func(_n: int) -> void: _finish())
-	_waves.overtime_fine.connect(func(amount: int) -> void:
-		var paid := mini(amount, int(GameState.s.money))
-		GameState.s.money = int(GameState.s.money) - paid
-		GameState.s.night.fines = int(GameState.s.night.get("fines", 0)) + paid
-		GameState.host_event("overtime_fine", {"amount": paid}))
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
 	var counts := {}
 	var lanes := {}
@@ -88,10 +83,10 @@ var _ot_sent := -1
 
 func _process(delta: float) -> void:
 	if _waves and _running:
-		var ot := int(_waves.overtime)
-		if ot != _ot_sent:
-			_ot_sent = ot
-			GameState.s.night.overtime = ot
+		var left := int(ceil(_waves.time_left()))
+		if left != _ot_sent:   # the countdown to sunrise, for the HUD
+			_ot_sent = left
+			GameState.s.night["left"] = left
 			GameState.touch()
 	if _running and _prep <= 0.0:
 		_guard_t -= delta
@@ -102,7 +97,7 @@ func _process(delta: float) -> void:
 				if absf(e.global_position.x) < 7.5 and e.global_position.z > -14.5 and e.global_position.z < -2.5:
 					e.apply_status("slow", slow, 1.2)
 	if _waves and _running and _prep <= 0.0:
-		var nx: bool = _waves.has_next()
+		var nx: bool = _waves.can_call()
 		if nx != bool(GameState.s.night.get("next", false)):
 			GameState.s.night["next"] = nx
 			GameState.touch()
@@ -154,7 +149,7 @@ func _spawn(type: String, lane: String) -> void:
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
-	z.hp_mult = _hp_mult
+	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0)
 	z.killed.connect(_on_killed)
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
@@ -242,6 +237,9 @@ func _finish() -> void:
 	if not _running:
 		return
 	_running = false
+	if enemies:   # sunrise: whatever is left burns away
+		for e in enemies.get_children():
+			e.queue_free()
 	StoreRules.night_end(GameState.s)
 	GameState.touch()
 	GameState.host_event("dawn", GameState.s.night)

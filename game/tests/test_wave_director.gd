@@ -144,8 +144,8 @@ func test_tick_runs_night_and_emits_signals() -> void:
 	assert_eq(d.tick(0.5).size(), 0, "nothing before first delay")
 	for i in 3000:
 		d.tick(0.1)
-		if d.alive > 0 and d.overtime > 1.0:
-			d.enemy_died()  # players clear each wave a moment after it is fully out
+		while d.alive > 0:
+			d.enemy_died()  # strong defense: everything dies as it arrives
 	assert_eq(spawns.size(), total)
 	assert_eq(waves_seen, range(1, WaveDirector.WAVES + 1))
 	assert_eq(cleared, [1])
@@ -192,36 +192,35 @@ func test_every_third_extra_night_ends_in_a_horde() -> void:
 	d.free()
 
 
-func test_hp_multiplier_only_after_authored_nights() -> void:
-	assert_almost(WaveDirector.hp_mult(3, 3), 1.0)
-	assert_almost(WaveDirector.hp_mult(5, 3), 1.24)
+func test_hard_mode_creatures_toughen_every_night_and_wave() -> void:
+	assert_almost(WaveDirector.hp_mult(1, 3), 1.0)
+	assert_almost(WaveDirector.hp_mult(3, 3), 1.2)
+	assert_almost(WaveDirector.hp_mult(5, 3), 1.64)   # past the authored nights it climbs faster
+	assert_almost(WaveDirector.wave_mult(1), 1.0)
+	assert_true(WaveDirector.wave_mult(10) > 1.5, "wave 10 is half again as tough")
 	var d := _make()
 	var q: Array = d.build_spawn_queue(4, 2, 1)
 	assert_true(q.size() > 0)
 	d.free()
 
 
-
-func test_next_wave_waits_and_overtime_fines() -> void:
+func test_the_night_ends_at_sunrise_even_with_creatures_left() -> void:
 	var d := _make()
 	var waves_seen: Array = []
-	var fines: Array = []
+	var cleared: Array = []
 	d.wave_started.connect(func(n): waves_seen.append(n))
-	d.overtime_fine.connect(func(a): fines.append(a))
-	d.start_night(1, 2, 3)
-	for i in 600:
-		d.tick(0.1)  # nobody kills anything for 60 s
-	assert_eq(waves_seen, [1], "wave 2 waits for wave 1 to be cleared")
-	assert_true(d.overtime > 20.0)
-	assert_eq(fines.size(), WaveDirector.fines_after(d.overtime))
-	assert_eq(WaveDirector.fines_after(10.0), 0)
-	assert_eq(WaveDirector.fines_after(30.0), 1)
-	assert_eq(WaveDirector.fines_after(46.0), 2)
-	while d.alive > 0:
-		d.enemy_died()
-	for i in 200:
-		d.tick(0.1)
-	assert_true(waves_seen.has(2), "cleared: the next wave comes")
+	d.night_cleared.connect(func(n): cleared.append(n))
+	d.start_night(2, 2, 3)
+	var t := 0.0
+	while t < WaveDirector.NIGHT_SEC + WaveDirector.FIRST_DELAY_SEC + 1.0:
+		d.tick(0.1)   # nobody kills anything
+		t += 0.1
+		if t < WaveDirector.NIGHT_SEC * 0.5:
+			assert_true(d.running, "the clock runs on; the night is not over yet")
+	assert_eq(waves_seen, range(1, WaveDirector.WAVES + 1), "every wave came on time (the clock never holds)")
+	assert_eq(cleared, [2], "sunrise ends it")
+	assert_true(not d.running)
+	assert_almost(d.time_left(), 0.0)
 	d.free()
 
 
@@ -264,23 +263,26 @@ func test_every_night_is_ten_waves_growing_stranger() -> void:
 
 func test_calling_the_next_wave_early() -> void:
 	var d := _make()
-	d.start_night(1, 1, 7)
-	for i in 400:
+	d.start_night(3, 1, 7)
+	while d.current_wave < 1:
 		d.tick(0.05)
-		if d.current_wave >= 1:
-			break
-	assert_true(d.has_next())
-	var before: float = float(d.queue[0]["delay"])
+	var still_coming := false
+	for e in d.queue:
+		still_coming = still_coming or int(e["wave"]) <= d.current_wave
+	assert_eq(d.can_call(), not still_coming, "only once the current wave is all out")
+	var guard := 0
+	while not d.can_call() and guard < 2000:
+		d.tick(0.05)
+		guard += 1
+	assert_true(d.can_call(), "once wave 1 is all out it can be called")
 	var sec: float = d.call_next()
 	assert_true(sec > 0.0, "skipped %.1f s" % sec)
-	var due: Array = d.tick(0.01)
-	var next_started := false
-	for e in due:
-		if int(e["wave"]) > 1:
-			next_started = true
-	assert_true(next_started or float(d.queue[0]["delay"]) < before, "the next wave comes now")
+	d.tick(0.01)
+	assert_eq(d.current_wave, 2, "wave 2 comes now")
+	assert_eq(d.call_next(), 0.0, "not again right away (cooldown, and wave 2 is still coming)")
+	var left_after: float = d.time_left()
+	assert_true(left_after > WaveDirector.NIGHT_SEC * 0.5, "calling does not shorten the night's clock much")
 	d.free()
-
 
 
 func test_newer_stranger_creatures_join_later_waves_and_nights() -> void:

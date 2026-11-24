@@ -19,6 +19,7 @@ var player: Player
 var _night_hud: Label
 var _skip: Button
 var _speed: Button
+var _view: Button
 var _shut: Button
 var _mode: Button
 var _mode_hint: Label
@@ -97,6 +98,17 @@ func _ready() -> void:
 	_speed.focus_mode = Control.FOCUS_NONE
 	_speed.pressed.connect(func() -> void: GameState.request("speed"))
 	add_child(_speed)
+	_view = UiKit.button("First person  [T]", Color("c9f2b0"), "md")
+	_view.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_view.position = Vector2(-230, 150)
+	_view.custom_minimum_size = Vector2(200, 0)
+	_view.visible = false
+	_view.focus_mode = Control.FOCUS_NONE
+	_view.pressed.connect(func() -> void:
+		var w := get_tree().current_scene
+		if w and w.has_method("toggle_view"):
+			w.toggle_view())
+	add_child(_view)
 	_shut = UiKit.button("Shutter  [G]", Color("aeb6bf"), "md")
 	_shut.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_shut.position = Vector2(24, -74)
@@ -295,6 +307,10 @@ func _refresh() -> void:
 	if s.phase != "night":
 		_speed.visible = false
 		_skip.visible = false
+	var cw := get_tree().current_scene
+	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person")
+	if _view.visible:
+		_view.text = "Third person  [T]" if cw.is_first_person() else "First person  [T]"
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
@@ -310,7 +326,7 @@ func _refresh() -> void:
 					boss_line = "\n%s   %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(30 - segs)]
 					break
 		_night_hud.text += boss_line
-		var ot := int(n.get("overtime", 0))
+		var ot := 0   # (overtime fines are gone: the night ends at sunrise)
 		if ot >= 5:
 			var left := WaveDirector.OVERTIME_GRACE - ot
 			_night_hud.text += ("\nOVERTIME  Clear the last creatures!  Fine in %ds" % int(left)) if left > 0 else ("\nOVERTIME  -₱%d every %ds until they are cleared" % [WaveDirector.OVERTIME_FINE, int(WaveDirector.OVERTIME_EVERY)])
@@ -318,7 +334,7 @@ func _refresh() -> void:
 			_night_hud.text += "\nBUILD PHASE  %d:%02d   [B] build towers   [N] start now\n%s" % [int(n.prep) / 60, int(n.prep) % 60, n.get("preview", "")]
 		var prep := int(n.get("prep", 0)) > 0
 		_skip.visible = prep or bool(n.get("next", false))
-		_skip.text = "Skip build phase  [N]" if prep else "Next wave now  [N]  +₱"
+		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱"
 		_speed.visible = not prep
 		_speed.text = "Speed 1x  [J]" if int(n.get("speed", 1)) == 2 else "Speed 2x  [J]"
 		_skip.position.y = maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0)  # always under the (wrapping) night text
