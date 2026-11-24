@@ -16,7 +16,14 @@ const DEFAULT_PATH := "res://data/waves.json"
 ## Seconds from night start to the first spawn.
 const FIRST_DELAY_SEC := 3.0
 ## Pause between the last spawn of one wave and the first spawn of the next.
-const WAVE_GAP_SEC := 10.0
+const WAVE_GAP_SEC := 6.0
+## Every night is TEN waves (WAVES): the night's creatures spread so each wave is bigger than the last, and
+## the roster grows as the night goes on (UNLOCK: the first wave each kind may appear in); the bosses
+## close the last wave.
+const WAVES := 10
+const UNLOCK := {"walker": 1, "runner": 3, "flyer": 5, "brute": 6}
+## Calling the next wave early pays this much per second skipped.
+const CALL_BONUS_PER_SEC := 2.0
 ## Spawn times are jittered by +/- this fraction of interval_sec (deterministic per seed).
 const JITTER := 0.2
 ## A new wave never starts while creatures of the last one are alive. Once a wave's spawns are done and
@@ -37,6 +44,7 @@ var elapsed := 0.0
 var alive := 0
 var queue: Array[Dictionary] = []
 var current_wave := 0
+var _called := false   # the next wave was called early: do not hold for stragglers until it starts
 
 
 func load_waves(path: String = DEFAULT_PATH) -> void:
@@ -57,21 +65,74 @@ func load_waves(path: String = DEFAULT_PATH) -> void:
 func waves_for_night(n: int) -> Array:
 	if nights.is_empty():
 		load_waves()
+	var base := []
 	for entry in nights:
 		if int(entry.get("night", 0)) == n:
-			# The authored waves say what comes; the night decides from where (LaneMap: 2 to 10 entry points).
-			var out := []
-			for w in entry.get("waves", []):
-				var w2: Dictionary = w.duplicate()
-				w2.spawn_points = LaneMap.lanes_for_night(n)
-				out.append(w2)
-			return out
-	if n > nights.size() and not nights.is_empty():
-		var en := endless_night(nights[nights.size() - 1].get("waves", []), n - nights.size())
-		for w in en:
-			w.spawn_points = LaneMap.lanes_for_night(n)
-		return en
-	return []
+			base = entry.get("waves", [])
+	if base.is_empty() and n > nights.size() and not nights.is_empty():
+		base = endless_night(nights[nights.size() - 1].get("waves", []), n - nights.size())
+	if base.is_empty():
+		return []
+	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
+	var out := ten_waves(base)
+	for w in out:
+		w.spawn_points = LaneMap.lanes_for_night(n)
+	return out
+
+
+## Spread a night's creatures (the authored or endless waves) over WAVES waves: each kind from its UNLOCK
+## wave on, more in every later wave (weights 1, 2, 3...), so wave 1 is a few aswang and wave 10 is the
+## biggest and strangest mix; bosses (and a horde) close the last wave; spawns come faster late on.
+static func ten_waves(base: Array) -> Array:
+	var totals := {}
+	var bosses := {}
+	var iv := 0.0
+	var horde := false
+	for w in base:
+		iv += float(w.get("interval_sec", 1.5))
+		horde = horde or bool(w.get("horde", false))
+		for t in w.get("types", {}):
+			var c := int(w.types[t])
+			if str(t).begins_with("boss"):
+				bosses[t] = int(bosses.get(t, 0)) + c
+			elif c > 0:
+				totals[t] = int(totals.get(t, 0)) + c
+	iv /= maxf(1.0, base.size())
+	var waves := []
+	for k in WAVES:
+		waves.append({"types": {}, "count": 0})
+	for t in totals:
+		var first := clampi(int(UNLOCK.get(t, 8)) - 1, 0, WAVES - 1)
+		var weight_sum := 0
+		for k in range(first, WAVES):
+			weight_sum += k + 1
+		var left := int(totals[t])
+		for k in range(WAVES - 1, first - 1, -1):   # largest share last, rounding leftovers into early waves
+			var share := int(round(float(totals[t]) * float(k + 1) / float(weight_sum)))
+			if k == first:
+				share = left
+			share = clampi(share, 0, left)
+			left -= share
+			if share > 0:
+				waves[k].types[t] = share
+	for k in WAVES:
+		var w: Dictionary = waves[k]
+		if (w.types as Dictionary).is_empty():
+			w.types["walker"] = 2   # never an empty wave
+		w["interval_sec"] = maxf(0.45, iv * lerpf(1.15, 0.7, float(k) / float(WAVES - 1)))
+	var last: Dictionary = waves[WAVES - 1]
+	for b in bosses:
+		last.types[b] = int(bosses[b])
+	if not bosses.is_empty():
+		last["boss"] = true
+	if horde:
+		last["horde"] = true
+	for w in waves:
+		var c := 0
+		for t in w.types:
+			c += int(w.types[t])
+		w.count = c
+	return waves
 
 
 const BOSS_ROTATION := ["boss_kapre", "boss_aswang", "boss"]
@@ -228,7 +289,7 @@ func tick(delta: float) -> Array[Dictionary]:
 		return due
 	# Hold the clock while the current wave is fully spawned but not cleared.
 	var wave_done := queue.is_empty() or int(queue[0]["wave"]) != current_wave
-	if wave_done and alive > 0 and current_wave > 0:
+	if wave_done and alive > 0 and current_wave > 0 and not _called:
 		var before := fines_after(overtime)
 		overtime += delta
 		for i in fines_after(overtime) - before:
@@ -238,14 +299,45 @@ func tick(delta: float) -> Array[Dictionary]:
 	elapsed += delta
 	while not queue.is_empty() and float(queue[0]["delay"]) <= elapsed:
 		var e: Dictionary = queue.pop_front()
-		if int(e["wave"]) != current_wave:
+		if int(e["wave"]) > current_wave:   # only forward (a called wave overlaps the one before)
 			current_wave = int(e["wave"])
+			_called = false
 			wave_started.emit(current_wave)
 		due.append(e)
 		alive += 1
 		spawn_requested.emit(e["type"], e["spawn_point"])
 	_check_cleared()
 	return due
+
+
+## Is there a wave after the current one still to come?
+func has_next() -> bool:
+	for e in queue:
+		if int(e["wave"]) > current_wave:
+			return true
+	return false
+
+
+## Bring the next wave forward to now (its spawns keep their spacing). Returns the seconds skipped (the
+## bonus is paid on them), 0 when there is no next wave.
+func call_next() -> float:
+	if not running:
+		return 0.0
+	var idx := -1
+	for i in queue.size():
+		if int(queue[i]["wave"]) > current_wave:
+			idx = i
+			break
+	if idx < 0:
+		return 0.0
+	var shift := float(queue[idx]["delay"]) - elapsed
+	if shift <= 0.0:
+		return 0.0
+	for i in range(idx, queue.size()):
+		queue[i]["delay"] = float(queue[i]["delay"]) - shift
+	queue.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["delay"]) < float(b["delay"]))
+	_called = true
+	return shift
 
 
 ## Call when a zombie died (or was removed).

@@ -18,6 +18,7 @@ var my_id := 1
 var player: Player
 var _night_hud: Label
 var _skip: Button
+var _speed: Button
 var _shut: Button
 var _mode: Button
 var _mode_hint: Label
@@ -88,6 +89,14 @@ func _ready() -> void:
 	_skip.focus_mode = Control.FOCUS_NONE
 	_skip.pressed.connect(func() -> void: GameState.request("skip_prep"))
 	add_child(_skip)
+	_speed = UiKit.button("Speed 2x  [J]", Color("8fd3ff"), "md")
+	_speed.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_speed.position = Vector2(-230, 96)
+	_speed.custom_minimum_size = Vector2(200, 0)
+	_speed.visible = false
+	_speed.focus_mode = Control.FOCUS_NONE
+	_speed.pressed.connect(func() -> void: GameState.request("speed"))
+	add_child(_speed)
 	_shut = UiKit.button("Shutter  [G]", Color("aeb6bf"), "md")
 	_shut.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_shut.position = Vector2(24, -74)
@@ -283,6 +292,9 @@ func _refresh() -> void:
 		_open_dawn()
 	elif (s.phase == "day" or s.phase == "night" or s.phase == "expedition") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
 		_close_modal()
+	if s.phase != "night":
+		_speed.visible = false
+		_skip.visible = false
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
@@ -304,7 +316,11 @@ func _refresh() -> void:
 			_night_hud.text += ("\nOVERTIME  Clear the last creatures!  Fine in %ds" % int(left)) if left > 0 else ("\nOVERTIME  -₱%d every %ds until they are cleared" % [WaveDirector.OVERTIME_FINE, int(WaveDirector.OVERTIME_EVERY)])
 		if int(n.get("prep", 0)) > 0:
 			_night_hud.text += "\nBUILD PHASE  %d:%02d   [B] build towers   [N] start now\n%s" % [int(n.prep) / 60, int(n.prep) % 60, n.get("preview", "")]
-		_skip.visible = int(n.get("prep", 0)) > 0
+		var prep := int(n.get("prep", 0)) > 0
+		_skip.visible = prep or bool(n.get("next", false))
+		_skip.text = "Skip build phase  [N]" if prep else "Next wave now  [N]  +₱"
+		_speed.visible = not prep
+		_speed.text = "Speed 1x  [J]" if int(n.get("speed", 1)) == 2 else "Speed 2x  [J]"
 		_skip.position.y = maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0)  # always under the (wrapping) night text
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
@@ -312,6 +328,8 @@ func _refresh() -> void:
 
 func _on_event(name: String, data: Dictionary) -> void:
 	_sound_for(name, data)
+	if name == "next_wave":
+		toast("Next wave called early!  +₱%d" % int(data.get("bonus", 0)), GOLD)
 	var ns: Array = GameState.s.get("log", {}).get("new_suki", [])
 	while _suki_shown < ns.size():
 		toast("%s is now your suki! Regulars wait longer and tip more." % ns[_suki_shown], ROSE)

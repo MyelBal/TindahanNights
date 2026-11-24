@@ -101,6 +101,11 @@ func _process(delta: float) -> void:
 			for e in enemies.get_children():
 				if absf(e.global_position.x) < 7.5 and e.global_position.z > -14.5 and e.global_position.z < -2.5:
 					e.apply_status("slow", slow, 1.2)
+	if _waves and _running and _prep <= 0.0:
+		var nx: bool = _waves.has_next()
+		if nx != bool(GameState.s.night.get("next", false)):
+			GameState.s.night["next"] = nx
+			GameState.touch()
 	if not _running or _prep <= 0.0:
 		return
 	var before := int(ceil(_prep))
@@ -113,10 +118,18 @@ func _process(delta: float) -> void:
 		_waves.start_night(_pending.n, _pending.players, _rng.randi())
 
 
-## Host: skip the rest of the build phase (both players ready).
+## Host: skip the rest of the build phase; during the fight, call the next wave now (a bonus per second
+## skipped).
 func skip_prep() -> void:
 	if _prep > 0.0:
 		_prep = 0.01
+	elif _waves and _running:
+		var sec: float = _waves.call_next()
+		if sec > 0.0:
+			var bonus := int(round(sec * float(_waves.CALL_BONUS_PER_SEC)))
+			GameState.s.money = int(GameState.s.money) + bonus
+			GameState.host_event("next_wave", {"bonus": bonus})
+			GameState.touch()
 
 
 func stop() -> void:

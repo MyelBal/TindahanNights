@@ -75,7 +75,8 @@ func _process(delta: float) -> void:
 	_floats = _floats.filter(func(f): return float(f.t) > 0.0)
 	if is_instance_valid(player):
 		_trail = move_toward(_trail, float(player.hp), maxf(10.0, (_trail - float(player.hp)) * 2.5) * delta) if _trail > float(player.hp) else float(player.hp)
-	var w := SLOT * 4 + GAP * 3
+	var n := _slots().size()   # 4 guns, or 5+ towers in build mode
+	var w := SLOT * n + GAP * (n - 1)
 	_bar.position = Vector2((size.x - w) * 0.5, size.y - SLOT - 22)
 	_bar.size = Vector2(w, SLOT)
 	queue_redraw()
@@ -104,7 +105,7 @@ func _slots() -> Array:
 func _bar_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		var i := int(e.position.x / (SLOT + GAP))
-		if i >= 0 and i < 4 and e.position.x - i * (SLOT + GAP) <= SLOT:
+		if i >= 0 and i < _slots().size() and e.position.x - i * (SLOT + GAP) <= SLOT:
 			slot_pressed.emit(i)
 			_bar.accept_event()
 
@@ -356,15 +357,12 @@ func _draw_top() -> void:
 	var er := Rect2(cx - 430, 18, 170, 52)
 	Ornate.plate(self, er, false)
 	draw_string(f, er.position + Vector2(0, 24), "NIGHT %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, GOLD)
-	var waves := maxi(1, int(n.get("waves", 3)))
+	var waves := maxi(1, int(n.get("waves", 10)))
 	var wave := int(n.get("wave", 0))
-	var pw := 14.0
-	var x0 := er.get_center().x - (waves * (pw + 6) - 6) * 0.5
-	for i in waves:
-		var c := Vector2(x0 + i * (pw + 6) + pw * 0.5, er.position.y + 38)
-		var pts := PackedVector2Array([c + Vector2(0, -6), c + Vector2(6, 0), c + Vector2(0, 6), c + Vector2(-6, 0)])
-		draw_colored_polygon(pts, GOLD if i < wave else Color(Ornate.LINE, 0.25))
-		Ornate.outline(self, pts, Ornate.LINE, 1.0)
+	var wtxt := ("WAVE %d/%d" % [wave, waves]) if wave > 0 else ("%d WAVES" % waves)
+	if int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0:
+		wtxt += "  ▶▶"
+	draw_string(f, er.position + Vector2(0, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 15, CREAM)
 	# Store health
 	var sr := Rect2(cx - 240, 22, 480, 34)
 	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))

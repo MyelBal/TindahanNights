@@ -300,6 +300,11 @@ func _process(_delta: float) -> void:
 		if p.is_inside_tree() and not p.is_queued_for_deletion():
 			pp.append(p.get_global_transform_interpolated().origin)
 	_grass.set_player_positions(pp)
+	# 2x speed for the fight (s.night.speed, any peer can toggle; everyone follows); normal otherwise.
+	var n: Dictionary = GameState.s.get("night", {})
+	var ts := 2.0 if GameState.s.get("phase", "") == "night" and int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0 and not get_tree().paused else 1.0
+	if Engine.time_scale != ts:
+		Engine.time_scale = ts
 	if _grass_stream and is_instance_valid(_me):
 		_grass_stream.update(PackedVector3Array([_me.global_position]))
 	_update_see_through(pp)
@@ -603,24 +608,6 @@ func _build_lane_arrows() -> void:
 		root.name = "LaneArrow_" + lane
 		root.position = p[0] + dir * 2.2 + Vector3(0, 0.08, 0)
 		root.rotation.y = atan2(dir.x, dir.z)
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color("ff3b3b")
-		mat.emission_enabled = true
-		mat.emission = Color("ff3b3b")
-		mat.emission_energy_multiplier = 3.0
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		for i in 3:
-			for side in [-1, 1]:
-				var bar := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = Vector3(0.16, 0.06, 0.9)
-				bm.material = mat
-				bar.mesh = bm
-				bar.position = Vector3(side * 0.3, 0, i * 1.1 - side * 0.0)
-				bar.rotation.y = -side * 0.75
-				bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(bar)
 		var l := Label3D.new()
 		l.text = "INCOMING"
 		l.font_size = 48
@@ -638,25 +625,73 @@ func _build_lane_arrows() -> void:
 		light.position = Vector3(0, 0.8, 1.0)
 		root.add_child(light)
 		root.visible = false
-		root.set_meta("mat", mat)
+		root.set_meta("label", l)
 		add_child(root)
 		_lane_arrows[lane] = root
+	# Gliding chevrons along every open path (LaneFlow): one multimesh, one draw.
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.0, 1.0]:   # a flat "V" pointing +z, 0.84 m wide
+		var a := Vector3(side * 0.42, 0, -0.25)
+		var b := Vector3(0, 0, 0.25)
+		var n := Vector3(-(b - a).z, 0, (b - a).x).normalized() * 0.09
+		for v in [a - n, b - n, b + n, a - n, b + n, a + n]:
+			st.set_normal(Vector3.UP)
+			st.add_vertex(v)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var mesh := st.commit()
+	mesh.surface_set_material(0, mat)
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	_lane_flow = MultiMeshInstance3D.new()
+	_lane_flow.name = "LaneFlow"
+	_lane_flow.multimesh = mm
+	_lane_flow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_lane_flow.visible = false
+	add_child(_lane_flow)
 
 
+var _lane_flow: MultiMeshInstance3D
+const FLOW_SPACING := 1.8   # meters between chevrons
+const FLOW_SPEED := 2.6     # meters per second toward the store
+const FLOW_OLD := Color("ffc04d")
+const FLOW_NEW := Color("ff3b3b")
+
+
+## Build phase: an INCOMING (or NEW PATH) sign at each open entry, and chevrons gliding along each whole
+## path to the store, all in step; tonight's new paths in red.
 func _update_lane_arrows() -> void:
 	var s := GameState.s
 	var night: Dictionary = s.get("night", {})
 	var on: bool = s.get("phase", "") == "night" and int(night.get("prep", 0)) > 0
 	var lanes: Array = night.get("lanes", [])
-	var pulse := 0.55 + 0.45 * sin(Time.get_ticks_msec() * 0.008)
+	var fresh := LaneFlow.new_lanes(int(s.get("day", 1)))
 	for lane in _lane_arrows:
 		var a: Node3D = _lane_arrows[lane]
 		a.visible = on and lanes.has(lane)
 		if a.visible:
-			(a.get_meta("mat") as StandardMaterial3D).albedo_color.a = pulse
-			for i in 6:
-				var bar := a.get_child(i) as Node3D
-				bar.position.z = (i / 2) * 1.1 + fmod(Time.get_ticks_msec() * 0.0015, 1.1)
+			var l: Label3D = a.get_meta("label")
+			l.text = "NEW PATH" if fresh.has(lane) else "INCOMING"
+	_lane_flow.visible = on and not lanes.is_empty()
+	if not _lane_flow.visible:
+		return
+	var marks := LaneFlow.chevrons(lanes, fresh, Time.get_ticks_msec() / 1000.0 * FLOW_SPEED, FLOW_SPACING)
+	var mm := _lane_flow.multimesh
+	if mm.instance_count != marks.size():
+		mm.instance_count = marks.size()
+	var pulse := 0.6 + 0.35 * sin(Time.get_ticks_msec() * 0.006)
+	for k in marks.size():
+		var m: Dictionary = marks[k]
+		mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, float(m.yaw)), (m.pos as Vector3) + Vector3(0, 0.07, 0)))
+		var c: Color = FLOW_NEW if m.fresh else FLOW_OLD
+		c.a = pulse * float(m.fade)
+		mm.set_instance_color(k, c)
 
 
 ## Test helper: jump next to the nearest lot for sale (or owned branch) in this expedition.
@@ -1093,7 +1128,9 @@ func _input(event: InputEvent) -> void:
 			_me.toggle_lock()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
-			GameState.request("skip_prep")
+			GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
+		elif event.keycode == KEY_J and GameState.s.phase == "night":
+			GameState.request("speed")
 		elif event.keycode == KEY_Z and is_instance_valid(_me) and GameState.s.phase != "day" and not _in_memory and not _build_mode:
 			_throw_ball()
 		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
@@ -1665,6 +1702,10 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(5.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_held.png")))
 			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [0.6, 1.02, -4.4]))
 			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
+		if _args.has("fast"):  # test flag: fight at 2x once the night starts
+			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("speed"))
+		if _args.has("call-next"):  # test flag: call the next wave early at S seconds (game time)
+			get_tree().create_timer(float(_args["call-next"])).timeout.connect(func() -> void: GameState.request("skip_prep"))
 		if _args.has("throw-ball"):  # test flag: throw a ball for the pets at --throw-ball=S seconds (outside)
 			get_tree().create_timer(float(_args["throw-ball"])).timeout.connect(func() -> void:
 				if is_instance_valid(_me):

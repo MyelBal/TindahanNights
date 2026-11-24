@@ -147,7 +147,7 @@ func test_tick_runs_night_and_emits_signals() -> void:
 		if d.alive > 0 and d.overtime > 1.0:
 			d.enemy_died()  # players clear each wave a moment after it is fully out
 	assert_eq(spawns.size(), total)
-	assert_eq(waves_seen, [1, 2, 3])
+	assert_eq(waves_seen, range(1, WaveDirector.WAVES + 1))
 	assert_eq(cleared, [1])
 	assert_true(not d.running)
 	d.free()
@@ -231,3 +231,49 @@ func test_first_nights_are_gentle_on_the_store() -> void:
 	assert_almost(W.store_dmg_mult(2), 0.75, 0.001)
 	assert_almost(W.store_dmg_mult(3), 1.0, 0.001)
 	assert_almost(W.store_dmg_mult(9), 1.0, 0.001)
+
+
+func test_every_night_is_ten_waves_growing_stranger() -> void:
+	var d := _make()
+	for night in [1, 2, 3, 5, 8]:
+		var waves: Array = d.waves_for_night(night)
+		assert_eq(waves.size(), WaveDirector.WAVES, "night %d has ten waves" % night)
+		var last := 0
+		var kinds := 0
+		for k in waves.size():
+			var w: Dictionary = waves[k]
+			assert_true(int(w.count) >= 1)
+			if k >= 2:
+				assert_true(int(w.count) >= last - 1, "night %d wave %d not smaller than the one before" % [night, k + 1])
+			last = int(w.count)
+			kinds = maxi(kinds, (w.types as Dictionary).size())
+		assert_true((waves[0].types as Dictionary).keys() == ["walker"], "wave 1: aswang only")
+		assert_true((waves[9].types as Dictionary).size() >= (waves[0].types as Dictionary).size(), "more kinds late")
+	var authored := 0
+	for w in d.nights[1].waves:
+		authored += int(w.count)
+	var ten := 0
+	for w in d.waves_for_night(2):
+		ten += int(w.count)
+	assert_true(absi(ten - authored) <= 12, "about the same creatures in all (%d vs %d)" % [ten, authored])
+	assert_true(bool(d.waves_for_night(2)[9].get("boss", false)), "the boss closes the last wave")
+
+
+func test_calling_the_next_wave_early() -> void:
+	var d := _make()
+	d.start_night(1, 1, 7)
+	for i in 400:
+		d.tick(0.05)
+		if d.current_wave >= 1:
+			break
+	assert_true(d.has_next())
+	var before: float = float(d.queue[0]["delay"])
+	var sec: float = d.call_next()
+	assert_true(sec > 0.0, "skipped %.1f s" % sec)
+	var due: Array = d.tick(0.01)
+	var next_started := false
+	for e in due:
+		if int(e["wave"]) > 1:
+			next_started = true
+	assert_true(next_started or float(d.queue[0]["delay"]) < before, "the next wave comes now")
+	d.free()

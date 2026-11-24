@@ -267,6 +267,10 @@ func _request(action: String, args: Array) -> void:
 			var w := get_tree().current_scene
 			if w and w.has_method("skip_prep"):
 				w.skip_prep()
+		"speed":   # the fight at 1x or 2x (every peer follows s.night.speed)
+			if s.has("night"):
+				s.night["speed"] = 1 if int(s.night.get("speed", 1)) == 2 else 2
+				r = {"speed": int(s.night.speed)}
 	r["action"] = action
 	r["peer"] = peer
 	_dirty = true
