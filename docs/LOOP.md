@@ -261,7 +261,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [ ] **USER REQUEST 2026-11-24 #14 (top priority, in this order):**
   - [x] (2026-11-24; first person gets its muzzle with the viewmodel) Bullets leave from the gun's muzzle, not the arm.
   - [x] (2026-11-24) Ctrl lock-on: shots go where the aim points (at the locked creature, any height), not straight ahead.
-  - [ ] First-person combat: a gun viewmodel at eye level with recoil and reload animations; aim freely up and down (the body, neck and arms follow in third person too).
+  - [x] (2026-11-24) First-person combat: a gun viewmodel at eye level with recoil and reload animations; aim freely up and down (the body, neck and arms follow in third person too).
   - [ ] First-person build mode: the tower hologram follows the crosshair/mouse the same way.
   - [ ] Overdue creatures: a red arrow above their heads instead of the screen-edge arrows.
   - [ ] Petting your partner in combat first person: the gun is holstered (animated, to the back or waist); only within reach; the partner sees your arm reach to their head (first and third person).
@@ -284,6 +284,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: USER #14 (3): first-person combat viewmodel (FPArms combat mode): the equipped gun at eye level, right hand on the grip and left hand under it, a recoil kick per shot, a dip-and-tilt reload, breathing sway, and a holster slide (to the hip, out of view) used while petting; bullets start at the viewmodel's muzzle and converge on the crosshair. Aim pitch is synced: in third person the gun arm, head and torso follow it up and down (also for a locked creature). Lesson: arm roots are their elbows; at 23 cm from the eye they filled the screen; now 50 cm. Exported.
 - 2026-11-24: USER #14 (1-2): shots now fly from the muzzle TO what you aim at, in 3D: the locked creature's body centre (Ctrl), the creature under the mouse, or what the first-person crosshair points at (Player._shot_dir, body_center). Before, the direction came from the player's centre and was flattened, so from the side-mounted muzzle a locked shot flew parallel past thin creatures; GunRules.spread_dirs also flattened every pellet (now keeps pitch). aim_pitch is synced (player.tscn) for the arms. --hold-fire test flag; headless: a locked, held trigger kills (by 1).
 - 2026-11-24: Q1 parol feedback: a twinkling gold star floats over every tower a Parol Beacon boosts (every peer computes the boost from the tower positions; BOOSTED log line: a turret by a level-2 beacon x1.30).
 - 2026-11-24: Q1 placement preview: placing a Bakod shows a ghost fence across the lane where it will stand, a Tanod Outpost three ghost tanods; red (and no ghost) when no open lane is in reach (RamRules.rally, tested; the towers use the same rule). --holo-near=X,Z aims the build hologram without a mouse. 295 tests. Exported.

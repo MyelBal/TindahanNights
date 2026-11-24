@@ -15,6 +15,17 @@ var _r: Node3D
 var _box: Node3D
 var _carry := ""
 var _busy := 0.0
+# Combat first person: the gun held at eye level (right hand on the grip, left hand under it), with a
+# recoil kick, a reload dip and a holster slide (to the hip, out of view) for petting.
+const GUN_AT := Vector3(0.17, -0.19, -0.52)
+var _combat := false
+var _gun: Node3D        # pivot: barrel along -Z
+var _gun_id := ""
+var _muzzle: Node3D
+var _kick := 0.0
+var _reload := 0.0      # 0..1 through a reload
+var _holster := 0.0     # 0 = in hand, 1 = put away
+var holstered := false  # the player wants it away (petting)
 
 
 func setup(skin: Color, sleeve: Color) -> void:
@@ -66,6 +77,7 @@ func reach(target := Vector3.INF) -> void:
 func stroke(target: Vector3) -> void:
 	if _l == null or _carry != "":
 		return
+	_busy = 1.6   # the right hand is busy (combat: the gun is holstered meanwhile)
 	var cam := get_parent() as Node3D
 	var p := (cam.global_transform.affine_inverse() * target) if cam else Vector3(0, -0.1, -0.6)
 	p = p.limit_length(0.7)
@@ -114,10 +126,83 @@ func set_carry(pid: String, into_shelf := false) -> void:
 		tw.tween_property(_r, "position", REST_R, 0.25)
 
 
+## Combat first person on/off, with the equipped gun (rebuilt when it changes).
+func set_combat(on: bool, gun_id: String, look: Dictionary) -> void:
+	if on and gun_id != _gun_id:
+		if _gun:
+			_gun.queue_free()
+		_gun_id = gun_id
+		_gun = Node3D.new()
+		add_child(_gun)
+		var body := Node3D.new()
+		body.rotation.x = PI * 0.5   # the voxel gun's barrel runs along -Y: point it along -Z
+		body.scale = Vector3.ONE * 0.34
+		_gun.add_child(body)
+		var r := CharacterBuilder.gun_mesh(gun_id, look)
+		for mesh in (r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096):
+			var mi := MeshInstance3D.new()
+			mi.mesh = mesh
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.add_child(mi)
+		_muzzle = Node3D.new()
+		_muzzle.position = Vector3(0, float(r[1]) * CharacterBuilder.V, 0)
+		body.add_child(_muzzle)
+	if on != _combat:
+		_combat = on
+		if not on and _l:
+			_l.position = REST_L
+			_r.position = REST_R
+			_l.scale = Vector3.ONE
+			_r.scale = Vector3.ONE
+			_l.rotation = Vector3(0.12, 0.18, 0)
+			_r.rotation = Vector3(0.12, -0.18, 0)
+	if _gun:
+		_gun.visible = on
+
+
+## Where bullets leave in first person: the viewmodel's muzzle.
+func muzzle_global() -> Vector3:
+	return _muzzle.global_position if _combat and _muzzle and _holster < 0.5 else Vector3.INF
+
+
+## A shot: the gun kicks back and up.
+func kick() -> void:
+	_kick = 1.0
+
+
+func set_reload(frac: float) -> void:
+	_reload = clampf(frac, 0.0, 1.0)
+
+
+func _combat_frame(delta: float) -> void:
+	_kick = move_toward(_kick, 0.0, delta * 7.0)
+	_holster = move_toward(_holster, 1.0 if holstered else 0.0, delta * 4.0)
+	var t := Time.get_ticks_msec() * 0.001
+	var dip := sin(_reload * PI)   # down and back up through a reload
+	var h := ease(_holster, 0.6)
+	var at := GUN_AT + Vector3(0.12 * h, -0.08 * dip - 0.55 * h, 0.07 * _kick + 0.05 * h)
+	at.y += sin(t * 1.7) * 0.004   # breathing
+	_gun.position = at
+	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04, -0.7 * dip + 0.5 * h)
+	if _busy > 0.0:   # the right hand is off petting: only the left hand stays near the gun
+		_l.position = REST_L
+		return
+	# Right hand on the grip, left hand under the barrel (or down while it is put away).
+	_r.scale = Vector3.ONE * 0.5   # slimmer arms up close to the eye
+	_l.scale = Vector3.ONE * 0.5
+	_r.position = at + _gun.basis * Vector3(0.0, -0.035, 0.15)   # the arm's root is its elbow: the hand lands on the grip
+	_r.rotation = _gun.rotation + Vector3(0.1, 0, 0)
+	_l.position = (at + _gun.basis * Vector3(-0.05, -0.05, 0.08)) if h < 0.5 else REST_L
+	_l.rotation = _gun.rotation + Vector3(0.1, 0.35, 0) if h < 0.5 else Vector3(0.12, 0.18, 0)
+
+
 func _process(delta: float) -> void:
 	if _l == null:
 		return
 	_busy -= delta
+	if _combat and _gun:
+		_combat_frame(delta)
+		return
 	if _carry != "" and _box:
 		var bob := sin(Time.get_ticks_msec() * 0.008) * 0.006
 		_box.position.y = BOX_AT.y + bob

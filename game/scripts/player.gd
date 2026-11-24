@@ -15,6 +15,7 @@ const MODEL_SCALE := 1.25
 ## Up/down aim in radians (+ up), synced: the arms and head follow it on every peer.
 @export var aim_pitch := 0.0
 var auto_fire := false   # test: keep the trigger held (--hold-fire)
+var _pat_holster := 0.0  # seconds the gun stays put away (petting in combat)
 @export var moving := false
 @export var hp := 100
 @export var downed := false
@@ -476,9 +477,18 @@ func _local_control(delta: float) -> void:
 		fwd.y = 0.0
 		if fwd.length() > 0.01:
 			_aim = fwd.normalized()
+		aim_pitch = _look_pitch   # the body (seen by the partner) aims where you look
+		if fp_arms:
+			var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
+			fp_arms.set_combat(true, gun, lk)
+			fp_arms.set_reload(1.0 - reload_t / maxf(0.01, float(_gun_stats().reload)) if reload_t > 0.0 else 0.0)
+			fp_arms.holstered = _pat_holster > 0.0
+		_pat_holster = maxf(0.0, _pat_holster - delta)
 		_weapons(delta)
 		return
 	if fps:
+		if fp_arms:
+			fp_arms.set_combat(false, gun, {})
 		_fps_control(delta)
 		return
 	_since_hurt += delta
@@ -586,6 +596,8 @@ func _weapons(delta: float) -> void:
 			var origin := muzzle_point()
 			var world := get_tree().current_scene
 			world.request_shoot.rpc_id(1, origin, _shot_dir(origin), gun)
+			if fp_arms and fps_combat:
+				fp_arms.kick()
 
 
 func _owned() -> Dictionary:
@@ -669,6 +681,8 @@ func _refresh_gun() -> void:
 
 ## Where bullets leave: the gun's muzzle (falls back to chest height in front of the player).
 func muzzle_point() -> Vector3:
+	if fps and fps_combat and fp_arms and fp_arms.muzzle_global() != Vector3.INF:
+		return fp_arms.muzzle_global()   # the first-person viewmodel's muzzle
 	if is_instance_valid(_muzzle) and _muzzle.is_inside_tree() and _model.visible:
 		var p := _muzzle.global_position
 		if p.distance_to(global_position) < 2.5:
@@ -784,7 +798,7 @@ func _animate(delta: float) -> void:
 	arm_l.rotation.x = -s * 0.55 * _walk + sin(_t * 2.2) * 0.04
 	arm_l.rotation.z = -0.08
 	var arm_r := torso.get_node("ArmR") as Node3D
-	arm_r.rotation.x = (-PI * 0.5 - 0.35 * _recoil) if not store_hours else (s * 0.55 * _walk)
+	arm_r.rotation.x = (-PI * 0.5 - aim_pitch - 0.35 * _recoil) if not store_hours else (s * 0.55 * _walk)
 	_refresh_gun()
 	aiming = is_instance_valid(lock_target)
 	if aiming and not store_hours:
@@ -796,7 +810,8 @@ func _animate(delta: float) -> void:
 	arm_r.position.z = -0.06 * _recoil
 	var head := torso.get_node("Head") as Node3D
 	head.rotation.z = -s * 0.05 * _walk
-	head.rotation.x = -0.05 * _walk
+	head.rotation.x = -0.05 * _walk - (aim_pitch * 0.6 if not store_hours else 0.0)   # looks up and down with the aim
+	torso.rotation.x -= aim_pitch * 0.12 if not store_hours else 0.0
 
 
 func _update_aim() -> void:
@@ -815,9 +830,12 @@ func _update_aim() -> void:
 		return
 	if _lock_valid():
 		_aim = PlayerMotion.aim_direction(global_position, lock_target.global_position, _aim)
+		var to := body_center(lock_target) - muzzle_point()
+		aim_pitch = asin(clampf(to.normalized().y, -1.0, 1.0)) if to.length() > 0.1 else 0.0
 		return
 	elif lock_target != null:
 		lock_target = null
+	aim_pitch = 0.0
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:
 		var w := _rig().to_world(stick)
