@@ -69,3 +69,34 @@ func test_wing_spots_are_inside_the_wing_and_clear_of_racks() -> void:
 		assert_true(spot.x < -5.0 and spot.x > -9.3 and spot.z < -4.5 and spot.z > -12.0, "inside the wing: %s" % spot)
 		for r in racks:
 			assert_true(not r.has_point(Vector2(spot.x, spot.z)), "clear of %s: %s" % [r, spot])
+
+
+
+func test_each_pet_has_its_own_hobby_outside() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	for pid in PetLife.HOBBY:
+		var seen := false
+		for i in 200:
+			var a := PetLife.next_activity(rng, pid)
+			if a.kind == PetLife.HOBBY[pid]:
+				seen = true
+				assert_true(float(a.sec) > 1.0, pid + " keeps at it a while")
+			assert_true(a.kind in PetLife.ACTIVITIES or a.kind == PetLife.HOBBY[pid], pid + " does only its own hobby")
+		assert_true(seen, pid + " does " + PetLife.HOBBY[pid])
+	for i in 200:
+		assert_true(PetLife.next_activity(rng).kind in PetLife.ACTIVITIES, "no hobby without a pet")
+
+
+func test_who_runs_after_the_ball() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var cat := 0
+	for i in 200:
+		assert_true(PetLife.wants_fetch("queenchie", rng) and PetLife.wants_fetch("dog", rng), "the dogs always go")
+		assert_true(not PetLife.wants_fetch("chick", rng), "the chick never goes")
+		if PetLife.wants_fetch("cat", rng):
+			cat += 1
+	assert_true(cat > 40 and cat < 120, "the cat only sometimes (%d of 200)" % cat)
+	var p := PetLife.throw_point(Vector3(1, 0.5, 2), 0.0)
+	assert_true(p.is_equal_approx(Vector3(1, 0.5, 2 + PetLife.THROW)), "straight ahead")

@@ -1106,6 +1106,47 @@ func pet_love(pid: String) -> bool:
 	return true
 
 
+## Z outside: a ball flies from `from` in an arc and bounces at `to`; every pet outside that wants to
+## runs after it (PetActor.fetch). Each peer runs this for its own pets (cosmetic). `thrower` gets it back.
+var _ball: Node3D
+signal pet_fetched(pid: String, thrower: Node3D)
+
+
+func throw_ball(from: Vector3, to: Vector3, thrower: Node3D) -> void:
+	if is_instance_valid(_ball):
+		_ball.queue_free()
+	var b := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 0.12   # bigger than a real tennis ball, so it reads from the night camera
+	sm.height = 0.24
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("d9ec4a")
+	mat.emission_enabled = true
+	mat.emission = Color("d9ec4a")
+	mat.emission_energy_multiplier = 0.25
+	sm.material = mat
+	b.mesh = sm
+	b.set_meta("held_by", "")
+	get_tree().current_scene.add_child(b)
+	b.global_position = from
+	_ball = b
+	var mid := (from + to) * 0.5 + Vector3(0, 1.6 + from.distance_to(to) * 0.12, 0)
+	var rest := to + Vector3(0, 0.12, 0)   # resting on the ground (radius up)
+	var tw := b.create_tween()
+	tw.tween_method(func(t: float) -> void:
+		if str(b.get_meta("held_by", "")) == "":
+			b.global_position = from.lerp(mid, t).lerp(mid.lerp(rest, t), t), 0.0, 1.0, 0.8)
+	tw.tween_method(func(t: float) -> void:
+		if str(b.get_meta("held_by", "")) == "":
+			b.global_position = to + Vector3(0, 0.12 + sin(t * PI) * 0.35, 0), 0.0, 1.0, 0.35)
+	get_tree().create_timer(40.0).timeout.connect(func() -> void:
+		if is_instance_valid(b):
+			b.queue_free())
+	for p: PetActor in _pets.values():
+		if p.mode == "follow":
+			p.fetch(b, to, thrower)
+
+
 ## The call key: every pet outside runs to `to`.
 func call_pets(to: Vector3) -> int:
 	var n := 0
@@ -1173,6 +1214,7 @@ func _refresh() -> void:
 			p.setup(pid)
 			add_child(p)
 			_pets[pid] = p
+			p.fetched.connect(func(id: String, who: Node3D) -> void: pet_fetched.emit(id, who))
 			if OS.get_cmdline_user_args().has("--pets-pose"):  # test flag: park the dogs in front of the camera
 				var spot := {"queenchie": Vector3(0.2, 1.02, -4.3), "dog": Vector3(1.05, 1.02, -4.3)}  # on the counter, face-level
 				if spot.has(pid):

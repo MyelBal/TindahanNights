@@ -148,6 +148,7 @@ func _ready() -> void:
 	add_child(_mem_ui)
 	_store = StoreInterior.new()
 	add_child(_store)
+	_store.pet_fetched.connect(_on_pet_fetched)
 	_boot_mark("add_child(_store)")
 	_store_ui = StoreUI.new()
 	_store_ui.name = "StoreUI"
@@ -867,6 +868,43 @@ func _apply_phase(move: bool) -> void:
 		_blend_to(_me.fps_cam if day else _rig.camera)
 
 
+## A pet brought the ball back. Playing counts as a pat for the thrower (bond), up to the daily limit.
+func _on_pet_fetched(pid: String, thrower: Node3D) -> void:
+	if thrower != _me:
+		return
+	_store_ui.toast("%s brought the ball back! Good girl!" % PetRules.PETS[pid].name if pid != "cat" else "Muning brought the ball back. A cat that fetches!", Color("ff9cc2"))
+	if int(GameState.s.get("pets", {}).get(pid, {}).get("today", 99)) < PetRules.PETS_PER_DAY:
+		GameState.request("pet", [pid])
+
+
+## Z outside: throw a ball the way you face; it lands short of walls, on the ground. Every peer sees it.
+func _throw_ball() -> void:
+	var yaw: float = _me.get("aim_yaw") if _me.get("aim_yaw") != null else _me.rotation.y
+	var from := _me.global_position + Vector3(0, 1.3, 0)
+	var to := PetLife.throw_point(from, yaw)
+	var space := get_world_3d().direct_space_state
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [_me.get_rid()]
+	var hit := space.intersect_ray(q)
+	if not hit.is_empty():
+		to = Vector3(hit.position) - (to - from).normalized() * 0.6
+	var down := PhysicsRayQueryParameters3D.create(to + Vector3(0, 2, 0), to - Vector3(0, 30, 0), 1)
+	down.exclude = [_me.get_rid()]
+	var g := space.intersect_ray(down)
+	to.y = float(g.position.y) if not g.is_empty() else _me.global_position.y
+	throw_ball.rpc(from, to)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func throw_ball(from: Vector3, to: Vector3) -> void:
+	var who := multiplayer.get_remote_sender_id()
+	if who == 0:
+		who = multiplayer.get_unique_id()
+	var thrower := _players.get_node_or_null(str(who)) as Node3D
+	if thrower:
+		_store.throw_ball(from, to, thrower)
+
+
 ## Smoothly fly a temporary camera from the current view to `cam`, then hand over.
 func _blend_to(cam: Camera3D) -> void:
 	var from := get_viewport().get_camera_3d()
@@ -998,6 +1036,9 @@ func set_build_mode(on: bool) -> void:
 func _input(event: InputEvent) -> void:
 	if not _in_game:
 		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit:
+		return   # typing (the capsule letter, a name): keys are letters, not game controls
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B:
 			set_build_mode(not _build_mode)
@@ -1021,6 +1062,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")
+		elif event.keycode == KEY_Z and is_instance_valid(_me) and GameState.s.phase != "day" and not _in_memory and not _build_mode:
+			_throw_ball()
 		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
 			if _store.call_pets(_me.global_position) > 0:
 				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
@@ -1590,6 +1633,12 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(5.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_held.png")))
 			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [0.6, 1.02, -4.4]))
 			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
+		if _args.has("throw-ball"):  # test flag: throw a ball for the pets at --throw-ball=S seconds (outside)
+			get_tree().create_timer(float(_args["throw-ball"])).timeout.connect(func() -> void:
+				if is_instance_valid(_me):
+					var f := -_rig.camera.global_transform.basis.z   # away from the camera, so the shot sees it fly
+					_me.set("aim_yaw", atan2(f.x, f.z))
+					_throw_ball())
 		if _args.has("full-shelves"):  # test flag: every shelf as full as the tier allows (wing racks show the extra)
 			get_tree().create_timer(1.5).timeout.connect(func() -> void:
 				for pid in GameState.s.shelf:

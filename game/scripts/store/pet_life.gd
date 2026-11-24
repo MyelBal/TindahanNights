@@ -10,12 +10,32 @@ const RAGE_PATS := 15      # this many pats...
 const RAGE_WINDOW := 10.0  # ...within this many seconds makes a pet grumpy
 const RAGE_SEC := 6.0      # for this long
 const ACTIVITIES := ["walk", "walk", "run", "sniff", "sit"]
+## Each pet's own hobby outside, done now and then instead of a plain activity: Queenchie gets the zoomies
+## (fast circles), Queenie digs, Muning pounces, Sisiw pecks the ground.
+const HOBBY := {"queenchie": "zoomies", "dog": "dig", "cat": "pounce", "chick": "peck"}
+const HOBBY_CHANCE := 0.25
+## Fetch (Z outside): how fast each pet runs for the ball. The chick never goes; the cat only sometimes.
+const FETCH_SPEED := {"queenchie": 6.5, "dog": 7.0, "cat": 6.0}
+const CAT_FETCH := 0.4
+const THROW := 8.0         # meters a ball flies
 ## The store's west wing (Dale and up): spots pets wander to, reached through its doorway (DOOR_IN then
 ## DOOR_OUT) and the hub at the front of its aisle, so they never walk through a wall or a rack.
 const WING_SPOTS := [Vector3(-7.75, 0, -10.6), Vector3(-7.75, 0, -8.6), Vector3(-7.75, 0, -6.6), Vector3(-6.3, 0, -5.4), Vector3(-8.3, 0, -5.3)]
 const DOOR_IN := Vector3(-4.3, 0, -5.4)
 const DOOR_OUT := Vector3(-5.8, 0, -5.4)
 const WING_HUB := Vector3(-7.75, 0, -5.8)
+
+
+## Does this pet run after a thrown ball? Dogs always, the cat sometimes, the chick never.
+static func wants_fetch(pid: String, rng: RandomNumberGenerator) -> bool:
+	if not FETCH_SPEED.has(pid):
+		return false
+	return pid != "cat" or rng.randf() < CAT_FETCH
+
+
+## Where a ball thrown from `from` facing `yaw` lands (before walls and the ground are checked).
+static func throw_point(from: Vector3, yaw: float, dist := THROW) -> Vector3:
+	return Vector3(from.x + sin(yaw) * dist, from.y, from.z + cos(yaw) * dist)
 
 
 ## A spot to wander to around the owner: on a ring between 1 m and ROAM.
@@ -25,11 +45,22 @@ static func roam_goal(owner: Vector3, rng: RandomNumberGenerator) -> Vector3:
 	return owner + Vector3(cos(a) * r, 0, sin(a) * r)
 
 
-## What to do next once a spot is reached: {"kind": walk/run/sniff/sit, "sec": how long to stay}.
-static func next_activity(rng: RandomNumberGenerator) -> Dictionary:
+## What to do next once a spot is reached: {"kind": walk/run/sniff/sit or the pet's hobby, "sec": how long}.
+## Without a pet id there is no hobby.
+static func next_activity(rng: RandomNumberGenerator, pid := "") -> Dictionary:
 	var kind: String = ACTIVITIES[rng.randi() % ACTIVITIES.size()]
+	if HOBBY.has(pid) and rng.randf() < HOBBY_CHANCE:
+		kind = HOBBY[pid]
 	var sec := 0.0
 	match kind:
+		"zoomies":
+			sec = rng.randf_range(2.5, 4.0)
+		"dig":
+			sec = rng.randf_range(2.0, 3.5)
+		"pounce":
+			sec = 1.6
+		"peck":
+			sec = rng.randf_range(1.5, 3.0)
 		"sniff":
 			sec = rng.randf_range(1.2, 2.6)
 		"sit":

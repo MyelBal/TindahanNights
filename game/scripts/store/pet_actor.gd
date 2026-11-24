@@ -41,6 +41,15 @@ var _zzz: Label3D
 var _acc_anchor := Vector3.ZERO   # top of the head (body space)
 var _dash_to := Vector3.ZERO
 var _heart: Label3D
+signal fetched(pid: String, thrower: Node3D)
+var _hobby_len := 0.0
+var _fetch_state := ""          # "", "chase" (running to the ball), "bring" (carrying it back)
+var _fetch_ball: Node3D
+var _fetch_back: Node3D         # the player who threw it
+var _fetch_at := Vector3.ZERO
+var _fetch_t := 0.0
+var _hobby_t := 0.0
+var _dirt_cd := 0.0
 
 
 func setup(kind: String) -> void:
@@ -138,6 +147,9 @@ func _process(delta: float) -> void:
 	if mode == "store" and OS.get_cmdline_user_args().has("--log") and fmod(_t, 1.0) < delta and StoreNav.inside_solid(position):
 		print("PETCLIP %s at %s doing %s" % [pid, position, _store_act])
 	if mode == "follow" and is_instance_valid(follow_target):
+		if _store_act != "wander":   # left the store mid-nap or mid-beg: drop that pose (and its z z Z)
+			_end_store_pose()
+			_store_act = "wander"
 		_follow_life(delta)
 		_night_ability(delta)
 		return
@@ -395,12 +407,16 @@ func _acc_box(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> void:
 ## Outside the store: keep up while the owner moves; when the owner stands still, wander nearby on its own
 ## (walk, run, sniff, sit); blink back when too far (PetLife).
 func _follow_life(delta: float) -> void:
+	if _fetch_frame(delta):
+		return
 	var owner_pos := follow_target.global_position
 	if owner_pos.distance_to(_owner_last) > 0.04:
 		_owner_still = 0.0
 	else:
 		_owner_still += delta
 	_owner_last = owner_pos
+	if _owner_still == 0.0 and _hobby_t > 0.0:
+		_end_hobby()   # the owner moves on: drop the hobby and keep up
 	if PetLife.must_blink(global_position, owner_pos):
 		global_position = owner_pos + Vector3(_rng.randf_range(-1.2, 1.2), 0, _rng.randf_range(-1.2, 1.2))
 		_body.scale = Vector3(0.2, 1.6, 0.2)
@@ -419,13 +435,18 @@ func _follow_life(delta: float) -> void:
 		# Free time: roam around the owner.
 		var to_goal := _roam_goal - global_position
 		to_goal.y = 0
-		if to_goal.length() < 0.25 or _roam_goal.distance_to(owner_pos) > PetLife.ROAM + 1.0:
+		if (to_goal.length() < 0.25 or _roam_goal.distance_to(owner_pos) > PetLife.ROAM + 1.0) and _hobby_t <= 0.0:
 			_roam_wait -= delta
 			sitting = _roam_kind in ["sit", "sniff"]
 			if _roam_wait <= 0.0:
-				var act := PetLife.next_activity(_rng)
+				var act := PetLife.next_activity(_rng, pid)
 				_roam_kind = act.kind
 				_roam_wait = float(act.sec)
+				_hobby_t = 0.0
+				_hobby_len = _roam_wait
+				if _roam_kind in PetLife.HOBBY.values() and OS.get_cmdline_user_args().has("--log"):
+					print("PETHOBBY %s %s %.1fs" % [pid, _roam_kind, _roam_wait])
+				_body.scale = Vector3.ONE
 				# A spot with a clear line from here (no house, tower or tree in the way); else stay put.
 				for tries in 6:
 					var g := PetLife.roam_goal(owner_pos, _rng)
@@ -434,6 +455,9 @@ func _follow_life(delta: float) -> void:
 						break
 		goal = _roam_goal
 		speed = PetLife.move_speed(_roam_kind)
+		if _roam_kind in PetLife.HOBBY.values() and to_goal.length() < 0.25 or _hobby_t > 0.0 and _roam_kind in PetLife.HOBBY.values():
+			_hobby(delta)
+			return
 	var d: Vector3 = goal - global_position
 	d.y = 0
 	if d.length() > 0.3 and not sitting:
@@ -444,6 +468,148 @@ func _follow_life(delta: float) -> void:
 	else:
 		_body.position.y = lerpf(_body.position.y, -0.03 if _roam_kind == "sit" else 0.0, 0.2)
 		_body.rotation.x = lerpf(_body.rotation.x, 0.28 if _roam_kind == "sniff" else (-0.15 if _roam_kind == "sit" else 0.0), 0.15)
+
+
+## Run after a thrown ball (StoreInterior.throw_ball), unless grumpy or not in the mood (PetLife.wants_fetch).
+func fetch(ball: Node3D, at: Vector3, thrower: Node3D) -> void:
+	if is_grumpy() or not PetLife.wants_fetch(pid, _rng):
+		return
+	_fetch_ball = ball
+	_fetch_back = thrower
+	_fetch_at = at
+	_fetch_state = "chase"
+	_fetch_t = 0.0
+	_end_hobby()
+
+
+## The fetch game, while it runs (true = it moved the pet this frame). The first pet to reach the ball takes
+## it in its mouth and brings it back to the thrower's feet; the others give up and sit.
+func _fetch_frame(delta: float) -> bool:
+	if _fetch_state == "":
+		return false
+	_fetch_t += delta
+	if not is_instance_valid(_fetch_ball) or not is_instance_valid(_fetch_back) or _fetch_t > 20.0:
+		_fetch_state = ""
+		return false
+	var goal := _fetch_at
+	if _fetch_state == "chase":
+		var held := str(_fetch_ball.get_meta("held_by", ""))
+		if held != "" and held != pid:
+			_fetch_state = ""          # someone else got it: sit and watch
+			_roam_kind = "sit"
+			_roam_wait = 1.5
+			_roam_goal = global_position
+			return false
+		var fd := Vector2(global_position.x - _fetch_at.x, global_position.z - _fetch_at.z).length()
+		if _fetch_t > 0.85 and fd < 0.4:
+			_fetch_ball.set_meta("held_by", pid)
+			_fetch_state = "bring"
+			Snd.play(self, "bark" if pid in ["dog", "queenchie"] else "meow", global_position, -8.0)
+			if OS.get_cmdline_user_args().has("--log"):
+				print("PETFETCH %s got the ball t=%.1f" % [pid, _fetch_t])
+	else:
+		var back := _fetch_back.global_position
+		goal = back
+		_fetch_ball.global_position = to_global(_mouth())
+		var bd := Vector2(global_position.x - back.x, global_position.z - back.z).length()
+		if bd < 0.9:
+			_fetch_ball.global_position = Vector3(global_position.x, back.y + 0.12, global_position.z) + (back - global_position) * Vector3(1, 0, 1) * 0.4
+			_fetch_ball.set_meta("held_by", "done")
+			_fetch_state = ""
+			_roam_kind = "sit"
+			_roam_wait = 2.0
+			_roam_goal = global_position
+			love()
+			fetched.emit(pid, _fetch_back)
+			if OS.get_cmdline_user_args().has("--log"):
+				print("PETFETCH %s brought it back t=%.1f" % [pid, _fetch_t])
+			return true
+	var d: Vector3 = goal - global_position
+	d.y = 0
+	if d.length() > 0.05:
+		global_position += d.normalized() * minf(d.length(), float(PetLife.FETCH_SPEED.get(pid, 6.0)) * delta)
+		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-10.0 * delta))
+		_body.position.y = absf(sin(_t * 15.0)) * 0.06
+		_body.rotation.x = 0.0
+	return true
+
+
+## Where the ball sits in the pet's mouth (pet space).
+func _mouth() -> Vector3:
+	return {"dog": Vector3(0, 0.42, 0.62), "queenchie": Vector3(0, 0.42, 0.62), "cat": Vector3(0, 0.26, 0.4)}.get(pid, Vector3(0, 0.2, 0.3))
+
+
+## The pet's hobby at its spot (PetLife.HOBBY): zoomies, digging, a pounce or pecking.
+func _hobby(delta: float) -> void:
+	_hobby_t += delta
+	match _roam_kind:
+		"zoomies":   # fast little circles around the spot
+			var a := _hobby_t * 4.5
+			var pt := _roam_goal + Vector3(cos(a), 0, sin(a)) * 0.9
+			var d := pt - global_position
+			d.y = 0
+			global_position += d.normalized() * minf(d.length(), 5.5 * delta)
+			if d.length() > 0.01:
+				rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-12.0 * delta))
+			_body.position.y = absf(sin(_t * 16.0)) * 0.07
+		"dig":       # nose down, paws going, dirt flying back
+			_body.rotation.x = 0.4
+			_body.position.y = absf(sin(_t * 28.0)) * 0.02
+			_dirt_cd -= delta
+			if _dirt_cd <= 0.0:
+				_dirt_cd = 0.12
+				_dirt()
+		"pounce":    # crouch, wiggle, leap forward
+			if _hobby_t < 0.7:
+				_body.scale = Vector3(1.05, 0.8, 1.05)
+				_body.rotation.y = sin(_t * 30.0) * 0.08
+			elif not has_meta("pounced"):
+				set_meta("pounced", true)
+				_body.scale = Vector3.ONE
+				_body.rotation.y = 0.0
+				var fwd := global_transform.basis.z * Vector3(1, 0, 1)
+				var land := global_position + fwd.normalized() * 0.9
+				if _clear_line(global_position, land):
+					var tw := create_tween()
+					tw.tween_property(self, "global_position", (global_position + land) * 0.5 + Vector3(0, 0.45, 0), 0.18)
+					tw.tween_property(self, "global_position", land, 0.18)
+					_roam_goal = land
+		"peck":      # quick pecks at the ground
+			_body.rotation.x = 0.5 if sin(_t * 14.0) > 0.3 else 0.05
+	if _hobby_t >= _hobby_len:
+		_end_hobby()
+
+
+func _end_hobby() -> void:
+	_hobby_t = 0.0
+	if has_meta("pounced"):
+		remove_meta("pounced")
+	_body.scale = Vector3.ONE
+	_body.rotation = Vector3.ZERO
+	if _roam_kind in PetLife.HOBBY.values():
+		_roam_kind = "walk"
+		_roam_wait = 0.0
+
+
+## A clump of dirt kicked up behind a digging dog.
+func _dirt() -> void:
+	var bit := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3.ONE * 0.06
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("6b4a2b")
+	bm.material = mat
+	bit.mesh = bm
+	get_tree().current_scene.add_child(bit)
+	var back := -global_transform.basis.z * Vector3(1, 0, 1)
+	var start := global_position + Vector3(0, 0.08, 0) + global_transform.basis.z * 0.25
+	bit.global_position = start
+	var end := start + back.normalized() * _rng.randf_range(0.4, 0.8) + Vector3(_rng.randf_range(-0.2, 0.2), -0.08, _rng.randf_range(-0.2, 0.2))
+	var tw := bit.create_tween()
+	tw.tween_property(bit, "global_position", (start + end) * 0.5 + Vector3(0, 0.3, 0), 0.15)
+	tw.tween_property(bit, "global_position", end, 0.15)
+	tw.tween_property(bit, "scale", Vector3.ONE * 0.01, 0.4)
+	tw.tween_callback(bit.queue_free)
 
 
 ## Host only: the pet's night move (PetRules.FIGHT) when a creature is in reach and its cooldown is over.
