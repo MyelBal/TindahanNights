@@ -479,7 +479,7 @@ var _status_t := 0.0
 
 ## Host only (called by Bullet on the host). Bullets and towers slow the creature (stronger hits slow
 ## more); only `knock` hits (the walis sweep) push it back.
-func apply_hit(amount: int, shooter: int, at: Vector3, knock := false) -> void:
+func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "") -> void:
 	if not multiplayer.is_server() or health.is_dead():
 		return
 	var killed_now := health.take_damage(amount)
@@ -491,7 +491,7 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false) -> void:
 	else:
 		_hit_slow = maxf(_hit_slow, GunRules.hit_slow(amount, health.max_hp, float(_s["knock"])))
 		_hit_slow_t = GunRules.HIT_SLOW_SEC
-	show_hit.rpc(health.hp, amount, at, shooter)
+	show_hit.rpc(health.hp, amount, at, shooter, zone)
 	if killed_now:
 		state = State.DEAD
 		collision_layer = 0
@@ -504,7 +504,7 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false) -> void:
 # --- Broadcast cosmetics -----------------------------------------------------------
 
 @rpc("authority", "call_local", "reliable")
-func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0) -> void:
+func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0, zone := "") -> void:
 	health.hp = hp
 	_update_hp_bar()
 	if amount > 0:
@@ -513,7 +513,9 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0) -> void:
 		Snd.play(self, "hit", at, -8.0)
 		# Damage numbers only for your own hits or the tower you have selected.
 		if shooter == multiplayer.get_unique_id() or (shooter != 0 and shooter == TowerRules.focus_shooter):
-			_popup(str(amount), at)
+			_popup(("HEAD %d" % amount) if zone == "head" else str(amount), at)
+			if zone == "head":
+				Snd.play(self, "coin", at, -10.0)   # a crisp ding for a headshot
 
 
 @rpc("authority", "call_local", "reliable")

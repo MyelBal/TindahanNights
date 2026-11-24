@@ -1993,7 +1993,9 @@ func _run_test_flags() -> void:
 		if _args.has("fps-fight"):  # test flag: first person in the fight shortly after the night starts
 			get_tree().create_timer(4.0).timeout.connect(func() -> void:
 				set_build_mode(false)
-				_set_fps_combat(true))
+				_set_fps_combat(true)
+				if _args.has("ads") and is_instance_valid(_me):
+					_me.test_ads = true)
 		if _args.has("pause-at"):
 			get_tree().create_timer(float(_args["pause-at"])).timeout.connect(func() -> void:
 				_pause.open()

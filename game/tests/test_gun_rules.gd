@@ -96,3 +96,27 @@ func test_kidlat_strikes_the_nearest_and_leaps_on() -> void:
 	var s := {"money": 900}
 	assert_eq(GunRules.buy_extra(s, "kidlat"), "ok")
 	assert_true(GunRules.has_kidlat(s))
+
+
+func test_spread_narrows_when_aimed_and_with_upgrades_but_never_vanishes() -> void:
+	var hip := GunRules.cone("smg", 1, false, false)
+	var aimed := GunRules.cone("smg", 1, true, false)
+	assert_true(aimed < hip * 0.5, "aiming tightens it")
+	assert_true(aimed > 0.0, "never perfectly accurate")
+	assert_true(GunRules.cone("smg", 3, true, false) < aimed, "upgrades steady it")
+	assert_true(GunRules.cone("smg", 1, false, true) > hip, "moving widens it")
+	assert_true(GunRules.cone("rifle", 3, true, false) >= GunRules.MIN_CONE)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 50:
+		var d := GunRules.jitter(Vector3(0, 0, 1), 4.0, rng)
+		assert_true(rad_to_deg(d.angle_to(Vector3(0, 0, 1))) <= 4.01, "inside the cone")
+	assert_true(GunRules.recoil("shotgun", 1, false).x > GunRules.recoil("smg", 1, false).x, "a shotgun kicks harder")
+	assert_true(GunRules.recoil("rifle", 1, true).x < GunRules.recoil("rifle", 1, false).x, "less when aimed")
+
+
+func test_hit_zones_head_body_legs() -> void:
+	assert_eq(GunRules.zone(1.6, 0.0, 1.8), "head")
+	assert_eq(GunRules.zone(1.0, 0.0, 1.8), "body")
+	assert_eq(GunRules.zone(0.3, 0.0, 1.8), "legs")
+	assert_true(float(GunRules.ZONES.head) > float(GunRules.ZONES.body) and float(GunRules.ZONES.body) > float(GunRules.ZONES.legs))

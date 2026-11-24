@@ -171,7 +171,14 @@ func _physics_process(delta: float) -> void:
 			var c: Object = hit.collider
 			impact(self, hit)
 			if c.has_method("apply_hit"):
-				c.apply_hit(damage, shooter, hit.position)
+				# Where it landed: head x2, body x1, legs and feet x0.65 (from the creature's capsule).
+				var z := ""
+				var col := (c as Node).get_node_or_null("Collision") as CollisionShape3D
+				if col and col.shape is CapsuleShape3D:
+					var hgt: float = (col.shape as CapsuleShape3D).height
+					z = GunRules.zone(float(hit.position.y), col.global_position.y - hgt * 0.5, hgt)
+				var dmg := int(round(damage * float(GunRules.ZONES.get(z, 1.0))))
+				c.apply_hit(dmg, shooter, hit.position, false, z)
 				if pierce > 0:
 					pierce -= 1
 					_exclude.append(hit.rid)

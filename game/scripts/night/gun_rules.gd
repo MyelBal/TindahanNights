@@ -232,6 +232,55 @@ static func upgrade(s: Dictionary, gun: String) -> String:
 
 
 ## Pellet directions: fanned evenly across the spread (deterministic), flattened to the ground plane.
+## Aim model. Hip fire sprays in a cone (degrees, per gun); aiming (first person: right mouse; third person:
+## a Ctrl lock) narrows it to ADS_MULT, never to zero; each upgrade level steadies it by LEVEL_STEADY;
+## moving widens it by MOVE_MULT. The shotgun's cone is where its whole pellet fan points.
+const HIP := {"pistol": 2.6, "smg": 4.5, "shotgun": 3.0, "rifle": 3.4}
+const ADS_MULT := 0.3
+const LEVEL_STEADY := 0.15
+const MOVE_MULT := 1.4
+const MIN_CONE := 0.2
+## Recoil per shot: [vertical kick, max sideways] in radians, on the first-person aim.
+const RECOIL := {"pistol": [0.022, 0.006], "smg": [0.012, 0.005], "shotgun": [0.065, 0.012], "rifle": [0.05, 0.007]}
+## Damage by where a bullet lands on a creature (fraction of its body height from the feet).
+const ZONES := {"head": 2.0, "body": 1.0, "legs": 0.65}
+
+
+static func cone(gun: String, level: int, aimed: bool, moving: bool) -> float:
+	var c := float(HIP.get(gun, 3.0)) * (ADS_MULT if aimed else 1.0) * (1.0 - LEVEL_STEADY * (clampi(level, 1, MAX_LEVEL) - 1))
+	return maxf(MIN_CONE, c * (MOVE_MULT if moving else 1.0))
+
+
+## Recoil of one shot: Vector2(vertical, max sideways), smaller when aimed and with upgrades.
+static func recoil(gun: String, level: int, aimed: bool) -> Vector2:
+	var r: Array = RECOIL.get(gun, RECOIL.pistol)
+	var k := (0.6 if aimed else 1.0) * (1.0 - 0.12 * (clampi(level, 1, MAX_LEVEL) - 1))
+	return Vector2(float(r[0]), float(r[1])) * k
+
+
+## `dir` nudged to a random direction inside a cone of `cone_deg` (half-angle), evenly over the disc.
+static func jitter(dir: Vector3, cone_deg: float, rng: RandomNumberGenerator) -> Vector3:
+	var d := dir.normalized()
+	var side := d.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(d).normalized()
+	var r := tan(deg_to_rad(cone_deg)) * sqrt(rng.randf())
+	var a := rng.randf() * TAU
+	return (d + side * cos(a) * r + up * sin(a) * r).normalized()
+
+
+## Which zone a hit at height `hit_y` is on a body standing from `foot_y` and `height` tall.
+static func zone(hit_y: float, foot_y: float, height: float) -> String:
+	var f := (hit_y - foot_y) / maxf(0.1, height)
+	if f >= 0.8:
+		return "head"
+	if f < 0.38:
+		return "legs"
+	return "body"
+
+
 static func spread_dirs(dir: Vector3, pellets: int, spread_deg: float) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var aim := dir.normalized()   # keeps its pitch: shots can go up and down

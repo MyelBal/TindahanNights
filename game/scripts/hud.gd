@@ -262,9 +262,26 @@ class Reticle:
 		queue_redraw()
 
 	func _draw() -> void:
+		# First person shoots at the centre of the view; third person at the mouse.
 		var p := get_viewport().get_mouse_position()
-		draw_arc(p, 11, 0, TAU, 24, Color(1, 1, 1, 0.9), 2.0)
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			p = size * 0.5
+		var me = get_tree().current_scene.get("_me") if get_tree().current_scene else null
+		var gap := 5.0
+		var gun := "pistol"
+		if me and is_instance_valid(me) and me.has_method("spread_cone"):
+			gun = str(me.gun)
+			var cam := get_viewport().get_camera_3d()
+			var fov := deg_to_rad(cam.fov if cam else 70.0)
+			gap = 3.0 + tan(deg_to_rad(me.spread_cone())) / tan(fov * 0.5) * size.y * 0.5   # the cone, in pixels
+		var c := Color(1, 1, 1, 0.9)
+		if gun == "shotgun":   # a ring the size of the pellet fan, with a dot
+			var fan := tan(deg_to_rad(float(GunRules.GUNS.shotgun.spread) * 0.5)) * size.y * 0.5 / 0.7 + gap
+			draw_arc(p, fan, 0, TAU, 40, c, 2.0)
+			draw_arc(p, fan + 3.0, 0, TAU, 40, Color(0, 0, 0, 0.35), 1.0)
+			draw_circle(p, 2.0, Color("ff7aa8"))
+			return
 		for a in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var d := Vector2.from_angle(a)
-			draw_line(p + d * 5, p + d * 16, Color(1, 1, 1, 0.9), 2.0)
+			draw_line(p + d * gap, p + d * (gap + 10.0), c, 2.0)
 		draw_circle(p, 1.6, Color("ff7aa8"))

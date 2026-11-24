@@ -26,6 +26,8 @@ var _kick := 0.0
 var _reload := 0.0      # 0..1 through a reload
 var _holster := 0.0     # 0 = in hand, 1 = put away
 var holstered := false  # the player wants it away (petting)
+var ads := 0.0          # 0..1 aiming down the sights: the gun comes to the centre of the view
+const ADS_AT := Vector3(0.0, -0.085, -0.4)
 
 
 func setup(skin: Color, sleeve: Color) -> void:
@@ -180,8 +182,9 @@ func _combat_frame(delta: float) -> void:
 	var t := Time.get_ticks_msec() * 0.001
 	var dip := sin(_reload * PI)   # down and back up through a reload
 	var h := ease(_holster, 0.6)
-	var at := GUN_AT + Vector3(0.12 * h, -0.08 * dip - 0.55 * h, 0.07 * _kick + 0.05 * h)
-	at.y += sin(t * 1.7) * 0.004   # breathing
+	var hold := GUN_AT.lerp(ADS_AT, ease(ads, 0.6))
+	var at := hold + Vector3(0.12 * h, -0.08 * dip - 0.55 * h, 0.07 * _kick + 0.05 * h)
+	at.y += sin(t * 1.7) * 0.004 * (1.0 - 0.7 * ads)   # breathing (steadier in the sights)
 	_gun.position = at
 	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04, -0.7 * dip + 0.5 * h)
 	if _busy > 0.0:   # the right hand is off petting: only the left hand stays near the gun

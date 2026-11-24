@@ -16,6 +16,21 @@ const MODEL_SCALE := 1.25
 @export var aim_pitch := 0.0
 var auto_fire := false   # test: keep the trigger held (--hold-fire)
 var _pat_holster := 0.0  # seconds the gun stays put away (petting in combat)
+var ads := false         # first person: aiming down the sights (right mouse held)
+var test_ads := false    # test: hold the sights (--ads)
+var _ads_k := 0.0        # 0..1 into the sights (smoothed)
+var _recoil_debt := 0.0  # part of the last kicks the aim settles back down by
+var _spray_rng := RandomNumberGenerator.new()
+
+
+## Is this player's aim steadied right now (sights in first person, a Ctrl lock in third person)?
+func is_aimed() -> bool:
+	return (ads and fps and fps_combat) or (not fps and _lock_valid())
+
+
+## The current spread cone in degrees for the equipped gun.
+func spread_cone() -> float:
+	return GunRules.cone(gun, int(_owned().get(gun, {"level": 1}).level), is_aimed(), moving)
 @export var moving := false
 @export var hp := 100
 @export var downed := false
@@ -305,7 +320,7 @@ func _fps_control(delta: float) -> void:
 		var look := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 		_look_yaw -= look.x * 2.6 * delta
 		_look_pitch = clampf(_look_pitch - look.y * 2.0 * delta, -1.35, 1.35)
-	var w := input.rotated(-_look_yaw)
+	var w := input.rotated(-_look_yaw) * (0.55 if ads else 1.0)   # slower while aiming down the sights
 	velocity.x = w.x * FPS_SPEED
 	velocity.z = w.y * FPS_SPEED
 	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
@@ -478,15 +493,26 @@ func _local_control(delta: float) -> void:
 		if fwd.length() > 0.01:
 			_aim = fwd.normalized()
 		aim_pitch = _look_pitch   # the body (seen by the partner) aims where you look
+		ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or test_ads) and not build_mode and not locked and not downed
+		_ads_k = move_toward(_ads_k, 1.0 if ads else 0.0, delta * 6.0)
+		fps_cam.fov = lerpf(70.0, 40.0 if gun == "rifle" else 54.0, ease(_ads_k, 0.6))
+		if _recoil_debt > 0.0:
+			var back := minf(_recoil_debt, delta * 0.45)
+			_look_pitch -= back
+			_recoil_debt -= back
 		if fp_arms:
 			var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
 			fp_arms.set_combat(true, gun, lk)
 			fp_arms.set_reload(1.0 - reload_t / maxf(0.01, float(_gun_stats().reload)) if reload_t > 0.0 else 0.0)
 			fp_arms.holstered = _pat_holster > 0.0 or build_mode   # hands free while building
+			fp_arms.ads = _ads_k
 		_pat_holster = maxf(0.0, _pat_holster - delta)
 		_weapons(delta)
 		return
 	if fps:
+		ads = false
+		_ads_k = 0.0
+		fps_cam.fov = 70.0
 		if fp_arms:
 			fp_arms.set_combat(false, gun, {})
 		_fps_control(delta)
@@ -595,9 +621,17 @@ func _weapons(delta: float) -> void:
 			_cooldown = 1.0 / float(st.rate)
 			var origin := muzzle_point()
 			var world := get_tree().current_scene
-			world.request_shoot.rpc_id(1, origin, _shot_dir(origin), gun)
+			var lv := int(_owned().get(gun, {"level": 1}).level)
+			var dir := GunRules.jitter(_shot_dir(origin), spread_cone(), _spray_rng)
+			world.request_shoot.rpc_id(1, origin, dir, gun)
+			var kick := GunRules.recoil(gun, lv, is_aimed())
 			if fp_arms and fps_combat:
 				fp_arms.kick()
+				_look_pitch = clampf(_look_pitch + kick.x, -1.35, 1.35)   # the aim climbs...
+				_look_yaw += _spray_rng.randf_range(-kick.y, kick.y)       # ...and drifts a little sideways
+				_recoil_debt += kick.x * 0.55                              # about half settles back
+			elif not fps:
+				_rig().shake(kick.x * 0.8)
 
 
 func _owned() -> Dictionary:
