@@ -159,14 +159,41 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 		"capsule_garden":
 			_pose_garden(o, kind, m, speaker)
 	_pose_prop(o, str(b.get("prop", "")), m)
-	for p: Node3D in [her, him]:
-		if p.visible and speaker != "" and p == (her if speaker == "her" else him):
-			(p.get_node("Torso/Head") as Node3D).rotation.x = sin(_t * 2.4) * 0.05
+	_converse(m, b, kind, speaker, delta)
 	if _cut:
 		_cut = false
 		cam.global_transform = _cam_goal
 	else:
 		cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-2.5 * delta))
+
+
+var _last_speaker := ""
+
+
+## The two of them talking: heads (necks) turn to each other, faces blink and mouths move with the words;
+## on dialogue lines the camera takes over-the-shoulder and clean single shots on the speaker, never
+## through the listener's head (Cine). Online class: they are in different rooms, so the set's shot stays.
+func _converse(m: Dictionary, b: Dictionary, kind: String, speaker: String, delta: float) -> void:
+	var spk: Node3D = null
+	if speaker in ["her", "him"]:
+		spk = her if speaker == "her" else him
+	var line_t := float(m.get("t", 0.0)) if kind == "dialogue" else fmod(float(m.get("t", 0.0)), float(b.get("sec", NARRATE_SEC)))
+	if GEOM.get(_set, _set) != "online_class":
+		Cine.converse(her, him, spk, _t)
+	for p: Node3D in [her, him]:
+		Cine.animate_face(p, p == spk, line_t, delta)
+	if spk == null or kind != "dialogue" or not (her.visible and him.visible) or GEOM.get(_set, _set) == "online_class":
+		_last_speaker = ""
+		return
+	var other := him if spk == her else her
+	if Cine.head_point(spk).distance_to(Cine.head_point(other)) > 3.5:
+		return
+	if speaker != _last_speaker:
+		_last_speaker = speaker
+		_cut = true
+	var sh: Array = Cine.dialogue_shot(spk, other, int(m.get("line", 0)), line_t, cam.global_position)
+	cam.fov = lerpf(cam.fov, 40.0, 0.2)
+	_shot(sh[0], sh[1])
 
 
 func _pose_online(o: Vector3, kind: String, m: Dictionary, speaker: String) -> void:
@@ -755,6 +782,7 @@ func _apply_weather(w: String, m: Dictionary, b: Dictionary, delta: float) -> vo
 	var g := _grey
 	_env.background_color = (_base.bg as Color).lerp(Color("5f6977"), g)
 	_env.fog_light_color = _env.background_color
+	Cine.sky(_env, _env.background_color)
 	_env.ambient_light_color = (_base.amb as Color).lerp(Color("a2acba"), g)
 	_sun.light_color = (_base.sun as Color).lerp(Color("b8c2cf"), g)
 	_sun.light_energy = lerpf(float(_base.energy), 0.12, g)
@@ -913,6 +941,7 @@ func _light_for(set_name: String) -> void:
 			amb_e = 0.28
 	_base = {"bg": bg, "amb": amb, "sun": sun, "energy": energy, "amb_e": amb_e}
 	_env.background_color = bg
+	Cine.sky(_env, bg)
 	_env.ambient_light_color = amb
 	_env.ambient_light_energy = amb_e
 	_env.fog_light_color = bg
@@ -930,6 +959,8 @@ func _ensure_built() -> void:
 	_built = true
 	her = _puppet(CharacterBuilder.LOOKS["her"])
 	him = _puppet(CharacterBuilder.LOOKS["him"])
+	Cine.add_face(her, CharacterBuilder.LOOKS["her"].skin)
+	Cine.add_face(him, CharacterBuilder.LOOKS["him"].skin)
 	var ate_look := CharacterBuilder.random_look(7311)
 	ate_look.long_hair = true
 	ate_look.shirt = Color("f4f1ea")
@@ -998,6 +1029,14 @@ func _ensure_built() -> void:
 	_build_mall(_sets.mall, origin("mall"))
 	_build_food_court(_sets.food_court, origin("food_court"))
 	_build_garden(_sets.capsule_garden, origin("capsule_garden"))
+	for i in PLACES.size():
+		var place: String = PLACES[i]
+		var night := place in ["alley_gate", "capsule_garden"]
+		(_sets[place] as Node3D).add_child(CineScenery.make(origin(place), {
+			"ground": Color("7fa85a") if not night else Color("3a4a3a"),
+			"road": {"axis": "x", "at": -27.0, "len": 120.0}, "cars": 7, "night": night,
+			"trees": 26, "blocks": 14, "clouds": 8, "radius": 44.0, "seed": 300 + i * 17,
+			"clear": [Rect2(-20.0, -20.0, 40.0, 40.0)]}))
 	for kind in ["cat", "chick"]:
 		# Loaded by path: a typed PetActor reference would pull GameState into the headless tests.
 		var parts: Array = load("res://scripts/store/pet_actor.gd")._build(kind)

@@ -48,6 +48,19 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-25 #17 (top priority): cinematic polish of the memory chapters** ("polish cinematic like the spark ... when two character is talking to each other they dont look at each other make them ... angle their head use their neck ... too close and the camera cant see that face and the lip movement ... the other character is blocking it ... full settings ... no void and blank space outside room in 1st scene set it like the camera is from the hallway of the school ... views outside windows, cars moving on the streets, clouds, sky ... proper cinematic shots and camera movements ... heartwarming ... the script and lines here are polished ... for someone i dedicate this game to").
+  - [ ] Talkers look at each other: head and neck turns (Cine.converse), speaker nods and tilts, listener nods now and then. Every chapter.
+  - [ ] Faces in chapters 2-6 too: blinking eyelids and a mouth that moves with the words (Cine.add_face / animate_face).
+  - [ ] Dialogue camera: over-the-shoulder and clean singles on the speaker, one side of the pair, pushed until the listener never blocks the speaker's face, slow push-in (Cine.dialogue_shot).
+  - [ ] Full sets, no void: a gradient sky on every set, ground to the horizon, drifting clouds, streets with moving cars, trees and buildings around (CineScenery). Chapter 1: real windows onto the school yard and street; a school hallway outside the door; the opening shot glides down the hallway and looks in.
+  - [ ] Cinematic shots and moves: establishing shots, slow dollies and push-ins, a closing crane.
+  - [ ] Polish the lines (same events, warmer wording; never invent a memory).
+- [ ] **USER REQUEST 2026-11-25 #18: first-person combat polish** ("in first person mode like in battle or exploration mode i still can see the xray effect on trees and obstacle ... redesign the crosshair no enclosed circular just lines ... revamp the shotguns that it shoots from that circular scope randomly not horizontally lined like a 2d ... add Automatic Rifle here also as gun for the best gun in game revamp the V skill widen the range add proper animation you can redesign and reanimate the purpose and function completely").
+  - [ ] No x-ray see-through on trees and walls in first person (only the third-person camera needs it).
+  - [ ] Crosshair: four short lines with a gap, no circle.
+  - [ ] Shotgun pellets spread in a random cone (a disc), not a flat horizontal row.
+  - [ ] Automatic Rifle: a new top gun (full auto, hold to fire), priced and unlocked last.
+  - [ ] V skill redesigned: wider reach, a real animation, a clearer purpose.
 - [x] **V1. Two-player checks for request #16** (done 2026-11-25): angkas and the together picnic, host + join headless.
   - [x] Found: a passenger in first-person combat view never moved with the driver (the angkas branch sat after the first-person early return). Fixed: angkas runs first in Player._local_control and drops first-person combat view. Seen: passenger position equals the driver's every second.
   - [x] Together picnic: both peers get "together": true and the same line.

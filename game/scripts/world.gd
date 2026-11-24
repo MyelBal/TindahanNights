@@ -2497,7 +2497,11 @@ func _run_test_flags() -> void:
 					return)
 	if _args.has("bot"):
 		Net.connected.connect(func() -> void: _bot_client_wait())
-	if _args.has("shot") and not _args.has("burst") and not _args.has("ch-tour") and not _args.has("carry-pet"):
+	if _args.has("shots") and _args.has("shot"):   # --shots=T1,T2,..: a shot at each time, as <shot>_<i>.png
+		var ts: PackedStringArray = str(_args["shots"]).split(",")
+		for i in ts.size():
+			get_tree().create_timer(float(ts[i])).timeout.connect(_save_shot.bind(_args["shot"].replace(".png", "_%d.png" % i)))
+	elif _args.has("shot") and not _args.has("burst") and not _args.has("ch-tour") and not _args.has("carry-pet"):
 		var at := float(_args.get("shot-at", "4"))
 		get_tree().create_timer(at).timeout.connect(_save_shot.bind(_args["shot"]))
 	if _args.has("burst"):

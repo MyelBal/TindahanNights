@@ -54,7 +54,7 @@
     ]},
     {"set": "house_gate", "kind": "narrate", "sec": 4.5, "weather": "clearing", "lines": [
       "The rain stopped. The evening cleared.",
-      "That was the storm. And we came through it together."
+      "That was our storm. And we came out of it holding on to each other."
     ]}
   ]
 }

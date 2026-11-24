@@ -5,7 +5,7 @@
 	"classroom": [
 		"A classroom. An ordinary afternoon.",
 		"She sat by the window, spinning a pen between her fingers like it was nothing.",
-		"And I couldn't stop watching."
+		"And I couldn't look away."
 	],
 	"pen_prompt": "Spin the pen! Press Q and E when the ring flashes.",
 	"gaze_prompt": "Hold F... she's kind of cute.",
@@ -19,7 +19,7 @@
 	"montage": [
 		"That was the first move. We didn't get close right away.",
 		"For months, we barely talked.",
-		"But somehow, we kept ending up in the same group for school projects.",
+		"But somehow, we kept ending up in the same group for school projects. Every single time.",
 		"Then came the song cover video."
 	],
 	"bike_intro": [
@@ -30,7 +30,7 @@
 	"bike_prompt_helper": "Stay close and hold F to steady the bike.",
 	"bike_cheer": ["Don't look down! Look ahead!", "You've got this!", "I'm holding it, I'm holding it!"],
 	"bike_fall": ["Oops! Again!", "Almost! One more time."],
-	"ending": "That day, we became good friends.",
+	"ending": "That day, we became good friends. Neither of us knew yet where it would lead.",
 	"ending_title": "Good friends.",
 	"reward_money": 300
 }

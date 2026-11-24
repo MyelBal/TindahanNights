@@ -115,6 +115,7 @@ func _memory_env() -> Environment:
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
 	e.background_color = Color("f2c38f")
+	Cine.sky(e, Color("f6d2a2"))   # a warm afternoon sky over the school, the street, the town
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("ffd9b0")
 	e.ambient_light_energy = 0.45
@@ -126,7 +127,7 @@ func _memory_env() -> Environment:
 	e.glow_hdr_threshold = 1.0
 	e.fog_enabled = true
 	e.fog_light_color = Color("ffcf9e")
-	e.fog_density = 0.012
+	e.fog_density = 0.006
 	e.fog_sky_affect = 0.0
 	e.ssao_enabled = true
 	e.adjustment_enabled = true
@@ -177,14 +178,24 @@ func pose(m: Dictionary, delta: float) -> void:
 			_seat(him, HIM_SEAT)
 			var t0 := float(m.get("t", 0.0))
 			_focus(0.0)
-			_shot(ROOM + Vector3(-8.6 + t0 * 0.18, 3.1, -5.3), ROOM + Vector3(2.0, 0.7, 2.0))
+			_hallway_shot(t0)
 		"classroom", "pen":
 			_seat(her, HER_SEAT)
 			_seat(him, HIM_SEAT)
 			var t := float(m.get("t", 0.0))
+			if step == "classroom" and t < 4.0:   # the first line: the glide reaches the door and looks in
+				_focus(0.0)
+				_hallway_shot(4.0 + t)
+				_animate_people(step, speaker, delta)
+				cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-3.0 * delta))
+				return
 			# Close on her hands and the pen, her face looking down at it.
-			_focus(1.15)
-			_shot(HER_DESK + Vector3(-1.15 - sin(t * 0.25) * 0.08, 1.3, -1.35), HER_DESK + Vector3(0.0, 0.88, -0.4))
+			# From the window side in front of her (no classmate in between), drifting slowly closer.
+			var drift := minf(1.0, t / 12.0)
+			var from := HER_DESK + Vector3(1.0 - drift * 0.15, 1.28, -1.3 + drift * 0.2)
+			var look := HER_DESK + Vector3(0.0, 0.9, -0.38)
+			_focus(from.distance_to(look))
+			_shot(from, look)
 		"gaze":
 			_seat(her, HER_SEAT)
 			_seat(him, HIM_SEAT)
@@ -215,18 +226,15 @@ func pose(m: Dictionary, delta: float) -> void:
 			him.position = TALK_SPOT + Vector3(0, SIT_Y, 0)
 			her.rotation.y = lerp_angle(her.rotation.y, -PI * 0.5, 1.0 - exp(-4.0 * delta))
 			him.rotation.y = lerp_angle(him.rotation.y, PI * 0.5, 1.0 - exp(-4.0 * delta))
-			_focus(0.0)
-			# From the chalkboard side, cutting to favor whoever is talking.
+			# Over the shoulder and clean singles on whoever talks, kept on the chalkboard side.
 			var talker := him if speaker == "him" else her
-			var mid := (her.position + him.position) * 0.5
-			var along := (talker.position - mid)
-			along.y = 0.0
-			along = along.normalized()
-			var from := mid + Vector3(0, 0, -1.45) - along * 0.75 + Vector3(0, 1.5, 0)
+			var other := her if talker == him else him
 			if speaker != _last_speaker:
 				_last_speaker = speaker
 				_cut = true
-			_shot(from, talker.position + Vector3(0, 1.0, 0))
+			var sh: Array = Cine.dialogue_shot(talker, other, int(m.get("line", 0)), float(m.get("t", 0.0)), ROOM + Vector3(4.5, 1.2, -6.0))
+			_focus((sh[0] as Vector3).distance_to(sh[1]))
+			_shot(sh[0], sh[1])
 		"montage":
 			var t := float(m.get("t", 0.0))
 			her.position = PLAZA + Vector3(2.5, 0, 6)
@@ -269,6 +277,17 @@ func pose(m: Dictionary, delta: float) -> void:
 	else:
 		cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-3.0 * delta))
 	_animate_people(step, speaker, delta)
+	if step in ["talk", "bike_intro", "ending", "done"]:
+		Cine.converse(her, him, (him if speaker == "him" else her) if speaker != "" else null, _t)
+
+
+## The opening: from the far end of the school corridor, gliding past the windows (the class inside,
+## her by the far window), slowing at the window across from her and looking in at her. `t` 0..8 s.
+func _hallway_shot(t: float) -> void:
+	var k := smoothstep(0.0, 8.0, t)
+	var from := ROOM + Vector3(lerpf(-6.0, 4.2, k), 1.62 - k * 0.04, lerpf(10.3, 9.3, k))
+	var at := ROOM + Vector3(lerpf(-2.0, 6.3, k), 1.0, lerpf(2.0, -0.1, k))
+	_shot(from, at)
 
 
 var _pen_angle := 0.0
@@ -575,7 +594,11 @@ func _build_classroom() -> void:
 		for x in range(-40, 37):
 			m.add(Vector3i(x, y, -24), c)
 			var door := x >= -36 and x <= -31 and y < 10
-			if not door:
+			# Hallway windows: open, with jalousie slats, so the corridor sees into the room.
+			var hall_win := x > -28 and y >= 5 and y <= 11 and posmod(x, 10) >= 2 and posmod(x, 10) <= 8
+			if hall_win and y == 8:   # one rail across the open window
+				m.add(Vector3i(x, y, 32), Color("e9f0f5"))
+			elif not door and not hall_win:
 				m.add(Vector3i(x, y, 32), c)
 		for z in range(-24, 33):
 			m.add(Vector3i(-40, y, z), c)
@@ -605,19 +628,20 @@ func _build_classroom() -> void:
 		cmi.mesh = mesh
 		cmi.position = ROOM
 		add_child(cmi)
-	for z in [-5.0, -2.75, -0.5, 1.75, 4.0, 6.25]:
-		var glow := MeshInstance3D.new()
-		var q := BoxMesh.new()
-		q.size = Vector3(0.05, 2.1, 1.4)
-		var mat := StandardMaterial3D.new()
-		mat.emission_enabled = true
-		mat.emission = Color("eaf6ff")
-		mat.emission_energy_multiplier = 2.5
-		mat.albedo_color = Color("eaf6ff")
-		q.material = mat
-		glow.mesh = q
-		glow.position = ROOM + Vector3(9.2, 2.1, z + 0.4)
-		add_child(glow)
+	_build_hallway()
+	# Outside: the school yard under the windows, the street beyond with cars and jeepneys, trees,
+	# houses and buildings to the horizon, clouds drifting over (the plaza street is kept clear).
+	add_child(CineScenery.make(ROOM, {"ground": Color("86b25e"), "road": {"axis": "z", "at": 21.0, "len": 220.0},
+		"cars": 9, "trees": 34, "blocks": 18, "clouds": 10, "radius": 60.0, "seed": 1107,
+		"clear": [Rect2(-11.0, -7.0, 22.0, 19.5), Rect2(-13.0, 34.0, 26.0, 36.0)]}))
+	var yard := VoxelMesher.new()   # a flagpole and a low fence along the yard
+	_fill(yard, Vector3i(60, 0, 0), Vector3i(60, 36, 0), Color("dcdcdc"))
+	_fill(yard, Vector3i(61, 30, 0), Vector3i(68, 35, 0), Color("3a5fc8"))
+	_fill(yard, Vector3i(61, 30, 0), Vector3i(68, 32, 0), Color("d23a3a"))
+	for z in range(-40, 60, 2):
+		_fill(yard, Vector3i(68, 0, z), Vector3i(68, 4, z), Color("2f5d43"))
+	_fill(yard, Vector3i(68, 4, -40), Vector3i(68, 4, 59), Color("2f5d43"))
+	_vox(yard, ROOM)
 	var sun := OmniLight3D.new()
 	sun.position = ROOM + Vector3(6.0, 3.0, 1.0)
 	sun.light_color = Color("fff1d6")
@@ -631,6 +655,27 @@ func _build_classroom() -> void:
 	board.modulate = Color("f4f4f4")
 	board.position = ROOM + Vector3(-1.0, 2.0, -5.7)
 	add_child(board)
+
+
+## The open-air school corridor outside the door wall (+Z): tiled floor, a waist-high balustrade with
+## posts open to the yard, a roof overhang, a bulletin board and a water fountain. The opening shot
+## glides along it and looks in through the windows.
+func _build_hallway() -> void:
+	var m := VoxelMesher.new()
+	for x in range(-48, 45):
+		for z in range(33, 46):
+			m.add(Vector3i(x, -1, z), Color("c9b48f") if posmod(x + z, 2) == 0 else Color("d8c6a2"))
+	for x in range(-48, 45):
+		_fill(m, Vector3i(x, 0, 45), Vector3i(x, 3, 45), Color("e8e2d2"))      # balustrade
+		m.add(Vector3i(x, 4, 45), Color("b9a98a"))
+		_fill(m, Vector3i(x, 16, 32), Vector3i(x, 16, 47), Color("cfc6b4"))    # roof overhang
+	for x in range(-48, 45, 12):
+		_fill(m, Vector3i(x, 0, 45), Vector3i(x + 1, 15, 46), Color("e0d8c6"))  # posts
+	_fill(m, Vector3i(-22, 5, 33), Vector3i(-29, 10, 33), Color("b5793e"))     # bulletin board
+	_fill(m, Vector3i(-21, 6, 34), Vector3i(-26, 9, 34), Color("f4efe2"))
+	_fill(m, Vector3i(-27, 8, 34), Vector3i(-28, 9, 34), Color("f2b8c8"))
+	_fill(m, Vector3i(30, 0, 33), Vector3i(32, 4, 34), Color("9aa7b4"))        # water fountain
+	_vox(m, ROOM)
 
 
 ## One armchair centered at `at` (room meters, floor level), facing the chalkboard (-Z); the sitter's

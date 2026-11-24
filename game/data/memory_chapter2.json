@@ -8,7 +8,7 @@
     {"set": "online_class", "kind": "narrate", "lines": [
       "Senior high. Two years after we were last classmates, we were in the same class again.",
       "Online classes. Cameras off, microphones muted.",
-      "And somehow, we talked the whole day."
+      "And somehow, we still talked the whole day."
     ]},
     {"set": "online_class", "kind": "dialogue", "lines": [
       {"speaker": "her", "text": "Did you understand anything the teacher just said?"},
@@ -21,7 +21,7 @@
       "lines": ["Morning turned into afternoon. Afternoon turned into night."]},
     {"set": "classroom", "kind": "narrate", "lines": [
       "Then came our first face-to-face class.",
-      "I saw her across the room, and my heart would not calm down."
+      "I saw her across the room, and my heart just would not calm down."
     ]},
     {"set": "classroom", "kind": "hold", "role": "him", "sec": 2.5,
       "prompt": "She's laughing with her friends. Hold F to keep watching.",
@@ -78,6 +78,6 @@
       {"speaker": "him", "text": "You didn't push me away though."},
       {"speaker": "her", "text": "Shut up. Haha."}
     ]},
-    {"set": "alley_gate", "kind": "narrate", "sec": 5.0, "lines": ["That was the spark."]}
+    {"set": "alley_gate", "kind": "narrate", "sec": 5.0, "lines": ["That was the spark. Small and silly, and the start of everything."]}
   ]
 }

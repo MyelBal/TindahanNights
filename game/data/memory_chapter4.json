@@ -70,7 +70,7 @@
       {"speaker": "him", "text": "Even better."}
     ]},
     {"set": "her_home_evening", "kind": "narrate", "lines": [
-      "And every time, we came back to her place. To the dogs, to the noise, to us."
+      "And every time, we came back to her place. To the dogs, to the noise, to us. Always to us."
     ]},
     {"set": "her_home_evening", "kind": "narrate", "sec": 5.0, "lines": [
       "When I'm with you, it feels like home."
