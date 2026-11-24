@@ -66,7 +66,6 @@ func _process(_d: float) -> void:
 
 ## Top color of the ground for a biome.
 static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Color:
-	var grass := [Color("5f9a3e"), Color("679f44"), Color("578f39"), Color("6fa84a")]
 	var pick := absi(hash(Vector2i(vx / 3, vz / 3)))
 	match b:
 		"river":
@@ -75,17 +74,16 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 			return Color("d8c38f") if pick % 4 else Color("c9b27c")
 		"rice":
 			return Color("6f8f3a") if TerrainRules.is_dike(x, z) else Color("5d4a35")
-		"bamboo":
-			return [Color("4f8a35"), Color("467f2f"), Color("5a9238")][pick % 3]
 		"palms":
-			return Color("d9c79a") if pick % 7 == 0 else [Color("74ad4c"), Color("7fb352")][pick % 2]
-	return grass[pick % grass.size()]
+			if pick % 7 == 0:
+				return Color("d9c79a")   # sandy specks
+	return TerrainRules.grass_color(x, z)   # hills, bamboo, palms: the town's grass, tinted by biome
 
 
 ## Terrain chunks are cached on disk (user://terrain_cache/<key>/x_z.scn): built once, loaded on every
 ## later launch, so startup no longer spends seconds of CPU rebuilding the same hills. The key changes
 ## whenever the terrain rules change, so an old cache is never used by mistake.
-const CACHE_VERSION := 3  # 2: compressed files; 3: grass tufts and bushes on the hills
+const CACHE_VERSION := 4  # 2: compressed files; 3: grass tufts and bushes on the hills; 4: one grass palette, fades
 var _cache_dir := ""
 var _said_baked := false
 
@@ -228,10 +226,11 @@ func _make_chunk(c: Vector2i) -> Node3D:
 			# Grass tufts and bushes everywhere green, on flat ground and slopes alike (not on trails or water).
 			if (b == "hills" or b == "bamboo" or b == "palms") and not lake and not TerrainRules.on_trail(x, z):
 				var ty := top * 4   # in 0.125 m voxels
+				var gc := TerrainRules.grass_color(x, z)
 				if rng.randf() < 0.3:
-					_tuft(tufts, Vector3i(vx * 4 + rng.randi_range(0, 3), ty, vz * 4 + rng.randi_range(0, 3)), rng)
+					_tuft(tufts, Vector3i(vx * 4 + rng.randi_range(0, 3), ty, vz * 4 + rng.randi_range(0, 3)), rng, gc)
 				if rng.randf() < 0.3:
-					_tuft(tufts, Vector3i(vx * 4 + rng.randi_range(0, 3), ty, vz * 4 + rng.randi_range(0, 3)), rng)
+					_tuft(tufts, Vector3i(vx * 4 + rng.randi_range(0, 3), ty, vz * 4 + rng.randi_range(0, 3)), rng, gc)
 				if rng.randf() < 0.012 and TerrainRules.outside(x, z) > 1.5:
 					_bush(bushes, Vector3i(vx * 2, top * 2, vz * 2), rng)
 	if not any:
@@ -251,6 +250,8 @@ func _make_chunk(c: Vector2i) -> Node3D:
 		ti.name = "T%d" % holder.get_child_count()
 		ti.mesh = mesh
 		ti.visibility_range_end = DRAW_DIST * 0.55
+		ti.visibility_range_end_margin = 8.0
+		ti.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		ti.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(ti)
 	for mesh in bushes.build_chunks(V * 0.5, 128):
@@ -258,12 +259,16 @@ func _make_chunk(c: Vector2i) -> Node3D:
 		bi.name = "S%d" % holder.get_child_count()
 		bi.mesh = mesh
 		bi.visibility_range_end = DRAW_DIST * 0.8
+		bi.visibility_range_end_margin = 10.0
+		bi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		holder.add_child(bi)
 	for mesh in rice.build_chunks(V * 0.25, 256):
 		var ri := MeshInstance3D.new()
 		ri.name = "R%d" % holder.get_child_count()
 		ri.mesh = mesh
 		ri.visibility_range_end = DRAW_DIST * 0.6
+		ri.visibility_range_end_margin = 8.0
+		ri.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		ri.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		holder.add_child(ri)
 	for mesh in m.build_chunks(V, 64):
@@ -315,8 +320,9 @@ static func _palm(m: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) ->
 
 
 ## A grass tuft: two or three short blades in greens, now and then a little flower on top (0.125 m voxels).
-static func _tuft(t: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator) -> void:
-	var greens := [Color("6fae3a"), Color("5f9a3e"), Color("7fbf48"), Color("4f8a34")]
+static func _tuft(t: VoxelMesher, base: Vector3i, rng: RandomNumberGenerator, ground := Color("5f9a3e")) -> void:
+	# Shades of the ground's own green (the same palette as the blades), a little lighter at the tips.
+	var greens := [ground.lightened(0.08), ground, ground.lightened(0.16), ground.darkened(0.1)]
 	for k in rng.randi_range(2, 3):
 		var off := Vector3i(rng.randi_range(-1, 1), 0, rng.randi_range(-1, 1))
 		var tall := rng.randi_range(1, 3)
@@ -360,7 +366,7 @@ func _build_meadow() -> void:
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(300, 300)
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color("5a8f3b")
+	mat.albedo_color = Color("5b8a3a").darkened(0.05)   # the mainland palette, a touch darker far off
 	mat.roughness = 1.0
 	pm.material = mat
 	mi.mesh = pm

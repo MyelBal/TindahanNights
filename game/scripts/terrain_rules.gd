@@ -31,6 +31,44 @@ const PALMS := Rect2(28.0, -96.0, 40.0, 68.0)
 const BIOMES := ["town", "hills", "lake", "river", "bank", "rice", "bamboo", "palms"]
 
 static var _noise: FastNoiseLite
+## One grass palette for the whole mainland (town and outskirts), with the town's own noise in world
+## meters, so the ground color runs on across the town's edge without a seam.
+const GRASS := [Color("4f7d34"), Color("5b8a3a"), Color("679644"), Color("74a24b"), Color("86ad55")]
+const TINT_FADE := 8.0   # biome moods fade in over this many meters past their borders
+static var _gn: FastNoiseLite
+static var _gn2: FastNoiseLite
+
+
+## How strongly the bamboo (x) and palm (y) moods tint the grass at (x, z): 1 inside, fading to 0 over
+## TINT_FADE meters outside.
+static func biome_tint(x: float, z: float) -> Vector2:
+	return Vector2(1.0 - clampf(_rect_dist(BAMBOO, x, z) / TINT_FADE, 0.0, 1.0),
+		1.0 - clampf(_rect_dist(PALMS, x, z) / TINT_FADE, 0.0, 1.0))
+
+
+## The grass color at (x, z) meters: the town's patches (noise per 0.25 m), deepened toward the bamboo
+## groves and sunnier toward palm country, blended smoothly across those borders.
+static func grass_color(x: float, z: float) -> Color:
+	if _gn == null:
+		_gn = FastNoiseLite.new()
+		_gn.seed = 1225
+		_gn.frequency = 0.03
+		_gn2 = FastNoiseLite.new()
+		_gn2.seed = 1226
+		_gn2.frequency = 0.12
+	var vx := x / 0.25
+	var vz := z / 0.25
+	var n := (_gn.get_noise_2d(vx, vz) + 1.0) * 0.5
+	var n2 := _gn2.get_noise_2d(vx, vz) * 0.12
+	var c: Color = GRASS[clampi(int((n + n2) * GRASS.size()), 0, GRASS.size() - 1)]
+	var tint := biome_tint(x, z)
+	var bam := tint.x
+	var pal := tint.y
+	if bam > 0.0:
+		c = c.lerp(Color(c.r * 0.8, c.g * 0.92, c.b * 0.88), bam)
+	if pal > 0.0:
+		c = c.lerp(Color(c.r * 1.14, c.g * 1.06, c.b * 0.84), pal)
+	return c
 
 
 static func _n() -> FastNoiseLite:

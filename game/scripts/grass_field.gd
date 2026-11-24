@@ -1,65 +1,134 @@
 class_name GrassField
-extends MultiMeshInstance3D
+extends Node3D
 ## Thousands of small grass blades on the ground, swaying in the wind and bending away from players.
+## Split into CHUNK x CHUNK m multimeshes: the renderer culls each one against the camera's view on its own
+## (only what is on screen is drawn) and fades it out past FADE_END (no popping when you turn or walk).
+## One shared material for every grass field (town, the store's lot, the outskirts streamer), so the
+## players' bending reaches all of them.
 
 const CELL := 0.25
+const CHUNK := 8.0
+const FADE_END := 70.0     # past the farthest third-person zoom (46 m), so grass by the player never fades
+const FADE_MARGIN := 12.0
 const SHADER := preload("res://shaders/grass.gdshader")
 
 const FLOWER_CHANCE := 0.012
 const FLOWERS := [Color("ff8fb1"), Color("ffd166"), Color("f4efe6"), Color("c9a4f5")]
 
-var _mat: ShaderMaterial
+static var _shared: ShaderMaterial
+static var _mesh: ArrayMesh
+
+
+static func shared_material() -> ShaderMaterial:
+	if _shared == null:
+		_shared = ShaderMaterial.new()
+		_shared.shader = SHADER
+	return _shared
+
+
+## The blade mesh with the shared material (one for every field).
+static func shared_mesh() -> ArrayMesh:
+	if _mesh == null:
+		_mesh = blade_mesh()
+		_mesh.surface_set_material(0, shared_material())
+	return _mesh
 
 
 ## `points` are top-centers of ground voxels; `colors` the ground color under each (sRGB).
 func setup(points: PackedVector3Array, colors: PackedColorArray, blades_per_point := 3, rng_seed := 7) -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = rng_seed + 1
-	_mat = ShaderMaterial.new()
-	_mat.shader = SHADER
-	var mesh := blade_mesh()
-	mesh.surface_set_material(0, _mat)
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = true
-	mm.mesh = mesh
-	mm.instance_count = points.size() * blades_per_point
-	var xforms := scatter(points, blades_per_point, rng_seed)
-	for i in xforms.size():
-		mm.set_instance_transform(i, xforms[i])
-		var col := colors[i / blades_per_point]
-		if rng.randf() < FLOWER_CHANCE:
-			col = FLOWERS[rng.randi() % FLOWERS.size()]  # a few blades become tiny flowers
-		var k := rng.randf_range(0.9, 1.12)
-		mm.set_instance_color(i, Color(col.r * k, col.g * k * rng.randf_range(0.98, 1.06), col.b * k))
-	multimesh = mm
-	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var buckets := {}   # chunk -> [points, colors]
+	for i in points.size():
+		var p := points[i]
+		var key := Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK))
+		if not buckets.has(key):
+			buckets[key] = [PackedVector3Array(), PackedColorArray()]
+		buckets[key][0].append(p)
+		buckets[key][1].append(colors[i])
+	var k := 0
+	for key in buckets:
+		var buf := buffer(buckets[key][0], buckets[key][1], blades_per_point, rng_seed + k)
+		add_child(make_instance(buf))
+		k += 1
 	set_player_positions(PackedVector3Array())
 
 
-## Blade transforms: `blades_per_point` per point, each randomly placed inside that point's 0.25 m cell.
-static func scatter(points: PackedVector3Array, blades_per_point: int, rng_seed: int) -> Array[Transform3D]:
+## A multimesh buffer (MultiMesh.buffer: 12 floats of transform + 4 of color per blade) for `points`.
+## Every spot's blades come from its own seed, so a lighter patch is a subset of the full one (upgrading
+## only adds blades; none jump). Pure math: safe to run on a worker thread.
+static func buffer(points: PackedVector3Array, colors: PackedColorArray, blades_per_point: int, rng_seed: int) -> PackedFloat32Array:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = rng_seed
-	var out: Array[Transform3D] = []
-	for base in points:
-		for b in blades_per_point:
-			var pos := base + Vector3(rng.randf_range(-0.5, 0.5) * CELL, 0.0, rng.randf_range(-0.5, 0.5) * CELL)
-			var height := rng.randf_range(0.14, 0.34)
-			var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, height, 1.0))
-			basis = Basis(Vector3(1, 0, 0).rotated(Vector3.UP, rng.randf() * TAU), rng.randf_range(-0.25, 0.25)) * basis
-			out.append(Transform3D(basis, pos))
+	var out := PackedFloat32Array()
+	out.resize(points.size() * blades_per_point * 16)
+	var j := 0
+	for i in points.size():
+		var base := points[i]
+		rng.seed = _spot_seed(base, rng_seed)
+		for bl in blades_per_point:
+			var t := _blade(rng, base)
+			var col := colors[i]
+			if rng.randf() < FLOWER_CHANCE:
+				col = FLOWERS[rng.randi() % FLOWERS.size()]  # a few blades become tiny flowers
+			var kk := rng.randf_range(0.9, 1.12)
+			var c := Color(col.r * kk, col.g * kk * rng.randf_range(0.98, 1.06), col.b * kk)
+			var b := t.basis
+			for v in [b.x.x, b.y.x, b.z.x, t.origin.x, b.x.y, b.y.y, b.z.y, t.origin.y, b.x.z, b.y.z, b.z.z, t.origin.z, c.r, c.g, c.b, 1.0]:
+				out[j] = v
+				j += 1
 	return out
 
 
-## Up to 4 positions; grass near them bends away.
+static func _spot_seed(base: Vector3, rng_seed: int) -> int:
+	return rng_seed + hash(Vector3i(roundi(base.x * 8.0), roundi(base.y * 8.0), roundi(base.z * 8.0)))
+
+
+## One blade at a spot: somewhere in its 0.25 m cell, its own height, turn and lean.
+static func _blade(rng: RandomNumberGenerator, base: Vector3) -> Transform3D:
+	var pos := base + Vector3(rng.randf_range(-0.5, 0.5) * CELL, 0.0, rng.randf_range(-0.5, 0.5) * CELL)
+	var height := rng.randf_range(0.14, 0.34)
+	var basis := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(1.0, height, 1.0))
+	basis = Basis(Vector3(1, 0, 0).rotated(Vector3.UP, rng.randf() * TAU), rng.randf_range(-0.25, 0.25)) * basis
+	return Transform3D(basis, pos)
+
+
+## One chunk of grass from a buffer (main thread).
+static func make_instance(buf: PackedFloat32Array) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = shared_mesh()
+	mm.instance_count = buf.size() / 16
+	if mm.instance_count > 0:
+		mm.buffer = buf
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = FADE_END
+	mi.visibility_range_end_margin = FADE_MARGIN
+	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	return mi
+
+
+## Blade transforms: `blades_per_point` per point, each randomly placed inside that point's 0.25 m cell
+## (the same blades `buffer` makes, without colors).
+static func scatter(points: PackedVector3Array, blades_per_point: int, rng_seed: int) -> Array[Transform3D]:
+	var rng := RandomNumberGenerator.new()
+	var out: Array[Transform3D] = []
+	for base in points:
+		rng.seed = _spot_seed(base, rng_seed)
+		for bl in blades_per_point:
+			out.append(_blade(rng, base))
+			rng.randf()   # the draws buffer spends on color, so both make the same blades
+			rng.randf_range(0.9, 1.12)
+			rng.randf_range(0.98, 1.06)
+	return out
+
+
+## Up to 4 positions; grass near them bends away (every field shares the material).
 func set_player_positions(arr: PackedVector3Array) -> void:
-	if _mat == null:
-		return
 	var v: Array[Vector4] = []
 	for k in 4:
 		v.append(Vector4(arr[k].x, arr[k].y, arr[k].z, 1.0) if k < arr.size() else Vector4.ZERO)
-	_mat.set_shader_parameter("players", v)
+	shared_material().set_shader_parameter("players", v)
 
 
 ## Two crossed tapered quads, 1 unit tall (scaled per instance). UV.y = 0 at the root, 1 at the tip.

@@ -31,6 +31,7 @@ var _env: Environment
 var _high_quality := true
 var _fps_label: Label
 var _grass: GrassField
+var _grass_stream: GrassStreamer
 var _store: StoreInterior
 var _town_parts: Array = []   # [StoreShell, its collision shapes, the lot's grass] handed to the store
 var _store_ui: StoreUI
@@ -86,6 +87,8 @@ func _ready() -> void:
 		var outskirts := Outskirts.new()
 		outskirts.material = _voxel_mat
 		add_child(outskirts)
+		_grass_stream = GrassStreamer.new()   # the town's blades on the mainland around you
+		add_child(_grass_stream)
 	_towers = TowerManager.new()
 	add_child(_towers)
 	_boot_mark("add_child(_towers)")
@@ -295,6 +298,8 @@ func _process(_delta: float) -> void:
 		if p.is_inside_tree() and not p.is_queued_for_deletion():
 			pp.append(p.get_global_transform_interpolated().origin)
 	_grass.set_player_positions(pp)
+	if _grass_stream and is_instance_valid(_me):
+		_grass_stream.update(PackedVector3Array([_me.global_position]))
 	_update_see_through(pp)
 	if _in_memory:
 		_memory_frame(_delta)

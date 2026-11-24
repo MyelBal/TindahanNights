@@ -181,9 +181,7 @@ func _ground() -> void:
 			elif d < 5.5:
 				c = _pick(DIRT)
 			else:
-				var n := (_noise.get_noise_2d(x, z) + 1.0) * 0.5
-				var n2 := _noise2.get_noise_2d(x, z) * 0.12
-				c = GRASS[clampi(int((n + n2) * GRASS.size()), 0, GRASS.size() - 1)]
+				c = TerrainRules.grass_color(x * S, z * S)   # the one mainland palette (same noise as before)
 				is_grass = true
 			_put(Vector3i(x, -1, z), c, 0.04)
 			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)):
