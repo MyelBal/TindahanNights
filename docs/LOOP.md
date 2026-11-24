@@ -48,6 +48,12 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - (empty: write a plan here when starting an item)
 
 ## Backlog (priority order)
+- [ ] **USER REQUEST 2026-11-25 #15 (from playing, top priority):**
+  - [ ] Christmas Eve chapter (memory 6) is not loading: find why and finish it.
+  - [ ] Creatures pass through the sari-sari store walls and some get inside. They must follow their paths to the end and attack the store from the front only (where all paths end). They may still attack neighbouring houses on the way.
+  - [ ] Aiming down sights (first person): the gun blocks the view. Place it properly.
+  - [ ] Pets (Queenchie, Queenie, all): blink; eyes closed while sleeping; look at you or your partner (head follows).
+  - [ ] Tower loadout UI: a card per tower with its picture, description, stats and upgrades per level, effects per level, and a moving preview of it in action, so picking the towers to bring is easy.
 - [x] **USER REQUEST 2026-11-24 #13 (from playing):** (done 2026-11-24 except as noted) calling waves could rush to wave 10: now only once the current wave is all out, 12 s cooldown; every night's fight is a 4:00 countdown (sunrise ends it, leftovers burn); fixed: after a skip, creatures came one at a time and the overtime fine fired as they spawned (the clock held for 'stragglers'; holds and fines removed); hard mode (+10% creature HP per night, +6% per wave within a night); a View button (First/Third person [T]) at night, in the forest and at dawn; desktop shortcut re-added. Exported 2026-11-24; countdown and View button seen in a fight screenshot.
 - [x] (done 2026-11-24) **USER REQUEST 2026-11-24 #12 (top priority, in this order):**
   - [x] (done 2026-11-24, incl. duwende, santelmo, sigbin: hotbar fits, 2x speed J, next wave N, 'WAVE 3/10', ten escalating waves) Night HUD: the bottom hotbar overshoots since the 5th (bomb) tower: fix. A 2x speed toggle for waves, and a skip-wave button. Wave shown as "Wave 3/10" (not an indicator); later waves bring stronger, stranger, newer creatures.

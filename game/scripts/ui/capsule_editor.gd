@@ -75,6 +75,17 @@ func _ready() -> void:
 			closed.emit()
 			queue_free())
 		foot.add_child(now)
+	# From the title screen: play the whole Monthsarry chapter alone, as she will see it, on a throwaway
+	# save (the real one is untouched), then come back here.
+	var w := get_tree().current_scene
+	if w and w.has_method("watch_chapter") and not bool(w.get("_in_game")) and gs and gs.chapters.has(5):
+		var watch := UiKit.button("Watch the Monthsarry scene", Color("ffb3c7"), "lg")
+		watch.pressed.connect(func() -> void:
+			_save()
+			closed.emit()
+			queue_free()
+			w.watch_chapter(5))
+		foot.add_child(watch)
 	var prev := UiKit.button("Preview", Color("8fd3c7"), "lg")
 	prev.pressed.connect(_preview)
 	foot.add_child(prev)

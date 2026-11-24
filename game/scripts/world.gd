@@ -996,6 +996,9 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		return
 	if name == "memory_end":
 		_set_memory(false)
+		if _watching > 0:
+			_end_watch.call_deferred()
+			return
 	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
 		set_build_mode(false)
 	# The memory capsule: the host opens it at the first dawn from day 5 (if it was set up); everyone sees it.
@@ -1716,6 +1719,31 @@ func _heal_fx(origin: Vector3) -> void:
 		tw.tween_callback(ring.queue_free)
 
 
+## Secret preview (capsule editor, title screen only): play memory chapter `ch` solo on a throwaway save,
+## then return to the title. Nothing is saved to the real game and no reward is kept.
+var _watching := 0
+
+
+func watch_chapter(ch: int) -> void:
+	if _in_game or not GameState.chapters.has(ch):
+		return
+	_watching = ch
+	GameState.save_path = "user://save_preview.dat"
+	_start_solo(false)
+	_after_terrain(func() -> void:
+		get_tree().create_timer(1.0).timeout.connect(func() -> void: GameState.start_chapter(ch)))
+
+
+func _end_watch() -> void:
+	_watching = 0
+	Game.set_meta("watched", true)   # the --watch test flag runs once, not again on the reloaded title
+	Net.leave()
+	GameState.s = StoreRules.new_game()
+	GameState.save_path = "user://save.dat"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_preview.dat"))
+	get_tree().reload_current_scene()
+
+
 func _start_solo(continue_save := false) -> void:
 	Net.solo()
 	_enter_game("Solo")
@@ -1928,6 +1956,18 @@ func _run_test_flags() -> void:
 		GameState.speed = float(_args["fastday"])
 	if _args.has("look"):
 		Game.my_look = _args["look"]
+	if _args.has("watch") and not Game.has_meta("watched"):   # test flag: --watch=5 the title's secret chapter preview; --watch-beat=I:S jumps to beat I at S s,
+		# --watch-end=S ends it at S s (back to the title), shots with --shot/--shot-at as usual
+		watch_chapter(int(_args["watch"]))
+		if _args.has("watch-beat"):
+			var wb: PackedStringArray = str(_args["watch-beat"]).split(":")
+			get_tree().create_timer(float(wb[1])).timeout.connect(func() -> void:
+				GameState.s.memory.beat = int(wb[0])
+				GameState.s.memory.t = 0.0
+				GameState.touch())
+		if _args.has("watch-end"):
+			get_tree().create_timer(float(_args["watch-end"])).timeout.connect(func() -> void:
+				GameState.s.memory.step = "done")
 	if _args.has("solo"):
 		_start_solo()
 		if _args.has("day"):
