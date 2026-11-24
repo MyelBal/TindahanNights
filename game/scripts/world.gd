@@ -1520,6 +1520,27 @@ func _kidlat_fx(pts: PackedVector3Array) -> void:
 		_rig.shake(0.25)
 
 
+## Test: call Kidlat as soon as a creature is within reach (retrying every 0.5 s); with --shot, burst-shoot
+## the strike and the coins popping (_k0.._k3).
+func _kidlat_test(tries: int) -> void:
+	if tries <= 0 or not is_instance_valid(_me):
+		return
+	var en := get_node_or_null("Enemies")
+	var pos: Array = []
+	if en:
+		for e in en.get_children():
+			if e.visible:
+				pos.append(e.global_position)
+	var near := pos.filter(func(q): return (q as Vector3).distance_to(_me.global_position) < 5.0)   # close: in frame
+	if near.is_empty():
+		get_tree().create_timer(0.5).timeout.connect(_kidlat_test.bind(tries - 1))
+		return
+	request_kidlat(_me.global_position)
+	if _args.has("shot"):
+		for i in 4:
+			get_tree().create_timer(0.15 + i * 0.2).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_k%d.png" % i)))
+
+
 ## A thrown tsinelas (host): it smacks the first creature on its line (damage and a short stun).
 @rpc("any_peer", "call_local", "reliable")
 func request_throw(origin: Vector3, dir: Vector3) -> void:
@@ -1974,9 +1995,7 @@ func _run_test_flags() -> void:
 		if _args.has("arms"):  # test flag: own the bolo, the tsinelas and Kidlat; --throw-at=S throws a slipper, --kidlat-at=S calls lightning
 			GameState.s["melee_owned"] = ["bolo", "tsinelas", "kidlat"]
 			if _args.has("kidlat-at"):
-				get_tree().create_timer(float(_args["kidlat-at"])).timeout.connect(func() -> void:
-					if is_instance_valid(_me):
-						request_kidlat(_me.global_position))
+				get_tree().create_timer(float(_args["kidlat-at"])).timeout.connect(_kidlat_test.bind(40))
 			if _args.has("throw-at"):
 				get_tree().create_timer(float(_args["throw-at"])).timeout.connect(func() -> void:
 					var en := get_node_or_null("Enemies")
