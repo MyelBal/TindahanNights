@@ -35,6 +35,8 @@ const SOLIDS := [Rect2(-4.75, -11.0, 0.5, 5.0), Rect2(-4.25, -11.75, 3.75, 0.5),
 
 
 static func inside_solid(p: Vector3) -> bool:
+	if active():
+		return StoreLayout.blocked(layout, p)
 	for r in SOLIDS:
 		if (r as Rect2).has_point(Vector2(p.x, p.z)):
 			return true
@@ -53,6 +55,73 @@ const EDGES := [["counter", "window"], ["window", "front_mid"], ["front_mid", "f
 
 static var _astar: AStar3D
 static var _ids := {}
+## A grown store's layout (StoreLayout.build) while one stands; {} for the sari-sari store.
+static var layout: Dictionary = {}
+static var _lay_astar: AStar3D
+static var _lay_ids := {}
+
+
+static func use_layout(L: Dictionary) -> void:
+	layout = L
+	_lay_astar = null
+	_lay_ids = {}
+	if L.is_empty():
+		return
+	_lay_astar = AStar3D.new()
+	var i := 0
+	for k in L.nodes:
+		_lay_astar.add_point(i, L.nodes[k])
+		_lay_ids[k] = i
+		i += 1
+	for e in L.edges:
+		_lay_astar.connect_points(_lay_ids[e[0]], _lay_ids[e[1]])
+
+
+static func active() -> bool:
+	return not layout.is_empty()
+
+
+## A named spot in whichever store stands (the sari-sari names, mapped onto a grown store's layout).
+static func spot(name: String) -> Vector3:
+	if not active():
+		if name == "scratch":
+			return NODES.left_mid + Vector3(-0.35, 0, 0)
+		if name == "manager":
+			return Vector3(-1.9, 0, -6.4)
+		return NODES.get(name, NODES.counter)
+	var n: Dictionary = layout.nodes
+	match name:
+		"window":
+			return n["w0"]
+		"counter":
+			return n["w0"] + Vector3(1.0, 0, -0.35)
+		"restocker":
+			return layout.home.restocker
+		"manager":
+			return layout.home.manager
+		"bodega":
+			return n["bo%d" % (layout.doors.size() - 1)]
+		"scratch":
+			var f: Dictionary = layout.faces[0]
+			return StoreLayout.stand(f, 0.5) + Vector3(-0.3, 0, 0)
+	return n["f0"]
+
+
+## Walkway spots pets wander to and the manager checks on.
+static func wander_spots(with_wing: bool) -> Array:
+	var out: Array = []
+	if active():
+		for k in layout.nodes:
+			var ks := str(k)
+			if ks.begins_with("f") or ks.begins_with("a") or (ks.begins_with("b") and not ks.begins_with("bo")):
+				out.append(layout.nodes[k])
+		return out
+	for k in PET_SPOTS:
+		out.append(NODES[k])
+	if with_wing:
+		for k in WING_PET_SPOTS:
+			out.append(NODES[k])
+	return out
 
 
 static func _graph() -> AStar3D:
@@ -72,6 +141,14 @@ static func _graph() -> AStar3D:
 static func nearest(p: Vector3) -> String:
 	var best := ""
 	var bd := INF
+	if active():
+		for k in layout.nodes:
+			var q: Vector3 = layout.nodes[k]
+			var dq := Vector2(p.x - q.x, p.z - q.z).length()
+			if dq < bd:
+				bd = dq
+				best = k
+		return best
 	var in_wing := p.x < -5.0
 	for k in NODES:
 		if str(k).begins_with("wing_") and str(k) != "wing_door_in" and not in_wing:
@@ -87,9 +164,10 @@ static func nearest(p: Vector3) -> String:
 
 ## A walking route from `from` to `to`: onto the nearest walkway, along it, then off to the target.
 static func path(from: Vector3, to: Vector3) -> PackedVector3Array:
-	var g := _graph()
-	var a: int = _ids[nearest(from)]
-	var b: int = _ids[nearest(to)]
+	var g := _lay_astar if active() else _graph()
+	var ids: Dictionary = _lay_ids if active() else _ids
+	var a: int = ids[nearest(from)]
+	var b: int = ids[nearest(to)]
 	var out := PackedVector3Array()
 	for p in g.get_point_path(a, b):
 		out.append(Vector3(p.x, 0, p.z))

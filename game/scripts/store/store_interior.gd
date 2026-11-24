@@ -9,6 +9,31 @@ const SPAWNS := [Vector3(0.8, 0, -5.5), Vector3(2.0, 0, -5.5)]
 const NIGHT_EXIT := Vector3(5.9, 0, -5.6)
 const QUEUE_POS := [Vector3(0.0, 0, -3.35), Vector3(0.4, 0, -2.45), Vector3(-0.35, 0, -1.6)]
 const ROAD_IN := Vector3(-12.0, 0, 3.0)
+
+
+## Where player `idx` starts the day: behind the (main) window.
+static func spawn_at(idx: int) -> Vector3:
+	if StoreNav.active():
+		return (StoreNav.layout.nodes["w0"] as Vector3) + Vector3(-0.5 + idx * 1.1, 0, 0)
+	return SPAWNS[mini(idx, SPAWNS.size() - 1)]
+
+
+## Where players come out at night: by the side door.
+static func night_exit() -> Vector3:
+	if StoreNav.active():
+		var r: Rect2 = StoreNav.layout.rect
+		return Vector3(r.end.x + 1.0, 0, float(StoreNav.layout.counter_back) - StoreLayout.FRONT_AISLE * 0.5)
+	return NIGHT_EXIT
+
+
+## The serving window customers queue at (x).
+static func window_x() -> float:
+	return float(StoreNav.layout.windows[0]) if StoreNav.active() else 0.0
+
+
+## Customer line spot `i` (0 = at the window).
+static func queue_at(i: int) -> Vector3:
+	return QUEUE_POS[mini(i, QUEUE_POS.size() - 1)] + Vector3(window_x(), 0, 0)
 const ROAD_OUT := Vector3(12.0, 0, 3.0)
 
 ## pid -> {pos: Vector3 (start of the row), dir: Vector3 (row direction), face: float (yaw)}.
@@ -37,6 +62,19 @@ const DECOR := [
 ]
 
 var _pets := {}          # pid -> PetActor
+## The sari-sari store's own fittings (shelf slots, bodega rack, fridge, register, tray...). Freed once the
+## store grows: a grown store (StoreLayout) builds its own into _decor. _cur is where fittings go.
+var _t1: Node3D
+var _cur: Node3D
+var _slots := {}          # pid -> slot in use: SLOTS (sari-sari) or a grown store's (with "stand", "tag_pos"...)
+var _box_nodes := {}      # pid -> bodega rack slot node
+var _tag_nodes := {}      # pid -> shelf price tag
+var _grown_bodies: Array[Node3D] = []   # a grown store's colliders (under the town's Blockers, for the navmesh)
+var _shell: Node3D        # the town's voxel sari-sari building (hidden once the store grows)
+var _shell_shapes: Array = []
+var _lot_grass: Node3D
+## The store's floor plan changed (it grew): the creatures' navmesh must be rebaked.
+signal layout_changed
 var _tier_shown := 0
 var _staff := {}         # who -> Node3D
 var _decor: Node3D
@@ -57,6 +95,11 @@ var _t := 0.0
 
 func _ready() -> void:
 	name = "StoreInterior"
+	_t1 = Node3D.new()
+	_t1.name = "SariSari"
+	add_child(_t1)
+	_cur = _t1
+	_slots = SLOTS.duplicate(true)
 	_build_light()
 	for pid in Catalog.ORDER:
 		_build_slot(pid)
@@ -64,7 +107,7 @@ func _ready() -> void:
 	_build_decor()
 	_tray_node = Node3D.new()
 	_tray_node.position = Vector3(-0.35, 1.0, -4.5)
-	add_child(_tray_node)
+	_cur.add_child(_tray_node)
 	_target(Vector3(-0.15, 1.05, -4.5), Vector3(1.6, 0.25, 0.45), "tray", "")
 	_target(Vector3(0.0, 1.6, -4.12), Vector3(2.8, 1.1, 0.25), "window", "")
 	_build_fridge()
@@ -105,6 +148,19 @@ func _build_shutter() -> void:
 	box.position = Vector3(0, 0.08, 0.04)
 	_shutter.add_child(box)
 	_shutter.scale.y = 0.02
+	_place_shutter()
+
+
+## Over the main window: the sari-sari store's, or a grown store's (narrower, in its front wall).
+func _place_shutter() -> void:
+	if _shutter == null:
+		return
+	if StoreNav.active():
+		_shutter.position = Vector3(window_x(), 2.35, -4.42)
+		_shutter.scale.x = (StoreLayout.WINDOW_W + 0.2) / 3.3
+	else:
+		_shutter.position = Vector3(0.0, 2.35, -3.86)
+		_shutter.scale.x = 1.0
 
 
 func _update_shutter() -> void:
@@ -120,7 +176,9 @@ func _update_shutter() -> void:
 ## gone and the store is a mess (fallen goods, claw marks) for the rest of the day.
 func reveal_fx() -> void:
 	# The disguised "customer" was walking away (the queue was cleared): it becomes the creature.
-	var start := QUEUE_POS[0] + Vector3(0, 0, 0.55)
+	var start := queue_at(0) + Vector3(0, 0, 0.55)
+	var wx := window_x()
+	var in_z := -5.7 if StoreNav.active() else -5.0   # past a grown store's deeper counter
 	for n in _leaving.duplicate():
 		if n.get_meta("disguised", false):
 			start = n.position
@@ -141,11 +199,11 @@ func reveal_fx() -> void:
 	tw.parallel().tween_property(m, "rotation:x", 1.15, 0.45)
 	tw.parallel().tween_property(r.arm_l, "rotation:x", -2.9, 0.2)
 	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.4, 0.3)
-	tw.tween_property(m, "position", Vector3(start.x * 0.5, 1.05, -4.55), 0.45)
+	tw.tween_property(m, "position", Vector3(lerpf(start.x, wx, 0.5), 1.05, -4.55 if not StoreNav.active() else -4.9), 0.45)
 	tw.parallel().tween_property(r.arm_l, "rotation:x", -1.6, 0.22)
 	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.9, 0.22)
 	# Drop down inside, then lunge at the viewer.
-	tw.tween_property(m, "position", Vector3(start.x * 0.3, 0.0, -5.0), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_property(m, "position", Vector3(lerpf(start.x, wx, 0.7), 0.0, in_z), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(m, "rotation:x", 0.25, 0.2)
 	tw.tween_callback(func() -> void:
 		Snd.play(self, "scream", null, 4.0)
@@ -192,6 +250,9 @@ func _spawn_mess() -> void:
 		bm.material = mat
 		b.mesh = bm
 		b.position = Vector3(rng.randf_range(-3.5, 3.5), 0.06, rng.randf_range(-10.5, -5.2))
+		if StoreNav.active():   # a grown store: knocked onto its aisles
+			var spots := StoreNav.wander_spots(false)
+			b.position = (spots[rng.randi() % spots.size()] as Vector3) + Vector3(rng.randf_range(-0.6, 0.6), 0.06, rng.randf_range(-0.6, 0.6))
 		b.rotation = Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-1.5, 1.5))
 		_mess.add_child(b)
 	for k in 3:  # claw marks on the counter top
@@ -203,6 +264,8 @@ func _spawn_mess() -> void:
 		cm.material = cmat
 		cl.mesh = cm
 		cl.position = Vector3(-0.4 + k * 0.02, 1.012, -4.35 - k * 0.08)
+		if StoreNav.active():
+			cl.position = Vector3(window_x() - 0.4 + k * 0.02, 1.012, -4.85 - k * 0.08)
 		cl.rotation.y = 0.35
 		_mess.add_child(cl)
 
@@ -242,7 +305,7 @@ func _target(pos: Vector3, size: Vector3, kind: String, pid: String) -> StaticBo
 	bs.size = size
 	cs.shape = bs
 	b.add_child(cs)
-	add_child(b)
+	_cur.add_child(b)
 	return b
 
 
@@ -253,20 +316,20 @@ func _build_light() -> void:
 	bulb2.omni_range = 6.0
 	bulb2.light_energy = 1.0
 	bulb2.shadow_enabled = true
-	add_child(bulb2)
+	_cur.add_child(bulb2)
 	_bulb = OmniLight3D.new()
 	_bulb.position = Vector3(1.4, 3.0, -6.4)
 	_bulb.light_color = Color("ffcf8a")
 	_bulb.omni_range = 7.0
 	_bulb.light_energy = 1.25
 	_bulb.shadow_enabled = true
-	add_child(_bulb)
+	_cur.add_child(_bulb)
 	var cord := MeshInstance3D.new()
 	var cm := BoxMesh.new()
 	cm.size = Vector3(0.02, 0.4, 0.02)
 	cord.mesh = cm
 	cord.position = _bulb.position + Vector3(0, 0.28, 0)
-	add_child(cord)
+	_cur.add_child(cord)
 	var glass := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = 0.06
@@ -278,19 +341,19 @@ func _build_light() -> void:
 	sm.material = mat
 	glass.mesh = sm
 	glass.position = _bulb.position
-	add_child(glass)
+	_cur.add_child(glass)
 
 
 func _build_slot(pid: String) -> void:
-	var slot: Dictionary = SLOTS[pid]
+	var slot: Dictionary = _slots[pid]
 	var holder := Node3D.new()
 	holder.name = "Slot_" + pid
 	holder.position = slot.pos
-	add_child(holder)
+	_cur.add_child(holder)
 	_slot_nodes[pid] = holder
 	_slot_counts[pid] = -1
-	var center: Vector3 = slot.pos + slot.dir * 0.65 + Vector3(0, 0.2, 0)
-	var size := Vector3(1.4, 0.45, 0.4) if slot.dir.x != 0.0 else Vector3(0.4, 0.45, 1.4)
+	var center: Vector3 = slot.get("target_center", slot.pos + slot.dir * 0.65 + Vector3(0, 0.2, 0))
+	var size: Vector3 = slot.get("target_size", Vector3(1.4, 0.45, 0.4) if slot.dir.x != 0.0 else Vector3(0.4, 0.45, 1.4))
 	_target(center, size, "shelf", pid)
 	var tag := Label3D.new()
 	tag.name = "Tag_" + pid
@@ -301,10 +364,14 @@ func _build_slot(pid: String) -> void:
 	tag.no_depth_test = true  # item names always readable, never hidden behind a shelf board
 	tag.visibility_range_end = 7.0  # on top, but only up close (not through the roof from far away)
 	tag.render_priority = 10
-	tag.position = slot.pos + slot.dir * 0.65 + Vector3(0, -0.06, 0.15 if slot.dir.x != 0.0 else 0.0) + (Vector3(0.15, 0, 0) if slot.dir.x == 0.0 else Vector3.ZERO)
+	tag.position = slot.get("tag_pos", slot.pos + slot.dir * 0.65 + Vector3(0, -0.06, 0.15 if slot.dir.x != 0.0 else 0.0) + (Vector3(0.15, 0, 0) if slot.dir.x == 0.0 else Vector3.ZERO))
 	tag.rotation.y = slot.face
 	tag.modulate = Color("fff4d6")
-	add_child(tag)
+	if slot.has("stand"):   # a grown store: tags turn to face you (read from any aisle, never edge-on)
+		tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		tag.visibility_range_end = 5.5
+	_cur.add_child(tag)
+	_tag_nodes[pid] = tag
 
 
 func _build_decor() -> void:
@@ -318,7 +385,7 @@ func _build_decor() -> void:
 			var m := Catalog.build_model(pid)
 			m.position = d[0] + d[1] * (0.08 + i * 0.17) + Vector3(0, 0, 0)
 			m.rotation.y = d[2]
-			add_child(m)
+			_cur.add_child(m)
 
 
 const RACK_X := [2.62, 3.15, 3.68, 4.21]
@@ -345,7 +412,8 @@ func _build_crates() -> void:
 		var slot := Node3D.new()
 		slot.name = "Boxes_" + pid
 		slot.position = pos
-		add_child(slot)
+		_cur.add_child(slot)
+		_box_nodes[pid] = slot
 		_target(pos + Vector3(0, 0.2, 0.05), Vector3(0.48, 0.42, 0.46), "crate", pid)
 		var l := Label3D.new()
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -356,7 +424,7 @@ func _build_crates() -> void:
 		l.visibility_range_end = 7.0  # on top, but only up close (not through the roof from far away)
 		l.render_priority = 10
 		l.position = pos + Vector3(0, 0.5, 0.18)
-		add_child(l)
+		_cur.add_child(l)
 		_crate_labels[pid] = l
 		i += 1
 	var sign := Label3D.new()
@@ -366,7 +434,7 @@ func _build_crates() -> void:
 	sign.pixel_size = 0.005
 	sign.position = Vector3(3.5, 2.75, -9.15)
 	sign.modulate = Color("ffd166")
-	add_child(sign)
+	_cur.add_child(sign)
 
 
 func _rack_part(pos: Vector3, size: Vector3, mat: Material) -> void:
@@ -376,7 +444,7 @@ func _rack_part(pos: Vector3, size: Vector3, mat: Material) -> void:
 	bm.material = mat
 	mi.mesh = bm
 	mi.position = pos
-	add_child(mi)
+	_cur.add_child(mi)
 
 
 var _box_counts := {}
@@ -384,8 +452,8 @@ var _box_counts := {}
 
 ## Rebuild the boxes in one rack slot: 0, 1 or 2 boxes (front one shows the label).
 func _fill_boxes(pid: String, boxes: int) -> void:
-	var slot := get_node_or_null("Boxes_" + pid)
-	if slot == null:
+	var slot: Node3D = _box_nodes.get(pid)
+	if slot == null or not is_instance_valid(slot):
 		return
 	for c in slot.get_children():
 		c.queue_free()
@@ -402,7 +470,7 @@ func _build_register() -> void:
 	var reg := CharacterBuilder.register_model()
 	reg.position = Vector3(1.45, 1.0, -4.5)
 	reg.rotation.y = PI
-	add_child(reg)
+	_cur.add_child(reg)
 	_target(Vector3(1.45, 1.15, -4.5), Vector3(0.45, 0.35, 0.4), "register", "")
 
 
@@ -412,10 +480,10 @@ func _build_fridge() -> void:
 	cold.light_color = Color("cfe8ff")
 	cold.omni_range = 1.6
 	cold.light_energy = 0.9
-	add_child(cold)
+	_cur.add_child(cold)
 	_fridge_hinge = Node3D.new()
 	_fridge_hinge.position = FRIDGE_HINGE
-	add_child(_fridge_hinge)
+	_cur.add_child(_fridge_hinge)
 	var glass := MeshInstance3D.new()
 	var gm := BoxMesh.new()
 	gm.size = Vector3(1.22, 1.96, 0.04)
@@ -453,12 +521,14 @@ func _build_cabinet_glass() -> void:
 	bm.material = mat
 	g.mesh = bm
 	g.position = Vector3(3.99, 0.75, -7.75)
-	add_child(g)
+	_cur.add_child(g)
 
 
 ## Fridge door swings open toward the room; the softdrinks shelf behind it becomes reachable.
 @rpc("any_peer", "call_local", "reliable")
 func set_fridge(open: bool) -> void:
+	if _fridge_hinge == null or not is_instance_valid(_fridge_hinge):
+		return   # a grown store keeps its drinks on open shelves
 	_fridge_open = open
 	Snd.play(self, "fridge", FRIDGE_HINGE, -4.0)
 	_fridge_close_t = 8.0
@@ -476,6 +546,13 @@ func _build_tier_decor(t: int) -> void:
 	_decor = Node3D.new()
 	add_child(_decor)
 	var info: Dictionary = StoreTiers.TIERS[t - 1]
+	if t >= 2 and not StoreLayout.build(t).is_empty():
+		_build_grown(t, info)
+		if celebrate:
+			Snd.play(self, "evolve", Vector3(0, 2, -4))
+		return
+	StoreNav.use_layout({})
+	_apply_town_parts()
 	var town_sign := get_parent().get_node_or_null("StoreSign") as Label3D
 	if town_sign:
 		town_sign.visible = t == 1
@@ -834,6 +911,469 @@ func _cart(at: Vector3) -> void:
 			_panel(at + Vector3(wx, 0.05, wz), Vector3(0.05, 0.1, 0.05), Color("2b2b30"))
 
 
+# ------------------------------------------------------------------ a grown store (Dale and up)
+
+const PRODUCT_CAT := StoreLayout.PRODUCT_CAT
+const GROWN_H := 3.6   # wall height
+const SEG := StoreLayout.SEG
+## Colors of the display goods per category (packs and boxes on shelves no product uses yet).
+const CAT_COLORS := {
+	"Canned goods": [Color("c7362f"), Color("e9e2d0"), Color("d8a23a")],
+	"Noodles": [Color("f29b20"), Color("e23b2a"), Color("f2d24b")],
+	"Coffee and drinks": [Color("6b3f22"), Color("2a1a14"), Color("d8352f"), Color("3a7bd5")],
+	"Bakery": [Color("d9a35b"), Color("f6efe2"), Color("b8763a")],
+	"Eggs and dairy": [Color("f3e7d3"), Color("ffffff"), Color("6fb3e0")],
+	"Household": [Color("3a7bd5"), Color("47a35a"), Color("f4f4f4"), Color("b03a8c")],
+	"Rice and grains": [Color("efe6cf"), Color("3a8d4a"), Color("c9a77c")],
+	"Snacks": [Color("f2c94c"), Color("e23b2a"), Color("2fa84f"), Color("7b3fbf")],
+	"Personal care": [Color("8fd3ff"), Color("ff9cc2"), Color("ffffff")],
+	"Condiments": [Color("5a2a16"), Color("d8352f"), Color("e8d27a")],
+	"Frozen": [Color("bfe3f2"), Color("3a7bd5"), Color("ffffff")],
+	"Sweets": [Color("ff7aa8"), Color("ffd166"), Color("7b3fbf")],
+}
+
+
+## The town's sari-sari building, its collision shapes and the grass on the lot the store grows into
+## (TownBuilder). Hidden and switched off once a grown store stands.
+func set_town_parts(shell: Node3D, shapes: Array, lot_grass: Node3D) -> void:
+	_shell = shell
+	_shell_shapes = shapes
+	_lot_grass = lot_grass
+	_apply_town_parts()
+
+
+func _apply_town_parts() -> void:
+	var grown := StoreNav.active()
+	if _shell and is_instance_valid(_shell):
+		_shell.visible = not grown
+	for cs in _shell_shapes:
+		if is_instance_valid(cs):
+			(cs as CollisionShape3D).disabled = grown   # now, not deferred: the navmesh rebake parses this frame
+	if _lot_grass and is_instance_valid(_lot_grass):
+		_lot_grass.visible = not grown
+
+
+## Dale and up: a new, bigger building from StoreLayout replaces the sari-sari store (whose voxel shell is
+## hidden): paved lot, walls with serving windows and a side door, gondola aisles by category with signs,
+## wall shelves, a long counter, a bodega behind a partition, lights. Rebuilt whenever the tier changes.
+func _build_grown(t: int, info: Dictionary) -> void:
+	var L := StoreLayout.build(t)
+	StoreNav.use_layout(L)
+	if _t1 and is_instance_valid(_t1):
+		_t1.queue_free()
+	_t1 = null
+	_cur = _decor
+	for b in _grown_bodies:
+		if is_instance_valid(b):
+			b.queue_free()
+	_grown_bodies.clear()
+	_wing_racks.clear()
+	_wing_shown.clear()
+	_doors.clear()
+	_slot_nodes.clear()
+	_slot_counts.clear()
+	_box_nodes.clear()
+	_box_counts.clear()
+	_crate_labels.clear()
+	_tag_nodes.clear()
+	_fridge_hinge = null
+	_fridge_target = null
+	_fridge_open = false
+	_tray_sig = "~"
+	_grown_ground(L, t)
+	_grown_shell(L, info, t)
+	_grown_counter(L)
+	_slots = _grown_slots(L)
+	_grown_shelves(L, info)
+	for pid in Catalog.ORDER:
+		_build_slot(pid)
+	_grown_bodega(L)
+	_grown_lights(L)
+	_place_shutter()
+	_apply_town_parts()
+	layout_changed.emit()
+
+
+## A grown store's collider. It goes under the town's Blockers so the creatures' navmesh sees it.
+func _gsolid(pos: Vector3, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.name = "StoreGrown"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	body.add_child(cs)
+	var host: Node = get_parent().get_node_or_null("Blockers") if get_parent() else null
+	if host == null:
+		host = _decor
+	host.add_child(body)
+	body.global_position = global_transform * pos
+	_grown_bodies.append(body)
+
+
+## A paved lot (the whole plot the store can grow into, plus a sidewalk in front) and the store's tiles.
+func _grown_ground(L: Dictionary, t: int) -> void:
+	var lot := StoreLayout.MAX_RECT
+	var apron := Rect2(lot.position.x - 0.9, lot.position.y - 0.9, lot.size.x + 1.8, lot.size.y + 0.9 + 1.6)
+	_tiles(Vector3(apron.get_center().x, 0.012, apron.get_center().y), apron.size, Color("bdb8ae"), Color("b3aea4"), 1.0)
+	var r: Rect2 = L.rect
+	var cols := [[Color("a39d92"), Color("978f84")], [Color("f2f2ee"), Color("dcdcd6")], [Color("f6f6f2"), Color("e2e2dc")],
+		[Color("e8eef6"), Color("d4dce8")]]
+	var fc: Array = cols[clampi(t - 2, 0, cols.size() - 1)]
+	_tiles(Vector3(r.get_center().x, 0.03, r.get_center().y), r.size, fc[0], fc[1], 0.5 if t == 2 else 0.4)
+
+
+## Walls (serving windows in the front, a side door on the right), ceiling, roof, the brand sign.
+func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
+	var r: Rect2 = L.rect
+	var xl := r.position.x
+	var xr := r.end.x
+	var back := r.position.y
+	var fz := StoreLayout.FRONT_Z
+	var h := GROWN_H
+	var wt := StoreLayout.WALL
+	var wall := Color("efe9dd")
+	var cx := r.get_center().x
+	var cz := r.get_center().y
+	_gwall(Vector3(cx, h * 0.5, back + wt * 0.5), Vector3(r.size.x, h, wt), wall)        # back
+	_gwall(Vector3(xl + wt * 0.5, h * 0.5, cz), Vector3(wt, h, r.size.y), wall)          # left
+	# Right wall, with the side door onto the front aisle (staff and players; night exit).
+	var d0 := float(L.counter_back) - 0.15
+	var d1 := float(L.counter_back) - StoreLayout.FRONT_AISLE + 0.15
+	_gwall(Vector3(xr - wt * 0.5, h * 0.5, (fz + d0) * 0.5), Vector3(wt, h, fz - d0), wall)
+	_gwall(Vector3(xr - wt * 0.5, h * 0.5, (d1 + back) * 0.5), Vector3(wt, h, d1 - back), wall)
+	_panel(Vector3(xr - wt * 0.5, (2.4 + h) * 0.5, (d0 + d1) * 0.5), Vector3(wt, h - 2.4, d0 - d1), wall)
+	for z in [d0, d1]:
+		_panel(Vector3(xr + 0.02, 1.2, z), Vector3(0.08, 2.4, 0.1), Color("6b6f78"))
+	# Front wall: a serving window per StoreLayout window (the main one serves; the rest are shuttered
+	# until the store hires a tindera for each).
+	var wins: Array = (L.windows as Array).duplicate()
+	wins.sort()
+	var x := xl
+	for wxv in wins:
+		var wx := float(wxv)
+		var a := wx - StoreLayout.WINDOW_W * 0.5
+		var b := wx + StoreLayout.WINDOW_W * 0.5
+		if a - x > 0.01:
+			_panel(Vector3((x + a) * 0.5, h * 0.5, fz - wt * 0.5), Vector3(a - x, h, wt), wall)
+		_panel(Vector3(wx, 0.525, fz - wt * 0.5), Vector3(b - a, 1.05, wt), wall)
+		_panel(Vector3(wx, (2.3 + h) * 0.5, fz - wt * 0.5), Vector3(b - a, h - 2.3, wt), wall)
+		_panel(Vector3(wx, 2.33, fz + 0.03), Vector3(b - a + 0.16, 0.08, 0.1), Color("6b6f78"))
+		_panel(Vector3(wx, 1.03, fz + 0.08), Vector3(b - a + 0.16, 0.06, 0.24), Color("6b6f78"))   # sill
+		_panel(Vector3(wx, 2.55, fz + 0.45), Vector3(b - a + 0.5, 0.06, 0.9), info.band)           # awning
+		if absf(wx - float(L.windows[0])) > 0.01:
+			_closed_window(wx, fz)
+		x = b
+	if xr - x > 0.01:
+		_panel(Vector3((x + xr) * 0.5, h * 0.5, fz - wt * 0.5), Vector3(xr - x, h, wt), wall)
+	_gsolid(Vector3(cx, h * 0.5, fz - wt * 0.5), Vector3(r.size.x, h, wt))   # players stay in, customers out
+	# A brand stripe inside, the ceiling, the roof.
+	_panel(Vector3(xl + wt + 0.005, 2.5, cz), Vector3(0.01, 0.14, r.size.y - 0.4), info.band)
+	_panel(Vector3(cx, 2.5, back + wt + 0.005), Vector3(r.size.x - 0.4, 0.14, 0.01), info.band)
+	_panel(Vector3(cx, h - 0.03, cz), Vector3(r.size.x - 0.4, 0.04, r.size.y - 0.4), Color("f4f2ec"))
+	_panel(Vector3(cx, h + 0.1, cz), Vector3(r.size.x + 0.5, 0.2, r.size.y + 0.5), info.band.darkened(0.35))
+	# The sign over the windows.
+	var sw := minf(r.size.x * 0.8, 12.0)
+	_panel(Vector3(cx, h - 0.55, fz + 0.1), Vector3(sw, 0.85, 0.08), info.board)
+	_panel(Vector3(cx, h - 1.02, fz + 0.1), Vector3(sw, 0.1, 0.1), info.band)
+	var l := Label3D.new()
+	l.text = info.sign
+	l.font_size = 96
+	l.outline_size = 12
+	l.pixel_size = 0.0085
+	l.modulate = info.text
+	l.position = Vector3(cx, h - 0.53, fz + 0.16)
+	_decor.add_child(l)
+	if t >= 3:   # a light-box pole sign at the front-right corner
+		var px := xr + 0.7
+		var pz := fz + 1.0
+		_panel(Vector3(px, 2.6, pz), Vector3(0.16, 5.2, 0.16), Color("8a8f98"))
+		_panel(Vector3(px, 5.1, pz), Vector3(1.6, 1.0, 0.36), Color("f4f8ff"), true)
+		_panel(Vector3(px, 4.7, pz), Vector3(1.62, 0.16, 0.38), info.band, true)
+		for face in [-1.0, 1.0]:
+			var pl := Label3D.new()
+			pl.text = str(info.name).to_upper()
+			pl.font_size = 72
+			pl.outline_size = 8
+			pl.pixel_size = 0.006
+			pl.modulate = info.text
+			pl.position = Vector3(px, 5.25, pz + face * 0.19)
+			pl.rotation.y = 0.0 if face > 0 else PI
+			_decor.add_child(pl)
+	if t >= 4:   # shopping carts by the front-right corner
+		for i in 3:
+			_cart(Vector3(xr - 0.45, 0, fz + 0.7 + i * 0.34))
+	if t >= 5:   # a tall supermarket facade above the roof
+		_panel(Vector3(cx, h + 0.95, fz + 0.12), Vector3(r.size.x, 1.7, 0.2), info.board)
+		_panel(Vector3(cx, h + 1.85, fz + 0.12), Vector3(r.size.x + 0.2, 0.14, 0.26), info.band)
+		var big := Label3D.new()
+		big.text = "SN SAVE NO"
+		big.font_size = 160
+		big.outline_size = 14
+		big.pixel_size = 0.009
+		big.modulate = info.text
+		big.position = Vector3(cx, h + 0.95, fz + 0.24)
+		_decor.add_child(big)
+
+
+func _gwall(pos: Vector3, size: Vector3, c: Color) -> void:
+	_panel(pos, size, c)
+	_gsolid(pos, size)
+
+
+## A serving window not open yet: shuttered, with a "closed" sign both ways.
+func _closed_window(wx: float, fz: float) -> void:
+	_panel(Vector3(wx, 1.68, fz + 0.06), Vector3(StoreLayout.WINDOW_W + 0.1, 1.3, 0.05), Color("8d949c"))
+	for k in 5:
+		_panel(Vector3(wx, 1.15 + k * 0.26, fz + 0.09), Vector3(StoreLayout.WINDOW_W + 0.1, 0.03, 0.02), Color("6b7178"))
+	for side in [1.0, -1.0]:
+		var l := Label3D.new()
+		l.text = "SARADO\nclosed"
+		l.font_size = 40
+		l.outline_size = 8
+		l.pixel_size = 0.005
+		l.modulate = Color("ff8a7a")
+		l.position = Vector3(wx, 1.7, fz + (0.13 if side > 0 else -0.25))
+		l.rotation.y = 0.0 if side > 0 else PI
+		_decor.add_child(l)
+
+
+## The long counter behind the front wall, with the tray, the window and the register at the main window.
+func _grown_counter(L: Dictionary) -> void:
+	var r: Rect2 = L.rect
+	var x0 := r.position.x + StoreLayout.WALL
+	var x1 := r.end.x - StoreLayout.WALL
+	var cb := float(L.counter_back)
+	var fz := StoreLayout.FRONT_Z
+	var depth := fz - StoreLayout.WALL - cb
+	var cz := cb + depth * 0.5
+	_panel(Vector3((x0 + x1) * 0.5, 0.48, cz), Vector3(x1 - x0, 0.96, depth), Color("8a5a32"))
+	_panel(Vector3((x0 + x1) * 0.5, 0.99, cz), Vector3(x1 - x0, 0.06, depth + 0.06), Color("d9c3a0"))
+	_gsolid(Vector3((x0 + x1) * 0.5, 0.5, cz), Vector3(x1 - x0, 1.0, depth))
+	var wx := float(L.windows[0])
+	_tray_node = Node3D.new()
+	_tray_node.position = Vector3(wx - 0.35, 1.02, cz)
+	_cur.add_child(_tray_node)
+	_target(Vector3(wx - 0.15, 1.08, cz), Vector3(1.4, 0.25, 0.5), "tray", "")
+	_target(Vector3(wx, 1.65, fz - 0.1), Vector3(StoreLayout.WINDOW_W, 1.2, 0.3), "window", "")
+	var reg := CharacterBuilder.register_model()
+	reg.position = Vector3(wx + 1.15, 1.02, cz)
+	reg.rotation.y = PI
+	_cur.add_child(reg)
+	_target(Vector3(wx + 1.15, 1.17, cz), Vector3(0.45, 0.35, 0.4), "register", "")
+
+
+## Where each product sits: on the shelf face of its category (StoreLayout.product_slots).
+func _grown_slots(L: Dictionary) -> Dictionary:
+	return StoreLayout.product_slots(L, PRODUCT_CAT, Catalog.ORDER)
+
+## Gondolas and wall shelves (boards at 0.75, 1.5 and 2.23 m, a price strip in the brand color), display
+## goods, and a sign over every aisle naming the categories on each side.
+func _grown_shelves(L: Dictionary, info: Dictionary) -> void:
+	var faces: Array = L.faces
+	var last := faces.size() - 1
+	var col := Color("9a6a43") if int(L.tier) == 2 else Color("cfd4dc")
+	for i in faces.size():
+		var f: Dictionary = faces[i]
+		var two := i != 0 and i != last
+		if two and (f.normal as Vector3).x > 0.0:
+			continue   # each gondola once (its -x face comes first)
+		_shelf_block(f.rect, two, f.normal, col, info.band)
+	_shelf_goods(L)
+	var cats := StoreLayout.CATEGORIES.size()
+	var g_front := float(L.counter_back) - StoreLayout.FRONT_AISLE
+	for k in (L.aisles_x as Array).size():
+		var ax := float(L.aisles_x[k])
+		var left: String = StoreLayout.CATEGORIES[(2 * k) % cats]
+		var right: String = StoreLayout.CATEGORIES[(2 * k + 1) % cats]
+		var bw := minf(float(L.aisle) - 0.2, 1.9)
+		var sp := Vector3(ax, 2.85, g_front - 0.4)
+		_panel(sp, Vector3(bw, 0.78, 0.05), info.board)
+		for dx in [-bw * 0.4, bw * 0.4]:
+			_panel(Vector3(ax + dx, (3.24 + GROWN_H) * 0.5, sp.z), Vector3(0.03, GROWN_H - 3.24, 0.03), Color("8a8f98"))
+		for side in [1.0, -1.0]:
+			var l := Label3D.new()
+			l.text = "AISLE %d\n< %s\n%s >" % [k + 1, left, right] if side > 0 else "AISLE %d\n< %s\n%s >" % [k + 1, right, left]
+			l.font_size = 30
+			l.outline_size = 6
+			l.pixel_size = 0.0035
+			l.modulate = info.text
+			l.position = sp + Vector3(0, 0, 0.035 * side)
+			l.rotation.y = 0.0 if side > 0 else PI
+			_decor.add_child(l)
+
+
+func _shelf_block(rr: Rect2, two_sided: bool, normal: Vector3, col: Color, edge: Color) -> void:
+	var c := Vector3(rr.get_center().x, 0, rr.get_center().y)
+	var w := rr.size.x
+	var ln := rr.size.y
+	_panel(c + Vector3(0, 0.07, 0), Vector3(w, 0.14, ln), col.darkened(0.35))
+	if two_sided:
+		_panel(c + Vector3(0, 1.16, 0), Vector3(0.06, 2.32, ln), col.darkened(0.15))
+	else:
+		_panel(Vector3(c.x - normal.x * (w * 0.5 - 0.03), 1.16, c.z), Vector3(0.06, 2.32, ln), col.darkened(0.15))
+	for y in [0.725, 1.475, 2.205]:
+		_panel(c + Vector3(0, y, 0), Vector3(w, 0.05, ln), col)
+		for sgn in ([-1.0, 1.0] if two_sided else [normal.x]):
+			_panel(Vector3(c.x + float(sgn) * (w * 0.5 + 0.006), y - 0.03, c.z), Vector3(0.012, 0.07, ln), edge)
+	for zz in [rr.position.y + 0.025, rr.end.y - 0.025]:
+		_panel(Vector3(c.x, 1.16, zz), Vector3(w, 2.32, 0.05), col.darkened(0.25))
+	_gsolid(c + Vector3(0, 1.16, 0), Vector3(w, 2.32, ln))
+
+
+## Display-only goods (one multimesh, one draw call): the top board everywhere, and every board of the
+## stretches no product uses yet, in the colors of the shelf's category.
+func _shelf_goods(L: Dictionary) -> void:
+	var xf: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242 + int(L.tier)
+	var used := {}
+	for pid in _slots:
+		var sl: Dictionary = _slots[pid]
+		if sl.has("face_i"):
+			used["%d:%d" % [int(sl.face_i), int(sl.seg)]] = true
+	var faces: Array = L.faces
+	for fi in faces.size():
+		var f: Dictionary = faces[fi]
+		var rr: Rect2 = f.rect
+		var nrm: Vector3 = f.normal
+		var face_x := rr.position.x + (rr.size.x if nrm.x > 0.0 else 0.0)
+		var pal: Array = CAT_COLORS.get(StoreLayout.CATEGORIES[fi % StoreLayout.CATEGORIES.size()], [Color("d8432f")])
+		for sg in int(floor((rr.size.y - 0.3) / SEG)):
+			var z0 := rr.end.y - 0.2 - sg * SEG
+			var boards := [2.23] if used.has("%d:%d" % [fi, sg]) else [0.75, 1.5, 2.23]
+			for by in boards:
+				for i in 4:
+					var sz := Vector3(rng.randf_range(0.1, 0.16), rng.randf_range(0.14, 0.3), rng.randf_range(0.14, 0.22))
+					var p := Vector3(face_x - nrm.x * 0.17, float(by) + sz.y * 0.5, z0 - 0.17 - i * 0.34)
+					xf.append(Transform3D(Basis.from_scale(sz), p))
+					var c: Color = pal[rng.randi() % pal.size()]
+					cols.append(c.darkened(rng.randf_range(0.0, 0.15)))
+	_boxes_mm(xf, cols)
+
+
+func _boxes_mm(xf: Array[Transform3D], cols: Array[Color]) -> void:
+	if xf.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	var bm := BoxMesh.new()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.75
+	bm.material = mat
+	mm.mesh = bm
+	mm.instance_count = xf.size()
+	for i in xf.size():
+		mm.set_instance_transform(i, xf[i])
+		mm.set_instance_color(i, cols[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	_decor.add_child(mi)
+
+
+## The bodega: a partition with doors, a long rack on the back wall with each product's supplier boxes
+## (click a box to carry one), spare cartons on the upper boards.
+func _grown_bodega(L: Dictionary) -> void:
+	var rack: Rect2 = L.rack
+	var rz := rack.get_center().y
+	var rx := rack.get_center().x
+	var wood := StandardMaterial3D.new()
+	wood.albedo_color = Color("8a5a32")
+	wood.roughness = 0.9
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("5e3a20")
+	for y in [0.05, 0.67, 1.29]:
+		_rack_part(Vector3(rx, y, rz), Vector3(rack.size.x, 0.05, 0.48), wood)
+	var px := rack.position.x + 0.03
+	while px < rack.end.x:
+		for dz in [-0.21, 0.21]:
+			_rack_part(Vector3(px, 0.8, rz + dz), Vector3(0.06, 1.6, 0.06), dark)
+		px += 1.2
+	_gsolid(Vector3(rx, 0.8, rz), Vector3(rack.size.x, 1.6, rack.size.y))
+	var n := Catalog.ORDER.size()
+	var i := 0
+	for pid in Catalog.ORDER:
+		var pos := Vector3(rx + (i - (n - 1) * 0.5) * 0.62, RACK_Y[0], rz)
+		var slot := Node3D.new()
+		slot.name = "Boxes_" + pid
+		slot.position = pos
+		_cur.add_child(slot)
+		_box_nodes[pid] = slot
+		_target(pos + Vector3(0, 0.2, 0.05), Vector3(0.48, 0.42, 0.46), "crate", pid)
+		var l := Label3D.new()
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.font_size = 18
+		l.outline_size = 6
+		l.pixel_size = 0.0035
+		l.no_depth_test = true
+		l.visibility_range_end = 7.0
+		l.render_priority = 10
+		l.position = pos + Vector3(0, 0.5, 0.18)
+		_cur.add_child(l)
+		_crate_labels[pid] = l
+		i += 1
+	# Spare cartons on the upper boards (one multimesh).
+	var xf: Array[Transform3D] = []
+	var cols: Array[Color] = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77
+	var cx := rack.position.x + 0.3
+	while cx < rack.end.x - 0.3:
+		for by in [0.69, 1.31]:
+			if rng.randf() < 0.8:
+				var sz := Vector3(rng.randf_range(0.34, 0.46), rng.randf_range(0.22, 0.34), rng.randf_range(0.3, 0.4))
+				xf.append(Transform3D(Basis.from_scale(sz), Vector3(cx, by + sz.y * 0.5, rz)))
+				cols.append(Color("b88a55").darkened(rng.randf_range(0.0, 0.2)))
+		cx += 0.5
+	_boxes_mm(xf, cols)
+	# Partition (with a door at every other aisle) and its signs.
+	var part_z := float(L.partition_z)
+	var wall := Color("e2dccf")
+	for sr: Rect2 in L.solids:
+		if absf(sr.size.y - StoreLayout.PARTITION) < 0.01 and absf(sr.position.y - (part_z - StoreLayout.PARTITION)) < 0.01:
+			var c := Vector3(sr.get_center().x, 1.35, sr.get_center().y)
+			_panel(c, Vector3(sr.size.x, 2.7, sr.size.y), wall)
+			_gsolid(c, Vector3(sr.size.x, 2.7, sr.size.y))
+	for dxv in L.doors:
+		var dx := float(dxv)
+		_panel(Vector3(dx, 2.5, part_z - 0.1), Vector3(StoreLayout.DOOR, 0.4, 0.2), wall)
+		var sign := Label3D.new()
+		sign.text = "BODEGA"
+		sign.font_size = 30
+		sign.outline_size = 6
+		sign.pixel_size = 0.005
+		sign.modulate = Color("ffd166")
+		sign.position = Vector3(dx, 2.5, part_z + 0.02)
+		_decor.add_child(sign)
+
+
+## Light: three ceiling lights down the middle (no shadows: cheap) and a glowing tube over every aisle.
+func _grown_lights(L: Dictionary) -> void:
+	var r: Rect2 = L.rect
+	var cx := r.get_center().x
+	var fz_aisle := float(L.counter_back) - StoreLayout.FRONT_AISLE * 0.5
+	var mid := float(L.counter_back) - StoreLayout.FRONT_AISLE - float(L.gondola_len) * 0.5
+	var first := true
+	for p in [Vector3(cx, 3.2, fz_aisle), Vector3(cx, 3.2, mid), Vector3(cx, 3.0, float(L.partition_z) - 1.3)]:
+		var l := OmniLight3D.new()
+		l.position = p
+		l.light_color = Color("fff1dc")
+		l.omni_range = maxf(r.size.x, 8.0) * 0.75
+		l.light_energy = 1.25
+		_decor.add_child(l)
+		if first:
+			_bulb = l
+			first = false
+	for ax in L.aisles_x:
+		_panel(Vector3(float(ax), GROWN_H - 0.08, mid), Vector3(0.12, 0.05, float(L.gondola_len)), Color("f4fbff"), true)
+	_panel(Vector3(cx, GROWN_H - 0.08, fz_aisle), Vector3(r.size.x - 1.0, 0.05, 0.12), Color("f4fbff"), true)
+
+
 ## A collider so players cannot walk through the annex.
 func _solid(pos: Vector3, size: Vector3) -> void:
 	var body := StaticBody3D.new()
@@ -917,7 +1457,7 @@ func _make_staff(who: String) -> Node3D:
 	tcs.position = Vector3(0, 0.95, 0)
 	target.add_child(tcs)
 	root.add_child(target)
-	root.position = TINDERA_HOME if who == "tindera" else (StoreNav.NODES.restocker if who == "restocker" else MANAGER_SPOT)
+	root.position = StoreNav.spot({"tindera": "counter", "restocker": "restocker"}.get(who, "manager"))
 	root.rotation.y = 0.0 if who != "restocker" else PI * 0.5
 	if who == "manager":
 		# A clipboard in her hands: she keeps the list of what to order.
@@ -982,6 +1522,14 @@ const TINDERA_HOME := Vector3(1.9, 0, -5.4)
 const TINDERA_WINDOW := Vector3(0.35, 0, -5.25)
 
 
+## Where staff stand to reach a product's shelf in the store that stands now.
+func _stand(pid: String) -> Vector3:
+	var slot: Dictionary = _slots.get(pid, {})
+	if slot.has("stand"):
+		return slot.stand
+	return shelf_stand(pid)
+
+
 ## Where the tindera stands to reach a product's shelf (a step out from the shelf face).
 static func shelf_stand(pid: String) -> Vector3:
 	var slot: Dictionary = SLOTS.get(pid, {})
@@ -1002,14 +1550,14 @@ func _update_staff(delta: float) -> void:
 	var t: Node3D = _staff.get("tindera")
 	if t:
 		var goal_id := StaffRules.tindera_goal(s) if day else ""
-		var goal := TINDERA_HOME
+		var goal := StoreNav.spot("counter")
 		if goal_id == "window":
-			goal = TINDERA_WINDOW
+			goal = StoreNav.spot("window")
 		elif goal_id != "":
-			goal = shelf_stand(goal_id)
+			goal = _stand(goal_id)
 		var face := PI
-		if goal_id != "" and goal_id != "window":
-			face = float(SLOTS[goal_id].face) + PI
+		if goal_id != "" and goal_id != "window" and _slots.has(goal_id):
+			face = float(_slots[goal_id].face) + PI
 		_staff_walk(t, goal, face, delta, 2.2)
 		_tindera_props(t, s)
 		# Arms: one holds the basket; at a shelf she reaches up for the item.
@@ -1022,14 +1570,14 @@ func _update_staff(delta: float) -> void:
 	var r: Node3D = _staff.get("restocker")
 	if r:
 		var rg := StaffRules.restocker_goal(s) if day else {"goal": "", "carry": false}
-		var goal2: Vector3 = StoreNav.NODES.restocker
+		var goal2: Vector3 = StoreNav.spot("restocker")
 		var face2 := PI * 0.5
 		if rg.goal == "bodega":
-			goal2 = StoreNav.NODES.bodega
+			goal2 = StoreNav.spot("bodega")
 			face2 = PI
 		elif rg.goal != "":
-			goal2 = shelf_stand(str(rg.goal))
-			face2 = float(SLOTS[str(rg.goal)].face) + PI if SLOTS.has(str(rg.goal)) else PI
+			goal2 = _stand(str(rg.goal))
+			face2 = float(_slots[str(rg.goal)].face) + PI if _slots.has(str(rg.goal)) else PI
 		_staff_walk(r, goal2, face2, delta, 2.0)
 		var box := r.get_node_or_null("Box") as Node3D
 		if box:
@@ -1055,16 +1603,13 @@ const MANAGER_ROUND := ["front_mid", "left_mid", "gondola_front", "back_mid", "r
 
 func _manager_walk(mg: Node3D, day: bool, delta: float) -> void:
 	var wait: float = float(mg.get_meta("wait", 0.0)) - delta
-	var goal: Vector3 = mg.get_meta("goal", MANAGER_SPOT)
+	var goal: Vector3 = mg.get_meta("goal", StoreNav.spot("manager"))
 	if not day:
-		goal = MANAGER_SPOT
+		goal = StoreNav.spot("manager")
 	elif mg.position.distance_to(goal) < 0.1:
 		if wait <= 0.0:
-			var spots: Array = MANAGER_ROUND.duplicate()
-			if StoreTiers.has_wing(GameState.s):
-				spots.append_array(["wing_hub", "wing_aisle_mid"])
-			var next: String = spots[randi() % spots.size()]
-			goal = StoreNav.NODES[next] + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15))
+			var spots: Array = StoreNav.wander_spots(StoreTiers.has_wing(GameState.s) and not StoreNav.active())
+			goal = (spots[randi() % spots.size()] as Vector3) + Vector3(randf_range(-0.15, 0.15), 0, randf_range(-0.15, 0.15))
 			mg.set_meta("goal", goal)
 			wait = randf_range(3.0, 6.0)
 	mg.set_meta("wait", wait)
@@ -1169,7 +1714,8 @@ func set_pet_mode(owners: Array) -> void:
 		elif p.mode != "store" and p.mode != "posed":
 			p.mode = "store"
 			p.follow_target = null
-			p.position = Vector3(randf_range(-2.5, 2.5), 0, randf_range(-9.5, -6.0))
+			var spots := StoreNav.wander_spots(false)
+			p.position = spots[randi() % spots.size()]
 
 
 ## Returns false when the pet is grumpy (too many pats too fast).
@@ -1242,6 +1788,8 @@ func toggle_fridge() -> void:
 
 func _refresh() -> void:
 	var s := GameState.s
+	if int(s.get("store_tier", 1)) != _tier_shown:
+		_build_tier_decor(int(s.get("store_tier", 1)))
 	for pid in Catalog.ORDER:
 		var n := int(s.shelf.get(pid, 0))
 		if n != _slot_counts[pid]:
@@ -1254,8 +1802,8 @@ func _refresh() -> void:
 			_fill_boxes(pid, shown)
 		_crate_labels[pid].text = ("%s\n%d %s" % [Catalog.info(pid).name, boxes, "box" if boxes == 1 else "boxes"]) if unlocked else Catalog.info(pid).name
 		_crate_labels[pid].modulate = Color("fff4d6") if unlocked else Color(1, 1, 1, 0.35)
-		var tag := get_node_or_null("Tag_" + pid) as Label3D
-		if tag:
+		var tag := _tag_nodes.get(pid) as Label3D
+		if tag and is_instance_valid(tag):
 			tag.text = ("%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]) if unlocked else ("%s — unlocks Day %d" % [Catalog.info(pid).name, Catalog.info(pid).unlock_day])
 			tag.modulate = Color("fff4d6") if unlocked else Color("ffd166", 0.7)
 	_sync_wing(s)
@@ -1279,8 +1827,6 @@ func _refresh() -> void:
 		elif not on and _staff.has(who):
 			_staff[who].queue_free()
 			_staff.erase(who)
-	if int(s.get("store_tier", 1)) != _tier_shown:
-		_build_tier_decor(int(s.get("store_tier", 1)))
 	for pid in s.get("pets", {}):
 		if not _pets.has(pid):
 			var p := PetActor.new()
@@ -1303,10 +1849,15 @@ func _fill_slot(pid: String, n: int) -> void:
 	_slot_counts[pid] = n
 	for c in holder.get_children():
 		c.queue_free()
-	var slot: Dictionary = SLOTS[pid]
-	for i in mini(n, Catalog.SHELF_MAX):   # the rest (a bigger store's extra stock) sits on the wing racks
+	var slot: Dictionary = _slots[pid]
+	var rows: Array = slot.get("rows", [])
+	var show := mini(n, rows.size() * 4) if not rows.is_empty() else mini(n, Catalog.SHELF_MAX)   # sari-sari: the rest sits on the wing racks
+	for i in show:
 		var m := Catalog.build_model(pid)
-		m.position = slot.dir * (0.1 + (i % 4) * 0.34) + Vector3(0, 0, 0) + (Vector3(0, 0, 0.1) if slot.dir.x != 0.0 else Vector3(0.1, 0, 0)) * (i / 4) * -1.0
+		if not rows.is_empty():
+			m.position = slot.dir * (0.1 + (i % 4) * 0.34) + (rows[i / 4] as Vector3)
+		else:
+			m.position = slot.dir * (0.1 + (i % 4) * 0.34) + Vector3(0, 0, 0) + (Vector3(0, 0, 0.1) if slot.dir.x != 0.0 else Vector3(0.1, 0, 0)) * (i / 4) * -1.0
 		m.rotation.y = slot.face
 		holder.add_child(m)
 		if old >= 0 and i >= old:
@@ -1325,7 +1876,7 @@ func _sync_customers(s: Dictionary) -> void:
 		if node == null:
 			node = _make_customer(c)
 			_customers[c.id] = node
-		var goal: Vector3 = QUEUE_POS[mini(i, QUEUE_POS.size() - 1)]
+		var goal: Vector3 = queue_at(i)
 		if c.get("disguised", false):
 			goal += Vector3(0, 0, 0.55)  # stands back: never pushes its face through the window or shutter
 		node.set_meta("goal", goal)

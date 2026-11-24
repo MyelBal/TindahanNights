@@ -32,6 +32,7 @@ var _high_quality := true
 var _fps_label: Label
 var _grass: GrassField
 var _store: StoreInterior
+var _town_parts: Array = []   # [StoreShell, its collision shapes, the lot's grass] handed to the store
 var _store_ui: StoreUI
 var _me: Player
 var _night: NightDirector
@@ -99,6 +100,11 @@ func _ready() -> void:
 	add_child(_grass)
 	_boot_mark("add_child(_grass)")
 	_grass.setup(town.grass_points, town.grass_colors, 3)
+	var lot_grass := GrassField.new()
+	lot_grass.name = "LotGrass"
+	add_child(lot_grass)
+	lot_grass.setup(town.lot_grass_points, town.lot_grass_colors, 3)
+	_town_parts = [town.store_shell, town.store_shapes, lot_grass]
 	_players = Node3D.new()
 	_players.name = "Players"
 	add_child(_players)
@@ -149,6 +155,12 @@ func _ready() -> void:
 	_store = StoreInterior.new()
 	add_child(_store)
 	_store.pet_fetched.connect(_on_pet_fetched)
+	_store.set_town_parts(_town_parts[0], _town_parts[1], _town_parts[2])
+	_store.layout_changed.connect(func() -> void:
+		if get_node_or_null("Blockers"):
+			_bake_nav())
+	if StoreNav.active():   # a saved grown store was built before this hookup: bake it in
+		_bake_nav()
 	_boot_mark("add_child(_store)")
 	_store_ui = StoreUI.new()
 	_store_ui.name = "StoreUI"
@@ -521,9 +533,12 @@ func _update_holo() -> void:
 ## Bakes a navigation mesh of the town from its solid colliders (in the background), so creatures can
 ## path around trees, rocks, crates and houses instead of getting stuck on them.
 func _bake_nav() -> void:
-	var region := NavigationRegion3D.new()
-	region.name = "TownNav"
-	add_child(region)
+	# Rebaking (the store grew) reuses the region: the new mesh replaces the old one when it is ready.
+	var region := get_node_or_null("TownNav") as NavigationRegion3D
+	if region == null:
+		region = NavigationRegion3D.new()
+		region.name = "TownNav"
+		add_child(region)
 	var nm := NavigationMesh.new()
 	nm.agent_radius = 0.45
 	nm.agent_height = 1.6
@@ -539,6 +554,8 @@ func _bake_nav() -> void:
 	NavigationServer3D.parse_source_geometry_data(nm, src, blockers)
 	var t0 := Time.get_ticks_msec()
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func() -> void:
+		if not is_instance_valid(region):
+			return   # a newer bake replaced this one
 		region.navigation_mesh = nm
 		if _args.has("log"):
 			print("NAV baked ", nm.get_polygon_count(), " polygons in ", Time.get_ticks_msec() - t0, " ms"))
@@ -811,7 +828,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		get_tree().root.get_node("Game").open_capsule_view()
 	if name == "aswang_reveal":
 		_store.reveal_fx()
-		shake_at(_store.global_position + StoreInterior.QUEUE_POS[0], 0.9, 30.0)
+		shake_at(_store.global_position + StoreInterior.queue_at(0), 0.9, 30.0)
 	if name == "mem_pen_hit":
 		Snd.play(self, "coin", null, -8.0)
 	elif name == "mem_fall":
@@ -853,7 +870,7 @@ func _apply_phase(move: bool) -> void:
 	var day: bool = GameState.s.phase in ["day", "summary"]
 	var idx := 0 if multiplayer.is_server() else 1
 	if move:
-		_me.teleport(StoreInterior.SPAWNS[idx] if day else StoreInterior.NIGHT_EXIT + Vector3(idx * 0.8, 0, 0))
+		_me.teleport(StoreInterior.spawn_at(idx) if day else StoreInterior.night_exit() + Vector3(idx * 0.8, 0, 0))
 	_store_ui.show_store(true)
 	_hud.set_reticle(not day)
 	_store.set_pet_mode([] if day else _players.get_children())

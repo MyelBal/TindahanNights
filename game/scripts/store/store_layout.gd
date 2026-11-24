@@ -12,7 +12,7 @@ extends RefCounted
 
 const FRONT_Z := -4.5          # the front wall (the counter sits right behind it)
 const WALL := 0.2
-const COUNTER := 1.0
+const COUNTER := 0.8
 const FRONT_AISLE := 2.0
 const BACK_AISLE := 1.9
 const PARTITION := 0.2
@@ -25,8 +25,12 @@ const WINDOW_W := 1.6
 ## Two characters (0.72 m each at the staff's 1.2 scale) side by side, with room to spare.
 const AISLE_MIN := 1.9
 const CLEAR := 0.25            # walkways keep this far from any solid
-## Building size per tier (outer meters, width along x, depth along z). Tier 1 is the sari-sari store.
-const SIZE := {2: Vector2(12, 11), 3: Vector2(14, 13), 4: Vector2(16, 14.5), 5: Vector2(18, 16)}
+## Building per tier: [left x, right x, depth] (outer meters; the front wall stays at FRONT_Z). It grows
+## west and back: the north-east lane runs at x 7.8 and the north-west one at x -10.6, and the neighbors'
+## houses stand beyond them. Tier 1 is the sari-sari store (x -5..5, depth 7.5).
+const SIZE := {2: [-7.0, 5.5, 11.0], 3: [-8.0, 5.8, 13.0], 4: [-9.0, 6.0, 14.5], 5: [-9.3, 6.2, 16.0]}
+## The biggest footprint any tier reaches (kept clear of trees and rocks from the start).
+const MAX_RECT := Rect2(-9.3, -20.5, 15.5, 16.0)
 const WINDOWS := {1: 1, 2: 1, 3: 2, 4: 3, 5: 4}
 const RESTOCKERS := {1: 1, 2: 1, 3: 1, 4: 2, 5: 2}
 ## Shelf categories, in the order they fill the shelf faces (wall shelves first, then gondola sides).
@@ -46,11 +50,14 @@ static func restockers(tier: int) -> int:
 static func build(tier: int) -> Dictionary:
 	if not SIZE.has(tier):
 		return {}
-	var size: Vector2 = SIZE[tier]
-	var w := size.x
-	var d := size.y
-	var x0 := -w * 0.5 + WALL                       # inner left
-	var x1 := w * 0.5 - WALL                        # inner right
+	var spec: Array = SIZE[tier]
+	var xl := float(spec[0])
+	var xr := float(spec[1])
+	var w := xr - xl
+	var d := float(spec[2])
+	var size := Vector2(w, d)
+	var x0 := xl + WALL                             # inner left
+	var x1 := xr - WALL                             # inner right
 	var back := FRONT_Z - d                         # outer back wall line
 	var counter_back := FRONT_Z - COUNTER
 	var g_front := counter_back - FRONT_AISLE       # front ends of the gondolas
@@ -60,7 +67,7 @@ static func build(tier: int) -> Dictionary:
 	var inner := (x1 - x0) - 2.0 * WALL_SHELF
 	var n := int(floor((inner - AISLE_MIN) / (GONDOLA_W + AISLE_MIN)))
 	var aisle := (inner - n * GONDOLA_W) / float(n + 1)
-	var L := {"tier": tier, "size": size, "rect": Rect2(-w * 0.5, back, w, d), "aisle": aisle, "gondola_len": glen,
+	var L := {"tier": tier, "size": size, "rect": Rect2(xl, back, w, d), "aisle": aisle, "gondola_len": glen,
 		"counter_back": counter_back, "partition_z": part_z, "back": back}
 	var solids: Array = []
 	var faces: Array = []   # shelf faces: {"rect": Rect2 of the shelf, "normal": Vector3 toward the aisle, "len": m}
@@ -114,7 +121,8 @@ static func build(tier: int) -> Dictionary:
 	var nw := windows(tier)
 	var wins: Array = []
 	for k in nw:
-		wins.append(-w * 0.5 + w * (k + 0.5) / float(nw))
+		wins.append(xl + w * (k + 0.5) / float(nw))
+	wins.sort_custom(func(a: float, b: float) -> bool: return absf(a) < absf(b))   # w0 = the most central window
 	L.windows = wins
 	# Walkway graph.
 	var nodes := {}
@@ -189,3 +197,43 @@ static func stand(face: Dictionary, t: float) -> Vector3:
 	var x := r.position.x + (r.size.x if nrm.x > 0 else 0.0) + nrm.x * 0.55
 	var z := lerpf(r.end.y, r.position.y, clampf(t, 0.0, 1.0))
 	return Vector3(x, 0, z)
+
+
+## Which shelf category each product sits in.
+const PRODUCT_CAT := {"sardinas": "Canned goods", "canton": "Noodles", "kape": "Coffee and drinks",
+	"softdrinks": "Coffee and drinks", "pandesal": "Bakery", "itlog": "Eggs and dairy", "sabon": "Household",
+	"bigas": "Rice and grains"}
+## Shelf length one product takes (four across, 0.34 m apart).
+const SEG := 1.55
+
+
+## Where each product sits (`order`: product ids; `cats`: id -> category): on the first shelf face of its
+## category, one SEG stretch each from the front end back. Each slot: pos (first unit, on the 0.75 m
+## board), dir (along the shelf), face (yaw the goods face), stand (where staff stand to reach it), tag_pos,
+## target_center/size (the click box), rows (offsets of the 2nd and 3rd group of four), face_i, seg.
+static func product_slots(L: Dictionary, cats: Dictionary, order: Array) -> Dictionary:
+	var faces: Array = L.faces
+	var used := {}
+	var out := {}
+	for pid in order:
+		var cat: String = cats.get(pid, "")
+		var fi := -1
+		for i in faces.size():
+			if CATEGORIES[i % CATEGORIES.size()] == cat:
+				fi = i
+				break
+		if fi < 0:
+			fi = order.find(pid) % faces.size()
+		var k := int(used.get(fi, 0))
+		used[fi] = k + 1
+		var f: Dictionary = faces[fi]
+		var rr: Rect2 = f.rect
+		var nrm: Vector3 = f.normal
+		var face_x := rr.position.x + (rr.size.x if nrm.x > 0.0 else 0.0)
+		var z0 := rr.end.y - 0.2 - k * SEG
+		out[pid] = {"pos": Vector3(face_x - nrm.x * 0.2, 0.75, z0), "dir": Vector3(0, 0, -1), "face": atan2(nrm.x, nrm.z),
+			"stand": Vector3(face_x + nrm.x * 0.6, 0, z0 - 0.62),
+			"tag_pos": Vector3(face_x + nrm.x * 0.03, 0.69, z0 - 0.62),
+			"target_center": Vector3(face_x + nrm.x * 0.05, 1.15, z0 - 0.62), "target_size": Vector3(0.5, 0.95, 1.4),
+			"rows": [Vector3.ZERO, Vector3(-nrm.x * 0.13, 0, 0), Vector3(0, 0.75, 0)], "face_i": fi, "seg": k}
+	return out

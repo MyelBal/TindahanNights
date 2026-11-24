@@ -30,6 +30,8 @@ func test_aisles_let_two_people_pass() -> void:
 		var L := StoreLayout.build(t)
 		assert_true(float(L.aisle) >= StoreLayout.AISLE_MIN, "tier %d aisle %.2f m" % [t, L.aisle])
 		assert_true(int(L.gondolas) >= 3, "tier %d has gondolas" % t)
+		assert_true(StoreLayout.MAX_RECT.grow(0.01).encloses(L.rect), "tier %d within the biggest footprint" % t)
+		assert_true((L.rect as Rect2).end.x < 7.8 - 1.4 and (L.rect as Rect2).position.x > -10.6 + 1.0, "clear of the north lanes")
 
 
 func test_everything_is_inside_the_building() -> void:
@@ -77,3 +79,18 @@ func test_shelf_stands_are_in_the_aisles() -> void:
 			for u in [0.1, 0.5, 0.9]:
 				var p := StoreLayout.stand(f, u)
 				assert_true(not StoreLayout.blocked(L, p, 0.2), "tier %d stand %s clear" % [t, p])
+
+
+
+func test_every_product_fits_on_its_category_shelf() -> void:
+	for t in [2, 3, 4, 5]:
+		var L := StoreLayout.build(t)
+		var slots := StoreLayout.product_slots(L, StoreLayout.PRODUCT_CAT, Catalog.ORDER)
+		assert_eq(slots.size(), Catalog.ORDER.size())
+		for pid in slots:
+			var sl: Dictionary = slots[pid]
+			var f: Dictionary = L.faces[sl.face_i]
+			assert_eq(StoreLayout.CATEGORIES[int(sl.face_i) % StoreLayout.CATEGORIES.size()], StoreLayout.PRODUCT_CAT[pid], pid + " on its category's shelf")
+			var last_unit: Vector3 = sl.pos + sl.dir * (0.1 + 3 * 0.34)
+			assert_true((f.rect as Rect2).grow(0.01).has_point(Vector2(f.rect.get_center().x, last_unit.z)), "tier %d %s fits on the shelf" % [t, pid])
+			assert_true(not StoreLayout.blocked(L, sl.stand, 0.2), "tier %d %s: staff can stand there" % [t, pid])

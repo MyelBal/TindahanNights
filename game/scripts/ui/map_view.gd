@@ -176,7 +176,7 @@ func _draw() -> void:
 		draw_circle(bp, 10.0, GOLD)
 		draw_string(get_theme_default_font(), bp + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
 	else:
-		_rect(STORE, origin, scale, GOLD, mini, lim)
+		_rect(StoreNav.layout.rect if StoreNav.active() else STORE, origin, scale, GOLD, mini, lim)   # grows with the tier
 		draw_string(get_theme_default_font(), sc + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
 	# Pads and towers
 	var towers: Dictionary = GameState.s.get("towers", {})
@@ -304,7 +304,7 @@ func _legend() -> void:
 	var f := get_theme_default_font()
 	var y := 40.0
 	draw_string(f, Vector2(24, y), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
-	var rows := [["Sari-sari store", GOLD, "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
+	var rows := [["Your store", GOLD, "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
 		["Tower", TOWER_COLORS.turret, "dot"], ["Empty pad", Color(CREAM, 0.5), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
 	if GameState.s.get("phase", "") != "expedition":
 		rows += [["River and lake", BIOME_COLORS.river, "rect"], ["Rice paddies", BIOME_COLORS.rice, "rect"],

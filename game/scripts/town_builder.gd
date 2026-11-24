@@ -24,6 +24,17 @@ var pads := PackedVector3Array()
 var grass_colors := PackedColorArray()
 
 var _m := VoxelMesher.new()
+## The sari-sari store's own voxels (walls, roof, floor, shelves) go in a separate mesh, StoreShell, so a grown
+## store (StoreLayout, Dale and up) can hide it; its collision shapes are in store_shapes to switch off.
+var _shell_m := VoxelMesher.new()
+var _in_shell := false
+var store_shell: Node3D
+var store_shapes: Array[CollisionShape3D] = []
+var _store_blockers := Vector2i.ZERO   # [first, end) index range in _blockers
+## Grass on the lot the store grows into (StoreLayout.MAX_RECT): its own field, hidden from Dale on.
+var lot_grass_points := PackedVector3Array()
+var lot_grass_colors := PackedColorArray()
+const LOT_PAD := 0.6
 var _blockers: Array[AABB] = []
 ## Material tag per blocker (parallel to _blockers) for hit effects; shape_tags maps collider shape index -> tag.
 var _tags: Array[String] = []
@@ -45,7 +56,11 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_noise2.seed = seed_value + 1
 	_noise2.frequency = 0.12
 	_tag = "store"
+	_in_shell = true
+	_store_blockers.x = _blockers.size()
 	_store(Vector3i(-20, 0, -48), Vector3i(40, 14, 32))
+	_store_blockers.y = _blockers.size()
+	_in_shell = false
 	_tag = "plaster"
 	_house(Vector3i(-68, 0, -48), Vector3i(20, 12, 16), Color("e8dcc0"), Color("b5452f"), true)
 	_house(Vector3i(40, 0, -52), Vector3i(24, 12, 18), Color("cfe0e3"), Color("2f6f73"), false)
@@ -55,11 +70,11 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 			Vector2i(16, 56), Vector2i(-56, 64), Vector2i(72, 68), Vector2i(-80, -4), Vector2i(24, -72),
 			Vector2i(-8, 72), Vector2i(60, -72), Vector2i(-80, -76), Vector2i(80, 4)]:
 		_tag = "tree"
-		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2:
+		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2 and not _on_lot(Vector2(t.x, t.y) * S, 1.5):
 			_tree(t)
 	_tag = "rock"
 	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
-		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4:
+		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4 and not _on_lot(Vector2(r.x, r.y) * S, 1.0):
 			_rock(r)
 	# The ring around the store stays clear so players can circle it (no fences, crates or pots there).
 	_tag = "wood"
@@ -84,21 +99,37 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 		mi.mesh = mesh
 		root.add_child(mi)
 		i += 1
-	_sign(root)
+	store_shell = Node3D.new()
+	store_shell.name = "StoreShell"
+	root.add_child(store_shell)
+	var k := 0
+	for mesh in _shell_m.build_chunks(S, 32):
+		var mi := MeshInstance3D.new()
+		mi.name = "StoreChunk_%d" % k
+		mi.mesh = mesh
+		store_shell.add_child(mi)
+		k += 1
+	_sign(store_shell)
 	_colliders(root)
 	print("Town: %d voxels, %d chunks, voxels %d ms, mesh %d ms" % [_m.count(), i, t1 - t0, Time.get_ticks_msec() - t1])
 
 
 func _put(c: Vector3i, color: Color, jitter := 0.05) -> void:
-	if _m.has(c):
+	if _m.has(c) or _shell_m.has(c):
 		return
 	var k := 1.0 + _rng.randf_range(-jitter, jitter)
-	_m.add(c, Color(color.r * k, color.g * k, color.b * k))
+	(_shell_m if _in_shell else _m).add(c, Color(color.r * k, color.g * k, color.b * k))
 
 
 func _replace(c: Vector3i, color: Color, jitter := 0.04) -> void:
 	_m.remove(c)
+	_shell_m.remove(c)
 	_put(c, color, jitter)
+
+
+## On the lot the store grows into (StoreLayout.MAX_RECT grown by `pad` meters).
+static func _on_lot(p: Vector2, pad: float) -> bool:
+	return StoreLayout.MAX_RECT.grow(pad).has_point(p)
 
 
 func _box(o: Vector3i, size: Vector3i, color: Color, jitter := 0.05) -> void:
@@ -157,8 +188,13 @@ func _ground() -> void:
 			_put(Vector3i(x, -1, z), c, 0.04)
 			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)):
 				if _rng.randf() < 0.75:
-					grass_points.append(Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S))
-					grass_colors.append(c)
+					var gp := Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S)
+					if _on_lot(Vector2(gp.x, gp.z), LOT_PAD):
+						lot_grass_points.append(gp)
+						lot_grass_colors.append(c)
+					else:
+						grass_points.append(gp)
+						grass_colors.append(c)
 			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05:
 				_put(Vector3i(x, 0, z), COBBLE[_rng.randi() % 4].darkened(0.1), 0.06)  # pebbles at the road edge
 			# Diorama cliff: layered soil under the edge of the map.
@@ -371,7 +407,7 @@ func _build_pads() -> void:
 	for cand in LaneMap.pad_candidates():
 		if absf(cand.x) > 20.3 or absf(cand.z) > 20.3:
 			continue
-		if LaneMap.dist_to_lanes(cand) < 1.6 or store.has_point(cand + Vector3(0, 0.5, 0)):
+		if LaneMap.dist_to_lanes(cand) < 1.6 or store.has_point(cand + Vector3(0, 0.5, 0)) or _on_lot(Vector2(cand.x, cand.z), 1.6):
 			continue
 		var blocked := false
 		for a in _blockers:
@@ -609,10 +645,13 @@ func _colliders(root: Node3D) -> void:
 		cs.shape = bs
 		cs.position = e
 		body.add_child(cs)
-	for a in _blockers:
+	for bi in _blockers.size():
+		var a: AABB = _blockers[bi]
 		var cs := CollisionShape3D.new()
 		var bs := BoxShape3D.new()
 		bs.size = a.size
 		cs.shape = bs
 		cs.position = a.get_center()
 		body.add_child(cs)
+		if bi >= _store_blockers.x and bi < _store_blockers.y:
+			store_shapes.append(cs)

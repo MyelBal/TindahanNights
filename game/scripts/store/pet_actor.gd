@@ -80,7 +80,8 @@ func setup(kind: String) -> void:
 	_heart.no_depth_test = true
 	_heart.visible = false
 	add_child(_heart)
-	position = StoreNav.NODES[StoreNav.PET_SPOTS[randi() % StoreNav.PET_SPOTS.size()]]
+	var start_spots := StoreNav.wander_spots(false)
+	position = start_spots[randi() % start_spots.size()]
 	_goal = position
 
 
@@ -173,15 +174,19 @@ func _process(delta: float) -> void:
 				_wait = 0.0   # walk there first; the pose time starts on arrival
 				set_meta("pose_t", float(act.sec))
 			"scratch":
-				_goal = StoreNav.NODES.left_mid + Vector3(-0.35, 0, randf_range(-0.6, 0.6))   # at the left wall's shelf
+				_goal = StoreNav.spot("scratch") + Vector3(0, 0, randf_range(-0.6, 0.6))   # at the left wall's shelf
 				_wait = 0.0
 				set_meta("pose_t", float(act.sec))
 			"nap":
 				_goal = position
 			_:
 				# Only walkway spots: never inside a shelf.
-				var spots: Array = StoreNav.WING_PET_SPOTS if StoreTiers.has_wing(GameState.s) and _rng.randf() < 0.3 else StoreNav.PET_SPOTS
-				_goal = StoreNav.NODES[spots[_rng.randi() % spots.size()]] + Vector3(_rng.randf_range(-0.15, 0.15), 0, _rng.randf_range(-0.15, 0.15))
+				var spots: Array = StoreNav.wander_spots(false)
+				if not StoreNav.active() and StoreTiers.has_wing(GameState.s) and _rng.randf() < 0.3:
+					spots = []
+					for k in StoreNav.WING_PET_SPOTS:
+						spots.append(StoreNav.NODES[k])
+				_goal = (spots[_rng.randi() % spots.size()] as Vector3) + Vector3(_rng.randf_range(-0.15, 0.15), 0, _rng.randf_range(-0.15, 0.15))
 		_plan_route()
 		return
 	var speed := 0.9 if pid in ["dog", "queenchie"] else (0.6 if pid == "cat" else 0.45)
@@ -233,8 +238,12 @@ func _carried_frame(delta: float) -> bool:
 			_body.scale = Vector3.ONE
 			if position.y > 0.05:   # hop down off the counter or shelf
 				var land := Vector3(position.x, 0, position.z) + Vector3(0, 0, 0.6)
-				land.x = clampf(land.x, AREA.position.x, AREA.end.x)
-				land.z = clampf(land.z, AREA.position.y, AREA.end.y)
+				if StoreNav.active():
+					if StoreNav.inside_solid(land):
+						land = StoreNav.layout.nodes[StoreNav.nearest(land)]
+				else:
+					land.x = clampf(land.x, AREA.position.x, AREA.end.x)
+					land.z = clampf(land.z, AREA.position.y, AREA.end.y)
 				var tw := create_tween()
 				tw.tween_property(self, "position", (position + land) * 0.5 + Vector3(0, 0.4, 0), 0.2)
 				tw.tween_property(self, "position", land, 0.2)
@@ -318,7 +327,8 @@ func _nearest_player() -> Vector3:
 		for p in players.get_children():
 			var q: Vector3 = (p as Node3D).global_position
 			var d := q.distance_to(global_position)
-			if d < bd and AREA.grow(0.6).has_point(Vector2(q.x, q.z)):
+			var area: Rect2 = StoreNav.layout.rect if StoreNav.active() else AREA.grow(0.6)
+			if d < bd and area.has_point(Vector2(q.x, q.z)):
 				bd = d
 				best = q
 	return best
