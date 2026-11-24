@@ -279,8 +279,14 @@ func pose(m: Dictionary, delta: float) -> void:
 	_animate_people(step, speaker, delta)
 	if step in ["talk", "bike_intro", "ending", "done"]:
 		Cine.converse(her, him, (him if speaker == "him" else her) if speaker != "" else null, _t)
+	# Their voices in the talk: a babble per line (once), the speaker's mouth on its syllables.
+	var text := _line_text(m) if speaker != "" else ""
+	var key := "%d:%s" % [int(m.get("line", 0)), speaker]
+	if speaker != "" and key != _said:
+		_said = key
+		Cine.say(speaker, text)
 	for p: Node3D in [her, him]:
-		Cine.animate_face(p, speaker != "" and p == (him if speaker == "him" else her), float(m.get("t", 0.0)), delta)
+		Cine.animate_face(p, speaker != "" and p == (him if speaker == "him" else her), float(m.get("t", 0.0)), delta, text, speaker)
 
 
 ## The opening: from the far end of the school corridor, gliding past the windows (the class inside,
@@ -299,6 +305,18 @@ var _faces := {}   # puppet -> {lids: Array[Node3D], mouth: Node3D, blink: float
 
 
 ## Who says the current dialogue line ("him" / "her").
+var _said := ""
+
+
+func _line_text(m: Dictionary) -> String:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs == null:
+		return ""
+	var talk: Array = gs.mem_data.get("talk", [])
+	var i := int(m.get("line", 0))
+	return str(talk[i].get("text", "")) if i >= 0 and i < talk.size() else ""
+
+
 func _speaker(m: Dictionary) -> String:
 	var gs := get_tree().root.get_node_or_null("GameState")
 	if gs == null:

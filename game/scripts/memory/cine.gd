@@ -43,9 +43,40 @@ static func _quad(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> Mesh
 	return mi
 
 
+## Voices: no recordings, a babble "voice" (the same synth as the customers, Sfx.babble) timed to each
+## line, her higher and him lower, each with their own steady pitch. A mouth follows that babble's syllables.
+const VOICES := {"her": ["f_young", 11], "him": ["m_young", 5]}
+static var _plans := {}
+
+
+## `who` ("her" / "him") says `text`: their babble plays once.
+static func say(who: String, text: String) -> void:
+	if not VOICES.has(who) or text.strip_edges() == "":
+		return
+	var tree := Engine.get_main_loop() as SceneTree
+	var sfx := tree.root.get_node_or_null("Sfx") if tree else null
+	if sfx:
+		sfx.babble(text, int(VOICES[who][1]), false, null, str(VOICES[who][0]))
+
+
+## Is the mouth open `t` seconds into `who` saying `text`? Open on each babble syllable, shut between.
+static func mouth_open_for(who: String, text: String, t: float) -> bool:
+	if not VOICES.has(who) or text == "":
+		return mouth_open(t)
+	var key := who + "|" + text
+	if not _plans.has(key):
+		if _plans.size() > 64:
+			_plans.clear()
+		_plans[key] = Babble.plan(text, int(VOICES[who][1]))
+	for syl: Dictionary in _plans[key]:
+		if t >= float(syl.t) and t < float(syl.t) + float(syl.len) * 0.8:
+			return true
+	return false
+
+
 ## Blink now and then; while `talking`, the mouth opens and closes with the syllables of the line
-## (`line_t`: seconds into it), resting between phrases.
-static func animate_face(p: Node3D, talking: bool, line_t: float, delta: float) -> void:
+## (`line_t`: seconds into it), resting between phrases. With `text` and `who`, it follows their babble.
+static func animate_face(p: Node3D, talking: bool, line_t: float, delta: float, text := "", who := "") -> void:
 	if not p.has_meta("cine_face"):
 		return
 	var f: Dictionary = p.get_meta("cine_face")
@@ -56,7 +87,7 @@ static func animate_face(p: Node3D, talking: bool, line_t: float, delta: float) 
 	f.closed = float(f.closed) - delta
 	for lid: Node3D in f.lids:
 		lid.visible = float(f.closed) > 0.0
-	(f.mouth as Node3D).visible = talking and mouth_open(line_t)
+	(f.mouth as Node3D).visible = talking and (mouth_open_for(who, text, line_t) if text != "" else mouth_open(line_t))
 
 
 ## Syllables: quick flaps for about the first 2.6 s of a line with a short pause mid-way.

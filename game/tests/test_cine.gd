@@ -48,3 +48,14 @@ func test_camera_grammar_cranes_pushes_and_closes() -> void:
 	assert_vec_almost(Cine.grammar(goal, 0.0, 3.0, "dialogue", true, 5.0).origin, goal.origin)
 	assert_almost(Cine.establish_fov(45.0, 0.0), 57.0, 0.01)
 	assert_almost(Cine.establish_fov(45.0, Cine.EST_SEC), 45.0, 0.01)
+
+
+func test_mouths_follow_the_babble_voice() -> void:
+	var text := "Hey. Close your eyes."
+	var plan := Babble.plan(text, int(Cine.VOICES.him[1]))
+	var first: Dictionary = plan[0]
+	assert_true(Cine.mouth_open_for("him", text, float(first.t) + 0.01), "open on a syllable")
+	var gap := float(first.t) + float(first.len) * 0.9
+	assert_true(not Cine.mouth_open_for("him", text, gap), "shut between syllables")
+	assert_true(not Cine.mouth_open_for("him", text, Babble.duration(text) + 0.5), "shut after the line")
+	assert_true(Babble.base_hz(int(Cine.VOICES.her[1]), false, str(Cine.VOICES.her[0])) > Babble.base_hz(int(Cine.VOICES.him[1]), false, str(Cine.VOICES.him[0])), "her voice is higher")

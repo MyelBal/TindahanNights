@@ -54,9 +54,14 @@ func show_memory(entry: Dictionary, voice_path: String, photo_path: String) -> v
 	_photo_frame.visible = tex != null
 
 	_player.stop()
-	_player.stream = load_audio(voice_path)
-	if _player.stream != null and is_inside_tree():
-		_player.play()
+	# A real recording plays as is; without one (or only the robot placeholder) the speaker babbles the
+	# line in the same voice the memory chapters use.
+	if voice_path != "" and not voice_path.contains("/placeholder/"):
+		_player.stream = load_audio(voice_path)
+		if _player.stream != null and is_inside_tree():
+			_player.play()
+	elif is_inside_tree():
+		Cine.say("her" if _speaker.text.to_lower() == "her" else "him", _text.text)
 
 	_active = true
 	visible = true

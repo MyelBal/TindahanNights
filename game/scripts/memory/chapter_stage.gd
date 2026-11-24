@@ -110,7 +110,9 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 		_walk_off = 0.0
 	_set_t += delta
 	var kind: String = b.get("kind", "narrate")
-	var speaker: String = ChapterRules.current_line(data, m).get("speaker", "")
+	var cur := ChapterRules.current_line(data, m)
+	var speaker: String = cur.get("speaker", "")
+	_line_text = str(cur.get("text", ""))
 	for p: Node3D in [her, him, _ate]:
 		_reset_limbs(p)
 	_ate.visible = false
@@ -180,6 +182,8 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 
 
 var _last_speaker := ""
+var _said := ""          # the last line given a voice (beat:line:speaker)
+var _line_text := ""     # the line on screen now
 
 
 ## The two of them talking: heads (necks) turn to each other, faces blink and mouths move with the words;
@@ -192,8 +196,14 @@ func _converse(m: Dictionary, b: Dictionary, kind: String, speaker: String, delt
 	var line_t := float(m.get("t", 0.0)) if kind == "dialogue" else fmod(float(m.get("t", 0.0)), float(b.get("sec", NARRATE_SEC)))
 	if GEOM.get(_set, _set) != "online_class":
 		Cine.converse(her, him, spk, _t)
+	# Their voices: a babble per spoken line (once), the speaker's mouth on its syllables.
+	var text := str(_line_text) if spk else ""
+	var key := "%d:%d:%s" % [int(m.get("beat", 0)), int(m.get("line", 0)), speaker]
+	if spk and kind == "dialogue" and key != _said:
+		_said = key
+		Cine.say(speaker, text)
 	for p: Node3D in [her, him]:
-		Cine.animate_face(p, p == spk, line_t, delta)
+		Cine.animate_face(p, p == spk, line_t, delta, text if kind == "dialogue" else "", speaker)
 	if spk == null or kind != "dialogue" or not (her.visible and him.visible) or GEOM.get(_set, _set) == "online_class":
 		_last_speaker = ""
 		return
