@@ -1260,8 +1260,10 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 	var space := get_world_3d().direct_space_state
 	var dt := get_process_delta_time()
 	var t: Array[Vector4] = []
+	# First person (store hours or the optional night/forest view): no x-ray, you are the camera.
+	var first := _fps_on or _fps_combat
 	for k in 2:
-		if _fps_on:
+		if first:
 			_hide_strength[k] = 0.0
 		var w := 0.0
 		var uv := Vector2.ZERO
@@ -1271,7 +1273,7 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 			var q := PhysicsRayQueryParameters3D.create(cam.global_position, p, TownBuilder.OCCLUDER_LAYER)
 			# In the forest anything tall in front of a player fades (trees have no occluder boxes).
 			var in_forest: bool = GameState.s.get("phase", "") == "expedition"
-			var hidden := not _fps_on and (in_forest or not space.intersect_ray(q).is_empty())
+			var hidden := not first and (in_forest or not space.intersect_ray(q).is_empty())
 			_hide_strength[k] = move_toward(_hide_strength[k], 1.0 if hidden else 0.0, dt * 4.0)
 			w = _hide_strength[k]
 			uv = cam.unproject_position(p) / vp
@@ -1529,6 +1531,9 @@ func _make_bullet(data: Variant) -> Node:
 		str(data[5]) if data.size() > 5 else "pistol", int(data[6]) if data.size() > 6 else 1)
 
 
+var _pellet_rng := RandomNumberGenerator.new()
+
+
 @rpc("any_peer", "call_local", "reliable")
 func request_shoot(origin: Vector3, dir: Vector3, gun := "pistol") -> void:
 	if not multiplayer.is_server():
@@ -1544,11 +1549,11 @@ func request_shoot(origin: Vector3, dir: Vector3, gun := "pistol") -> void:
 		gun = "pistol"
 	var st := GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level))
 	var lv := int(owned.get(gun, {"level": 1}).level)
-	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread)):
+	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread), _pellet_rng):
 		_bullet_spawner.spawn([origin, d, sender, int(st.dmg), int(st.pierce), gun, lv])
 
 
-## Walis tingting sweep: hits creatures in a 120 degree arc in front of the player, with knockback.
+## Ipo-ipo (V): the player spins with the walis or bolo and hits every creature around them, with knockback.
 @rpc("any_peer", "call_local", "reliable")
 func request_melee(origin: Vector3, dir: Vector3) -> void:
 	if not multiplayer.is_server():
@@ -1560,11 +1565,9 @@ func request_melee(origin: Vector3, dir: Vector3) -> void:
 	var ms := GunRules.melee_stats(GameState.s)
 	if enemies:
 		for e in enemies.get_children():
-			var to: Vector3 = e.global_position - origin
-			to.y = 0
-			if to.length() < float(ms.range) and to.normalized().dot(Vector3(dir.x, 0, dir.z).normalized()) > float(ms.arc):
+			if e.has_method("apply_hit") and GunRules.in_whirl(origin, e.global_position, ms):
 				e.apply_hit(int(ms.dmg), sender, origin, true)
-	_melee_fx.rpc(origin, dir)
+	_melee_fx.rpc(origin, dir, float(ms.range), sender)
 
 
 ## Kidlat (host): lightning on the nearest creature to `origin`, leaping on to the next ones.
@@ -1733,25 +1736,61 @@ func _throw_fx(from: Vector3, to: Vector3, hit: bool) -> void:
 
 
 @rpc("authority", "call_local", "unreliable")
-func _melee_fx(origin: Vector3, dir: Vector3) -> void:
+func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0) -> void:
 	Snd.play(self, "take", origin, 0.0)
-	var arc := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 1.6
-	tm.outer_radius = 1.9
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.95, 0.7, 0.7)
-	tm.material = m
-	arc.mesh = tm
-	add_child(arc)
-	arc.global_position = origin + Vector3(0, 1.0, 0) + Vector3(dir.x, 0, dir.z).normalized() * 0.4
-	arc.scale = Vector3(0.6, 0.1, 0.6)
-	var tw := arc.create_tween().set_parallel(true)
-	tw.tween_property(arc, "scale", Vector3(1.1, 0.1, 1.1), 0.18)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.2)
-	tw.chain().tween_callback(arc.queue_free)
+	Snd.play(self, "zap", origin, -8.0)
+	var p := _players.get_node_or_null(str(who))
+	if p and p.has_method("whirl"):
+		p.whirl()
+	# The gust: a pale ring sweeping out to the reach, a second fainter one behind it, and a swirl of
+	# broom straws and leaves flung around and outward.
+	for i in 2:
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.92
+		tm.outer_radius = 1.0
+		tm.rings = 40
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.96, 0.78, 0.75 - i * 0.3)
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		tm.material = m
+		ring.mesh = tm
+		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(ring)
+		ring.global_position = origin + Vector3(0, 0.25 + i * 0.5, 0)
+		ring.scale = Vector3(0.5, 0.6, 0.5)
+		var tw := ring.create_tween().set_parallel(true)
+		tw.tween_interval(i * 0.07)
+		tw.chain().tween_property(ring, "scale", Vector3(reach, 0.25, reach), GunRules.WHIRL_SEC).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(m, "albedo_color:a", 0.0, GunRules.WHIRL_SEC + 0.1)
+		tw.chain().tween_callback(ring.queue_free)
+	var cols := [Color("d9c27a"), Color("bfa15a"), Color("7fbf5a"), Color("e9dca8")]
+	for i in 18:
+		var bit := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.05, 0.05, 0.28) if i % 3 else Vector3(0.16, 0.03, 0.12)
+		var mm := StandardMaterial3D.new()
+		mm.albedo_color = cols[i % cols.size()]
+		mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bm.material = mm
+		bit.mesh = bm
+		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(bit)
+		var a0 := float(i) / 18.0 * TAU
+		var h := 0.4 + fmod(float(i) * 0.37, 1.1)
+		var spin := func(k: float) -> void:   # around and out: a third of a turn while flying to the reach
+			if is_instance_valid(bit):
+				var a := a0 + k * 2.2
+				var r := lerpf(0.5, reach, k)
+				bit.global_position = origin + Vector3(cos(a) * r, h + sin(k * PI) * 0.4, sin(a) * r)
+				bit.rotation = Vector3(k * 6.0, -a, 0)
+				bit.scale = Vector3.ONE * (1.0 - k * 0.7)
+		spin.call(0.0)
+		var tw2 := bit.create_tween()
+		tw2.tween_method(spin, 0.0, 1.0, GunRules.WHIRL_SEC + 0.12)
+		tw2.tween_callback(bit.queue_free)
 
 
 ## Heal pulse: heals the caster and anyone within 4 m.
@@ -2064,6 +2103,12 @@ func _run_test_flags() -> void:
 				GameState.touch()
 				if is_instance_valid(_me):
 					_me.switch_gun(parts[0]))
+		if _args.has("whirl-at"):  # test flag: --whirl-at=S1,S2,.. the Ipo-ipo (V) at those seconds
+			for t in str(_args["whirl-at"]).split(","):
+				get_tree().create_timer(float(t)).timeout.connect(func() -> void:
+					if is_instance_valid(_me):
+						print("WHIRL at ", _me.global_position)
+						request_melee(_me.global_position, _me._aim))
 		if _args.has("fp-at"):  # test flag: --fp-at=X,Z,YAW_DEG stand there in the store and look that way
 			get_tree().create_timer(2.2).timeout.connect(func() -> void:
 				var v: PackedStringArray = str(_args["fp-at"]).split(",")
@@ -2122,7 +2167,7 @@ func _run_test_flags() -> void:
 				if _args.has("ads") and is_instance_valid(_me):
 					_me.test_ads = true
 					if _args.has("ads-cycle") and _args.has("shot"):   # --ads-cycle: each gun in the sights, a shot of each
-						var guns := ["pistol", "smg", "shotgun", "rifle"]
+						var guns: Array = GunRules.ORDER
 						for i in guns.size():
 							get_tree().create_timer(1.0 + i * 2.5).timeout.connect(func() -> void:
 								if is_instance_valid(_me):

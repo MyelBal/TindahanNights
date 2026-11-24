@@ -179,7 +179,7 @@ func _process(_d: float) -> void:
 			var g: String = GunRules.ORDER[i]
 			if GameState.s.guns.has(g):
 				guns += ("[%d] %s   " % [i + 1, GunRules.GUNS[g].name]) if g != player.gun else ("[%d] >%s<   " % [i + 1, GunRules.GUNS[g].name])
-		var skills := "[V] walis %s   [Shift] dash %s   [H] heal %s" % [_cd(player.melee_cd), _cd(player.dash_cd), _cd(player.heal_cd)]
+		var skills := "[V] whirl %s   [Shift] dash %s   [H] heal %s" % [_cd(player.melee_cd), _cd(player.dash_cd), _cd(player.heal_cd)]
 		_hp_label.text = "HP  %s  %d\n%s   %s   [R] reload\n%s\n%s" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv, GunRules.GUNS[player.gun].name, ammo_txt, guns, skills]
 		_hp_label.add_theme_color_override("font_color", GREEN.lerp(RED, 1.0 - hpv / 100.0))
 		if player.downed:

@@ -319,6 +319,17 @@ static func gun_mesh(gun: String, l: Dictionary) -> Array:
 			m.add(Vector3i(0, -7, -3), acc)
 			_fill(m, Vector3i(-1, 0, 1), Vector3i(1, 4, 2), dark)             # stock
 			tip = -19
+		"autorifle":
+			_fill(m, Vector3i(-1, -9, -1), Vector3i(1, 0, 1), body)            # receiver
+			_fill(m, Vector3i(-1, -14, -1), Vector3i(1, -10, 0), dark)         # handguard
+			_fill(m, Vector3i(0, -17, 0), Vector3i(0, -15, 0), dark)           # barrel
+			_fill(m, Vector3i(0, -9, -2), Vector3i(0, -2, -2), Color("20242c"))  # carry rail
+			_fill(m, Vector3i(-1, -6, 2), Vector3i(0, -4, 3), dark)            # magazine,
+			_fill(m, Vector3i(-1, -5, 4), Vector3i(0, -3, 5), dark)            # curved forward
+			_fill(m, Vector3i(-1, 0, 2), Vector3i(1, 1, 3), dark)              # grip
+			_fill(m, Vector3i(-1, 1, 0), Vector3i(1, 4, 1), body.darkened(0.2))  # stock
+			_fill(m, Vector3i(-1, -9, -2), Vector3i(1, -9, -2), acc)            # stripe
+			tip = -18
 		_:
 			_fill(m, Vector3i(-1, -6, -1), Vector3i(1, 0, 1), body)
 			_fill(m, Vector3i(-1, -1, 2), Vector3i(1, 0, 3), dark)

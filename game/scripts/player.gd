@@ -38,6 +38,7 @@ func spread_cone() -> float:
 var ammo := -1
 var reload_t := 0.0
 var melee_cd := 0.0
+var _whirl := 0.0   # Ipo-ipo (V): 1 -> 0 through the spin
 var slippers := 3          # tsinelas left to throw (G)
 var slipper_t := 0.0       # time to the next one coming back
 var kidlat_cd := 0.0       # Kidlat lightning (L) cooldown
@@ -549,7 +550,7 @@ func _local_control(delta: float) -> void:
 		aim_pitch = _look_pitch   # the body (seen by the partner) aims where you look
 		ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or test_ads) and not build_mode and not locked and not downed
 		_ads_k = move_toward(_ads_k, 1.0 if ads else 0.0, delta * 6.0)
-		fps_cam.fov = lerpf(70.0, 40.0 if gun == "rifle" else 54.0, ease(_ads_k, 0.6))
+		fps_cam.fov = lerpf(70.0, 40.0 if gun == "rifle" else (48.0 if gun == "autorifle" else 54.0), ease(_ads_k, 0.6))
 		if _recoil_debt > 0.0:
 			var back := minf(_recoil_debt, delta * 0.45)
 			_look_pitch -= back
@@ -648,8 +649,6 @@ func _weapons(delta: float) -> void:
 			melee_cd = float(GunRules.melee_stats(_state()).cd)
 			_recoil = 1.0
 			get_tree().current_scene.request_melee.rpc_id(1, global_position, _aim)
-			if fp_arms and fps_combat:
-				fp_arms.swipe()
 		if Input.is_action_just_pressed("throw") and slippers > 0 and GunRules.has_tsinelas(_state()):
 			slippers -= 1
 			if slipper_t <= 0.0:
@@ -711,6 +710,13 @@ func _gun_stats() -> Dictionary:
 
 func _rig() -> CameraRig:
 	return get_tree().current_scene.rig()
+
+
+## The Ipo-ipo spin (V) on every peer: the body turns a full circle; in first person the arms sweep wide.
+func whirl() -> void:
+	_whirl = 1.0
+	if fp_arms and fps_combat and is_multiplayer_authority():
+		fp_arms.swipe()
 
 
 ## Called on every peer when a bullet from this player appears.
@@ -1025,6 +1031,9 @@ func _animate(delta: float) -> void:
 	if gun:
 		gun.visible = not store_hours
 	_model.rotation.y = lerp_angle(_model.rotation.y, aim_yaw, 1.0 - exp(-20.0 * delta))
+	if _whirl > 0.0:   # the Ipo-ipo: one full turn, fast out of the wind-up and easing at the end
+		_whirl = move_toward(_whirl, 0.0, delta / GunRules.WHIRL_SEC)
+		_model.rotation.y = aim_yaw + TAU * ease(1.0 - _whirl, 0.55)
 	_model.rotation.x = lerpf(_model.rotation.x, -PI * 0.45 if downed else 0.0, 1.0 - exp(-8.0 * delta))
 	_model.position.y = absf(s) * 0.06 * _walk
 	var torso := _model.get_node("Torso") as Node3D

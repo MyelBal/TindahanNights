@@ -380,7 +380,7 @@ func _armory_cards(s: Dictionary) -> void:
 	var mo: Array = s.get("melee_owned", [])
 	for id in ["bolo", "tsinelas", "kidlat"]:
 		var info: Dictionary = GunRules.MELEES.get(id, GunRules.KIDLAT if id == "kidlat" else GunRules.TSINELAS)
-		var sub := ("Melee (V): %d damage, wider and longer than the walis" % int(info.dmg)) if id == "bolo" else \
+		var sub := ("Ipo-ipo (V): %d damage to everything within %.1f m, knocks back" % [int(info.dmg), float(info.range)]) if id == "bolo" else \
 			(("Throw (G): %d damage and a stun, %d slippers that come back" % [int(info.dmg), int(info.charges)]) if id == "tsinelas" else \
 			("Skill (L): lightning strikes the nearest creature for %d and leaps to %d more, every %d s" % [int(info.dmg), int(info.chain), int(info.cd)]))
 		if mo.has(id):
@@ -395,6 +395,8 @@ func _armory_cards(s: Dictionary) -> void:
 		var sub := "DPS %d" % int(GunRules.dps(g, maxi(lv, 1)))
 		if not owned and g == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
 			_body.add_child(_card(CREAM, g, name, "Needs its blueprint (expedition chests)", "", -1, Callable()))
+		elif not owned and GunRules.NEEDS.has(g) and not s.guns.has(GunRules.NEEDS[g]):
+			_body.add_child(_card(CREAM, g, name, "Full auto, the best gun. Own the %s first" % GunRules.GUNS[GunRules.NEEDS[g]].name, "", -1, Callable()))
 		elif not owned:
 			var c: int = GunRules.GUNS[g].cost
 			_body.add_child(_card(CREAM, g, name, sub, "Buy  ₱%d" % c, c, func() -> void: GameState.request("gun_buy", [g])))

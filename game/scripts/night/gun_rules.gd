@@ -3,7 +3,7 @@ extends RefCounted
 ## Player guns: magazine, reload, fire rate, damage, spread, pellets, pierce. Owned guns and their levels are
 ## shared by the couple (s.guns). Levels 1-3: +30% damage, +25% magazine, -10% reload per level.
 
-const ORDER := ["pistol", "smg", "shotgun", "rifle"]
+const ORDER := ["pistol", "smg", "shotgun", "rifle", "autorifle"]
 const MAX_LEVEL := 3
 
 const GUNS := {
@@ -11,7 +11,11 @@ const GUNS := {
 	"smg": {"name": "SMG", "cost": 350, "up": 220, "dmg": 7, "rate": 11.0, "mag": 32, "reload": 1.6, "spread": 6.0, "pellets": 1, "pierce": 0},
 	"shotgun": {"name": "Shotgun", "cost": 450, "up": 260, "dmg": 9, "rate": 1.3, "mag": 6, "reload": 2.0, "spread": 18.0, "pellets": 7, "pierce": 0},
 	"rifle": {"name": "Rifle", "cost": 600, "up": 300, "dmg": 40, "rate": 1.6, "mag": 8, "reload": 1.8, "spread": 0.5, "pellets": 1, "pierce": 2},
+	# The best gun: full auto (hold to fire), hard-hitting, piercing; sold once the Rifle is owned.
+	"autorifle": {"name": "Automatic Rifle", "cost": 1400, "up": 520, "dmg": 17, "rate": 9.5, "mag": 30, "reload": 1.9, "spread": 1.2, "pellets": 1, "pierce": 1},
 }
+## Guns sold only after another one is owned.
+const NEEDS := {"autorifle": "rifle"}
 
 
 ## The look of each gun's rounds: {"core", "tail" (tracer length m), "size"}; at max level each gun gets
@@ -21,12 +25,14 @@ const LOOKS := {
 	"smg": {"core": Color("ff8a3d"), "tail": 0.9, "size": 0.09},
 	"shotgun": {"core": Color("ffd27a"), "tail": 0.6, "size": 0.08},
 	"rifle": {"core": Color("ff4a2a"), "tail": 2.8, "size": 0.12},
+	"autorifle": {"core": Color("ffcf3a"), "tail": 1.8, "size": 0.1},
 }
 const MAX_LOOKS := {
 	"pistol": {"core": Color("ffe066"), "tail": 1.8, "size": 0.15, "name": "Golden"},
 	"smg": {"core": Color("3ff7ff"), "tail": 1.2, "size": 0.1, "name": "Plasma"},
 	"shotgun": {"core": Color("ff5a1a"), "tail": 0.9, "size": 0.1, "name": "Dragon's breath"},
 	"rifle": {"core": Color("bff4ff"), "tail": 4.0, "size": 0.14, "name": "Lightning"},
+	"autorifle": {"core": Color("ff8ad8"), "tail": 2.2, "size": 0.12, "name": "Starfire"},
 }
 
 
@@ -43,15 +49,24 @@ const ARMOR := [
 	{"name": "Anting-anting", "cost": 650, "reduce": 0.3},
 	{"name": "Agimat of the Moon", "cost": 1200, "reduce": 0.45},
 ]
-const MELEE_DMG := 18
-const MELEE_RANGE := 2.2
-const MELEE_COOLDOWN := 0.6
+const MELEE_DMG := 22
+const MELEE_RANGE := 3.6
+const MELEE_COOLDOWN := 0.9
 ## Melee weapons (V), shared by the couple: the walis tingting everyone starts with, and the bolo (bought in
-## the Armory): harder, longer and wider (`arc`: the cosine of the half-angle it sweeps).
+## the Armory). V is the Ipo-ipo (whirlwind): a full spin with the weapon held out that hits every creature
+## around you within `range` m (flyers too, up to `lift` m above), knocks them all back away from you and
+## leaves a gust ring; the space-maker when you are swarmed. The bolo hits harder and reaches further.
 const MELEES := {
-	"walis": {"name": "Walis tingting", "cost": 0, "dmg": MELEE_DMG, "range": MELEE_RANGE, "cd": MELEE_COOLDOWN, "arc": 0.5},
-	"bolo": {"name": "Bolo", "cost": 450, "dmg": 42, "range": 2.7, "cd": 0.7, "arc": 0.2},
+	"walis": {"name": "Walis tingting", "cost": 0, "dmg": MELEE_DMG, "range": MELEE_RANGE, "cd": MELEE_COOLDOWN, "lift": 2.6},
+	"bolo": {"name": "Bolo", "cost": 450, "dmg": 46, "range": 4.4, "cd": 1.0, "lift": 3.0},
 }
+const WHIRL_SEC := 0.38   # how long the spin takes
+
+
+## Is a creature at `pos` inside the whirl of a player standing at `origin` with melee stats `ms`?
+static func in_whirl(origin: Vector3, pos: Vector3, ms: Dictionary) -> bool:
+	var flat := Vector2(pos.x - origin.x, pos.z - origin.z)
+	return flat.length() <= float(ms.range) and pos.y - origin.y <= float(ms.lift) and pos.y - origin.y >= -1.5
 ## The tsinelas throw (G): bought once; up to `charges` slippers that come back one every `recharge` s;
 ## each flies straight up to `range` m and smacks the first creature on its line: `dmg` and a short stun.
 const TSINELAS := {"name": "Tsinelas", "cost": 250, "dmg": 26, "range": 14.0, "stun": 0.6, "charges": 3, "recharge": 6.0, "width": 0.9}
@@ -209,6 +224,8 @@ static func buy(s: Dictionary, gun: String) -> String:
 		return "bad"
 	if s.guns.has(gun):
 		return "owned"
+	if NEEDS.has(gun) and not s.guns.has(NEEDS[gun]):
+		return "locked"
 	var cost := int(GUNS[gun].cost)
 	if int(s.money) < cost:
 		return "money"
@@ -231,17 +248,16 @@ static func upgrade(s: Dictionary, gun: String) -> String:
 	return "ok"
 
 
-## Pellet directions: fanned evenly across the spread (deterministic), flattened to the ground plane.
 ## Aim model. Hip fire sprays in a cone (degrees, per gun); aiming (first person: right mouse; third person:
 ## a Ctrl lock) narrows it to ADS_MULT, never to zero; each upgrade level steadies it by LEVEL_STEADY;
 ## moving widens it by MOVE_MULT. The shotgun's cone is where its whole pellet fan points.
-const HIP := {"pistol": 2.6, "smg": 4.5, "shotgun": 3.0, "rifle": 3.4}
+const HIP := {"pistol": 2.6, "smg": 4.5, "shotgun": 3.0, "rifle": 3.4, "autorifle": 2.4}
 const ADS_MULT := 0.3
 const LEVEL_STEADY := 0.15
 const MOVE_MULT := 1.4
 const MIN_CONE := 0.2
 ## Recoil per shot: [vertical kick, max sideways] in radians, on the first-person aim.
-const RECOIL := {"pistol": [0.022, 0.006], "smg": [0.012, 0.005], "shotgun": [0.065, 0.012], "rifle": [0.05, 0.007]}
+const RECOIL := {"pistol": [0.022, 0.006], "smg": [0.012, 0.005], "shotgun": [0.065, 0.012], "rifle": [0.05, 0.007], "autorifle": [0.014, 0.006]}
 ## Damage by where a bullet lands on a creature (fraction of its body height from the feet).
 const ZONES := {"head": 2.0, "body": 1.0, "legs": 0.65}
 
@@ -281,13 +297,27 @@ static func zone(hit_y: float, foot_y: float, height: float) -> String:
 	return "body"
 
 
-static func spread_dirs(dir: Vector3, pellets: int, spread_deg: float) -> Array[Vector3]:
+## Pellet directions: scattered over a round cone `spread_deg` across (a disc in the view, up and down as
+## well as sideways, like a real shotgun's pattern), never a flat line. Sunflower spacing keeps them spread
+## evenly over the disc; a random turn and a little jitter per pellet make every blast different.
+static func spread_dirs(dir: Vector3, pellets: int, spread_deg: float, rng: RandomNumberGenerator = null) -> Array[Vector3]:
 	var out: Array[Vector3] = []
 	var aim := dir.normalized()   # keeps its pitch: shots can go up and down
 	if pellets <= 1:
 		out.append(aim)
 		return out
+	var side := aim.cross(Vector3.UP)
+	if side.length() < 0.01:
+		side = Vector3.RIGHT
+	side = side.normalized()
+	var up := side.cross(aim).normalized()
+	var r_max := tan(deg_to_rad(spread_deg * 0.5))
+	var turn := rng.randf() * TAU if rng else 0.0
 	for i in pellets:
-		var t := float(i) / float(pellets - 1) - 0.5
-		out.append(aim.rotated(Vector3.UP, deg_to_rad(spread_deg) * t))
+		var k := sqrt((float(i) + 0.5) / float(pellets))
+		var a := turn + float(i) * 2.39996323   # the golden angle
+		if rng:
+			k = clampf(k + rng.randf_range(-0.12, 0.12), 0.0, 1.0)
+			a += rng.randf_range(-0.35, 0.35)
+		out.append((aim + (side * cos(a) + up * sin(a)) * k * r_max).normalized())
 	return out

@@ -21,12 +21,51 @@ func test_buy_and_upgrade_spend_money() -> void:
 	assert_eq(GunRules.upgrade(s, "rifle"), "none")
 
 
-func test_shotgun_fans_pellets_across_spread() -> void:
-	var dirs := GunRules.spread_dirs(Vector3(0, 0, 1), 7, 18.0)
+func test_shotgun_pellets_scatter_over_a_round_cone() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var aim := Vector3(0, 0, 1)
+	var dirs := GunRules.spread_dirs(aim, 7, 18.0, rng)
 	assert_eq(dirs.size(), 7)
-	assert_vec_almost(dirs[3], Vector3(0, 0, 1))
-	var a := rad_to_deg(dirs[0].angle_to(dirs[6]))
-	assert_almost(a, 18.0, 0.01)
+	var ys := 0.0
+	var xs := 0.0
+	for d in dirs:
+		assert_true(rad_to_deg(d.angle_to(aim)) <= 9.0 + 0.01, "inside the cone")
+		ys = maxf(ys, absf(d.y))
+		xs = maxf(xs, absf(d.x))
+	assert_true(ys > 0.04 and xs > 0.04, "spread up/down as well as sideways, not a flat fan")
+	var again := GunRules.spread_dirs(aim, 7, 18.0, rng)
+	assert_true(again[0].distance_to(dirs[0]) > 0.001, "every blast lands differently")
+	var looking_up := GunRules.spread_dirs(Vector3(0, 0.6, 0.8), 7, 18.0, rng)
+	for d in looking_up:
+		assert_true(rad_to_deg(d.angle_to(Vector3(0, 0.6, 0.8))) <= 9.01, "the cone follows the aim's pitch")
+
+
+func test_automatic_rifle_is_the_best_gun_after_the_rifle() -> void:
+	assert_eq(GunRules.ORDER[-1], "autorifle")
+	for g in GunRules.ORDER:
+		if g != "autorifle":
+			assert_true(GunRules.dps("autorifle", 1) > GunRules.dps(g, 1), "beats " + g)
+			assert_true(int(GunRules.GUNS.autorifle.cost) > int(GunRules.GUNS[g].cost))
+	var s := {"money": 5000, "guns": GunRules.default_guns()}
+	assert_eq(GunRules.buy(s, "autorifle"), "locked")
+	assert_eq(GunRules.buy(s, "rifle"), "ok")
+	assert_eq(GunRules.buy(s, "autorifle"), "ok")
+	assert_eq(int(s.money), 5000 - 600 - 1400)
+	assert_true(GunRules.HIP.has("autorifle") and GunRules.RECOIL.has("autorifle") and GunRules.LOOKS.has("autorifle"))
+
+
+func test_ipo_ipo_hits_all_around_with_a_wide_reach() -> void:
+	var walis := GunRules.MELEES.walis
+	var o := Vector3(5, 0, 5)
+	for a in 8:   # every direction, even behind
+		var p := o + Vector3.FORWARD.rotated(Vector3.UP, a * TAU / 8.0) * 3.4
+		assert_true(GunRules.in_whirl(o, p, walis))
+	assert_true(not GunRules.in_whirl(o, o + Vector3(3.8, 0, 0), walis), "walis reach 3.6 m")
+	assert_true(GunRules.in_whirl(o, o + Vector3(4.2, 0, 0), GunRules.MELEES.bolo), "bolo reaches further")
+	assert_true(GunRules.in_whirl(o, o + Vector3(1, 2.2, 0), walis), "low flyers too")
+	assert_true(not GunRules.in_whirl(o, o + Vector3(1, 5.0, 0), walis))
+	assert_true(float(walis.range) > 3.0, "wider than the old 2.2 m sweep")
 
 
 func test_armor_tiers_reduce_damage() -> void:

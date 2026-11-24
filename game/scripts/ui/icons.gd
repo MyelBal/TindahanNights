@@ -20,8 +20,8 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(-2.2, -2) * u, Vector2(4.4, 9) * u), c)
 			ci.draw_colored_polygon(_pts(o, u, [[-2.2, -2], [2.2, -2], [1.4, -5.6], [0, -7.2], [-1.4, -5.6]]), c)
 			ci.draw_rect(Rect2(o + Vector2(-2.8, 5.4) * u, Vector2(5.6, 1.6) * u), c.darkened(0.25))
-		"pistol", "smg", "shotgun", "rifle":
-			var len: float = {"pistol": 9.0, "smg": 11.0, "shotgun": 13.0, "rifle": 15.0}[kind]
+		"pistol", "smg", "shotgun", "rifle", "autorifle":
+			var len: float = {"pistol": 9.0, "smg": 11.0, "shotgun": 13.0, "rifle": 15.0, "autorifle": 15.0}[kind]
 			var x0 := -len * 0.5
 			ci.draw_rect(Rect2(o + Vector2(x0, -3.5) * u, Vector2(len, 3.2) * u), c)                    # barrel/body
 			ci.draw_colored_polygon(_pts(o, u, [[x0 + 1, -0.6], [x0 + 4.2, -0.6], [x0 + 3, 6.5], [x0 - 0.4, 6.5]]), c)  # grip
@@ -33,6 +33,9 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 				ci.draw_rect(Rect2(o + Vector2(x0 + 5, -0.2) * u, Vector2(len - 6, 1.6) * u), c.darkened(0.2))  # pump
 			if kind == "rifle":
 				ci.draw_rect(Rect2(o + Vector2(x0 + 6, -6.2) * u, Vector2(4.5, 1.8) * u), c)                 # scope
+			if kind == "autorifle":
+				ci.draw_colored_polygon(_pts(o, u, [[x0 + 6, -0.4], [x0 + 8.4, -0.4], [x0 + 9.6, 5.6], [x0 + 7.4, 6]]), c)  # curved magazine
+				ci.draw_rect(Rect2(o + Vector2(x0 + 5, -5.4) * u, Vector2(6, 1.2) * u), c)                 # carry rail
 		"reload":
 			ci.draw_arc(o, 5.5 * u, -PI * 0.35, PI * 1.45, 24, c, 2.2 * u, true)
 			var tip := o + Vector2.from_angle(-PI * 0.35) * 5.5 * u
@@ -207,11 +210,11 @@ static func _pts(o: Vector2, u: float, arr: Array) -> PackedVector2Array:
 
 
 ## The icon kinds `draw` knows (for tests and pickers).
-const KINDS := ["heart", "bullet", "pistol", "smg", "shotgun", "rifle", "reload", "walis", "dash", "heal", "coin",
+const KINDS := ["heart", "bullet", "pistol", "smg", "shotgun", "rifle", "autorifle", "reload", "walis", "dash", "heal", "coin",
 	"build", "skip", "map", "gear", "lock", "turret", "wizard", "cannon", "salt", "bomb", "play", "book", "flag", "keys",
 	"door", "power", "back", "speaker", "note", "mouse", "screen"]
 
 
 ## Icon name for a tower line / gun id.
 static func for_id(id: String) -> String:
-	return id if id in ["turret", "wizard", "cannon", "salt", "bomb", "pistol", "smg", "shotgun", "rifle"] else "coin"
+	return id if id in ["turret", "wizard", "cannon", "salt", "bomb", "pistol", "smg", "shotgun", "rifle", "autorifle"] else "coin"

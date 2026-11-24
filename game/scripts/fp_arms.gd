@@ -36,10 +36,11 @@ const GRIPS := {
 	"smg": [Vector3(0, 0.3, 3.0), Vector3(-0.4, -3.0, 5.0)],
 	"shotgun": [Vector3(0, 1.0, 2.5), Vector3(0, -6.5, 1.8)],
 	"rifle": [Vector3(0, -0.5, 2.5), Vector3(0, -8.0, 1.8)],
+	"autorifle": [Vector3(0, 0.3, 2.6), Vector3(0, -11.5, 1.2)],
 }
 const ARM_LEN := 0.21   # an arm's hand sits this far ahead of its root (the elbow), at scale 1
 var _body: Node3D       # the gun mesh inside _gun (rotated so the barrel points along -Z)
-var _swipe := 0.0       # melee (V): the gun swings across the view, 1 -> 0
+var _swipe := 0.0       # Ipo-ipo (V): the arms sweep the weapon wide across the whole view, 1 -> 0
 var _toss := 0.0        # tsinelas (G): the left arm throws, 1 -> 0
 
 
@@ -200,7 +201,7 @@ func set_reload(frac: float) -> void:
 
 func _combat_frame(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 7.0)
-	_swipe = move_toward(_swipe, 0.0, delta / 0.35)
+	_swipe = move_toward(_swipe, 0.0, delta / GunRules.WHIRL_SEC)
 	_toss = move_toward(_toss, 0.0, delta / 0.4)
 	_holster = move_toward(_holster, 1.0 if holstered else 0.0, delta * 4.0)
 	var t := Time.get_ticks_msec() * 0.001
@@ -208,10 +209,13 @@ func _combat_frame(delta: float) -> void:
 	var h := ease(_holster, 0.6)
 	var hold := GUN_AT.lerp(ADS_AT, ease(ads, 0.6))
 	var sw := sin((1.0 - _swipe) * PI) if _swipe > 0.0 else 0.0   # out and back
-	var at := hold + Vector3(0.12 * h - 0.2 * sw, -0.08 * dip - 0.55 * h + 0.06 * sw, 0.07 * _kick + 0.05 * h - 0.12 * sw)
+	# The sweep: wound back to the right, then flung right-to-left across the whole view and back to hold.
+	var wk := 1.0 - _swipe if _swipe > 0.0 else 1.0
+	var across := (lerpf(0.28, -0.62, ease(clampf(wk * 1.4, 0.0, 1.0), 0.5)) if wk < 0.72 else lerpf(-0.62, 0.0, (wk - 0.72) / 0.28)) * minf(1.0, sw * 3.0)
+	var at := hold + Vector3(0.12 * h + across, -0.08 * dip - 0.55 * h + 0.09 * sw, 0.07 * _kick + 0.05 * h - 0.16 * sw)
 	at.y += sin(t * 1.7) * 0.004 * (1.0 - 0.7 * ads)   # breathing (steadier in the sights)
 	_gun.position = at
-	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04 + 1.1 * sw, -0.7 * dip + 0.5 * h - 0.5 * sw)
+	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04 + 1.5 * sw - across * 0.8, -0.7 * dip + 0.5 * h - 0.9 * sw)
 	# Each hand on its grip point of this gun; each forearm runs from an elbow below the view to its hand.
 	var g: Array = GRIPS.get(_gun_id, GRIPS.pistol)
 	var to_view := _gun.transform * _body.transform

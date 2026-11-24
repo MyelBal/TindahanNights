@@ -46,7 +46,7 @@ func _process(delta: float) -> void:
 
 
 ## Host only (called by Bullet on the host).
-func apply_hit(amount: int, _shooter: int, at: Vector3) -> void:
+func apply_hit(amount: int, _shooter: int, at: Vector3, _knock := false, _zone := "") -> void:
 	if not multiplayer.is_server() or health.is_dead():
 		return
 	var killed := health.take_damage(amount)

@@ -281,17 +281,19 @@ class Reticle:
 			_gap_shown = lerpf(_gap_shown, 3.0 + me.spread_cone() * 1.3 + bloom * 9.0, 0.35)
 			gap = _gap_shown
 		var c := Color(1, 1, 1, 0.9)
-		if aimed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:   # first-person sights: a thin ring around it
-			draw_arc(p, gap + 13.0, 0, TAU, 32, Color(1, 1, 1, 0.55), 1.5)
-		elif aimed:   # third person (a Ctrl lock): no ring, the lines just pull in tight
+		# Lines only, no rings: aiming pulls them in; the shotgun's lines sit out at the edge of its pellet
+		# cone (longer, with notches) so the gap shows where the pellets land.
+		if aimed:
 			gap = maxf(2.0, gap * 0.6)
-		if gun == "shotgun":   # a ring the size of the pellet fan, with a dot
-			var fan := 16.0 + gap * 1.6   # the pellet fan: a ring that blooms with each shot
-			draw_arc(p, fan, 0, TAU, 40, c, 2.0)
-			draw_arc(p, fan + 3.0, 0, TAU, 40, Color(0, 0, 0, 0.35), 1.0)
-			draw_circle(p, 2.0, Color("ff7aa8"))
-			return
+		var length := 8.0
+		if gun == "shotgun":
+			gap = 12.0 + gap * 1.5
+			length = 10.0
 		for a in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var d := Vector2.from_angle(a)
-			draw_line(p + d * gap, p + d * (gap + 8.0), c, 2.0)
+			draw_line(p + d * gap + Vector2(1, 1), p + d * (gap + length) + Vector2(1, 1), Color(0, 0, 0, 0.45), 2.0)
+			draw_line(p + d * gap, p + d * (gap + length), c, 2.0)
+			if gun == "shotgun":   # a short cross-tick at the inner end marks the cone's edge
+				var n := d.orthogonal() * 3.0
+				draw_line(p + d * gap - n, p + d * gap + n, c, 1.5)
 		draw_circle(p, 1.6, Color("ff7aa8"))
