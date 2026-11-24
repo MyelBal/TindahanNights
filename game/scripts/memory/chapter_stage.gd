@@ -191,7 +191,8 @@ func _converse(m: Dictionary, b: Dictionary, kind: String, speaker: String, delt
 	if speaker != _last_speaker:
 		_last_speaker = speaker
 		_cut = true
-	var sh: Array = Cine.dialogue_shot(spk, other, int(m.get("line", 0)), line_t, cam.global_position)
+	# The set's own planned shot for this beat (set just before) marks the open side: the camera stays there.
+	var sh: Array = Cine.dialogue_shot(spk, other, int(m.get("line", 0)), line_t, _cam_goal.origin)
 	cam.fov = lerpf(cam.fov, 40.0, 0.2)
 	_shot(sh[0], sh[1])
 

@@ -132,19 +132,11 @@ static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: floa
 	elif side.dot(side_ref - mid) < 0.0:
 		side = -side
 	var push := 1.0 - 0.14 * minf(1.0, lt / 4.0)
-	if d < 1.1:   # close together (a hug, an apology at the gate): no shoulder to look over. Stand where
-		# the speaker's face points (their neck turn included), swung toward the listener's side, so the
-		# speaker is seen from the front three-quarter and the listener in profile beside them.
-		var f := (speaker.get_node("Torso/Head") as Node3D).global_basis.z
-		f.y = 0.0
-		f = f.normalized() if f.length() > 0.1 else side
-		var at2 := sh.lerp(lh, 0.3) + Vector3(0, -0.1, 0)
-		var from2 := sh + (f - axis * 0.55).normalized() * (2.9 * push) + Vector3(0, 0.1, 0)
-		for i in 10:
-			if _seg_dist(lh, from2, sh) > 0.55:
-				break
-			from2 += f.cross(Vector3.UP).normalized() * 0.2 * (1.0 if f.cross(Vector3.UP).dot(sh - lh) > 0.0 else -1.0)
-		return [from2, at2]
+	if d < 1.1:   # close together (a hug, an apology at the gate): no shoulder to look over. Try camera
+		# spots on a circle around the speaker and keep the best: the speaker's face (neck turn included)
+		# seen from the front, the listener not in the way, and on the side the set's camera already is
+		# (`side_ref`: the open side, never through a wall behind them).
+		return close_shot(speaker, listener, side_ref, push)
 	var from: Vector3
 	if line % 2 == 0:   # over the listener's shoulder: their shoulder at the frame's edge, the speaker's face in it
 		from = lh - axis * 1.9 * push + side * 1.05 + Vector3(0, 0.22, 0)
@@ -156,6 +148,39 @@ static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: floa
 			break
 		from += side * 0.18
 	return [from, at]
+
+
+static func close_shot(speaker: Node3D, listener: Node3D, side_ref: Vector3, push := 1.0) -> Array:
+	var sh := head_point(speaker)
+	var lh := head_point(listener)
+	var f := (speaker.get_node("Torso/Head") as Node3D).global_basis.z
+	f.y = 0.0
+	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
+	var open := side_ref - (sh + lh) * 0.5
+	open.y = 0.0
+	open = open.normalized() if open.length() > 0.1 else f
+	# Face to face, the speaker's front is the listener: the frame is a profile two-shot from the open side
+	# of the pair, turned a little toward the speaker's face.
+	var across := sh - lh
+	across.y = 0.0
+	var prof := Vector3(-across.z, 0, across.x).normalized() if across.length() > 0.05 else open
+	if prof.dot(open) < 0.0:
+		prof = -prof
+	var at := sh.lerp(lh, 0.3) + Vector3(0, -0.1, 0)
+	var best := []
+	var best_score := -INF
+	for i in 16:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, float(i) * TAU / 16.0)
+		var from := sh + dir * (3.1 * push) + Vector3(0, 0.12, 0)
+		var score := dir.dot(f) * 0.6 + dir.dot(prof) * 1.5 + dir.dot(open) * 0.4
+		if _seg_dist(lh, from, sh) < 0.5:
+			score -= 3.0
+		if dir.dot(open) < 0.15:   # never round to the far side (a wall, the gate)
+			score -= 5.0
+		if score > best_score:
+			best_score = score
+			best = [from, at]
+	return best
 
 
 static func _seg_dist(p: Vector3, a: Vector3, b: Vector3) -> float:
