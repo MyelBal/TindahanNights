@@ -9,12 +9,13 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "garage", "airfield", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "parol", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
 	"barracks": {"cost": 600, "day": 3},
+	"parol": {"cost": 750, "day": 4},
 	"garage": {"cost": 900, "day": 5},
 	"airfield": {"cost": 1400, "day": 7},
 	"railgun": {"cost": 2500, "day": 8, "bp": "bp_railgun"},
@@ -70,10 +71,20 @@ const TOWERS := {
 			{"dmg": 16, "rate": 1.2, "range": 10.0, "troops": 3, "hp": 160, "cost": 520, "evolve": "Tanod Squad"},
 		],
 	},
+	# Parol Beacon: a support tower. Every other tower within `range` deals `buff` more damage (the best
+	# beacon counts, they do not stack); from level 3 its glow also slows flyers in range by `slow`.
+	"parol": {
+		"name": "Parol Beacon", "desc": "A giant Christmas lantern: towers in its glow hit harder.", "cost": 260,
+		"levels": [
+			{"dmg": 0, "rate": 1.0, "range": 6.0, "buff": 0.2},
+			{"dmg": 0, "rate": 1.0, "range": 7.0, "buff": 0.3, "cost": 240},
+			{"dmg": 0, "rate": 1.0, "range": 8.0, "buff": 0.4, "slow": 0.3, "cost": 560, "evolve": "Grand Parol"},
+		],
+	},
 	# Jeepney Garage: every 1/rate seconds a vehicle with `dmg` health drives the nearest open lane (within
 	# `range`) toward the entrance, ramming creatures (RamRules), and explodes when spent (blast, radius).
 	"garage": {
-		"name": "Jeepney Garage", "desc": "Sends vehicles down the lane to ram creatures; spent ones explode.", "cost": 300,
+		"name": "Jeepney Garage", "desc": "Vehicles roll up out of a hatch by the store and drive a lane out to the caves, ramming creatures; spent ones explode.", "cost": 300,
 		"levels": [
 			{"dmg": 30, "rate": 0.125, "range": 9.0, "speed": 6.0, "blast": 20, "radius": 2.0},
 			{"dmg": 80, "rate": 0.11, "range": 10.0, "speed": 6.5, "blast": 45, "radius": 2.4, "cost": 280},
@@ -125,6 +136,8 @@ const BRANCH_B := {
 		"blurb": "The bomb bursts into five bomblets that blanket the lane."},
 	"barracks": {"dmg": 10, "rate": 1.2, "range": 10.0, "troops": 5, "hp": 95, "cost": 520, "evolve": "Bayanihan Brigade",
 		"blurb": "Five neighbors with brooms and bolos: a wall across the lane."},
+	"parol": {"dmg": 0, "rate": 1.0, "range": 11.5, "buff": 0.3, "slow": 0.3, "cost": 560, "evolve": "Star of Bethlehem",
+		"blurb": "A blazing star: a smaller boost over a huge area."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
 	"airfield": {"dmg": 55, "rate": 1.2, "range": 8.0, "speed": 8.0, "jets": 1, "splash": 2.2, "cost": 800, "evolve": "Bomber Wing",
@@ -142,6 +155,7 @@ const BLURB_A := {
 	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
 	"airfield": "Two jets loop the figure-eight, twice the strafing.",
 	"barracks": "Three veteran tanods, tough as nails.",
+	"parol": "The biggest boost, and flyers crawl through its light.",
 }
 
 
@@ -177,6 +191,8 @@ static func blurb(type: String, branch: String) -> String:
 
 static func dps(type: String, level: int, branch := "a") -> float:
 	var st := stats(type, level, branch)
+	if st.has("buff"):
+		return 0.0
 	if st.has("troops"):
 		return float(st.dmg) * float(st.rate) * float(st.troops)
 	if st.has("jets"):
@@ -185,6 +201,24 @@ static func dps(type: String, level: int, branch := "a") -> float:
 		return float(st.dmg) * float(st.beam) / (float(st.beam) + float(st.charge)) * float(st.get("split", 1))
 	# The Cluster Bomb's bomblets each deal the bomb's damage too.
 	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1)) * (1.0 + float(st.get("cluster", 0)))
+
+
+## One line about what a tower does at this level: "DPS 40", or for a support tower "+30% damage nearby".
+static func power(type: String, level: int, branch := "a") -> String:
+	var st := stats(type, level, branch)
+	if st.has("buff"):
+		return "+%d%% tower damage" % int(round(float(st.buff) * 100.0))
+	return "DPS %d" % int(dps(type, level, branch))
+
+
+## The damage multiplier at `at` from parol beacons (each {pos, range, buff}): the best one in range counts.
+static func boost(beacons: Array, at: Vector3) -> float:
+	var best := 0.0
+	for b in beacons:
+		var d := Vector2(at.x - (b.pos as Vector3).x, at.z - (b.pos as Vector3).z).length()
+		if d <= float(b.range):
+			best = maxf(best, float(b.buff))
+	return 1.0 + best
 
 
 ## Does the player own this tower line (free ones always)?
@@ -298,6 +332,8 @@ static func hits_air(type: String) -> bool:
 	if type == "airfield":
 		return true
 	if type == "barracks":
+		return false
+	if type == "parol":
 		return false
 	return type != "cannon" and type != "bomb"
 

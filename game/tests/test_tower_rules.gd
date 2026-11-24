@@ -167,3 +167,17 @@ func test_tanod_outpost_troops_grow_and_block_ground_only() -> void:
 	assert_true(TowerRules.dps("barracks", 3) > TowerRules.dps("barracks", 1))
 	assert_true(TowerRules.RESPAWN > 0.0)
 	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.barracks))
+
+
+func test_parol_beacon_boosts_towers_in_its_glow() -> void:
+	var b := [{"pos": Vector3(0, 0, 0), "range": 6.0, "buff": 0.2}, {"pos": Vector3(20, 0, 0), "range": 8.0, "buff": 0.4}]
+	assert_almost(TowerRules.boost(b, Vector3(3, 0, 0)), 1.2, 0.001)
+	assert_almost(TowerRules.boost(b, Vector3(10, 0, 0)), 1.0, 0.001)   # out of both glows
+	b.append({"pos": Vector3(4, 0, 0), "range": 6.0, "buff": 0.3})
+	assert_almost(TowerRules.boost(b, Vector3(3, 0, 0)), 1.3, 0.001)   # the best beacon counts, no stacking
+	assert_eq(TowerRules.dps("parol", 1), 0.0, "support: it deals no damage")
+	assert_eq(TowerRules.power("parol", 2), "+30% tower damage")
+	assert_eq(TowerRules.power("turret", 1), "DPS %d" % int(TowerRules.dps("turret", 1)))
+	assert_eq(TowerRules.display_name("parol", 3, "b"), "Star of Bethlehem")
+	assert_true(float(TowerRules.stats("parol", 3, "b").range) > float(TowerRules.stats("parol", 3).range), "the star covers more")
+	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.parol))

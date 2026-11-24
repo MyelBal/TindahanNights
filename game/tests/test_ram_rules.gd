@@ -27,3 +27,25 @@ func test_vehicles_drive_from_the_garage_toward_the_entrance() -> void:
 	var start_store := r[0].distance_to(path[path.size() - 1])
 	var end_store := r[r.size() - 1].distance_to(path[path.size() - 1])
 	assert_true(end_store > start_store, "against the creatures' flow")
+
+
+func test_sortie_starts_at_the_store_hatch_and_ends_at_the_cave() -> void:
+	var path := LaneMap.path("west")
+	var cave := CaveMouth.spawn_point("west")
+	var r := RamRules.sortie(path, cave)
+	assert_eq(r[0], RamRules.HATCH, "up out of the hatch by the store")
+	assert_eq(r[1], path[path.size() - 2], "then out along the trunk (the door point is behind the hatch)")
+	assert_eq(r[r.size() - 2], path[0], "the whole lane to its entry point")
+	assert_eq(r[r.size() - 1], cave, "and on to the cave")
+	assert_eq(r.size(), path.size() + 1)
+	assert_true(RamRules.HATCH.distance_to(path[path.size() - 1]) < 3.0, "the hatch is right at the store's door")
+
+
+func test_cave_mouths_sit_where_creatures_spawn() -> void:
+	for lane in LaneMap.LANES:
+		var out := CaveMouth.out_dir(lane)
+		var to_town := LaneMap.path(lane)[0] - CaveMouth.spawn_point(lane)
+		assert_true(out.dot(to_town.normalized()) < -0.99, "the cave faces its lane")
+	assert_true(CaveMouth.is_opening(0, 2, 3), "a creature-sized opening")
+	assert_true(not CaveMouth.is_opening(10, 2, 3), "rock at the sides")
+	assert_true(not CaveMouth.is_opening(0, 15, 3), "rock overhead")

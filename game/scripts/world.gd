@@ -96,6 +96,7 @@ func _ready() -> void:
 	all_pads.append_array(StoreLayout.lot_pads())   # pads on the store's lot, open while it is not built over
 	_towers.setup(all_pads, town.pads.size())
 	_build_lane_arrows()
+	_build_caves()
 	_tower_ui = TowerUI.new()
 	_tower_ui.manager = _towers
 	add_child(_tower_ui)
@@ -269,6 +270,7 @@ func _process(_delta: float) -> void:
 		if _delta > 0.05:
 			print("HITCH %.0f ms at %.1f s phase=%s" % [_delta * 1000.0, Time.get_ticks_msec() / 1000.0, GameState.s.get("phase", "")])
 	_update_lane_arrows()
+	_update_caves(_delta)
 	_update_house_labels()
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
 	if is_instance_valid(_me) and GameState.s.get("phase", "") != "expedition":
@@ -653,6 +655,42 @@ func _build_lane_arrows() -> void:
 ## Build phase: the big red INCOMING arrow of each open path travels from its entrance along the path to
 ## the store, then starts again at the entrance; all paths' arrows reach the store together (LaneFlow).
 ## A path opened for the first time tonight says NEW PATH.
+var _caves := {}  # lane -> Node3D (CaveMouth)
+
+
+## A cave mouth at the start of every lane's trail: where the creatures come from.
+func _build_caves() -> void:
+	for lane in LaneMap.LANES:
+		var c := CaveMouth.build(lane)
+		add_child(c)
+		_caves[lane] = c
+
+
+## Open lanes' caves stand open (the boulder sinks away, rumbling, the night a lane opens) and glow red
+## inside at night; lanes not yet open stay sealed.
+func _update_caves(delta: float) -> void:
+	var s := GameState.s
+	var night_on: bool = s.get("phase", "") == "night"
+	var open: Array = s.get("night", {}).get("lanes", []) if night_on else LaneMap.lanes_for_night(int(s.get("day", 1)) - 1)
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
+	for lane in _caves:
+		var c: Node3D = _caves[lane]
+		var plug := c.get_node("Plug") as Node3D
+		var target := -3.4 if open.has(lane) else 0.0
+		if not c.has_meta("set"):   # first frame: start in place, no rumble
+			c.set_meta("set", true)
+			plug.position.y = target
+		var moving := absf(plug.position.y - target) > 0.01
+		if moving and not plug.get_meta("rumbling", false) and _in_game:
+			Snd.play(self, "thud", c.global_position, 2.0)
+		plug.set_meta("rumbling", moving)
+		plug.position.y = move_toward(plug.position.y, target, 0.9 * delta)
+		plug.position.x = sin(Time.get_ticks_msec() * 0.06) * 0.05 if moving else 0.0
+		plug.visible = plug.position.y > -3.3
+		var glow := c.get_node("Glow") as OmniLight3D
+		glow.light_energy = lerpf(glow.light_energy, (3.0 * pulse) if night_on and open.has(lane) else 0.0, 1.0 - exp(-3.0 * delta))
+
+
 func _update_lane_arrows() -> void:
 	var s := GameState.s
 	var night: Dictionary = s.get("night", {})
@@ -1721,6 +1759,24 @@ func _run_test_flags() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
 				GameState.request("buy_treat", ["dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
+		if _args.has("parol"):  # test flag: own the Parol Beacon at level N (b = Star of Bethlehem) near the store, plus a turret beside it
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				var s := GameState.s
+				s.money = 99999
+				if not s.has("tower_owned"):
+					s["tower_owned"] = []
+				s.tower_owned.append("parol")
+				var spec := str(_args["parol"])
+				if spec.ends_with("b"):
+					s["blueprints"] = s.get("blueprints", {})
+					s.blueprints["bp_star"] = true
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(-3, 0, 9)) < (_towers.pads[y] as Vector3).distance_to(Vector3(-3, 0, 9)))
+				GameState.request("build", [order[0], "parol"])
+				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
+					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+				GameState.request("build", [order[1], "turret"])
+				GameState.request("skip_prep"))
 		if _args.has("barracks"):  # test flag: own the Tanod Outpost at level N (b = Bayanihan Brigade) by the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

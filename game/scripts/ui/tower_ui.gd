@@ -75,7 +75,7 @@ func _build_cards() -> void:
 		card.custom_minimum_size = Vector2(212, 0)
 		card.add_child(_text(info.name, 20, CREAM))
 		card.add_child(_text(info.desc, 15, CREAM.darkened(0.25), true))
-		var line := "DPS %d   Range %.0f m" % [int(TowerRules.dps(t, 1)), float(st.range)]
+		var line := "%s   Range %.0f m" % [TowerRules.power(t, 1), float(st.range)]
 		if st.has("slow"):
 			line = "Slows %d%%   Range %.1f m" % [int(float(st.slow) * 100), float(st.range)]
 		card.add_child(_text(line, 15, TEAL.lightened(0.4)))
@@ -104,6 +104,8 @@ func _tower_panel() -> void:
 	h.add_child(left)
 	left.add_child(_text("%s   %s" % [TowerRules.display_name(t.type, lv, br), "★".repeat(lv) + "☆".repeat(3 - lv)], 24, GOLD if lv < 3 else TowerModels.evolve_color(t.type, br)))
 	var stats := "Damage %d   Rate %.1f/s   Range %.1f m   DPS %d" % [int(st.dmg), float(st.rate), float(st.range), int(TowerRules.dps(t.type, lv, br))]
+	if st.has("buff"):
+		stats = "%s   Range %.1f m" % [TowerRules.power(t.type, lv, br), float(st.range)]
 	left.add_child(_text(stats, 17, CREAM))
 	var extra := []
 	if st.has("splash"): extra.append("Splash %.1f m" % float(st.splash))
@@ -132,7 +134,7 @@ func _tower_panel() -> void:
 			col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(col)
 			var nm := TowerRules.display_name(t.type, 3, b_id)
-			var b := _button("%s\nDPS %d   Range %.0f m" % [nm, int(TowerRules.dps(t.type, 3, b_id)), float(TowerRules.stats(t.type, 3, b_id).range)],
+			var b := _button("%s\n%s   Range %.0f m" % [nm, TowerRules.power(t.type, 3, b_id), float(TowerRules.stats(t.type, 3, b_id).range)],
 				TowerModels.evolve_color(t.type, b_id).lerp(CREAM, 0.35) if ok else Color("7a6f68"))
 			b.custom_minimum_size = Vector2(0, 58)
 			b.tooltip_text = TowerRules.blurb(t.type, b_id)
@@ -145,7 +147,7 @@ func _tower_panel() -> void:
 			col.add_child(b)
 			col.add_child(_text(TowerRules.blurb(t.type, b_id), 13, CREAM.darkened(0.15), true))
 	elif cost > 0:
-		right.add_child(_text("Next: DPS %d -> %d" % [int(TowerRules.dps(t.type, lv)), int(TowerRules.dps(t.type, lv + 1))], 16, CREAM))
+		right.add_child(_text("Next: %s -> %s" % [TowerRules.power(t.type, lv), TowerRules.power(t.type, lv + 1)], 16, CREAM))
 		var ok := int(GameState.s.money) >= cost
 		var b := _button("Upgrade to level 2  ₱%d" % cost, GOLD if ok else Color("7a6f68"))
 		b.disabled = not ok

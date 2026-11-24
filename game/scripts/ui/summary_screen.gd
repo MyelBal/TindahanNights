@@ -336,7 +336,7 @@ func _tower_cards(s: Dictionary) -> void:
 	_body.add_child(_card(GOLD, "build", "Tower loadout", "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name])), "", -1, Callable()))
 	for t in TowerRules.ALL:
 		var info: Dictionary = TowerRules.TOWERS[t]
-		var sub := "%s  DPS %d, range %.0f m" % [info.desc, int(TowerRules.dps(t, 1)), float(TowerRules.stats(t, 1).range)]
+		var sub := "%s  %s, range %.0f m" % [info.desc, TowerRules.power(t, 1), float(TowerRules.stats(t, 1).range)]
 		if TowerRules.owned(s, t):
 			if lo.has(t):
 				_body.add_child(_card(CREAM, t, info.name + "   (slot %d)" % (lo.find(t) + 1), sub, "In loadout", -1, Callable()))

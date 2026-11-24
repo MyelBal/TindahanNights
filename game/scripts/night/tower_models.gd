@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -58,6 +58,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"garage": _garage(r, 3, true)
 			"airfield": _airfield(r, 3, true)
 			"barracks": _barracks(r, 3, true)
+			"parol": _parol(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -69,6 +70,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"garage": _garage(r, level, false)
 		"airfield": _airfield(r, level, false)
 		"barracks": _barracks(r, level, false)
+		"parol": _parol(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -344,9 +346,51 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Parol Beacon -> Grand Parol / Star of Bethlehem
+
+## A bamboo pole with a five-point star lantern (capiz red and gold) and paper tails; it grows and gets a
+## second ring of points at level 3; the Star of Bethlehem is a big white-gold star. The star turns slowly.
+static func _parol(r: Dictionary, level: int, star: bool) -> void:
+	var m := VoxelMesher.new()
+	var h := 18 + level * 3
+	_box(m, Vector3i(0, 0, 0), Vector3i(0, h, 0), Color("b08a55"))
+	_box(m, Vector3i(-1, 0, -1), Vector3i(1, 1, 1), Color("8a6a3e"))
+	_mesh(r.root, m)
+	var lantern := _node(r.root, Vector3(0, h + 7 + level, 0))
+	var sm := VoxelMesher.new()
+	var outer := 6.0 + level * 1.5 + (3.0 if star else 0.0)
+	var inner := outer * 0.45
+	var body := Color("fff3b0") if star else Color("e8384f")
+	var rim := Color("ffd166")
+	var n := int(ceil(outer))
+	for x in range(-n, n + 1):
+		for y in range(-n, n + 1):
+			var p := Vector2(x, y)
+			var a := fposmod(atan2(p.x, p.y), TAU / 5.0) / (TAU / 5.0)   # 0..1 across one point
+			var lim := lerpf(inner, outer, absf(a - 0.5) * 2.0)
+			var d := p.length()
+			if d <= lim:
+				var c := rim if d > lim - 1.2 else body.lightened(0.15 * (1.0 - d / outer))
+				for z in [-1, 0]:
+					sm.add(Vector3i(x, y, z), c)
+	for k in 3:   # paper tails
+		var tx := -2 + k * 2
+		_box(sm, Vector3i(tx, -n - 6 - k, 0), Vector3i(tx, -n, 0), [Color("ffd166"), Color("e8384f"), Color("4fb3ff")][k])
+	_mesh(lantern, sm)
+	_glow(lantern, Vector3(0, 0, 0.5), Vector3(outer * 0.9, outer * 0.9, 0.4), Color("ffe08a") if star else Color("ff6b6b"), 2.0 + level)
+	var light := OmniLight3D.new()
+	light.light_color = Color("fff1c2") if star else Color("ff9a8a")
+	light.light_energy = 1.2 + level * 0.5
+	light.omni_range = 3.0 + level
+	lantern.add_child(light)
+	r.spin.append(lantern)
+	r.head = null
+	r.muzzle = lantern
 
 
 # ------------------------------------------------------------------ Tanod Outpost -> Tanod Squad / Bayanihan Brigade

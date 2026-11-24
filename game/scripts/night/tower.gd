@@ -41,6 +41,9 @@ var _lamp: OmniLight3D
 # Air Base: its jets (every peer flies them from the same clock; the host strafes or bombs).
 var _jets: Array = []
 var _jet_t := 0.0
+# Parol Beacon boost on this tower's damage (host, refreshed twice a second from the beacons around it).
+var _boost := 1.0
+var _boost_t := 0.0
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -138,6 +141,13 @@ func _physics_process(delta: float) -> void:
 		return
 	_cd -= delta
 	_freeze_cd -= delta
+	_boost_t -= delta
+	if _boost_t <= 0.0:
+		_boost_t = 0.5
+		_boost = _beacon_boost()
+	if type == "parol":
+		_parol_host()
+		return
 	if type == "salt":
 		_aura()
 		return
@@ -406,19 +416,15 @@ func _garage_host(delta: float) -> void:
 			_boom(id, at)
 	if _cd > 0.0:
 		return
+	# Every vehicle comes up out of the hatch by the store and drives a random open lane all the way out to
+	# the cave its creatures come from.
 	var lanes: Array = GameState.s.get("night", {}).get("lanes", [])
-	var best := ""
-	var bd := float(_st.range)
-	for lane in lanes:
-		var d := RamRules.dist_to_path(LaneMap.path(lane), global_position)
-		if d < bd:
-			bd = d
-			best = lane
-	if best == "" or _enemies().is_empty():
+	if lanes.is_empty() or _enemies().is_empty():
 		return
+	var lane: String = lanes[randi() % lanes.size()]
 	_cd = 1.0 / float(_st.rate)
 	_vehicle_id += 1
-	send_vehicle.rpc(_vehicle_id, RamRules.route(LaneMap.path(best), global_position), _fx_lv())
+	send_vehicle.rpc(_vehicle_id, RamRules.sortie(LaneMap.path(lane), CaveMouth.spawn_point(lane)), _fx_lv())
 
 
 ## The spent vehicle explodes: splash damage with knockback around it.
@@ -426,8 +432,8 @@ func _boom(id: int, at: Vector3) -> void:
 	var r := float(_st.radius)
 	for e in _enemies():
 		if not e.flyer and (e as Node3D).global_position.distance_to(at) <= r:
-			dealt += int(_st.blast)
-			e.apply_hit(int(_st.blast), TowerRules.shooter_id(pad), at, true)
+			dealt += int(_st.blast * _boost)
+			e.apply_hit(int(_st.blast * _boost), TowerRules.shooter_id(pad), at, true)
 	vehicle_boom.rpc(id, at)
 
 
@@ -436,8 +442,9 @@ func _boom(id: int, at: Vector3) -> void:
 func send_vehicle(id: int, route: PackedVector3Array, lv: int) -> void:
 	var node := _vehicle_model(lv)
 	_fx_root().add_child(node)
-	node.global_position = route[0]
+	node.global_position = route[0] + Vector3(0, -EMERGE_DEPTH, 0)   # it rises out of the hatch
 	_vehicles[id] = {"node": node, "route": route, "seg": 1, "hp": int(_st.dmg), "shell": 0.5, "lv": lv}
+	_hatch().set_meta("open_until", Time.get_ticks_msec() + 3000)
 	Snd.play(self, "build", route[0], -6.0)
 
 
@@ -453,6 +460,7 @@ func vehicle_boom(id: int, at: Vector3) -> void:
 
 ## Every peer: drive each vehicle along its route at the tower's speed (bouncing a little on its wheels).
 func _drive(delta: float) -> void:
+	_hatch_anim(delta)
 	for id in _vehicles.keys():
 		var v: Dictionary = _vehicles[id]
 		var n: Node3D = v.node
@@ -467,6 +475,9 @@ func _drive(delta: float) -> void:
 		var to := target - n.global_position
 		to.y = 0.0
 		var step := float(_st.get("speed", 6.0)) * delta
+		if n.global_position.y < -0.02:   # still coming up the hatch ramp: creep while it rises
+			n.global_position.y = move_toward(n.global_position.y, 0.0, 1.1 * delta)
+			step *= 0.22
 		if to.length() <= step:
 			n.global_position = Vector3(target.x, n.global_position.y, target.z)
 			v.seg = seg + 1
@@ -474,6 +485,83 @@ func _drive(delta: float) -> void:
 			n.global_position += to.normalized() * step
 			n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
 		(n.get_child(0) as Node3D).position.y = absf(sin(_t * 18.0 + id)) * 0.03
+
+
+const EMERGE_DEPTH := 1.4
+
+
+## The garage hatch in front of the store (one, shared by every garage): a dark pit with hazard-striped
+## edges and two doors that swing up while a vehicle comes out. It forms each night and is gone by day.
+func _hatch() -> Node3D:
+	var root := _fx_root()
+	var h := root.get_node_or_null("GarageHatch") as Node3D
+	if h:
+		return h
+	h = Node3D.new()
+	h.name = "GarageHatch"
+	root.add_child(h)
+	h.global_position = RamRules.HATCH
+	h.scale = Vector3(0.05, 1, 0.05)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color("07070a")
+	dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_box_child(h, Vector3(0, -0.7, 0), Vector3(1.9, 1.4, 2.8), dark)          # the pit
+	var glow := StandardMaterial3D.new()   # a ramp lit from below
+	glow.albedo_color = Color("ffb347")
+	glow.emission_enabled = true
+	glow.emission = Color("ffb347")
+	glow.emission_energy_multiplier = 1.5
+	_box_child(h, Vector3(0, -1.2, -0.6), Vector3(1.4, 0.05, 1.2), glow)
+	for side in [-1, 1]:   # hazard-striped rims
+		for k in 7:
+			var m := StandardMaterial3D.new()
+			m.albedo_color = Color("ffd166") if k % 2 == 0 else Color("1f1a1a")
+			_box_child(h, Vector3(side * 1.05, 0.03, -1.5 + k * 0.5), Vector3(0.2, 0.08, 0.5), m)
+			_box_child(h, Vector3(-1.05 + (k / 6.0) * 2.1, 0.03, side * 1.5), Vector3(0.32, 0.08, 0.2), m)
+	var door := StandardMaterial3D.new()
+	door.albedo_color = Color("5b6168")
+	door.metallic = 0.6
+	door.roughness = 0.4
+	for side in [-1, 1]:
+		var pivot := Node3D.new()
+		pivot.name = "Door%d" % (side + 1)
+		pivot.position = Vector3(side * 0.95, 0.06, 0)
+		h.add_child(pivot)
+		_box_child(pivot, Vector3(-side * 0.475, 0, 0), Vector3(0.95, 0.06, 2.8), door)
+	var light := OmniLight3D.new()
+	light.light_color = Color("ffb347")
+	light.light_energy = 0.0
+	light.omni_range = 4.0
+	light.position = Vector3(0, 0.3, 0)
+	light.name = "Light"
+	h.add_child(light)
+	return h
+
+
+func _box_child(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = mat
+	mi.mesh = bm
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+
+## Every peer: the hatch grows open at night (shrinks away by day); its doors swing up while a vehicle
+## comes out, with a warm light from the pit.
+func _hatch_anim(delta: float) -> void:
+	var h := _hatch()
+	var night: bool = GameState.s.get("phase", "") == "night"
+	var k := 1.0 - exp(-3.0 * delta)
+	h.scale = h.scale.lerp(Vector3.ONE if night else Vector3(0.05, 1, 0.05), k)
+	h.visible = night or h.scale.x > 0.1
+	var open := night and Time.get_ticks_msec() < int(h.get_meta("open_until", 0))
+	for side in [-1, 1]:
+		var d := h.get_node("Door%d" % (side + 1)) as Node3D
+		d.rotation.z = lerp_angle(d.rotation.z, (-side * 1.9) if open else 0.0, 1.0 - exp(-6.0 * delta))
+	(h.get_node("Light") as OmniLight3D).light_energy = lerpf((h.get_node("Light") as OmniLight3D).light_energy, 2.5 if open else 0.0, k)
 
 
 ## Car (level 1), jeepney (2), tank (Tangke), giant painted jeepney (Monster Jeep): boxes, facing +Z.
@@ -774,7 +862,28 @@ func _aura() -> void:
 		fx.rpc("pulse", global_position, global_position, _fx_lv())
 
 
+## The damage boost from the parol beacons around this tower (not itself).
+func _beacon_boost() -> float:
+	var beacons: Array = []
+	for t in get_parent().get_children():
+		if t != self and t is Tower and (t as Tower).type == "parol":
+			var st: Dictionary = (t as Tower)._st
+			beacons.append({"pos": (t as Node3D).global_position, "range": float(st.range), "buff": float(st.buff)})
+	return TowerRules.boost(beacons, global_position)
+
+
+## Parol Beacon (host): once a second its glow slows flyers in range (from level 3).
+func _parol_host() -> void:
+	if _cd > 0.0 or not _st.has("slow"):
+		return
+	_cd = 1.0
+	for e in _enemies():
+		if e.flyer and (e as Node3D).global_position.distance_to(global_position) <= float(_st.range):
+			e.apply_status("slow", float(_st.slow), 1.3)
+
+
 func _hit(e: Node3D, dmg: int, at: Vector3) -> void:
+	dmg = int(round(dmg * _boost))
 	if is_instance_valid(e) and e.has_method("apply_hit"):
 		dealt += dmg
 		e.apply_hit(dmg, TowerRules.shooter_id(pad), at)

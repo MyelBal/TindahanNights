@@ -92,6 +92,14 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
 			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
 			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
+		"parol":   # a five-point star lantern with tails
+			var pts := PackedVector2Array()
+			for k in 10:
+				var a := -PI / 2.0 + k * PI / 5.0
+				pts.append(o + Vector2(cos(a), sin(a)) * (7.0 if k % 2 == 0 else 3.0) * u)
+			ci.draw_colored_polygon(pts, c)
+			for x in [-2.0, 0.0, 2.0]:
+				ci.draw_line(o + Vector2(x, 3) * u, o + Vector2(x, 8) * u, Color("ffd166"), 1.2 * u)
 		"barracks":   # a tanod's head with a cap, and a baton
 			ci.draw_circle(o + Vector2(-1, 1) * u, 4 * u, c)
 			ci.draw_rect(Rect2(o + Vector2(-5.5, -5) * u, Vector2(9, 2.5) * u), Color("2f5d43"))

@@ -1,7 +1,7 @@
 class_name RamRules
 extends RefCounted
-## The Jeepney Garage tower's vehicles, as pure rules. A vehicle drives down the creature lane nearest its
-## garage, against the creatures' flow (from the store end toward the entrance). Each creature it rams takes
+## The Jeepney Garage tower's vehicles, as pure rules. A vehicle comes up out of the hatch in front of the
+## store and drives a random open lane against the creatures' flow, all the way out to their cave (sortie). Each creature it rams takes
 ## damage equal to what is left of the vehicle's health (up to the creature's own health), and the vehicle
 ## loses that creature's health: a 30-health car clears three 10-health creatures, then it is spent and
 ## EXPLODES (splash damage and knockback around it). It also explodes when it reaches the entrance.
@@ -35,6 +35,22 @@ static func route(path: PackedVector3Array, garage: Vector3) -> PackedVector3Arr
 	out.append(path[best_i - 1].lerp(path[best_i], best_t))
 	for k in range(best_i - 1, -1, -1):
 		out.append(path[k])
+	return out
+
+
+## Where the garage's vehicles come up at night: a hatch in the ground right in front of the store's door,
+## on the trunk path (every lane ends at the store's front door).
+const HATCH := Vector3(0.15, 0, -1.2)
+
+
+## A sortie: from the hatch by the store, out along the whole lane against the creatures' flow (its points
+## from the store end back to its entry point), and on to `cave`, where the creatures come from.
+## `path` runs from the entry point to the store's door (its last point, which is behind the hatch).
+static func sortie(path: PackedVector3Array, cave: Vector3) -> PackedVector3Array:
+	var out := PackedVector3Array([HATCH])
+	for k in range(path.size() - 2, -1, -1):
+		out.append(path[k])
+	out.append(cave)
 	return out
 
 
