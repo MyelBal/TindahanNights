@@ -68,7 +68,7 @@ func _build_cards() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	col.add_child(row)
-	for t in TowerRules.ORDER:
+	for t in TowerRules.loadout(GameState.s):
 		var info: Dictionary = TowerRules.TOWERS[t]
 		var st := TowerRules.stats(t, 1)
 		var card := VBoxContainer.new()

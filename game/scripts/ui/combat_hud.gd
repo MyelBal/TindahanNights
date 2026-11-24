@@ -91,7 +91,7 @@ func hotbar_has_point(p: Vector2) -> bool:
 func _slots() -> Array:
 	var out := []
 	if build:
-		for t in TowerRules.ORDER:
+		for t in TowerRules.loadout(GameState.s):
 			var cost := TowerRules.build_cost(t)
 			out.append({"icon": t, "label": "₱%d" % cost, "on": t == selected_tower, "ok": int(GameState.s.money) >= cost})
 	else:

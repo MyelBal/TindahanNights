@@ -92,6 +92,12 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
 			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
 			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
+		"railgun":   # a rail barrel with coils and a beam out of it
+			ci.draw_rect(Rect2(o + Vector2(-7, -1.5) * u, Vector2(9, 3) * u), c.darkened(0.2))
+			for x in [-5.5, -3, -0.5]:
+				ci.draw_rect(Rect2(o + Vector2(x, -3) * u, Vector2(1.2, 6) * u), Color("4fe8ff"))
+			ci.draw_line(o + Vector2(2, 0) * u, o + Vector2(8, 0) * u, Color("bff4ff"), 1.6 * u)
+			ci.draw_circle(o + Vector2(8, 0) * u, 1.4 * u, Color.WHITE)
 		"salt":
 			ci.draw_arc(o + Vector2(0, 1) * u, 6 * u, 0, PI, 16, c, 2.4 * u, true)
 			ci.draw_line(o + Vector2(-6, 1) * u, o + Vector2(6, 1) * u, c, 2.0 * u)

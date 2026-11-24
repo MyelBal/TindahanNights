@@ -20,7 +20,7 @@ const PATCHES := [[-12, -18, 4.0, 0], [8, -20, 5.0, 1], [-18, 2, 6.0, 0], [16, 4
 	[12, 16, 4.5, 0], [-20, -10, 3.5, 1], [20, -12, 4.0, 0], [0, 20, 4.0, 0], [-14, 18, 3.0, 1]]
 const TREES := [[-15, -15], [12, -17], [-19, 8], [18, 10], [-3, 17], [14, 18], [-21, -4], [21, -3], [6, 21], [-10, 21]]
 const LANE_MINI := Color("9c7a4e")
-const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a")}
+const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"), "railgun": Color("4fe8ff")}
 const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
 const STORE := Rect2(-5, -12, 10, 8)
 const WORLD_HALF := 22.0

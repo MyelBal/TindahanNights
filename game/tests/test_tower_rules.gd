@@ -124,3 +124,27 @@ func test_big_bomb_tower_is_the_fifth_line() -> void:
 	assert_eq(TowerRules.display_name("bomb", 3, "b"), "Cluster Bomb")
 	assert_true(float(TowerRules.stats("bomb", 3).splash) > float(TowerRules.stats("cannon", 3).splash), "the biggest blast")
 	assert_true(LootRules.BRANCH_BP.has("bomb") and LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.bomb), "Cluster Bomb needs a real blueprint")
+
+
+
+func test_loadout_and_unlocking_new_tower_lines() -> void:
+	var s := StoreRules.new_game()
+	s.day = 3
+	s.money = 99999
+	assert_eq(TowerRules.loadout(s), TowerRules.ORDER, "the five classics to start")
+	assert_true(not TowerRules.owned(s, "railgun"), "the railgun is locked")
+	assert_eq(TowerRules.unlock(s, "railgun"), "day", "too early")
+	s.day = 9
+	assert_eq(TowerRules.unlock(s, "railgun"), "blueprint", "needs its blueprint")
+	assert_eq(TowerRules.buy_bp(s, "bp_railgun"), "ok", "or buy it, dearly")
+	var before := int(s.money)
+	assert_eq(TowerRules.unlock(s, "railgun"), "ok")
+	assert_eq(int(s.money), before - int(TowerRules.UNLOCKS.railgun.cost))
+	assert_eq(TowerRules.equip(s, "railgun", 4), "ok")
+	assert_eq(TowerRules.loadout(s)[4], "railgun", "in slot 5, the bomb swapped out")
+	assert_true(not TowerRules.loadout(s).has("bomb"))
+	assert_eq(TowerRules.equip(s, "railgun", 0), "ok")
+	assert_eq(TowerRules.loadout(s).count("railgun"), 1, "moving never duplicates")
+	assert_true(TowerRules.hits_air("railgun"))
+	assert_true(TowerRules.dps("railgun", 3) > TowerRules.dps("railgun", 1), "upgrades hit harder")
+	assert_eq(TowerRules.display_name("railgun", 3, "b"), "Prism Array")

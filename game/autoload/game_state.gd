@@ -217,6 +217,12 @@ func _request(action: String, args: Array) -> void:
 			r = {"pid": PetRules.put_down(s, peer, Vector3(float(args[0]), float(args[1]), float(args[2])))}
 		"tindera_toggle":
 			r = {"on": StaffRules.toggle_tindera(s)}
+		"tower_unlock":
+			r = {"type": args[0], "result": TowerRules.unlock(s, args[0])}
+		"tower_bp":
+			r = {"bp": args[0], "result": TowerRules.buy_bp(s, args[0])}
+		"tower_equip":
+			r = {"type": args[0], "result": TowerRules.equip(s, args[0], int(args[1]))}
 		"pet_name":
 			r = {"pid": args[0], "name": PetRules.rename(s, args[0], str(args[1]))}
 		"pet_acc":

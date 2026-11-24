@@ -8,7 +8,8 @@ const V := 0.0625
 
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
-const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a")}
+const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
+	"railgun": Color("4fe8ff")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -53,6 +54,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"wizard": _babaylan(r)
 			"cannon": _battery(r)
 			"bomb": _bomb(r, 3, true)
+			"railgun": _railgun(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -60,6 +62,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"wizard": _wizard(r, level)
 		"cannon": _cannon(r, level)
 		"bomb": _bomb(r, level, false)
+		"railgun": _railgun(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -334,8 +337,50 @@ static func _salt(r: Dictionary, level: int) -> void:
 ## Signature glow color of an evolved form (burst and UI accents).
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
-		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166")}.get(type, Color.WHITE)
-	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e")}.get(type, Color.WHITE)
+		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
+			"railgun": Color("ff6bd8")}.get(type, Color.WHITE)
+	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
+		"railgun": Color("ffd34a")}.get(type, Color.WHITE)
+
+
+# ------------------------------------------------------------------ Railgun Laser -> Storm Lance / Prism Array
+
+## A steel pylon with a long rail barrel ringed by glowing copper coils (more coils per level). Storm Lance:
+## golden coils and lightning prongs at the muzzle. Prism Array: a crystal prism with three emitters.
+static func _railgun(r: Dictionary, level: int, prism: bool) -> void:
+	var steel := Color("5d6470")
+	var dark := Color("2b2f37")
+	var m := VoxelMesher.new()
+	var h := 8 + level * 2
+	_cyl(m, 5.0, 0, h, steel, 0.12)
+	_cyl(m, 6.0, 0, 2, dark)
+	for y in range(3, h, 3):
+		_cyl(m, 5.3, y, y, Color("3a7bd5").darkened(0.2))   # blue bands
+	_mesh(r.root, m)
+	var head := _node(r.root, Vector3(0, h + 1, 0))
+	var hm := VoxelMesher.new()
+	var c: Color = Color("ff6bd8") if prism else (Color("ffd34a") if level >= 3 else (Color("a06bff") if level == 2 else Color("4fe8ff")))
+	_box(hm, Vector3i(-3, 0, -4), Vector3i(2, 4, 3), dark)               # breech
+	if prism:
+		for k in 3:   # three emitters fanned out
+			var x := (k - 1) * 3
+			_box(hm, Vector3i(x - 1, 1, 4), Vector3i(x, 2, 12), steel)
+			_glow(head, Vector3(x - 0.5, 1.5, 12.5), Vector3(1.6, 1.6, 0.8), c, 6.0)
+		_glow(head, Vector3(-0.5, 6.0, 0), Vector3(3.0, 3.0, 3.0), Color("ffffff"), 5.0)   # the prism crystal
+	else:
+		var length := 12 + level * 3
+		_box(hm, Vector3i(-1, 1, 4), Vector3i(0, 2, length), steel)        # the rail
+		_box(hm, Vector3i(-2, 3, 4), Vector3i(1, 3, length - 2), dark)     # top rail
+		for z in range(6, length - 1, 3 if level >= 2 else 4):
+			_glow(head, Vector3(-0.5, 2.0, z), Vector3(4.2, 4.2, 0.8), c, 2.5 + level)   # coils
+		if level >= 3:
+			for side in [-1, 1]:
+				_box(hm, Vector3i(side * 3, 1, length - 3), Vector3i(side * 3, 3, length + 1), Color("c9a227"))   # prongs
+	_mesh(head, hm)
+	r.head = head
+	r.muzzle = _node(head, Vector3(-0.5, 1.5, (12.5 if prism else 13 + level * 3)))
+	if level >= 2:
+		r.spin.append(_ring(r.root, 0.7, (h - 1) * V, c))
 
 
 # ------------------------------------------------------------------ Evolve branch B

@@ -526,6 +526,21 @@ func _on_event(name: String, data: Dictionary) -> void:
 					toast("%s: \"%s\"" % [StaffRules.STAFF.tindera.name, "Ako na sa bintana! I'll serve." if data.on else "Sige, ikaw muna. You serve, I'll wait."], Color("ffd166"))
 				"pet_name":
 					toast("Name: %s" % str(data.name), ROSE)
+				"tower_unlock":
+					var tn: String = TowerRules.TOWERS[data.type].name
+					match str(data.result):
+						"ok": toast("%s unlocked! Put it in your loadout." % tn, GREEN)
+						"day": toast("%s unlocks from day %d." % [tn, int(TowerRules.UNLOCKS[data.type].day)], RED)
+						"blueprint": toast("%s needs its blueprint (expedition chests, or buy it)." % tn, RED)
+						"money": toast("Not enough money!", RED)
+				"tower_bp":
+					if data.result == "ok":
+						toast("Blueprint bought.", GREEN)
+					elif data.result == "money":
+						toast("Not enough money!", RED)
+				"tower_equip":
+					if data.result == "ok":
+						toast("Loadout: %s" % ", ".join(TowerRules.loadout(GameState.s).map(func(t): return TowerRules.TOWERS[t].name)), GOLD)
 				"buy_treat":
 					if data.result == "ok":
 						toast("Bought %s. Hold one up with K in the store or outside." % str(PetRules.TREATS[data.kind].name).to_lower(), ROSE)

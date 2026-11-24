@@ -17,6 +17,18 @@ var _spin: Array = []
 var _cd := 0.0
 var _freeze_cd := 0.0
 var _t := 0.0
+# Railgun Laser (host): charging, then beaming for _beam_left seconds, hitting every BEAM_TICK.
+const BEAM_TICK := 0.2
+var _charge := 1.5
+var _beam_left := 0.0
+var _beam_tick := 0.0
+var _beam_send := 0.0
+# Railgun visuals (every peer): the beam's points (muzzle, then each target), refreshed by beam() rpcs.
+var _beam_pts := PackedVector3Array()
+var _beam_seen := 9.0
+var _beam_lv := 1
+var _beam_vis: Node3D
+var _arc_t := 0.0
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -97,6 +109,8 @@ func _track(delta: float) -> void:
 func _process(delta: float) -> void:
 	_t += delta
 	_track(delta)
+	if type == "railgun":
+		_draw_beam(delta)
 	for i in _spin.size():
 		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
 
@@ -108,6 +122,9 @@ func _physics_process(delta: float) -> void:
 	_freeze_cd -= delta
 	if type == "salt":
 		_aura()
+		return
+	if type == "railgun":
+		_railgun(delta)
 		return
 	if _cd > 0.0:
 		return
@@ -152,6 +169,152 @@ func _physics_process(delta: float) -> void:
 						var off := Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
 						get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: fx.rpc("ball", from, to + off, 4))
 				get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
+
+
+## Railgun Laser (host): charge, then a beam for st.beam seconds dealing st.dmg per second; every BEAM_TICK
+## it re-aims, so the moment a creature dies the beam leaps to the next (up to st.split rays at once).
+func _railgun(delta: float) -> void:
+	var lv := _fx_lv()
+	if _beam_left <= 0.0:
+		_charge -= delta
+		if _charge > 0.0:
+			return
+		if _pick_beam_targets().is_empty():
+			return
+		_beam_left = float(_st.beam)
+		_beam_tick = 0.0
+		Snd.play(self, "zap", global_position, -2.0)
+	_beam_left -= delta
+	_beam_tick -= delta
+	_beam_send -= delta
+	var targets := _pick_beam_targets()
+	if _beam_tick <= 0.0:
+		_beam_tick = BEAM_TICK
+		for e in targets:
+			_hit(e, maxi(1, int(round(float(_st.dmg) * BEAM_TICK))), (e as Node3D).global_position + Vector3(0, 1.0, 0))
+	if _beam_send <= 0.0 or _beam_left <= 0.0:
+		_beam_send = 0.05
+		var pts := PackedVector3Array()
+		if _beam_left > 0.0 and not targets.is_empty():
+			pts.append(_muzzle.global_position)
+			for e in targets:
+				pts.append((e as Node3D).global_position + Vector3(0, 0.9 + (1.5 if e.flyer else 0.0), 0))
+		beam.rpc(pts, lv)
+	if _beam_left <= 0.0:
+		_charge = float(_st.charge)
+
+
+func _pick_beam_targets() -> Array:
+	var enemies := _enemies()
+	var list: Array = []
+	for e in enemies:
+		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
+	var gs := get_tree().root.get_node_or_null("GameState")
+	var mode: String = gs.s.towers.get(str(pad), {}).get("mode", "first") if gs else "first"
+	var out: Array = []
+	var split := int(_st.get("split", 1))
+	for k in split:
+		var i := TowerRules.pick_target(global_position, float(_st.range), list, mode, true)
+		if i < 0:
+			break
+		out.append(enemies[i])
+		list[i] = {"pos": Vector3(99999, 0, 99999), "progress": -1.0, "hp": 0, "air": false}   # not twice
+	return out
+
+
+## Every peer: the beam's latest points (empty = off).
+@rpc("authority", "call_local", "unreliable")
+func beam(pts: PackedVector3Array, lv: int) -> void:
+	_beam_pts = pts
+	_beam_lv = lv
+	_beam_seen = 0.0
+	if pts.size() >= 2 and _head:
+		var flat := Vector3(pts[1].x, _head.global_position.y, pts[1].z)
+		if flat.distance_to(_head.global_position) > 0.1:
+			_head.look_at(flat, Vector3.UP, true)
+
+
+const BEAM_COLORS := {1: Color("4fe8ff"), 2: Color("a06bff"), 3: Color("ffd34a"), 4: Color("ff6bd8")}
+const BEAM_WIDTH := {1: 0.07, 2: 0.11, 3: 0.17, 4: 0.12}
+
+
+## Every peer, every frame: draw the beam (a glowing core per ray), lights that brighten the ground, and,
+## from level 2, crackling arcs of power that jump off the main beam at random.
+func _draw_beam(delta: float) -> void:
+	_beam_seen += delta
+	var on := _beam_seen < 0.2 and _beam_pts.size() >= 2
+	if not on:
+		if _beam_vis:
+			_beam_vis.queue_free()
+			_beam_vis = null
+		return
+	if _beam_vis == null:
+		_beam_vis = Node3D.new()
+		_beam_vis.name = "Beam_%d" % pad
+		_fx_root().add_child(_beam_vis)
+		for k in 2:
+			var l := OmniLight3D.new()
+			l.name = "L%d" % k
+			l.omni_range = 9.0 if k == 0 else 5.0
+			l.shadow_enabled = false
+			_beam_vis.add_child(l)
+		_arc_t = 0.0
+	var lv := _beam_lv
+	var c: Color = BEAM_COLORS.get(lv, Color("4fe8ff"))
+	var w: float = BEAM_WIDTH.get(lv, 0.08) * (1.0 + 0.15 * sin(_t * 40.0))
+	for ch in _beam_vis.get_children():
+		if ch is MeshInstance3D:
+			ch.queue_free()
+	var from := _beam_pts[0]
+	for i in range(1, _beam_pts.size()):
+		var to := _beam_pts[i]
+		var ray_c: Color = c if lv != 4 else [Color("ff5c8a"), Color("7dff9a"), Color("6fb0ff")][(i - 1) % 3]
+		_beam_seg(from, to, ray_c, w * 2.6, 2.5)          # glow
+		_beam_seg(from, to, Color(1, 1, 1), w * 0.9, 8.0)  # white-hot core
+	var l0 := _beam_vis.get_node("L0") as OmniLight3D
+	l0.global_position = _beam_pts[1]
+	l0.light_color = c
+	l0.light_energy = 3.0 + lv * 1.2
+	var l1 := _beam_vis.get_node("L1") as OmniLight3D
+	l1.global_position = from
+	l1.light_color = c
+	l1.light_energy = 2.0 + lv
+	# Arcs: random strands of surging power curling off the beam (re-drawn every few frames).
+	_arc_t -= delta
+	if lv >= 2 and _arc_t <= 0.0:
+		_arc_t = 0.06
+		var to := _beam_pts[1]
+		for k in (2 if lv == 2 else 5):
+			var t0 := randf_range(0.1, 0.9)
+			var p := from.lerp(to, t0)
+			var dir := Vector3(randf_range(-1, 1), randf_range(-0.6, 1.0), randf_range(-1, 1)).normalized()
+			for seg in 3:
+				var q := p + dir * randf_range(0.25, 0.6) + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))
+				_streak(p, q, c.lightened(0.3), 0.03 + 0.01 * lv, 0.08)
+				p = q
+		if lv >= 3:
+			_flash(to, c, 0.25)
+
+
+func _beam_seg(a: Vector3, b: Vector3, c: Color, thick: float, energy: float) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(thick, thick, maxf(a.distance_to(b), 0.01))
+	var m := _emissive(c, energy)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.albedo_color.a = 0.55 if energy < 5.0 else 1.0
+	bm.material = m
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_beam_vis.add_child(mi)
+	mi.global_position = (a + b) * 0.5
+	if a.distance_to(b) > 0.01:
+		mi.look_at(b, Vector3.UP, true)
+
+
+func _exit_tree() -> void:
+	if _beam_vis and is_instance_valid(_beam_vis):
+		_beam_vis.queue_free()
 
 
 ## Big Bomb: one huge bomb (or, as the Cluster Bomb, five bomblets scattered around the target).

@@ -330,7 +330,37 @@ func _store_cards(s: Dictionary) -> void:
 			func() -> void: GameState.request("hire", [who])))
 
 
+## Towers: your loadout (the five you bring, keys 1-5 at night) and the lines you can unlock.
+func _tower_cards(s: Dictionary) -> void:
+	var lo := TowerRules.loadout(s)
+	_body.add_child(_card(GOLD, "build", "Tower loadout", "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name])), "", -1, Callable()))
+	for t in TowerRules.ALL:
+		var info: Dictionary = TowerRules.TOWERS[t]
+		var sub := "%s  DPS %d, range %.0f m" % [info.desc, int(TowerRules.dps(t, 1)), float(TowerRules.stats(t, 1).range)]
+		if TowerRules.owned(s, t):
+			if lo.has(t):
+				_body.add_child(_card(CREAM, t, info.name + "   (slot %d)" % (lo.find(t) + 1), sub, "In loadout", -1, Callable()))
+			else:
+				var slot := mini(lo.size(), TowerRules.LOADOUT_SIZE - 1)
+				var swap := ("Swap in for " + str(TowerRules.TOWERS[lo[slot]].name)) if slot < lo.size() else "Add to loadout"
+				_body.add_child(_card(CREAM, t, info.name, sub, swap, 0, func() -> void: GameState.request("tower_equip", [t, slot])))
+		else:
+			var u: Dictionary = TowerRules.UNLOCKS[t]
+			var need := ""
+			if int(s.get("day", 1)) < int(u.day):
+				need = "Unlocks from day %d. " % int(u.day)
+			if u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
+				need += "Needs its blueprint. "
+			_body.add_child(_card(Color("ffb84a"), t, info.name + "   LOCKED", need + sub, "Unlock  ₱%d" % int(u.cost),
+				int(u.cost) if need == "" else -1, func() -> void: GameState.request("tower_unlock", [t])))
+			if u.has("bp") and not LootRules.has_bp(s, str(u.bp)) and TowerRules.BP_PRICE.has(str(u.bp)):
+				var price := int(TowerRules.BP_PRICE[str(u.bp)])
+				_body.add_child(_card(Color("ff5c8a"), "lock", "%s blueprint" % info.name, "Rare in expedition chests, or buy it here.",
+					"Buy  ₱%d" % price, price, func() -> void: GameState.request("tower_bp", [str(u.bp)])))
+
+
 func _armory_cards(s: Dictionary) -> void:
+	_tower_cards(s)
 	var at := int(s.get("armor", 0))
 	var cur: Dictionary = GunRules.ARMOR[at]
 	if at < GunRules.ARMOR.size() - 1:
