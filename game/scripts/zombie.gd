@@ -308,6 +308,8 @@ func _host_step(delta: float) -> void:
 			if target_node:
 				if target_node.has_method("apply_damage"):
 					target_node.apply_damage(dmg)
+				elif target_node.is_in_group("troops"):
+					target_node.set_meta("hp", int(target_node.get_meta("hp", 0)) - dmg)
 			else:
 				hit_store.emit(dmg)
 	else:
@@ -371,6 +373,10 @@ func _player_nodes() -> Array[Node3D]:
 	for c in root.get_children():
 		if c is Node3D and c.visible and not c.get("downed"):
 			out.append(c)
+	if not flyer:   # the Tanod Outpost's tanods block the lane
+		for t in get_tree().get_nodes_in_group("troops"):
+			if (t as Node3D).visible and int(t.get_meta("hp", 0)) > 0:
+				out.append(t)
 	return out
 
 

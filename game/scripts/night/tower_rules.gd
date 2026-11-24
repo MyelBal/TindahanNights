@@ -9,9 +9,12 @@ static var focus_shooter := 0
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
 ## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
 ## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "garage", "airfield", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "barracks", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
+## A fallen tanod comes back after this many seconds.
+const RESPAWN := 9.0
 const UNLOCKS := {
+	"barracks": {"cost": 600, "day": 3},
 	"garage": {"cost": 900, "day": 5},
 	"airfield": {"cost": 1400, "day": 7},
 	"railgun": {"cost": 2500, "day": 8, "bp": "bp_railgun"},
@@ -54,6 +57,17 @@ const TOWERS := {
 			{"dmg": 2, "rate": 1.0, "range": 4.0, "slow": 0.35},
 			{"dmg": 4, "rate": 1.0, "range": 4.6, "slow": 0.45, "cost": 90},
 			{"dmg": 8, "rate": 1.0, "range": 5.5, "slow": 0.55, "freeze": 1.2, "freeze_every": 4.0, "cost": 280, "evolve": "Holy Spring"},
+		],
+	},
+	# Tanod Outpost: `troops` barangay tanods hold the nearest lane point (within `range`): creatures stop to
+	# fight them (they block and distract); each hits for `dmg` `rate` times a second and has `hp` health;
+	# a fallen tanod comes back after RESPAWN seconds.
+	"barracks": {
+		"name": "Tanod Outpost", "desc": "Barangay tanods hold the lane: creatures must stop and fight them.", "cost": 220,
+		"levels": [
+			{"dmg": 7, "rate": 1.0, "range": 8.0, "troops": 1, "hp": 70},
+			{"dmg": 9, "rate": 1.1, "range": 9.0, "troops": 2, "hp": 90, "cost": 200},
+			{"dmg": 16, "rate": 1.2, "range": 10.0, "troops": 3, "hp": 160, "cost": 520, "evolve": "Tanod Squad"},
 		],
 	},
 	# Jeepney Garage: every 1/rate seconds a vehicle with `dmg` health drives the nearest open lane (within
@@ -109,6 +123,8 @@ const BRANCH_B := {
 		"blurb": "A huge garlic ring that slows and hurts."},
 	"bomb": {"dmg": 70, "rate": 0.4, "range": 11.5, "splash": 2.4, "cluster": 5, "cost": 520, "evolve": "Cluster Bomb",
 		"blurb": "The bomb bursts into five bomblets that blanket the lane."},
+	"barracks": {"dmg": 10, "rate": 1.2, "range": 10.0, "troops": 5, "hp": 95, "cost": 520, "evolve": "Bayanihan Brigade",
+		"blurb": "Five neighbors with brooms and bolos: a wall across the lane."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
 	"airfield": {"dmg": 55, "rate": 1.2, "range": 8.0, "speed": 8.0, "jets": 1, "splash": 2.2, "cost": 800, "evolve": "Bomber Wing",
@@ -125,6 +141,7 @@ const BLURB_A := {
 	"railgun": "A white-hot lance crackling with arcs of raw power.",
 	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
 	"airfield": "Two jets loop the figure-eight, twice the strafing.",
+	"barracks": "Three veteran tanods, tough as nails.",
 }
 
 
@@ -160,6 +177,8 @@ static func blurb(type: String, branch: String) -> String:
 
 static func dps(type: String, level: int, branch := "a") -> float:
 	var st := stats(type, level, branch)
+	if st.has("troops"):
+		return float(st.dmg) * float(st.rate) * float(st.troops)
 	if st.has("jets"):
 		return float(st.dmg) * float(st.rate) * float(st.jets) * 0.6   # strafing: the jet is over creatures ~60% of the loop
 	if st.has("beam"):   # beam damage per second, averaged over the charge
@@ -278,6 +297,8 @@ static func hits_air(type: String) -> bool:
 		return false
 	if type == "airfield":
 		return true
+	if type == "barracks":
+		return false
 	return type != "cannon" and type != "bomb"
 
 

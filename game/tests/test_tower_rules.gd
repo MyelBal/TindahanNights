@@ -148,3 +148,22 @@ func test_loadout_and_unlocking_new_tower_lines() -> void:
 	assert_true(TowerRules.hits_air("railgun"))
 	assert_true(TowerRules.dps("railgun", 3) > TowerRules.dps("railgun", 1), "upgrades hit harder")
 	assert_eq(TowerRules.display_name("railgun", 3, "b"), "Prism Array")
+
+
+func test_tanod_outpost_troops_grow_and_block_ground_only() -> void:
+	var s := StoreRules.new_game()
+	s.money = 99999
+	s.day = 2
+	assert_eq(TowerRules.unlock(s, "barracks"), "day", "the outpost opens on day 3")
+	s.day = 3
+	assert_eq(TowerRules.unlock(s, "barracks"), "ok", "no blueprint needed")
+	var counts: Array = []
+	for lv in [1, 2, 3]:
+		counts.append(int(TowerRules.stats("barracks", lv).troops))
+	assert_eq(counts, [1, 2, 3], "one, two, three tanods")
+	assert_eq(int(TowerRules.stats("barracks", 3, "b").troops), 5, "Bayanihan Brigade: five")
+	assert_eq(TowerRules.display_name("barracks", 3, "b"), "Bayanihan Brigade")
+	assert_true(not TowerRules.hits_air("barracks"), "tanods cannot reach flyers")
+	assert_true(TowerRules.dps("barracks", 3) > TowerRules.dps("barracks", 1))
+	assert_true(TowerRules.RESPAWN > 0.0)
+	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.barracks))

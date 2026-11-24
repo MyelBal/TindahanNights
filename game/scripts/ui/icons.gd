@@ -92,6 +92,10 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_rect(Rect2(o + Vector2(1.5, -5.5) * u, Vector2(2.4, 2.6) * u), c)
 			ci.draw_line(o + Vector2(3, -5.5) * u, o + Vector2(5.5, -7.5) * u, c.lightened(0.3), 1.4 * u)
 			ci.draw_circle(o + Vector2(5.8, -7.8) * u, 1.3 * u, Color("ffd166"))
+		"barracks":   # a tanod's head with a cap, and a baton
+			ci.draw_circle(o + Vector2(-1, 1) * u, 4 * u, c)
+			ci.draw_rect(Rect2(o + Vector2(-5.5, -5) * u, Vector2(9, 2.5) * u), Color("2f5d43"))
+			ci.draw_line(o + Vector2(4, 6) * u, o + Vector2(7.5, -2) * u, Color("6b4a2f"), 1.8 * u)
 		"airfield":   # a jet seen from above
 			ci.draw_colored_polygon(_pts(o, u, [[0, -7], [1.5, -2], [7, 1], [1.5, 1.5], [1, 5], [3, 7], [-3, 7], [-1, 5], [-1.5, 1.5], [-7, 1], [-1.5, -2]]), c)
 		"garage":   # a jeepney from the side

@@ -33,6 +33,11 @@ var _arc_t := 0.0
 # node; the host also rams and blows them up).
 var _vehicles := {}
 var _vehicle_id := 0
+# Tanod Outpost: its tanods ({node, hp, home, cd, down_t}), every peer shows them; the host fights.
+var _troops: Array = []
+var _rally := Vector3.INF
+var _rally_dir := Vector3.FORWARD   # down the lane, toward the entrance
+var _lamp: OmniLight3D
 # Air Base: its jets (every peer flies them from the same clock; the host strafes or bombs).
 var _jets: Array = []
 var _jet_t := 0.0
@@ -122,6 +127,8 @@ func _process(delta: float) -> void:
 		_drive(delta)
 	if type == "airfield":
 		_fly(delta)
+	if type == "barracks":
+		_troops_show(delta)
 	for i in _spin.size():
 		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
 
@@ -142,6 +149,9 @@ func _physics_process(delta: float) -> void:
 		return
 	if type == "airfield":
 		_air_host()
+		return
+	if type == "barracks":
+		_troops_host(delta)
 		return
 	if _cd > 0.0:
 		return
@@ -356,6 +366,11 @@ func _exit_tree() -> void:
 	for j in _jets:
 		if is_instance_valid(j):
 			(j as Node3D).queue_free()
+	for tr in _troops:
+		if is_instance_valid(tr.node):
+			(tr.node as Node3D).queue_free()
+	if _lamp and is_instance_valid(_lamp):
+		_lamp.queue_free()
 
 
 ## Jeepney Garage (host): send a vehicle down the nearest open lane every 1/rate seconds; ram what it meets;
@@ -521,6 +536,136 @@ func _exit_tree_vehicles() -> void:
 	for id in _vehicles:
 		if is_instance_valid(_vehicles[id].node):
 			(_vehicles[id].node as Node3D).queue_free()
+
+
+## The lane spot the tanods hold: the nearest open lane point within range (on every peer the same).
+func _rally_point() -> Vector3:
+	var lanes: Array = GameState.s.get("night", {}).get("lanes", [])
+	var best := Vector3.INF
+	var bd := float(_st.range)
+	for lane in lanes:
+		var route := RamRules.route(LaneMap.path(lane), global_position)
+		var d := Vector2(route[0].x - global_position.x, route[0].z - global_position.z).length()
+		if d < bd:
+			bd = d
+			best = route[0]
+			if route.size() > 1:
+				var dir := route[1] - route[0]
+				dir.y = 0.0
+				if dir.length() > 0.01:
+					_rally_dir = dir.normalized()
+	return best
+
+
+## Every peer: keep one tanod per troop slot, standing in a short line across the lane at the rally point
+## (stepping to their creature when fighting), facing down the lane; hidden while down.
+func _troops_show(delta: float) -> void:
+	var n := int(_st.get("troops", 1))
+	if _rally == Vector3.INF or Engine.get_process_frames() % 60 == 0:
+		_rally = _rally_point()
+	while _troops.size() < n:
+		var look := CharacterBuilder.random_look(pad * 31 + _troops.size() * 7)
+		look.shirt = Color("f4f4f4")
+		var m := CharacterBuilder.build_look(look)
+		m.scale = Vector3.ONE * 0.95
+		var t := Node3D.new()
+		t.add_child(m)
+		var vest := MeshInstance3D.new()   # a TANOD vest
+		var vb := BoxMesh.new()
+		vb.size = Vector3(0.68, 0.44, 0.4)
+		var vm := StandardMaterial3D.new()
+		vm.albedo_color = Color("2f5d43")
+		vb.material = vm
+		vest.mesh = vb
+		vest.position = Vector3(0, 0.74, 0)
+		t.add_child(vest)
+		t.add_to_group("troops")
+		t.set_meta("hp", int(_st.hp))
+		_fx_root().add_child(t)
+		t.global_position = global_position
+		_troops.append({"node": t, "hp": int(_st.hp), "cd": 0.0, "down": 0.0, "slot": _troops.size()})
+	while _troops.size() > n:
+		var gone: Dictionary = _troops.pop_back()
+		if is_instance_valid(gone.node):
+			(gone.node as Node3D).queue_free()
+	if _rally == Vector3.INF:
+		return
+	if _lamp == null:   # a warm post lamp so the squad reads at night
+		_lamp = OmniLight3D.new()
+		_lamp.light_color = Color("ffe2a8")
+		_lamp.light_energy = 2.2
+		_lamp.omni_range = 5.5
+		_fx_root().add_child(_lamp)
+	_lamp.global_position = _rally + Vector3(0, 2.6, 0)
+	var across := Vector3(-_rally_dir.z, 0, _rally_dir.x)
+	for tr in _troops:
+		var node: Node3D = tr.node
+		if not is_instance_valid(node):
+			continue
+		node.visible = float(tr.down) <= 0.0
+		var spot := _rally + across * ((float(tr.slot) - (n - 1) * 0.5) * 0.9)
+		var goal: Vector3 = tr.get("fight", spot)
+		var to := goal - node.global_position
+		to.y = 0.0
+		var face := _rally_dir
+		if to.length() > 0.05:
+			node.global_position += to.normalized() * minf(to.length(), 3.5 * delta)
+			if to.length() > 0.3:
+				face = to
+		node.rotation.y = lerp_angle(node.rotation.y, atan2(face.x, face.z), 1.0 - exp(-10.0 * delta))
+		var model := node.get_child(0) as Node3D
+		var arm := model.get_node_or_null("Torso/ArmR") as Node3D
+		if arm:
+			arm.rotation.x = -1.6 + 0.9 * absf(sin(_t * 8.0)) if tr.has("fight") else 0.0
+
+
+## Host: tanods fight the nearest creature within 1.6 m of their post (creatures stop for them: they are in
+## the "troops" group the creatures target); a tanod with no health falls and returns after RESPAWN.
+func _troops_host(delta: float) -> void:
+	var enemies := _enemies()
+	for tr in _troops:
+		var node: Node3D = tr.node
+		if not is_instance_valid(node):
+			continue
+		if float(tr.down) > 0.0:
+			tr.down = float(tr.down) - delta
+			if float(tr.down) <= 0.0:
+				tr.hp = int(_st.hp)
+				node.set_meta("hp", tr.hp)
+				node.global_position = global_position
+				troop_state.rpc(int(tr.slot), true)
+			continue
+		tr.hp = int(node.get_meta("hp", tr.hp))
+		if int(tr.hp) <= 0:
+			tr.down = TowerRules.RESPAWN
+			tr.erase("fight")
+			troop_state.rpc(int(tr.slot), false)
+			continue
+		var best: Node3D = null
+		var bd := 2.4
+		for e in enemies:
+			var d := (e as Node3D).global_position.distance_to(node.global_position)
+			if d < bd and not e.flyer:
+				bd = d
+				best = e
+		if best == null:
+			tr.erase("fight")
+			continue
+		tr.fight = best.global_position - (best.global_position - node.global_position).normalized() * 0.8
+		tr.cd = float(tr.cd) - delta
+		if bd < 1.5 and float(tr.cd) <= 0.0:
+			tr.cd = 1.0 / float(_st.rate)
+			_hit(best, int(_st.dmg), best.global_position + Vector3(0, 1.0, 0))
+
+
+## Every peer: a tanod falls (poof) or comes back.
+@rpc("authority", "call_local", "reliable")
+func troop_state(slot: int, up: bool) -> void:
+	for tr in _troops:
+		if int(tr.slot) == slot:
+			tr.down = 0.0 if up else TowerRules.RESPAWN
+			if is_instance_valid(tr.node):
+				_burst((tr.node as Node3D).global_position + Vector3(0, 0.8, 0), Color("7ee081") if up else Color("d8d2c4"), 10)
 
 
 ## Every peer: the jets loop the figure-eight (evenly spaced along it), banking into the turns.

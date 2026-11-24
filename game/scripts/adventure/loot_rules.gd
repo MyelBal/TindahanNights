@@ -20,6 +20,7 @@ const BLUEPRINTS := {
 	"bp_prism": {"name": "Prism Array blueprint", "rarity": "legendary", "unlocks": "Railgun Laser evolves into Prism Array"},
 	"bp_monster": {"name": "Monster Jeep blueprint", "rarity": "epic", "unlocks": "Jeepney Garage evolves into Monster Jeep"},
 	"bp_bomber": {"name": "Bomber Wing blueprint", "rarity": "legendary", "unlocks": "Air Base evolves into Bomber Wing"},
+	"bp_brigade": {"name": "Bayanihan Brigade blueprint", "rarity": "rare", "unlocks": "Tanod Outpost evolves into Bayanihan Brigade"},
 	"bp_battery": {"name": "Vulcan blueprint", "rarity": "legendary", "unlocks": "Lantaka evolves into Vulcan"},
 	"bp_motor": {"name": "Motorbike blueprint", "rarity": "epic", "unlocks": "Build the motorbike in the Garage"},
 	"bp_sportbike": {"name": "Sportbike blueprint", "rarity": "legendary", "unlocks": "Build the sportbike in the Garage"},
@@ -34,7 +35,7 @@ const MATERIALS := {
 }
 ## Tower branch B forms and the blueprint each needs.
 const BRANCH_BP := {"turret": "bp_sniper", "wizard": "bp_babaylan", "cannon": "bp_battery", "salt": "bp_bawang", "bomb": "bp_cluster",
-	"railgun": "bp_prism", "garage": "bp_monster", "airfield": "bp_bomber"}
+	"railgun": "bp_prism", "garage": "bp_monster", "airfield": "bp_bomber", "barracks": "bp_brigade"}
 
 
 ## Rarity weights for a chest `dist` chunks from the portal.
