@@ -1667,6 +1667,8 @@ func _manager_walk(mg: Node3D, day: bool, delta: float) -> void:
 			wait = randf_range(3.0, 6.0)
 	mg.set_meta("wait", wait)
 	_staff_walk(mg, goal, mg.rotation.y, delta, 1.4)
+	if OS.get_cmdline_user_args().has("--log") and Engine.get_process_frames() % 180 == 0:
+		print("MGR at %s goal %s" % [mg.position.snapped(Vector3.ONE * 0.1), goal.snapped(Vector3.ONE * 0.1)])
 	var still := mg.position.distance_to(goal) < 0.1
 	_staff_arms(mg, -0.9 if still else -0.5, -0.9 if still else -0.5, delta)   # clipboard up to read while she stands
 
