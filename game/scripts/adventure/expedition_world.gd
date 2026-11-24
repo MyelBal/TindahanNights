@@ -50,6 +50,9 @@ func begin(seed_in: int) -> void:
 
 func end() -> void:
 	visible = false
+	for w in _warps.values():
+		(w as Node3D).queue_free()
+	_warps.clear()
 	for n in _strays.values():
 		(n as Node3D).queue_free()
 	_strays.clear()
@@ -90,6 +93,63 @@ func stream(player_pos: Vector3) -> void:
 
 
 var _strays := {}   # pid -> Node3D
+var _warps := {}    # branch id -> its warp stone
+
+
+## A warp stone: a ring of purple runes on the ground around a glowing standing stone, WARP above it.
+func _warp_stone() -> Node3D:
+	var root := Node3D.new()
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.55
+	tm.outer_radius = 0.75
+	var rm := StandardMaterial3D.new()
+	rm.albedo_color = Color("c37bff")
+	rm.emission_enabled = true
+	rm.emission = Color("c37bff")
+	rm.emission_energy_multiplier = 2.5
+	tm.material = rm
+	ring.mesh = tm
+	ring.scale = Vector3(1, 0.15, 1)
+	ring.position.y = 0.03
+	root.add_child(ring)
+	var stone := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.3, 0.9, 0.22)
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color("5a5468")
+	sm.emission_enabled = true
+	sm.emission = Color("8a5aff")
+	sm.emission_energy_multiplier = 0.6
+	bm.material = sm
+	stone.mesh = bm
+	stone.position = Vector3(0, 0.45, -0.9)
+	root.add_child(stone)
+	var l := Label3D.new()
+	l.text = "WARP"
+	l.font_size = 48
+	l.outline_size = 10
+	l.pixel_size = 0.008
+	l.modulate = Color("e3c8ff")
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.position = Vector3(0, 1.3, -0.9)
+	root.add_child(l)
+	var light := OmniLight3D.new()
+	light.light_color = Color("c37bff")
+	light.light_energy = 1.2
+	light.omni_range = 3.0
+	light.position = Vector3(0, 0.6, 0)
+	root.add_child(light)
+	return root
+
+
+## The branch whose warp stone is under `pos` ("" if none).
+func warp_near(pos: Vector3, range_m := 1.0) -> String:
+	for id in _warps:
+		var p: Vector3 = (_warps[id] as Node3D).global_position
+		if Vector2(p.x - pos.x, p.z - pos.z).length() < range_m:
+			return id
+	return ""
 
 
 ## Lost pets waiting in their clearings (every peer): a shivering little pet on a mat of leaves with a
@@ -160,6 +220,11 @@ func sync_branches(list: Array) -> void:
 		var node := _branch_model(b)
 		add_child(node)
 		_branches[id] = node
+		if not _warps.has(id):
+			var w := _warp_stone()
+			add_child(w)
+			w.position = BranchRules.warp_spot(b)
+			_warps[id] = w
 		_branch_levels[id] = lv
 		_branch_pos[id] = Vector2(float(b.x), float(b.z))
 		var k := BranchRules.chunk_of(b)

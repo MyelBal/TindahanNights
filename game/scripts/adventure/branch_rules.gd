@@ -11,6 +11,24 @@ const INCOME := [0, 90, 160, 260]          # per morning, by level
 const UPGRADE := [0, 450, 800]             # cost to go from level i to i + 1
 
 
+## Each branch's warp stone (forest-local): beside its door. Step on it and press F to hop to the next
+## branch, and from the last one back to the HOME portal (a portal network between the branches).
+static func warp_spot(b: Dictionary) -> Vector3:
+	return Vector3(float(b.x) + 3.2, 0, float(b.z) + 2.4)
+
+
+## Where the stone at branch `from_id` sends you: {"id": next branch id or "home", "name", "pos" (local)}.
+static func warp_next(list: Array, from_id: String) -> Dictionary:
+	var i := -1
+	for k in list.size():
+		if str(list[k].id) == from_id:
+			i = k
+	if i < 0 or i + 1 >= list.size():
+		return {"id": "home", "name": "the HOME portal", "pos": Vector3(0, 0, 7.5)}
+	var nb: Dictionary = list[i + 1]
+	return {"id": str(nb.id), "name": str(nb.name), "pos": warp_spot(nb) + Vector3(0, 0, 1.6)}
+
+
 static func list(s: Dictionary) -> Array:
 	if not s.has("branches"):
 		s.branches = []

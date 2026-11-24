@@ -467,10 +467,11 @@ func _portal_frame(delta: float) -> void:
 		var lost := PetRules.lost(GameState.s)
 		_exp.sync_strays(lost)
 		var stray := _exp.stray_near(pos)
+		var warp := _exp.warp_near(pos)
 		var lot := _exp.lot_near(pos)
 		var br := _exp.branch_near(pos, branches)
-		var hk := "stray" if stray != "" else ("lot" if not lot.is_empty() else ("branch" if br != "" else ""))
-		var hid: String = stray if stray != "" else lot.get("id", br)
+		var hk := "stray" if stray != "" else ("warp" if warp != "" else ("lot" if not lot.is_empty() else ("branch" if br != "" else "")))
+		var hid: String = stray if stray != "" else (warp if warp != "" else lot.get("id", br))
 		if hk != _exp_hover_kind or hid != _exp_hover_id:
 			_exp_hover_kind = hk
 			_exp_hover_id = hid
@@ -480,6 +481,12 @@ func _portal_frame(delta: float) -> void:
 			GameState.request("go_home")
 		elif stray != "" and (Input.is_action_just_pressed("interact") or _args.has("auto-rescue")):
 			GameState.request("rescue", [stray])
+		elif warp != "" and _portal_cd <= 0.0 and (Input.is_action_just_pressed("interact") or _args.has("auto-warp")):
+			var nx := BranchRules.warp_next(branches, warp)   # hop along the branch network (each player for themself)
+			_portal_cd = 1.5
+			_teleport_fx(_exp.position + (nx.pos as Vector3) + Vector3(0, 0.2, 0))
+			if _args.has("log"):
+				print("WARP %s -> %s" % [warp, nx.id])
 		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots"):
 			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
 			if k.x != 9999:
@@ -2155,6 +2162,12 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "dawn"
 				GameState.request("expedition")
+				if _args.has("exp-warp"):   # test flag: after buying a lot (--exp-lot --buy-lots), stand on its warp stone
+					get_tree().create_timer(6.0).timeout.connect(func() -> void:
+						var bl := BranchRules.list(GameState.s)
+						if is_instance_valid(_me) and not bl.is_empty():
+							_me.teleport(_exp.position + BranchRules.warp_spot(bl[0]) + Vector3(0, 0.2, 0))
+							_me.bot = false)
 				if _args.has("exp-stray"):   # test flag: stand by a lost pet (--exp-stray=cat)
 					get_tree().create_timer(1.5).timeout.connect(func() -> void:
 						if is_instance_valid(_me):

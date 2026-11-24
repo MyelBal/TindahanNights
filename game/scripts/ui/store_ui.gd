@@ -220,6 +220,8 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text = "Cash register"
 		"fridge":
 			_prompt.text = "[Click] Open the fridge (cold drinks)"
+		"warp":
+			_prompt.text = "[F] Warp to %s" % str(BranchRules.warp_next(BranchRules.list(s), pid).name)
 		"stray":
 			_prompt.text = "[F] Rescue %s — a lost %s, shivering and scared" % [PetRules.PETS[pid].name, str(PetRules.PETS[pid].kind).to_lower()]
 		"lot":

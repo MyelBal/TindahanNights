@@ -177,9 +177,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - A procedurally generated barangay world that extends in chunks (seeded, effectively infinite).
   - Nodes and lots (empty lots to buy for new stores, bases or shops), roads linking them.
   - Campaign chapters with goals (e.g. "Survive 3 nights", "Open your second store", "Reach Osev tier"), each unlocking a memory.
-  - Portals (A1) connect distant lots.
+  - [x] Portals connect distant lots (warp stones at branches, 2026-11-24).
 - [x] **T2. Gun mechanics.** Done 2026-11-22: 4 guns, magazines, reload, 1-4 switching, Armory in the summary.
-- [x] **T2b (part).** Walis melee, dash, heal pulse and armor tiers done 2026-11-22. Tsinelas throw and bolo done 2026-11-24. Still open: per-gun models.
+- [x] **T2b (part).** Walis melee, dash, heal pulse and armor tiers done 2026-11-22. Tsinelas throw, bolo and per-gun models (CharacterBuilder.gun_mesh) done.
 - [ ] ~~T2b original~~
   - Melee: walis tingting sweep, tsinelas throw, bolo slash.
   - Armor tiers: damage reduction.
@@ -213,7 +213,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - Visual references only. Never name or copy the real brands or logos.
   - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
 - [x] **S3. Staff (part 1).** Done 2026-11-22: tindera and restocker with wages (StaffRules tested).
-- [ ] **S3b. Managers and branches.** Branches done (see A2). Manager done 2026-11-24: Ma'am Cora (hire 600, wage 120) makes the tindera and restocker 35% faster and orders crates every morning up to a full shelf at the tier, keeping a 300 reserve (StaffRules.speed/manager_order, tested); she stands in the aisle with a clipboard; the summary notes her order. Still open: branch portals from town. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
+- [ ] **S3b. Managers and branches.** Branches done (see A2). Manager done 2026-11-24: Ma'am Cora (hire 600, wage 120) makes the tindera and restocker 35% faster and orders crates every morning up to a full shelf at the tier, keeping a 300 reserve (StaffRules.speed/manager_order, tested); she stands in the aisle with a clipboard; the summary notes her order. Branch warp stones done 2026-11-24. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
 - [ ] **A2. Expedition depth.**
@@ -274,6 +274,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-24: Branch portal network (C1/S3b/A1): every forest branch has a WARP stone beside its door (purple rune ring, glowing standing stone, light). F on it hops you to the next branch's stone, and from the last one back beside the HOME portal (BranchRules.warp_spot/warp_next, tested; each player warps themself with the teleport fx; prompt "[F] Warp to ..."). --exp-warp / --auto-warp flags (headless: WARP 1_-1 -> home). Per-gun models were already in (CharacterBuilder.gun_mesh); ticked. 293 tests. Exported.
 - 2026-11-24: J2 juice: gold coins pop out of every fallen creature, spin and fade (8 for bosses; Zombie._coin_pop); a beat of hit-stop on your own kills (0.05 s, 0.2 s on bosses; World._hitstop scales Engine.time_scale in real seconds, works with 2x speed; --no-hitstop). Not clearly caught in a screenshot yet (the belfry was in the way): check the coins next time a kill is framed. Exported.
 - 2026-11-24: I night shop finished. BAKOD barricade line (day 2, P300): a builders' yard on a pad puts a bamboo fence across the nearest lane point (TowerRules bakod: 260/520/1100 HP; Sandbag Wall; Thorn Fence bp_thorn pricks attackers 14/s). The fence is a "troops" target creatures must stop and break; broken, it is rebuilt after 18/15/12 s (FENCE log lines: held ~25 s on night 1, broke, back 18 s later). KIDLAT skill (Armory P800, L at night, 25 s cooldown): lightning from the sky onto the nearest creature within 12 m (flyers too), leaping to 3 more within 3.5 m, 80 damage and a 1 s stun each (GunRules.kidlat_targets, tested); a jagged bolt, a blue-white flash, thunder, camera shake; an L slot on the HUD. Screenshot: the bolt killing two aswang. 292 tests. Exported.
 - 2026-11-24: A2 rescue pets: Muning (cat) and Sisiw (chick) now get LOST in the forest on their day (a morning toast says so). Each waits shivering on a leaf mat with a HELP! sign and a soft light in its own clearing two chunks from the portal (ExpeditionRules.stray_pos), with a pink heart pin on the minimap and the big map. F rescues them (PetRules.lost/rescue; they come home with bond 1); never found, they wander home 2 days later (RESCUE_GRACE). --exp-stray=PID and --auto-rescue test flags. Tests that assumed the cat on day 3 moved to day 6. 291 tests. Exported.

@@ -34,3 +34,14 @@ func test_upgrade_and_daily_payout() -> void:
 	assert_eq(BranchRules.upgrade(s, "nope"), "none")
 	assert_eq(BranchRules.payout(s), 260)
 	assert_eq(s.money, 5000 - 800 + 260)
+
+
+func test_warp_stones_link_the_branches_and_home() -> void:
+	var list := [{"id": "2_1", "x": 40.0, "z": 20.0, "name": "A"}, {"id": "-3_2", "x": -40.0, "z": 36.0, "name": "B"}]
+	var n1 := BranchRules.warp_next(list, "2_1")
+	assert_eq(n1.id, "-3_2", "on to the next branch")
+	assert_true((n1.pos as Vector3).distance_to(BranchRules.warp_spot(list[1])) > 1.2, "you land beside its stone, not on it")
+	assert_eq(BranchRules.warp_next(list, "-3_2").id, "home", "the last one sends you home")
+	assert_eq(BranchRules.warp_next(list, "nope").id, "home")
+	var home: Vector3 = BranchRules.warp_next(list, "-3_2").pos
+	assert_true(home.distance_to(Vector3(0, 0, 4)) > 1.3, "near the HOME portal but not into it")
