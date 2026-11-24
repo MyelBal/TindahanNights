@@ -234,11 +234,11 @@ static func upgrade(s: Dictionary, gun: String) -> String:
 ## Pellet directions: fanned evenly across the spread (deterministic), flattened to the ground plane.
 static func spread_dirs(dir: Vector3, pellets: int, spread_deg: float) -> Array[Vector3]:
 	var out: Array[Vector3] = []
-	var flat := Vector3(dir.x, 0, dir.z).normalized()
+	var aim := dir.normalized()   # keeps its pitch: shots can go up and down
 	if pellets <= 1:
-		out.append(flat)
+		out.append(aim)
 		return out
 	for i in pellets:
 		var t := float(i) / float(pellets - 1) - 0.5
-		out.append(flat.rotated(Vector3.UP, deg_to_rad(spread_deg) * t))
+		out.append(aim.rotated(Vector3.UP, deg_to_rad(spread_deg) * t))
 	return out

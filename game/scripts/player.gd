@@ -12,6 +12,9 @@ const MODEL_SCALE := 1.25
 
 @export var net_pos := Vector3.ZERO
 @export var aim_yaw := 0.0
+## Up/down aim in radians (+ up), synced: the arms and head follow it on every peer.
+@export var aim_pitch := 0.0
+var auto_fire := false   # test: keep the trigger held (--hold-fire)
 @export var moving := false
 @export var hp := 100
 @export var downed := false
@@ -572,7 +575,7 @@ func _weapons(delta: float) -> void:
 		velocity.x = dv.x
 		velocity.z = dv.z
 		move_and_slide()
-	var wants_shoot := (Input.is_action_pressed("shoot") or bot) and not locked and not build_mode
+	var wants_shoot := (Input.is_action_pressed("shoot") or bot or auto_fire) and not locked and not build_mode
 	if wants_shoot and _cooldown <= 0.0 and reload_t <= 0.0:
 		if ammo <= 0:
 			reload_t = float(st.reload)
@@ -582,7 +585,7 @@ func _weapons(delta: float) -> void:
 			_cooldown = 1.0 / float(st.rate)
 			var origin := muzzle_point()
 			var world := get_tree().current_scene
-			world.request_shoot.rpc_id(1, origin, _aim, gun)
+			world.request_shoot.rpc_id(1, origin, _shot_dir(origin), gun)
 
 
 func _owned() -> Dictionary:
@@ -671,6 +674,52 @@ func muzzle_point() -> Vector3:
 		if p.distance_to(global_position) < 2.5:
 			return p
 	return global_position + Vector3(0, 1.0, 0) + _aim * 0.7
+
+
+## Where a shot from `origin` (the muzzle) goes, in 3D: at the locked creature's body, at the crosshair's
+## target in first person, at the creature under the mouse, else level along the aim. The bullet starts at
+## the muzzle, so the line is from the muzzle (a line from the body would pass beside a thin creature).
+func _shot_dir(origin: Vector3) -> Vector3:
+	var target := Vector3.INF
+	if _lock_valid():
+		target = body_center(lock_target)
+	elif bot:
+		var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+		var bd := 1e9
+		if enemies:
+			for e: Node3D in enemies.get_children():
+				var d := e.global_position.distance_to(global_position)
+				if d < bd and e.visible:
+					bd = d
+					target = body_center(e)
+	elif fps and fps_combat:
+		var from := fps_cam.global_position
+		var fwd := -fps_cam.global_transform.basis.z
+		var q := PhysicsRayQueryParameters3D.create(from + fwd * 0.4, from + fwd * 80.0)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		target = hit.position if not hit.is_empty() else from + fwd * 80.0
+	else:
+		var cam := get_viewport().get_camera_3d()
+		if cam:
+			var mp := get_viewport().get_mouse_position()
+			var o := cam.project_ray_origin(mp)
+			var q2 := PhysicsRayQueryParameters3D.create(o, o + cam.project_ray_normal(mp) * 120.0)
+			q2.exclude = [get_rid()]
+			var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
+			if not h2.is_empty() and h2.collider is Node and (h2.collider as Node).get_parent() and (h2.collider as Node).get_parent().name == "Enemies":
+				target = body_center(h2.collider as Node3D)
+	var d3: Vector3 = (target - origin) if target != Vector3.INF else Vector3(_aim.x, 0, _aim.z)
+	if d3.length() < 0.05:
+		d3 = _aim
+	aim_pitch = asin(clampf(d3.normalized().y, -1.0, 1.0))
+	return d3.normalized()
+
+
+## The middle of a creature's body (its collision capsule), where shots should go.
+static func body_center(e: Node3D) -> Vector3:
+	var col := e.get_node_or_null("Collision") as Node3D
+	return col.global_position if col else e.global_position + Vector3(0, 0.9, 0)
 
 
 ## Ctrl: lock onto the creature nearest the cursor (within 28 m), or let go.

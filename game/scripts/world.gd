@@ -1875,7 +1875,8 @@ func _run_test_flags() -> void:
 			if is_instance_valid(_me):
 				var en := get_node_or_null("Enemies")
 				if en and en.get_child_count() > 0:
-					_me.lock_target = en.get_child(0))
+					_me.lock_target = en.get_child(0)
+					_me.auto_fire = _args.has("hold-fire"))
 	get_tree().create_timer(1.5).timeout.connect(func() -> void:
 		if _args.has("all-bp"):
 			GameState.s.blueprints = {}
