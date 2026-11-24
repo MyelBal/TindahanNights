@@ -333,7 +333,8 @@ func _store_cards(s: Dictionary) -> void:
 ## Towers: your loadout (the five you bring, keys 1-5 at night) and the lines you can unlock.
 func _tower_cards(s: Dictionary) -> void:
 	var lo := TowerRules.loadout(s)
-	_body.add_child(_card(GOLD, "build", "Tower loadout", "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name])), "", -1, Callable()))
+	_body.add_child(_card(GOLD, "build", "Tower loadout", "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name])),
+		"Open loadout", 0, open_loadout))
 	for t in TowerRules.ALL:
 		var info: Dictionary = TowerRules.TOWERS[t]
 		var sub := "%s  %s, range %.0f m" % [info.desc, TowerRules.power(t, 1), float(TowerRules.stats(t, 1).range)]
@@ -357,6 +358,13 @@ func _tower_cards(s: Dictionary) -> void:
 				var price := int(TowerRules.BP_PRICE[str(u.bp)])
 				_body.add_child(_card(Color("ff5c8a"), "lock", "%s blueprint" % info.name, "Rare in expedition chests, or buy it here.",
 					"Buy  ₱%d" % price, price, func() -> void: GameState.request("tower_bp", [str(u.bp)])))
+
+
+## The full loadout screen: slots, every tower with a live preview, stats per level.
+func open_loadout() -> void:
+	var lp := LoadoutPanel.new()
+	lp.closed.connect(refresh)
+	add_child(lp)
 
 
 func _armory_cards(s: Dictionary) -> void:

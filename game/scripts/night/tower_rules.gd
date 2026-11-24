@@ -264,6 +264,64 @@ static func power(type: String, level: int, branch := "a") -> String:
 
 
 ## The damage multiplier at `at` from parol beacons (each {pos, range, buff}): the best one in range counts.
+## What a level's stats do beyond damage and range, in short words: "splash 1.4 m, burns 15/s".
+static func effects_text(st: Dictionary) -> String:
+	var out: Array[String] = []
+	if st.has("troops"):
+		out.append("%d tanods, %d HP each" % [int(st.troops), int(st.get("hp", 0))])
+	elif st.has("rebuild"):
+		out.append("wall %d HP, rebuilt in %d s" % [int(st.hp), int(st.rebuild)])
+		if int(st.get("dmg", 0)) > 0:
+			out.append("thorns %d" % int(st.dmg))
+	if st.has("buff"):
+		out.append("+%d%% damage to towers nearby" % int(round(float(st.buff) * 100.0)))
+	if st.has("splash"):
+		out.append("splash %.1f m" % float(st.splash))
+	if st.has("chain"):
+		out.append("chains to %d" % int(st.chain))
+	if st.has("cluster"):
+		out.append("%d bomblets" % int(st.cluster))
+	if st.has("slow"):
+		out.append("slows %d%%" % int(round(float(st.slow) * 100.0)))
+	if st.has("freeze"):
+		out.append("freezes %.1f s every %d s" % [float(st.freeze), int(st.get("freeze_every", 4.0))])
+	if st.has("stun"):
+		out.append("stuns %.1f s" % float(st.stun))
+	if st.has("burn"):
+		out.append("burns %d/s" % int(st.burn))
+	if st.has("fire"):
+		out.append("sets fire %d/s" % int(st.fire))
+	if st.has("spread"):
+		out.append("fire spreads %.1f m" % float(st.spread))
+	if st.has("blast"):
+		out.append("explodes for %d in %.1f m" % [int(st.blast), float(st.get("radius", 2.0))])
+	if st.has("jets"):
+		out.append("%d jet%s" % [int(st.jets), "" if int(st.jets) == 1 else "s"])
+	if st.has("charge"):
+		out.append("charges %.1f s, beams %.1f s" % [float(st.charge), float(st.get("beam", 1.0))])
+	if st.has("split"):
+		out.append("splits into %d rays" % int(st.split))
+	return ", ".join(out)
+
+
+## Every step of a tower line for the loadout screen: Level 1, Level 2, then both evolutions. Each row:
+## {tag, name, power, range, cost (to build or to upgrade into it), effects, blurb, branch, level}.
+static func ladder(type: String) -> Array:
+	var info: Dictionary = TOWERS[type]
+	var rows: Array = []
+	for lv in [1, 2]:
+		var st := stats(type, lv)
+		rows.append({"tag": "Level %d" % lv, "name": str(info.name), "power": power(type, lv), "range": float(st.range),
+			"cost": build_cost(type) if lv == 1 else upgrade_cost(type, 1), "effects": effects_text(st),
+			"blurb": str(info.desc) if lv == 1 else "Stronger and farther.", "branch": "a", "level": lv})
+	for br in ["a", "b"]:
+		var st := stats(type, MAX_LEVEL, br)
+		rows.append({"tag": "Evolve " + br.to_upper(), "name": display_name(type, MAX_LEVEL, br), "power": power(type, MAX_LEVEL, br),
+			"range": float(st.range), "cost": int(st.get("cost", upgrade_cost(type, 2))), "effects": effects_text(st),
+			"blurb": blurb(type, br), "branch": br, "level": MAX_LEVEL})
+	return rows
+
+
 static func boost(beacons: Array, at: Vector3) -> float:
 	var best := 0.0
 	for b in beacons:

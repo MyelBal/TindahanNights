@@ -223,3 +223,25 @@ func test_bakod_is_a_wall_that_comes_back() -> void:
 	assert_eq(TowerRules.power("bakod", 1), "Wall 260 HP")
 	assert_true(not TowerRules.hits_air("bakod"))
 	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.bakod))
+
+
+func test_ladder_has_four_steps_for_every_line() -> void:
+	for t in TowerRules.ALL:
+		var rows := TowerRules.ladder(t)
+		assert_eq(rows.size(), 4, t)
+		assert_eq(rows[0].tag, "Level 1", t)
+		assert_eq(int(rows[0].cost), TowerRules.build_cost(t), t)
+		assert_eq(int(rows[1].cost), TowerRules.upgrade_cost(t, 1), t)
+		assert_true(str(rows[2].name) != str(rows[3].name), t)   # the two evolutions differ
+		for r in rows:
+			assert_true(float(r.range) > 0.0, t)
+			assert_true(str(r.power) != "", t)
+
+
+func test_effects_text_reads_the_stats() -> void:
+	assert_eq(TowerRules.effects_text({"dmg": 20, "rate": 1.0, "range": 8.0, "splash": 1.4}), "splash 1.4 m")
+	var salt3 := TowerRules.effects_text(TowerRules.stats("salt", 3))
+	assert_true(salt3.contains("slows 55%") and salt3.contains("freezes 1.2 s"), salt3)
+	assert_true(TowerRules.effects_text(TowerRules.stats("barracks", 1)).contains("tanods"))
+	assert_true(TowerRules.effects_text(TowerRules.stats("bakod", 1)).begins_with("wall 260 HP"))
+	assert_eq(TowerRules.effects_text({"dmg": 7, "rate": 4.0, "range": 7.0}), "")

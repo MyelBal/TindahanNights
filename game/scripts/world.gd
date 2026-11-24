@@ -2095,6 +2095,18 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [float(dp[0]), float(dp[1]), float(dp[2])]))
 			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
 			get_tree().create_timer(16.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_later.png")))   # after it hops down
+		if _args.has("loadout"):  # test flag: --loadout=cannon[:STEP] opens the tower loadout screen on that tower (step 0-3)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				var parts: PackedStringArray = str(_args["loadout"]).split(":")
+				var layer := CanvasLayer.new()
+				layer.layer = 60
+				add_child(layer)
+				var lp := LoadoutPanel.new()
+				layer.add_child(lp)
+				lp._pick = parts[0]
+				lp._step = int(parts[1]) if parts.size() > 1 else 0
+				lp._refresh()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
 		if _args.has("pet-panel"):  # test flag: open a pet's panel (--pet-tab=acc|pose|talent|tricks|groom)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
 				var pp := str(_args["pet-panel"])
