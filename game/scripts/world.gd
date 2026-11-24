@@ -2133,10 +2133,13 @@ func _run_test_flags() -> void:
 				var j := Vector3(0.4, 0, 8.5)   # LaneMap J0, where the lanes join the trunk
 				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(j) < (_towers.pads[y] as Vector3).distance_to(j))
 				var built := 0
+				var spec: PackedStringArray = str(_args["starter"]).split(":")   # --starter=N[:LEVEL]
 				for i in order:
-					if built >= int(_args["starter"]) or int(GameState.s.money) < TowerRules.build_cost("turret"):
+					if built >= int(spec[0]) or int(GameState.s.money) < TowerRules.build_cost("turret"):
 						break
 					GameState.request("build", [i, "turret"])
+					for u in (int(spec[1]) - 1 if spec.size() > 1 else 0):
+						GameState.request("upgrade", [i, "a"])
 					built += 1
 				print("STARTER built %d turrets, money left %d" % [built, int(GameState.s.money)]))
 		if _args.has("fast"):  # test flag: fight at 2x once the night starts

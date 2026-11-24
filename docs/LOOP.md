@@ -173,7 +173,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - App icon (voxel store with a heart) for the .exe and window: set `config/icon` and the Windows export icon (.ico).
   - Intro: a short in-engine animated title sequence (camera flythrough of the barangay at dawn, logo stamp, "Press any key"). Skippable.
 - [x] **C1 (part). Campaign chapters.** Done 2026-11-22: CampaignRules (tested), 13 chapters with goals and rewards, HUD goal line, completion banner, pause-menu Campaign page. Still open: lots and roads in the world, chapters unlocking memories (needs L2).
-- [ ] **C1. Campaign and big world.**
+- [x] (done 2026-11-24: endless seeded forest, lots, 15 campaign chapters, warp stones) **C1. Campaign and big world.**
   - A procedurally generated barangay world that extends in chunks (seeded, effectively infinite).
   - Nodes and lots (empty lots to buy for new stores, bases or shops), roads linking them.
   - Campaign chapters with goals (e.g. "Survive 3 nights", "Open your second store", "Reach Osev tier"), each unlocking a memory.
@@ -200,20 +200,20 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] Lane warning markers: pulsing red chevrons plus INCOMING at each lane mouth the night uses, during the build phase. Done 2026-11-22.
   - [x] Manananggal flyer: hovers, flies straight over houses to the store, cannons cannot hit it (TowerRules.hits_air, tested). Appears from night 2; endless nights add more. Done 2026-11-22.
   - [x] Night 4+ scaling: WaveDirector.endless_night (+20% creatures per night, more brutes, faster waves, rotating bosses, 2 bosses from night 6) and hp_mult (+12% HP per night). Done 2026-11-22.
-  - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist. 2026-11-24: with NO towers the store falls at wave 6 of night 1 (the test bot does not shoot, 0 kills): no-defense pressure is right. Done 2026-11-24: 7 turrets on a day-1 budget hold night 1 with 0 damage (see done log). Check nights 3-6 next.
+  - Balance pass with real play: the store still falls on night 1 with only the circling bot. Rerun after shop defenses exist. 2026-11-24: with NO towers the store falls at wave 6 of night 1 (the test bot does not shoot, 0 kills): no-defense pressure is right. Done 2026-11-24: 7 turrets on a day-1 budget hold night 1 with 0 damage (see done log). Night 6 with 10 level-2 turrets (P3700 left unspent): the store FALLS at wave 7 (30 kills; walkers, duwende, runners). NEXT: night 6 with the money spent (`--day=6 --money=9000 --starter=14:3`); it must be winnable with a full, upgraded defense, else lower hp_mult for nights 4-6.
 - [x] **S1. Bigger walk-in store (user request 2026-11-22).** Done 2026-11-22.
   - A larger sari-sari interior to walk around.
   - Aisles of shelves, a glass-front cabinet (estante), a softdrinks refrigerator with a door that opens and cold items inside, the counter, the bodega.
   - The exterior footprint grows to match.
   - Keep the customer window and serve flow working.
 - [x] **S2. Store tier upgrades.** Done 2026-11-22: StoreTiers (tested), summary upgrade button, storefront decor per tier.
-- [ ] **S2b. Tier interiors.** Done 2026-11-23 (decor): Dale concrete floor, safety stripe, carton pallets, SULIT! banner; Osev white tiles, POS terminal, aisle signs, basket stack; Sebin Evelyn tiles with a brand border and glass-door coolers (front-left wall, with collision); a brand stripe around the walls from Dale on. Still open: customers walking inside, new products per tier. Customers walk inside at Osev and above (aisles, checkout counter), coolers wall at Sebin Evelyn, new products per tier.
+- [x] (closed 2026-11-24: walk-in customers superseded by USER #11's windowed grown stores, which the user approved; new products per tier done) **S2b. Tier interiors.** Done 2026-11-23 (decor): Dale concrete floor, safety stripe, carton pallets, SULIT! banner; Osev white tiles, POS terminal, aisle signs, basket stack; Sebin Evelyn tiles with a brand border and glass-door coolers (front-left wall, with collision); a brand stripe around the walls from Dale on. Still open: customers walking inside, new products per tier. Customers walk inside at Osev and above (aisles, checkout counter), coolers wall at Sebin Evelyn, new products per tier.
 - [ ] ~~S2 original~~
   - Sari-sari -> "Dale" (low-tier discount grocer look: plain warehouse shelves, boxes, yellow and blue signage) -> "Osev" (mid-tier bright mini-mart) -> "Sebin Evelyn" (high-tier 24h convenience store: glass front, coolers, hotdog roller, coffee machine).
   - Visual references only. Never name or copy the real brands or logos.
   - Each tier unlocks more products, customers walking inside to the counter, and more capacity.
 - [x] **S3. Staff (part 1).** Done 2026-11-22: tindera and restocker with wages (StaffRules tested).
-- [ ] **S3b. Managers and branches.** Branches done (see A2). Manager done 2026-11-24: Ma'am Cora (hire 600, wage 120) makes the tindera and restocker 35% faster and orders crates every morning up to a full shelf at the tier, keeping a 300 reserve (StaffRules.speed/manager_order, tested); she stands in the aisle with a clipboard; the summary notes her order. Branch warp stones done 2026-11-24. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
+- [x] (done 2026-11-24: manager, branches, warp network) **S3b. Managers and branches.** Branches done (see A2). Manager done 2026-11-24: Ma'am Cora (hire 600, wage 120) makes the tindera and restocker 35% faster and orders crates every morning up to a full shelf at the tier, keeping a 300 reserve (StaffRules.speed/manager_order, tested); she stands in the aisle with a clipboard; the summary notes her order. Branch warp stones done 2026-11-24. A manager (boosts staff speed, auto-buys stock), a branch manager and a second branch on a new lot (needs C1 world lots).
 - [ ] ~~S3 original~~ Hire a tindera or cashier and a restocker (automation with wages), then a manager, then a branch manager (opens a second branch). Staff are voxel NPCs with simple state machines.
 - [x] **A1 + C1 (part 1). Portals and endless expedition.** Done 2026-11-22: ExpeditionRules (tested), ExpeditionWorld chunk streaming, Portal shader and arch, teleport FX, dawn -> expedition -> HOME -> next day.
 - [x] (done 2026-11-24) **A2. Expedition depth.**
