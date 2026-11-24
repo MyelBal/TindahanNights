@@ -516,6 +516,14 @@ func _partner_downed_near() -> Player:
 
 
 func _local_control(delta: float) -> void:
+	var drv := _driver_node()
+	if drv:   # angkas: sitting behind the partner, carried along (seen from behind, not first person)
+		if fps_combat and get_tree().current_scene.has_method("_set_fps_combat"):
+			get_tree().current_scene._set_fps_combat(false)
+		global_position = drv.global_position
+		velocity = Vector3.ZERO
+		moving = false
+		return
 	if fps and fps_combat:
 		_since_hurt += delta
 		if downed:
@@ -590,12 +598,6 @@ func _local_control(delta: float) -> void:
 		input = _rig().to_world(input)
 	# Hold Shift to sprint (tapping it still dashes).
 	sprinting = not bot and not locked and Input.is_action_pressed("dash") and input.length() > 0.1
-	var drv := _driver_node()
-	if drv:   # angkas: sitting behind the partner, carried along
-		global_position = drv.global_position
-		velocity = Vector3.ZERO
-		moving = false
-		return
 	var ride := _ride_id()
 	_show_vehicle(ride)
 	var v := PlayerMotion.compute_velocity(input, SPEED * VehicleRules.speed(ride) * (PlayerMotion.SPRINT_MULT if sprinting and ride == "" else 1.0))

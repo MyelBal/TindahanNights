@@ -490,7 +490,7 @@ func _portal_frame(delta: float) -> void:
 			_teleport_fx(_exp.position + (nx.pos as Vector3) + Vector3(0, 0.2, 0))
 			if _args.has("log"):
 				print("WARP %s -> %s" % [warp, nx.id])
-		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots") or (_args.has("auto-moment") and not mo.is_empty()):
+		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots") or (_auto_moment() and not mo.is_empty()):
 			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
 			if k.x != 9999:
 				GameState.request("chest", [k.x, k.y])
@@ -536,6 +536,14 @@ func _shooting_star(at: Vector3) -> void:
 	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.3).set_delay(0.6)
 	tw.tween_callback(star.queue_free)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+
+
+## Test flag --auto-moment[=S]: press F at a forest moment (from S seconds of run time).
+func _auto_moment() -> bool:
+	if not _args.has("auto-moment"):
+		return false
+	var v := str(_args["auto-moment"])
+	return not v.is_valid_float() or Time.get_ticks_msec() / 1000.0 >= float(v)
 
 
 var _ambush_t := 15.0
@@ -2445,8 +2453,37 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(8.0).timeout.connect(GameState.debug_memory)
 		if _args.has("chapter"):  # online test: the host starts chapter N once the partner has joined
 			get_tree().create_timer(8.0).timeout.connect(GameState.start_chapter.bind(int(_args["chapter"])))
+		if _args.has("host-phase"):  # online test: at 7 s (partner in) go to the night or into the forest (--exp-feature too)
+			get_tree().create_timer(7.0).timeout.connect(func() -> void:
+				if str(_args["host-phase"]) == "night":
+					GameState.s.phase = "summary"
+					GameState._advance_phase()
+				else:
+					GameState.s.phase = "dawn"
+					GameState.request("expedition")
+					if _args.has("exp-feature"):
+						get_tree().create_timer(1.5).timeout.connect(_tp_to_lot))
 	elif _args.has("join"):
 		_start_join(_args["join"])
+	if _args.has("follow-at") or _args.has("angkas-at"):  # online test: stand beside the partner at S s (--angkas-at: and press X)
+		get_tree().create_timer(float(_args.get("follow-at", _args.get("angkas-at")))).timeout.connect(func() -> void:
+			for p in _players.get_children():
+				if is_instance_valid(_me) and p != _me:
+					_me.teleport(p.global_position + Vector3(0.8, 0, 0))
+					_me.bot = false
+					if _args.has("angkas-at"):
+						get_tree().create_timer(0.3).timeout.connect(func() -> void: GameState.request("ride")))
+	if _args.has("ride-log"):  # online test: each second, who rides, who sits behind whom, where, and HP
+		var tm := Timer.new()
+		tm.wait_time = 1.0
+		tm.autostart = true
+		add_child(tm)
+		tm.timeout.connect(func() -> void:
+			if is_instance_valid(_me):
+				var drv := _me._driver_node()
+				print("RIDELOG t=%.0f me=%s riding=%s angkas=%s drv=%s pos=%s hp=%d veh=%s" % [Time.get_ticks_msec() / 1000.0, _me.name,
+					GameState.s.get("riding", {}), GameState.s.get("angkas", {}), (str(drv.name) + "@" + str(drv.global_position.snapped(Vector3.ONE * 0.1))) if drv else "-",
+					_me.global_position.snapped(Vector3.ONE * 0.1), int(_me.hp), _me._vehicle_node != null]))
 	if _args.has("pat-at"):  # test flag: at S seconds stand beside the partner and pat them (combat pat)
 		get_tree().create_timer(float(_args["pat-at"])).timeout.connect(func() -> void:
 			if not is_instance_valid(_me):
