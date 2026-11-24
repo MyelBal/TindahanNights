@@ -238,10 +238,11 @@ func set_hover(kind: String, pid: String) -> void:
 				_prompt.text = "%s (%s)" % [StaffRules.STAFF[pid].name, StaffRules.STAFF[pid].role]
 		"pet":
 			var info: Dictionary = PetRules.PETS[pid]
-			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [info.name, PetRules.bond(s, pid), int(s.pets[pid].today)]
+			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [PetRules.display_name(s, pid), PetRules.bond(s, pid), int(s.pets[pid].today)]
 			_prompt.text += "   [P] Pick up"
-			if not PetRules.unlocked_acc(s, pid).is_empty():
-				_prompt.text += "   [Right-click] Accessory"
+			_prompt.text += "   [Right-click] Pet panel"
+			if str(s.get("treat_hold", {}).get(str(my_id), "")) != "":
+				_prompt.text = "[Click] Give the treat to %s" % PetRules.display_name(s, pid)
 		_:
 			_prompt.text = ""
 
@@ -295,7 +296,7 @@ func _refresh() -> void:
 	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(s.cashier) == my_id:
 		if _modal_kind != c.pay + str(c.id):
 			_open_payment(c)
-	elif _modal_kind != "" and not _modal_kind.begins_with("summary") and not _modal_kind.begins_with("night"):
+	elif _modal_kind != "" and not _modal_kind.begins_with("summary") and not _modal_kind.begins_with("night") and _modal_kind != "pet":
 		_close_modal()
 	if s.phase == "summary" and _summary_shown_for != int(s.day):
 		_summary_shown_for = int(s.day)
@@ -523,6 +524,27 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Your arms are full. Put the other one down first (P).", CREAM)
 				"tindera_toggle":
 					toast("%s: \"%s\"" % [StaffRules.STAFF.tindera.name, "Ako na sa bintana! I'll serve." if data.on else "Sige, ikaw muna. You serve, I'll wait."], Color("ffd166"))
+				"pet_name":
+					toast("Name: %s" % str(data.name), ROSE)
+				"buy_treat":
+					if data.result == "ok":
+						toast("Bought %s. Hold one up with K in the store or outside." % str(PetRules.TREATS[data.kind].name).to_lower(), ROSE)
+					elif data.result == "money":
+						toast("Not enough money!", RED)
+				"hold_treat":
+					if str(data.held) != "":
+						toast("You hold up a %s. The pets that love it come over; click one to give it (K: next / put away)." % str(PetRules.TREATS[data.held].name).to_lower(), ROSE)
+					else:
+						toast("Treat put away.", CREAM)
+				"give_treat":
+					var pn := PetRules.display_name(GameState.s, str(data.pid))
+					match str(data.result):
+						"bond_up":
+							toast("%s loves you more! Bond %d/5" % [pn, PetRules.bond(GameState.s, data.pid)], ROSE)
+						"ok":
+							toast("%s gobbles it up, happy!" % pn, ROSE)
+						"wrong":
+							toast("%s sniffs it... not that treat." % pn, CREAM)
 				"pet_wear":
 					var acc_name: String = PetRules.ACCESSORIES[data.acc].name if PetRules.ACCESSORIES.has(data.acc) else "no accessory"
 					toast("%s: %s" % [PetRules.PETS[data.pid].name, acc_name], ROSE)
@@ -647,6 +669,19 @@ func show_mode(build: bool, night: bool) -> void:
 	else:
 		_mode.text = "Build mode  [B]"
 		UiKit.paint(_mode, GOLD, 20)
+
+
+## Right-click a pet: its panel (a modal; the player's view is locked while it is open).
+func open_pet_panel(pid: String) -> void:
+	if not PetRules.PETS.has(pid):
+		return
+	_close_modal()
+	_modal_kind = "pet"
+	var p := PetPanel.new(pid)
+	p.closed.connect(_close_modal)
+	_modal = p
+	add_child(_modal)
+	modal_changed.emit(true)
 
 
 func has_modal() -> bool:

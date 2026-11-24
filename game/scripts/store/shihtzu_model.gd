@@ -40,41 +40,42 @@ static func build(which: String) -> Array:
 					m.add(Vector3i(x, y, 3), c.harness)
 					m.add(Vector3i(x, y, 4), c.harness)
 		m.add(Vector3i(0, 15, 3), Color("d9d6cf"))
+	var h := VoxelMesher.new()   # the head: its own node, so it can turn and look up
 	# Head: a big round fur ball in front, slightly raised.
 	var hc := Vector3(0, 16, 8)
-	_blob(m, hc, Vector3(8.0, 7.0, 6.5), c, 41, 0.8, 2.8)  # a squarish fluffy head
+	_blob(h, hc, Vector3(8.0, 7.0, 6.5), c, 41, 0.8, 2.8)  # a squarish fluffy head
 	# Top-knot (a darker tuft on the crown).
-	_blob(m, hc + Vector3(0, 7.0, -1.0), Vector3(2.5, 2.5, 2.5), {"fur": c.deep, "fur2": c.ears, "deep": c.deep}, 43, 0.6)
+	_blob(h, hc + Vector3(0, 7.0, -1.0), Vector3(2.5, 2.5, 2.5), {"fur": c.deep, "fur2": c.ears, "deep": c.deep}, 43, 0.6)
 	# Long hanging ears.
 	for side in [-1.0, 1.0]:
-		_blob(m, hc + Vector3(side * 7.5, -3.5, -1.0), Vector3(2.5, 6.0, 3.0), {"fur": c.ears, "fur2": c.deep, "deep": c.ears}, 47, 0.7)
+		_blob(h, hc + Vector3(side * 7.5, -3.5, -1.0), Vector3(2.5, 6.0, 3.0), {"fur": c.ears, "fur2": c.deep, "deep": c.ears}, 47, 0.7)
 	# Muzzle with a beard and whiskers fanning sideways.
 	var mz := hc + Vector3(0, -2.5, 6.0)
-	_blob(m, mz, Vector3(4.5, 3.2, 2.5), {"fur": c.muzzle, "fur2": c.muzzle.lightened(0.1), "deep": c.muzzle.darkened(0.12)}, 53, 0.5, 2.6)
+	_blob(h, mz, Vector3(4.5, 3.2, 2.5), {"fur": c.muzzle, "fur2": c.muzzle.lightened(0.1), "deep": c.muzzle.darkened(0.12)}, 53, 0.5, 2.6)
 	for side in [-1, 1]:
 		for k in 4:
-			m.add(Vector3i(side * (5 + k), int(mz.y) - (k % 2), int(mz.z) - 1), c.muzzle.lightened(0.15))
+			h.add(Vector3i(side * (5 + k), int(mz.y) - (k % 2), int(mz.z) - 1), c.muzzle.lightened(0.15))
 	# Button nose, eyes with a sparkle, tongue out.
-	_fill(m, Vector3i(-1, int(mz.y) + 1, int(mz.z) + 2), Vector3i(0, int(mz.y) + 2, int(mz.z) + 2), Color("120d0c"))
+	_fill(h, Vector3i(-1, int(mz.y) + 1, int(mz.z) + 2), Vector3i(0, int(mz.y) + 2, int(mz.z) + 2), Color("120d0c"))
 	for side in [-1, 1]:
 		var ex: int = side * 3 - (1 if side < 0 else 0)
 		# Round dark eyes set into the face (2 wide, 3 tall, 2 deep) with the light reflection as one white
 		# pixel inside the eye itself, top corner, like the characters' eyes (not a block sticking out).
-		_fill(m, Vector3i(ex, int(hc.y), int(hc.z) + 6), Vector3i(ex + 1, int(hc.y) + 2, int(hc.z) + 7), Color("120d0c"))
+		_fill(h, Vector3i(ex, int(hc.y), int(hc.z) + 6), Vector3i(ex + 1, int(hc.y) + 2, int(hc.z) + 7), Color("120d0c"))
 		var glint_x: int = ex + (1 if side < 0 else 0)
-		m.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 7), Color.WHITE)
-		m.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 6), Color.WHITE)
-	_fill(m, Vector3i(-1, int(mz.y) - 3, int(mz.z) + 1), Vector3i(0, int(mz.y) - 2, int(mz.z) + 1), Color("ff8fa8"))
+		h.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 7), Color.WHITE)
+		h.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 6), Color.WHITE)
+	_fill(h, Vector3i(-1, int(mz.y) - 3, int(mz.z) + 1), Vector3i(0, int(mz.y) - 2, int(mz.z) + 1), Color("ff8fa8"))
 	# Queenchie's red heart headband over the top-knot.
 	if c.headband:
 		var hb := hc + Vector3(0, 8.5, -1.0)
 		for x in range(-8, 9):
 			var y := int(hb.y - 1.5 - absf(x) * 0.35)
-			m.add(Vector3i(x, y, int(hb.z)), Color("d8352f"))
+			h.add(Vector3i(x, y, int(hb.z)), Color("d8352f"))
 		for p in [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
 				Vector2i(2, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, -2), Vector2i(-2, 1), Vector2i(2, 1)]:
-			m.add(Vector3i(p.x, int(hb.y) + 2 + p.y, int(hb.z)), Color("ff3d4f"))
-			m.add(Vector3i(p.x, int(hb.y) + 2 + p.y, int(hb.z) + 1), Color("e8263d"))
+			h.add(Vector3i(p.x, int(hb.y) + 2 + p.y, int(hb.z)), Color("ff3d4f"))
+			h.add(Vector3i(p.x, int(hb.y) + 2 + p.y, int(hb.z) + 1), Color("e8263d"))
 	# Plume tail curling over the back (its own node so it can wag).
 	for k in 7:
 		var a := float(k) / 6.0
@@ -84,7 +85,19 @@ static func build(which: String) -> Array:
 	_mesh(body, m)
 	_mesh(tail, t)
 	body.add_child(tail)
-	return [body, tail]
+	var head := Node3D.new()
+	head.name = "Head"
+	head.position = NECK * VS
+	var hm := Node3D.new()
+	hm.position = -NECK * VS   # the head mesh keeps its place; the pivot sits at the neck
+	_mesh(hm, h)
+	head.add_child(hm)
+	body.add_child(head)
+	return [body, tail, head]
+
+
+## Where the head turns (voxels): the top of the neck, under the back of the head.
+const NECK := Vector3(0, 12, 5)
 
 
 ## A rounded volume of fur: an ellipsoid with a ragged edge (`fluff` voxels of jitter) and colors mixed from

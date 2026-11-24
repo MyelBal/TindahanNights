@@ -15,6 +15,10 @@ const WING_HUB := PetLife.WING_HUB
 var pid := "cat"
 ## "store" = wander inside; "follow" = trail `follow_target` outside at night.
 var mode := "store"
+## A copy in the pet panel's showroom: shows accessories, grooming, pose and tricks; never walks.
+var showroom := false
+var _groom_shown := ""
+var _trick_t := 0.0
 var follow_target: Node3D
 var _bark_cd := 3.0
 var _goal := Vector3.ZERO
@@ -41,6 +45,10 @@ var _zzz: Label3D
 var _acc_anchor := Vector3.ZERO   # top of the head (body space)
 var _dash_to := Vector3.ZERO
 var _heart: Label3D
+var _head: Node3D   # turns to look at the nearest player (or the treat), up to HEAD_YAW / HEAD_PITCH
+const HEAD_YAW := 1.0
+const HEAD_PITCH := 0.55
+const LOOK_RANGE := 4.5
 signal fetched(pid: String, thrower: Node3D)
 var _hobby_len := 0.0
 var _fetch_state := ""          # "", "chase" (running to the ball), "bring" (carrying it back)
@@ -59,6 +67,7 @@ func setup(kind: String) -> void:
 	var r := _build(kind)
 	_body = r[0]
 	_tail = r[1]
+	_head = r[2] if r.size() > 2 else null
 	add_child(_body)
 	var target := StaticBody3D.new()
 	target.collision_layer = StoreInterior.INTERACT_LAYER
@@ -122,12 +131,24 @@ func come(to: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_look(delta)
 	if _tail:
 		_tail.rotation.z = sin(_t * (9.0 if pid in ["dog", "queenchie"] else 3.0)) * 0.5
 	var acc := PetRules.wearing(GameState.s, pid)
 	if acc != _acc_shown:
 		_show_acc(acc)
+	var g := PetRules.groom(GameState.s, pid)
+	if g != _groom_shown:   # the grooming cut: the whole pet a little slimmer, rounder or fluffier
+		_groom_shown = g
+		scale = PetRules.GROOM[g].scale
+	if _trick_t > 0.0:
+		_trick_t -= delta
+		return
+	if showroom:
+		return
 	if _carried_frame(delta):
+		return
+	if _treat_frame(delta):
 		return
 	if mode == "posed":  # test pose (--pets-pose): stays put, still shows accessories
 		return
@@ -272,6 +293,118 @@ func _plan_route() -> void:
 		_route.append(p[i])
 
 
+## The head turns toward the nearest player within LOOK_RANGE (up at their face when close), smoothly,
+## while the body does whatever it does; otherwise it looks about a little on its own.
+func _look(delta: float) -> void:
+	if _head == null:
+		return
+	var yaw := sin(_t * 0.7 + float(pid.hash() % 7)) * 0.35   # idle: glancing around
+	var pitch := 0.0
+	var target := Vector3.INF
+	if showroom:
+		var cam := get_viewport().get_camera_3d() if get_viewport() else null
+		if cam:
+			target = cam.global_position
+	elif get_tree() and get_tree().current_scene:
+		var players := get_tree().current_scene.get_node_or_null("Players")
+		if players:
+			var bd := LOOK_RANGE
+			for p in players.get_children():
+				var q: Vector3 = (p as Node3D).global_position + Vector3(0, 1.4, 0)   # their face
+				var dd := q.distance_to(global_position)
+				if dd < bd:
+					bd = dd
+					target = q
+	if target != Vector3.INF:
+		var local := global_transform.affine_inverse() * target
+		var flat := Vector2(local.x, local.z)
+		yaw = clampf(atan2(local.x, local.z), -HEAD_YAW, HEAD_YAW)
+		pitch = clampf(atan2(local.y - 0.45, maxf(0.2, flat.length())), -0.2, HEAD_PITCH)
+	var k := 1.0 - exp(-6.0 * delta)
+	_head.rotation.y = lerp_angle(_head.rotation.y, yaw, k)
+	_head.rotation.x = lerpf(_head.rotation.x, -pitch, k)
+
+
+## Strike a resting pose (the pet panel's Pose tab; the showroom shows it).
+func strike_pose(p: String) -> void:
+	if _body == null or _trick_t > 0.0:
+		return
+	_body.rotation = Vector3.ZERO
+	_body.position = Vector3.ZERO
+	_body.scale = Vector3.ONE
+	match p:
+		"sit":
+			_body.rotation.x = -0.28
+			_body.position.y = -0.02
+		"lie":
+			_body.scale = Vector3(1.05, 0.72, 1.08)
+			_body.position.y = -0.04
+		"beg":
+			_body.rotation.x = -0.75
+			_body.position.y = 0.04
+
+
+## A trick (PetRules.TRICKS): spin, sit pretty, roll over, high five, play dead.
+func do_trick(t: String) -> void:
+	if _body == null:
+		return
+	var tw := create_tween()
+	_trick_t = 2.2
+	_body.rotation = Vector3.ZERO
+	_body.position = Vector3.ZERO
+	match t:
+		"spin":
+			tw.tween_property(self, "rotation:y", rotation.y + TAU, 0.9).set_trans(Tween.TRANS_SINE)
+		"sit_pretty":
+			tw.tween_property(_body, "rotation:x", -0.85, 0.3)
+			tw.tween_interval(1.4)
+			tw.tween_property(_body, "rotation:x", 0.0, 0.3)
+		"roll":
+			tw.tween_property(_body, "rotation:z", TAU, 1.0).set_trans(Tween.TRANS_SINE)
+			tw.tween_callback(func() -> void: _body.rotation.z = 0.0)
+		"high_five":
+			tw.tween_property(_body, "rotation:x", -0.6, 0.25)
+			tw.tween_property(_body, "position:y", 0.12, 0.15)
+			tw.tween_property(_body, "position:y", 0.0, 0.15)
+			tw.tween_interval(0.6)
+			tw.tween_property(_body, "rotation:x", 0.0, 0.25)
+		"play_dead":
+			tw.tween_property(_body, "rotation:z", PI * 0.5, 0.35).set_trans(Tween.TRANS_BOUNCE)
+			tw.tween_interval(1.3)
+			tw.tween_property(_body, "rotation:z", 0.0, 0.4)
+	tw.tween_callback(love)
+
+
+## A player holds up this pet's treat (PetRules.treat_holder): come over, sit at their feet, look up and wait.
+func _treat_frame(delta: float) -> bool:
+	var holder := PetRules.treat_holder(GameState.s, pid)
+	if holder == 0 or not get_tree().current_scene:
+		return false
+	var players := get_tree().current_scene.get_node_or_null("Players")
+	var p := players.get_node_or_null(str(holder)) as Node3D if players else null
+	if p == null or p.global_position.distance_to(global_position) > 14.0:
+		return false
+	var to_pet := global_position - p.global_position
+	to_pet.y = 0.0
+	var spot := p.global_position + (to_pet.normalized() if to_pet.length() > 0.01 else Vector3(0, 0, 1)) * 0.7
+	spot.y = global_position.y
+	var d := spot - global_position
+	d.y = 0.0
+	if d.length() > 0.12:
+		global_position += d.normalized() * minf(d.length(), 3.0 * delta)
+		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-10.0 * delta))
+		_body.position.y = absf(sin(_t * 13.0)) * 0.04
+		_body.rotation.x = 0.0
+	else:   # waiting, paws up, eyes on the treat
+		var look := p.global_position - global_position
+		rotation.y = lerp_angle(rotation.y, atan2(look.x, look.z), 1.0 - exp(-8.0 * delta))
+		_body.rotation.x = lerpf(_body.rotation.x, -0.55, 0.2)
+		_body.position.y = 0.02 + absf(sin(_t * 6.0)) * 0.02
+	_route.clear()
+	_goal = position
+	return true
+
+
 ## Posing at an activity spot: curled up asleep with Zz's, paws up begging (hearts), or scratching the wall.
 func _store_pose(delta: float, arrived: bool) -> void:
 	if not arrived:
@@ -338,9 +471,9 @@ func _nearest_player() -> Vector3:
 ## found from the model's bounds (the head is the front, highest part).
 func _show_acc(acc: String) -> void:
 	_acc_shown = acc
-	var old := _body.get_node_or_null("Acc")
+	var old := find_child("Acc", true, false)
 	if old:
-		old.queue_free()
+		old.free()
 	if acc == "":
 		return
 	# Where things go: the shih tzus use their model's known head (ShihTzuModel: head centre voxel (0,16,8),
@@ -364,7 +497,11 @@ func _show_acc(acc: String) -> void:
 	var n := Node3D.new()
 	n.name = "Acc"
 	n.position = head_top
-	_body.add_child(n)
+	if _head:   # on the head, so it turns with it
+		n.position = head_top - _head.position
+		_head.add_child(n)
+	else:
+		_body.add_child(n)
 	match acc:
 		"bow":
 			_acc_box(n, Vector3(-0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))
@@ -731,6 +868,8 @@ static func _build(kind: String) -> Array:
 	var tail := Node3D.new()
 	var m := VoxelMesher.new()
 	var t := VoxelMesher.new()
+	var h := VoxelMesher.new()   # the head (its own node: it turns to look at you)
+	var neck := Vector3.ZERO
 	match kind:
 		"cat":
 			var fur := Color("e8954a")
@@ -740,13 +879,14 @@ static func _build(kind: String) -> Array:
 				_fill(m, Vector3i(-2, 5, z), Vector3i(1, 5, z), stripe)
 			for p in [Vector3i(-2, 0, -4), Vector3i(1, 0, -4), Vector3i(-2, 0, 2), Vector3i(1, 0, 2)]:
 				_fill(m, p, p + Vector3i(0, 1, 0), fur)
-			_fill(m, Vector3i(-3, 4, 3), Vector3i(2, 8, 7), fur)
-			_fill(m, Vector3i(-3, 9, 4), Vector3i(-2, 10, 5), fur)
-			_fill(m, Vector3i(1, 9, 4), Vector3i(2, 10, 5), fur)
-			m.add(Vector3i(-2, 7, 8), Color("2a1d17"))
-			m.add(Vector3i(1, 7, 8), Color("2a1d17"))
-			m.add(Vector3i(-1, 5, 8), Color("ff8fa3"))
-			_fill(m, Vector3i(-1, 5, 7), Vector3i(0, 5, 7), Color("f6efe2"))
+			_fill(h, Vector3i(-3, 4, 3), Vector3i(2, 8, 7), fur)
+			_fill(h, Vector3i(-3, 9, 4), Vector3i(-2, 10, 5), fur)
+			_fill(h, Vector3i(1, 9, 4), Vector3i(2, 10, 5), fur)
+			h.add(Vector3i(-2, 7, 8), Color("2a1d17"))
+			h.add(Vector3i(1, 7, 8), Color("2a1d17"))
+			h.add(Vector3i(-1, 5, 8), Color("ff8fa3"))
+			_fill(h, Vector3i(-1, 5, 7), Vector3i(0, 5, 7), Color("f6efe2"))
+			neck = Vector3(0, 5, 3)
 			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 6, 0), stripe)
 			tail.position = Vector3(0, 5, -4) * V
 		"dog", "queenchie":
@@ -782,10 +922,11 @@ static func _build(kind: String) -> Array:
 		_:
 			var y := Color("ffd84a")
 			_fill(m, Vector3i(-2, 1, -2), Vector3i(2, 5, 2), y)
-			_fill(m, Vector3i(-2, 5, 0), Vector3i(1, 8, 3), y)
-			_fill(m, Vector3i(-1, 6, 4), Vector3i(0, 6, 5), Color("f29b20"))
-			m.add(Vector3i(-2, 7, 4), Color("1f1712"))
-			m.add(Vector3i(1, 7, 4), Color("1f1712"))
+			_fill(h, Vector3i(-2, 5, 0), Vector3i(1, 8, 3), y)
+			_fill(h, Vector3i(-1, 6, 4), Vector3i(0, 6, 5), Color("f29b20"))
+			h.add(Vector3i(-2, 7, 4), Color("1f1712"))
+			h.add(Vector3i(1, 7, 4), Color("1f1712"))
+			neck = Vector3(0, 5, 1)
 			_fill(m, Vector3i(-1, 0, 0), Vector3i(-1, 0, 1), Color("f29b20"))
 			_fill(m, Vector3i(1, 0, 0), Vector3i(1, 0, 1), Color("f29b20"))
 			_fill(m, Vector3i(-3, 3, -1), Vector3i(-3, 4, 1), Color("f2c230"))
@@ -795,4 +936,12 @@ static func _build(kind: String) -> Array:
 	if tail:
 		_mesh(tail, t)
 		body.add_child(tail)
-	return [body, tail]
+	var head := Node3D.new()
+	head.name = "Head"
+	head.position = neck * V
+	var hm := Node3D.new()
+	hm.position = -neck * V
+	_mesh(hm, h)
+	head.add_child(hm)
+	body.add_child(head)
+	return [body, tail, head]

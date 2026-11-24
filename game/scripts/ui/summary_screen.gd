@@ -275,10 +275,25 @@ func refresh() -> void:
 	for c in _body.get_children():
 		c.queue_free()
 	match _tab:
-		"restock": _restock_cards(s)
+		"restock":
+			_restock_cards(s)
+			_treat_cards(s)
 		"store": _store_cards(s)
 		"armory": _armory_cards(s)
 		"garage": _garage_cards(s)
+
+
+func _treat_cards(s: Dictionary) -> void:
+	if s.get("pets", {}).is_empty():
+		return
+	for kind in PetRules.TREAT_ORDER:
+		var info: Dictionary = PetRules.TREATS[kind]
+		var who: Array = (info["for"] as Array).filter(func(p): return s.get("pets", {}).has(p))
+		if who.is_empty():
+			continue
+		var names := ", ".join(who.map(func(p): return PetRules.display_name(s, p)))
+		_body.add_child(_card(Color("ff9cc2"), "heart", "%s x5  (for %s)" % [info.name, names], "You have %d. Hold one up with K." % PetRules.treats(s, kind),
+			"Buy  ₱%d" % (int(info.price) * 5), int(info.price) * 5, func() -> void: GameState.request("buy_treat", [kind, 5])))
 
 
 func _restock_cards(s: Dictionary) -> void:

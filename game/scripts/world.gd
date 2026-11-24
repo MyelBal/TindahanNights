@@ -186,7 +186,7 @@ func _ready() -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(open)
 		if _minimap:  # the full-screen summary owns the screen; other panels leave the minimap be
-			_minimap.visible = not (open and _store_ui.has_modal() and str(_store_ui.get("_modal_kind")).begins_with("summary") or str(_store_ui.get("_modal_kind")) == "dawn")
+			_minimap.visible = not (open and _store_ui.has_modal() and str(_store_ui.get("_modal_kind")).begins_with("summary") or str(_store_ui.get("_modal_kind")) in ["dawn", "pet"])
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()
@@ -861,6 +861,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		get_tree().create_timer(2.5).timeout.connect(func() -> void: GameState.host_event("capsule_open", {}))
 	if name == "capsule_open":
 		get_tree().root.get_node("Game").open_capsule_view()
+	if name == "pet_trick":
+		_store.pet_trick(str(_data.get("pid", "")), str(_data.get("trick", "")))
 	if name == "aswang_reveal":
 		_store.reveal_fx()
 		shake_at(_store.global_position + StoreInterior.queue_at(0), 0.9, 30.0)
@@ -1011,6 +1013,9 @@ func store_interact(kind: String, pid: String) -> void:
 				var info: Dictionary = StaffRules.STAFF.get(pid, {})
 				_store_ui.toast("%s: \"%s\"" % [info.get("name", ""), info.get("desc", "")], Color("8fd3ff"))
 		"pet":
+			if str(GameState.s.get("treat_hold", {}).get(str(Net.my_id()), "")) != "":
+				GameState.request("give_treat", [pid])
+				return
 			var pet: Node3D = _store._pets.get(pid)
 			if pet and not ReactionRules.in_reach(_me.global_position, pet.global_position):
 				_store_ui.toast("Get closer to pet %s." % PetRules.PETS[pid].name, Color("fff4d6"))
@@ -1021,11 +1026,8 @@ func store_interact(kind: String, pid: String) -> void:
 				_store_ui.toast("%s is grumpy from all the pats. Give them a minute!" % PetRules.PETS[pid].name, Color("ffb3a8"))
 				return
 			GameState.request("pet", [pid])
-		"pet_wear":
-			if PetRules.unlocked_acc(GameState.s, pid).is_empty():
-				_store_ui.toast("Pet %s more to unlock accessories (bond 1)." % PetRules.PETS[pid].name, Color("fff4d6"))
-				return
-			GameState.request("pet_wear", [pid])
+		"pet_wear":   # right-click a pet: its panel (showroom, name, accessories, pose, talent, tricks, grooming)
+			_store_ui.open_pet_panel(pid)
 		"partner":
 			var other := _players.get_node_or_null(pid) as Node3D
 			if other and _me.pat(other) == "far":
@@ -1125,6 +1127,15 @@ func _input(event: InputEvent) -> void:
 			GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
 		elif event.keycode == KEY_J and GameState.s.phase == "night":
 			GameState.request("speed")
+		elif event.keycode == KEY_K and is_instance_valid(_me):
+			var held := str(GameState.s.get("treat_hold", {}).get(str(Net.my_id()), ""))
+			var order: Array = PetRules.TREAT_ORDER
+			var next := ""
+			for k in range(order.find(held) + 1, order.size()):
+				if PetRules.treats(GameState.s, order[k]) > 0:
+					next = order[k]
+					break
+			GameState.request("hold_treat", [next if next != "" else held])
 		elif event.keycode == KEY_Z and is_instance_valid(_me) and GameState.s.phase != "day" and not _in_memory and not _build_mode:
 			_throw_ball()
 		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
@@ -1695,6 +1706,20 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(5.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_held.png")))
 			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [0.6, 1.02, -4.4]))
 			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
+		if _args.has("pet-panel"):  # test flag: open a pet's panel (--pet-tab=acc|pose|talent|tricks|groom)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				var pp := str(_args["pet-panel"])
+				if GameState.s.get("pets", {}).has(pp):
+					GameState.s.pets[pp].bond = 5
+				_store_ui.open_pet_panel(pp)
+				if _args.has("pet-tab") and _store_ui._modal is PetPanel:
+					_store_ui._modal._tab = str(_args["pet-tab"])
+					_store_ui._modal._refresh())
+		if _args.has("hold-treat"):  # test flag: buy dog treats and hold one up (the dogs come over)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				GameState.s.money = int(GameState.s.money) + 100
+				GameState.request("buy_treat", ["dog_treat", 5])
+				GameState.request("hold_treat", ["dog_treat"]))
 		if _args.has("fast"):  # test flag: fight at 2x once the night starts
 			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("speed"))
 		if _args.has("call-next"):  # test flag: call the next wave early at S seconds (game time)

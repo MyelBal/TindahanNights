@@ -231,13 +231,24 @@ func _pet_carry_key() -> void:
 		return
 	if PetRules.carrying(gs.s, name.to_int()) != "":
 		var from := fps_cam.global_position
-		var to := from - fps_cam.global_transform.basis.z * 2.6
+		var to := from - fps_cam.global_transform.basis.z * 3.0
 		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 		q.exclude = [get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		var space := get_world_3d().direct_space_state
+		var hit := space.intersect_ray(q)
 		var at: Vector3 = hit.position if not hit.is_empty() else Vector3(to.x, 0.0, to.z)
-		if hit.is_empty() or Vector3(hit.normal).y < 0.5:   # a wall: put it on the floor in front instead
-			at = global_position + (-fps_cam.global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 0.8
+		if not hit.is_empty() and Vector3(hit.normal).y < 0.5:
+			# The side of a shelf, counter or rack: put it on top of that solid if the top is within reach.
+			var probe_x: Vector3 = Vector3(hit.position) - Vector3(hit.normal) * 0.18
+			var down := PhysicsRayQueryParameters3D.create(Vector3(probe_x.x, 2.6, probe_x.z), Vector3(probe_x.x, -0.1, probe_x.z), 1)
+			down.exclude = [get_rid()]
+			var top := space.intersect_ray(down)
+			if not top.is_empty() and Vector3(top.normal).y > 0.5 and float(top.position.y) <= 2.45:
+				at = top.position
+			else:   # a wall: on the floor in front instead
+				at = global_position + (-fps_cam.global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 0.8
+				at.y = 0.0
+		elif hit.is_empty():
 			at.y = 0.0
 		gs.request("pet_drop", [at.x, at.y, at.z])
 	elif hovered_kind == "pet":

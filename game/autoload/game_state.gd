@@ -217,6 +217,23 @@ func _request(action: String, args: Array) -> void:
 			r = {"pid": PetRules.put_down(s, peer, Vector3(float(args[0]), float(args[1]), float(args[2])))}
 		"tindera_toggle":
 			r = {"on": StaffRules.toggle_tindera(s)}
+		"pet_name":
+			r = {"pid": args[0], "name": PetRules.rename(s, args[0], str(args[1]))}
+		"pet_acc":
+			r = {"pid": args[0], "result": PetRules.set_acc(s, args[0], str(args[1]))}
+		"pet_pose":
+			r = {"pid": args[0], "result": PetRules.set_pose(s, args[0], str(args[1]))}
+		"pet_groom":
+			r = {"pid": args[0], "result": PetRules.set_groom(s, args[0], str(args[1]))}
+		"pet_trick":
+			if PetRules.tricks(s, args[0]).has(str(args[1])):
+				_emit("pet_trick", {"pid": args[0], "trick": str(args[1])})
+		"buy_treat":
+			r = {"kind": args[0], "result": PetRules.buy_treat(s, args[0], int(args[1]) if args.size() > 1 else 1)}
+		"hold_treat":
+			r = {"held": PetRules.hold_treat(s, peer, str(args[0]))}
+		"give_treat":
+			r = {"pid": args[0], "result": PetRules.give_treat(s, peer, args[0])}
 		"pet_wear":
 			r = {"acc": PetRules.next_acc(s, args[0]), "pid": args[0]}
 		"expedition":

@@ -106,3 +106,45 @@ func test_carry_a_pet_and_put_it_down() -> void:
 	assert_eq(int(s.pet_place.queenchie.n), 1)
 	assert_eq(PetRules.put_down(s, 1, Vector3.ZERO), "", "nothing to put down")
 	assert_eq(PetRules.pick_up(s, "nobody", 1), "none")
+
+
+func test_pet_panel_rules() -> void:
+	var s := {"day": 9, "money": 500}
+	PetRules.new_day(s)
+	assert_eq(PetRules.rename(s, "dog", "  Queenie Bear  "), "Queenie Bear")
+	assert_eq(PetRules.display_name(s, "dog"), "Queenie Bear")
+	assert_eq(PetRules.rename(s, "dog", "A very very long pet name"), "A very very lo", "14 characters at most")
+	assert_eq(PetRules.rename(s, "dog", ""), PetRules.PETS.dog.name, "empty: its own name again")
+	assert_eq(PetRules.set_acc(s, "dog", "crown"), "locked", "the crown needs bond 5")
+	s.pets.dog.bond = 5
+	assert_eq(PetRules.set_acc(s, "dog", "crown"), "ok")
+	assert_eq(PetRules.wearing(s, "dog"), "crown")
+	assert_eq(PetRules.set_pose(s, "dog", "lie"), "ok")
+	assert_eq(PetRules.pose(s, "dog"), "lie")
+	assert_eq(PetRules.set_pose(s, "dog", "fly"), "none")
+	assert_eq(PetRules.tricks(s, "dog").size(), PetRules.TRICK_ORDER.size(), "bond 5 knows every trick")
+	s.pets.cat.bond = 0
+	assert_eq(PetRules.tricks(s, "cat"), ["spin"], "a new friend knows one trick")
+	assert_eq(PetRules.set_groom(s, "dog", "teddy"), "ok")
+	assert_eq(PetRules.groom(s, "dog"), "teddy")
+
+
+func test_treats_bring_pets_close_and_build_bond() -> void:
+	var s := {"day": 9, "money": 100}
+	PetRules.new_day(s)
+	assert_eq(PetRules.hold_treat(s, 1, "dog_treat"), "", "nothing to hold yet")
+	assert_eq(PetRules.buy_treat(s, "dog_treat", 3), "ok")
+	assert_eq(int(s.money), 100 - 45)
+	assert_eq(PetRules.buy_treat(s, "dog_treat", 10), "money")
+	assert_eq(PetRules.hold_treat(s, 1, "dog_treat"), "dog_treat")
+	assert_eq(PetRules.treat_holder(s, "queenchie"), 1, "the dogs want it")
+	assert_eq(PetRules.treat_holder(s, "cat"), 0, "the cat does not")
+	assert_eq(PetRules.give_treat(s, 1, "cat"), "wrong")
+	s.pets.dog.bond = 0
+	assert_eq(PetRules.give_treat(s, 1, "dog"), "ok")
+	assert_eq(PetRules.treat_holder(s, "dog"), 0, "the treat is gone from the hand")
+	PetRules.hold_treat(s, 1, "dog_treat")
+	PetRules.give_treat(s, 1, "dog")
+	PetRules.hold_treat(s, 1, "dog_treat")
+	assert_eq(PetRules.give_treat(s, 1, "dog"), "bond_up", "the third treat raises the bond")
+	assert_eq(PetRules.treats(s, "dog_treat"), 0)

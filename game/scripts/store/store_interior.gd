@@ -1828,6 +1828,12 @@ func call_pets(to: Vector3) -> int:
 	return n
 
 
+## A trick asked for in the pet panel: the store's pet performs it.
+func pet_trick(pid: String, t: String) -> void:
+	if _pets.has(pid):
+		(_pets[pid] as PetActor).do_trick(t)
+
+
 func pets() -> Array:
 	return _pets.values()
 

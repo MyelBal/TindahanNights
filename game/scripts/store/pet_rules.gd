@@ -175,3 +175,157 @@ static func nearest_within(from: Vector3, points: Array, reach: float) -> int:
 static func guard_slow(s: Dictionary) -> float:
 	var b := bond(s, "dog")
 	return 0.0 if not s.get("pets", {}).has("dog") else 0.15 + 0.07 * b
+
+
+# ------------------------------------------------------------------ the pet panel (right-click a pet)
+
+## A pet's name as shown everywhere (renamed in the pet panel, or its own).
+static func display_name(s: Dictionary, pid: String) -> String:
+	var n := str(s.get("pet_names", {}).get(pid, ""))
+	return n if n != "" else str(PETS.get(pid, {}).get("name", pid))
+
+
+## Rename a pet (1 to 14 printable characters; empty = back to its own name). Returns the name now shown.
+static func rename(s: Dictionary, pid: String, new_name: String) -> String:
+	if not PETS.has(pid):
+		return ""
+	var clean := ""
+	for ch in new_name.strip_edges():
+		if ch.unicode_at(0) >= 32 and clean.length() < 14:
+			clean += ch
+	if not s.has("pet_names"):
+		s["pet_names"] = {}
+	if clean == "":
+		s.pet_names.erase(pid)
+	else:
+		s.pet_names[pid] = clean
+	return display_name(s, pid)
+
+
+## Wear one accessory ("" = none). "ok", "locked" (bond too low) or "none".
+static func set_acc(s: Dictionary, pid: String, acc: String) -> String:
+	if not s.get("pets", {}).has(pid):
+		return "none"
+	if acc != "" and not unlocked_acc(s, pid).has(acc):
+		return "locked"
+	s.pets[pid]["acc"] = acc
+	return "ok"
+
+
+const POSES := ["stand", "sit", "lie", "beg"]
+const POSE_NAMES := {"stand": "Standing", "sit": "Sitting", "lie": "Lying down", "beg": "Paws up"}
+
+
+## The pose a pet strikes when it rests (and in the showroom).
+static func pose(s: Dictionary, pid: String) -> String:
+	return str(s.get("pets", {}).get(pid, {}).get("pose", "sit"))
+
+
+static func set_pose(s: Dictionary, pid: String, p: String) -> String:
+	if not s.get("pets", {}).has(pid) or not POSES.has(p):
+		return "none"
+	s.pets[pid]["pose"] = p
+	return "ok"
+
+
+## Tricks a pet learns as its bond grows; "Do it" in the panel makes it perform in the store too.
+const TRICKS := {
+	"spin": {"name": "Spin", "bond": 0},
+	"sit_pretty": {"name": "Sit pretty", "bond": 1},
+	"roll": {"name": "Roll over", "bond": 2},
+	"high_five": {"name": "High five", "bond": 3},
+	"play_dead": {"name": "Play dead", "bond": 5},
+}
+const TRICK_ORDER := ["spin", "sit_pretty", "roll", "high_five", "play_dead"]
+
+
+static func tricks(s: Dictionary, pid: String) -> Array:
+	var b := bond(s, pid)
+	return TRICK_ORDER.filter(func(t): return b >= int(TRICKS[t].bond))
+
+
+## Grooming styles (the coat cut): each changes the model shape a little (width, height, fluff).
+const GROOM := {
+	"natural": {"name": "Natural coat", "scale": Vector3(1.0, 1.0, 1.0)},
+	"puppy": {"name": "Puppy cut", "scale": Vector3(0.9, 0.92, 0.95)},
+	"teddy": {"name": "Teddy bear cut", "scale": Vector3(1.06, 0.96, 1.0)},
+	"fluffy": {"name": "Fresh blow-dry", "scale": Vector3(1.12, 1.06, 1.06)},
+}
+const GROOM_ORDER := ["natural", "puppy", "teddy", "fluffy"]
+
+
+static func groom(s: Dictionary, pid: String) -> String:
+	return str(s.get("pets", {}).get(pid, {}).get("groom", "natural"))
+
+
+static func set_groom(s: Dictionary, pid: String, g: String) -> String:
+	if not s.get("pets", {}).has(pid) or not GROOM.has(g):
+		return "none"
+	s.pets[pid]["groom"] = g
+	return "ok"
+
+
+# ------------------------------------------------------------------ treats (bought in the shop)
+
+const TREATS := {
+	"dog_treat": {"name": "Dog biscuit", "price": 15, "for": ["queenchie", "dog"]},
+	"cat_treat": {"name": "Fish snack", "price": 12, "for": ["cat"]},
+	"chick_feed": {"name": "Chick feed", "price": 8, "for": ["chick"]},
+}
+const TREAT_ORDER := ["dog_treat", "cat_treat", "chick_feed"]
+const TREATS_PER_BOND := 3   # every third treat a pet gets raises its bond
+
+
+static func treats(s: Dictionary, kind: String) -> int:
+	return int(s.get("treats", {}).get(kind, 0))
+
+
+static func buy_treat(s: Dictionary, kind: String, n := 1) -> String:
+	if not TREATS.has(kind):
+		return "bad"
+	var cost := int(TREATS[kind].price) * n
+	if int(s.money) < cost:
+		return "money"
+	s.money = int(s.money) - cost
+	if not s.has("treats"):
+		s["treats"] = {}
+	s.treats[kind] = treats(s, kind) + n
+	return "ok"
+
+
+## Hold up a treat (in that player's hand) or put it away ("" or the same kind again). Returns what is held.
+static func hold_treat(s: Dictionary, peer: int, kind: String) -> String:
+	if not s.has("treat_hold"):
+		s["treat_hold"] = {}
+	var key := str(peer)
+	if kind == "" or str(s.treat_hold.get(key, "")) == kind or treats(s, kind) <= 0:
+		s.treat_hold.erase(key)
+		return ""
+	s.treat_hold[key] = kind
+	return kind
+
+
+## Which player (peer id) holds a treat this pet wants, or 0.
+static func treat_holder(s: Dictionary, pid: String) -> int:
+	for key in s.get("treat_hold", {}):
+		var kind := str(s.treat_hold[key])
+		if TREATS.has(kind) and (TREATS[kind]["for"] as Array).has(pid):
+			return int(key)
+	return 0
+
+
+## Give the held treat to `pid`: "ok", "bond_up", "wrong" (not its treat), "none" (holding nothing).
+static func give_treat(s: Dictionary, peer: int, pid: String) -> String:
+	var kind := str(s.get("treat_hold", {}).get(str(peer), ""))
+	if kind == "" or treats(s, kind) <= 0 or not s.get("pets", {}).has(pid):
+		return "none"
+	if not (TREATS[kind]["for"] as Array).has(pid):
+		return "wrong"
+	s.treats[kind] = treats(s, kind) - 1
+	s.treat_hold.erase(str(peer))
+	var p: Dictionary = s.pets[pid]
+	p["fed"] = int(p.get("fed", 0)) + 1
+	if int(p.fed) % TREATS_PER_BOND == 0 and int(p.bond) < MAX_BOND:
+		p.bond = int(p.bond) + 1
+		return "bond_up"
+	return "ok"
