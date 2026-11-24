@@ -460,10 +460,13 @@ func _portal_frame(delta: float) -> void:
 		_exp.sync_opened(GameState.s.expedition.opened)
 		var branches := BranchRules.list(GameState.s)
 		_exp.sync_branches(branches)
+		var lost := PetRules.lost(GameState.s)
+		_exp.sync_strays(lost)
+		var stray := _exp.stray_near(pos)
 		var lot := _exp.lot_near(pos)
 		var br := _exp.branch_near(pos, branches)
-		var hk := "lot" if not lot.is_empty() else ("branch" if br != "" else "")
-		var hid: String = lot.get("id", br)
+		var hk := "stray" if stray != "" else ("lot" if not lot.is_empty() else ("branch" if br != "" else ""))
+		var hid: String = stray if stray != "" else lot.get("id", br)
 		if hk != _exp_hover_kind or hid != _exp_hover_id:
 			_exp_hover_kind = hk
 			_exp_hover_id = hid
@@ -471,6 +474,8 @@ func _portal_frame(delta: float) -> void:
 		if pos.distance_to(_exp.home_portal.global_position) < 1.3:
 			_portal_cd = 2.0
 			GameState.request("go_home")
+		elif stray != "" and (Input.is_action_just_pressed("interact") or _args.has("auto-rescue")):
+			GameState.request("rescue", [stray])
 		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots"):
 			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
 			if k.x != 9999:
@@ -2042,6 +2047,11 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "dawn"
 				GameState.request("expedition")
+				if _args.has("exp-stray"):   # test flag: stand by a lost pet (--exp-stray=cat)
+					get_tree().create_timer(1.5).timeout.connect(func() -> void:
+						if is_instance_valid(_me):
+							_me.teleport(ExpeditionRules.ORIGIN + ExpeditionRules.stray_pos(str(_args["exp-stray"])) + Vector3(0, 0.2, -2.0))
+							_me.bot = false)
 				if _args.has("exp-clock"):   # test flag: start the forest clock at S seconds (dusk/sunset tests)
 					GameState.s.expedition["t"] = float(_args["exp-clock"])
 				if _args.has("exp-lot") or _args.has("exp-chest"):

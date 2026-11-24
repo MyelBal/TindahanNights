@@ -24,7 +24,7 @@ func test_three_pets_a_day_raise_bond_once() -> void:
 
 
 func test_perks_scale_with_bond() -> void:
-	var s := {"day": 4}
+	var s := {"day": 6}   # by day 6 even un-rescued pets are home
 	PetRules.new_day(s)
 	assert_eq(PetRules.tip_bonus(s), 0)
 	s.pets.cat.bond = 3
@@ -60,7 +60,7 @@ func test_shih_tzu_models_build_for_both_dogs() -> void:
 
 
 func test_every_pet_has_a_night_role_that_grows_with_bond() -> void:
-	var s := {"day": 5}
+	var s := {"day": 6}
 	PetRules.new_day(s)
 	for pid in PetRules.ORDER:
 		assert_true(PetRules.FIGHT.has(pid), pid + " has a night role")
@@ -168,3 +168,23 @@ func test_coat_colors_unlock_by_bond_for_the_shih_tzus() -> void:
 	var snow := ShihTzuModel.skinned("queenie", "snow")
 	assert_true((snow.fur as Color).v > (nat.fur as Color).v + 0.5, "the black coat goes white")
 	assert_eq(snow.harness, nat.harness, "the harness keeps its color")
+
+
+func test_cat_and_chick_get_lost_and_can_be_rescued() -> void:
+	var s := {"day": 3}
+	PetRules.new_day(s)
+	assert_true(not s.pets.has("cat"), "Muning is lost in the forest on her day")
+	assert_eq(PetRules.lost(s), ["cat"])
+	assert_eq(PetRules.rescue(s, "cat"), "ok")
+	assert_eq(PetRules.bond(s, "cat"), PetRules.RESCUE_BOND, "rescued pets trust you a little already")
+	assert_eq(PetRules.rescue(s, "cat"), "none")
+	s.day = 4
+	PetRules.new_day(s)
+	assert_eq(PetRules.lost(s), ["chick"])
+	s.day = 6
+	PetRules.new_day(s)
+	assert_true(s.pets.has("chick"), "never rescued: Sisiw finds the way home after two days")
+	assert_eq(PetRules.bond(s, "chick"), 0)
+	var a := ExpeditionRules.stray_pos("cat")
+	assert_eq(a, ExpeditionRules.stray_pos("cat"), "the same clearing every time")
+	assert_true(Vector2(a.x, a.z).length() > ExpeditionRules.CHUNK, "out in the forest, not at the portal")

@@ -15,13 +15,36 @@ const PETS := {
 }
 
 
+## Pets that get lost in the forest on their day: found and rescued on an expedition (they come home with
+## a bond of RESCUE_BOND), or they find their own way to the store RESCUE_GRACE days later.
+const RESCUE := ["cat", "chick"]
+const RESCUE_GRACE := 2
+const RESCUE_BOND := 1
+
+
+## Lost pets waiting in the forest right now.
+static func lost(s: Dictionary) -> Array:
+	return RESCUE.filter(func(pid): return int(PETS[pid].unlock_day) <= int(s.get("day", 1)) and not s.get("pets", {}).has(pid))
+
+
+## Rescue a lost pet: "ok", "none" (not lost).
+static func rescue(s: Dictionary, pid: String) -> String:
+	if not lost(s).has(pid):
+		return "none"
+	if not s.has("pets"):
+		s.pets = {}
+	s.pets[pid] = {"bond": RESCUE_BOND, "today": 0}
+	return "ok"
+
+
 ## On a new day: new pets arrive, daily petting resets. Returns the pets that just arrived.
 static func new_day(s: Dictionary) -> Array[String]:
 	if not s.has("pets"):
 		s.pets = {}
 	var arrived: Array[String] = []
 	for pid in ORDER:
-		if int(PETS[pid].unlock_day) <= int(s.day) and not s.pets.has(pid):
+		var due := int(PETS[pid].unlock_day) + (RESCUE_GRACE if RESCUE.has(pid) else 0)
+		if due <= int(s.day) and not s.pets.has(pid):
 			s.pets[pid] = {"bond": 0, "today": 0}
 			arrived.append(pid)
 	for pid in s.pets:

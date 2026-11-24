@@ -235,6 +235,12 @@ func _expedition_pins(origin: Vector3, scale: float, lim: float, mini: bool) -> 
 			bp = _clip(bp, lim - 10.0)
 		draw_circle(bp, 10.0, Color("7ee081"))
 		draw_string(f, bp + Vector2(-5, 5), "B", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
+	for pid in PetRules.lost(GameState.s):   # lost pets: a pink heart badge (always shown, clamped to the rim)
+		var sp := _to_px(o + ExpeditionRules.stray_pos(pid), origin, scale)
+		if mini:
+			sp = _clip(sp, lim - 10.0)
+		draw_circle(sp, 10.0, Color("ff7aa8"))
+		draw_string(f, sp + Vector2(-5, 5), "♥", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
 	var hp := _to_px(o + Vector3(0, 0, 4), origin, scale)
 	if mini:
 		hp = _clip(hp, lim - 10.0)

@@ -220,6 +220,8 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text = "Cash register"
 		"fridge":
 			_prompt.text = "[Click] Open the fridge (cold drinks)"
+		"stray":
+			_prompt.text = "[F] Rescue %s — a lost %s, shivering and scared" % [PetRules.PETS[pid].name, str(PetRules.PETS[pid].kind).to_lower()]
 		"lot":
 			if BranchRules.list(s).size() >= BranchRules.MAX:
 				_prompt.text = "LOT FOR SALE   (you already own %d branches)" % BranchRules.MAX
@@ -371,6 +373,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 			for pid in GameState.s.log.get("pets_new", []):
 				var pinfo: Dictionary = PetRules.PETS[pid]
 				toast("A new friend! %s the %s moved in. %s" % [pinfo.name, String(pinfo.kind).to_lower(), pinfo.perk], ROSE)
+			for pid in PetRules.lost(GameState.s):   # lost in the forest: a nudge to go find them
+				if int(PetRules.PETS[pid].unlock_day) == int(GameState.s.day):
+					toast("A little %s is lost in the forest! Find %s through the portal at dawn (♥ on the map)." % [String(PetRules.PETS[pid].kind).to_lower(), PetRules.PETS[pid].name], ROSE)
 		"closed":
 			toast("Closing time. Let's count the day!", GOLD)
 		"night_start":
@@ -401,6 +406,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 			_chapter_banner(int(data.index), str(data.title), int(data.reward))
 		"ambush":
 			toast("Something is coming through the trees...", RED)
+		"pet_rescued":
+			toast("You rescued %s! They'll be waiting at the store. ♥" % PetRules.PETS[data.pid].name, ROSE)
 		"dusk":
 			toast("Dusk falls: wisps and duwende come out. Head home before sunset!", Color("ff9a5a"))
 		"sunset":

@@ -50,6 +50,9 @@ func begin(seed_in: int) -> void:
 
 func end() -> void:
 	visible = false
+	for n in _strays.values():
+		(n as Node3D).queue_free()
+	_strays.clear()
 	for b in _branches.values():
 		b.queue_free()
 	_branches.clear()
@@ -84,6 +87,62 @@ func stream(player_pos: Vector3) -> void:
 			_chunks.erase(k)
 			_chests.erase("%d_%d" % [k.x, k.y])  # its chest went with it (a stale entry crashed the game)
 	_queue = _queue.filter(func(k: Vector2i) -> bool: return (k - cc).length() <= RADIUS + 1.0)
+
+
+var _strays := {}   # pid -> Node3D
+
+
+## Lost pets waiting in their clearings (every peer): a shivering little pet on a mat of leaves with a
+## "HELP!" sign above and a soft light; gone once rescued.
+func sync_strays(lost: Array) -> void:
+	for pid in _strays.keys():
+		if not lost.has(pid):
+			(_strays[pid] as Node3D).queue_free()
+			_strays.erase(pid)
+	for pid in lost:
+		if _strays.has(pid):
+			var n: Node3D = _strays[pid]
+			(n.get_child(0) as Node3D).rotation.z = sin(Time.get_ticks_msec() * 0.03) * 0.04   # shivering
+			continue
+		var root := Node3D.new()
+		var r := PetActor._build(pid)
+		root.add_child(r[0])
+		var mat := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.7
+		cm.bottom_radius = 0.75
+		cm.height = 0.04
+		var lm := StandardMaterial3D.new()
+		lm.albedo_color = Color("8a6a3e")
+		cm.material = lm
+		mat.mesh = cm
+		root.add_child(mat)
+		var l := Label3D.new()
+		l.text = "HELP!"
+		l.font_size = 64
+		l.outline_size = 12
+		l.pixel_size = 0.008
+		l.modulate = Color("ffd166")
+		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		l.position = Vector3(0, 1.9, 0)
+		root.add_child(l)
+		var light := OmniLight3D.new()
+		light.light_color = Color("ffe2a8")
+		light.light_energy = 1.4
+		light.omni_range = 4.0
+		light.position = Vector3(0, 1.2, 0)
+		root.add_child(light)
+		add_child(root)
+		root.position = ExpeditionRules.stray_pos(pid)
+		_strays[pid] = root
+
+
+## The lost pet within reach of `pos` ("" if none).
+func stray_near(pos: Vector3, range_m := 2.2) -> String:
+	for pid in _strays:
+		if (_strays[pid] as Node3D).global_position.distance_to(pos) < range_m:
+			return pid
+	return ""
 
 
 ## Build or refresh branch stores from the shared state (every peer, every frame; cheap when unchanged).

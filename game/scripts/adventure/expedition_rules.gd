@@ -96,6 +96,16 @@ static func feature(seed_value: int, cx: int, cz: int) -> Dictionary:
 	return {"kind": kind, "pos": Vector3(cx * CHUNK + CHUNK * 0.5 + ox, 0, cz * CHUNK + CHUNK * 0.5 + oz), "id": "%d_%d" % [cx, cz]}
 
 
+## Where a lost pet waits: a clearing two chunks from the portal, in its own direction (the same every day).
+static func stray_pos(pid: String) -> Vector3:
+	var a := float(absi(hash(pid)) % 360) * PI / 180.0
+	var cx := int(round(cos(a) * 2.0))
+	var cz := int(round(sin(a) * 2.0))
+	if cx == 0 and cz == 0:
+		cx = 2
+	return Vector3(cx * CHUNK + CHUNK * 0.5, 0, cz * CHUNK + CHUNK * 0.5)
+
+
 ## Coins in a chest: grows with distance from the portal (exploring further pays more).
 static func chest_coins(seed_value: int, cx: int, cz: int) -> int:
 	var dist := Vector2(cx, cz).length()
