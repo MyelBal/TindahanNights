@@ -590,12 +590,21 @@ func _local_control(delta: float) -> void:
 		input = _rig().to_world(input)
 	# Hold Shift to sprint (tapping it still dashes).
 	sprinting = not bot and not locked and Input.is_action_pressed("dash") and input.length() > 0.1
+	var drv := _driver_node()
+	if drv:   # angkas: sitting behind the partner, carried along
+		global_position = drv.global_position
+		velocity = Vector3.ZERO
+		moving = false
+		return
 	var ride := _ride_id()
 	_show_vehicle(ride)
 	var v := PlayerMotion.compute_velocity(input, SPEED * VehicleRules.speed(ride) * (PlayerMotion.SPRINT_MULT if sprinting and ride == "" else 1.0))
 	velocity.x = v.x
 	velocity.z = v.z
 	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
+	if jump and ride != "" and _vehicle_node:   # Space on a ride: ring the bell or honk instead
+		honk.rpc(str(_vehicle_node.get_meta("horn", "horn")))
+		jump = false
 	if not jump and input.length() > 0.1 and is_on_floor():
 		jump = _step_ahead(Vector3(v.x, 0, v.z).normalized())
 	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
@@ -729,6 +738,148 @@ func _ride_id() -> String:
 	if gs == null or fps or not bool(gs.s.get("riding", {}).get(name, false)):
 		return ""
 	return VehicleRules.best(gs.s)
+
+
+## The partner whose ride this player sits on (angkas), or null.
+func _driver_node() -> Node3D:
+	var gs := get_tree().root.get_node_or_null("GameState")
+	if gs == null:
+		return null
+	var d := VehicleRules.driver_of(gs.s, str(name))
+	if d == "" or get_parent() == null:
+		return null
+	var n := get_parent().get_node_or_null(d) as Node3D
+	return n if n and n.get("_vehicle_node") != null else null
+
+
+## Space while riding: the bike bell (kring kring) or the horn, heard by both.
+@rpc("any_peer", "call_local", "unreliable")
+func honk(kind: String) -> void:
+	Snd.play(self, kind, global_position, -2.0)
+
+
+const HIP := 7.0 * CharacterBuilder.V
+var _ride_yaw := 0.0
+var _ride_lean := 0.0
+var _ride_spd := 0.0
+var _ride_last := Vector3.INF
+var _ride_crank := 0.0
+var _heart_t := 0.0
+
+
+## Every peer, after the walk animation: sit the driver on the ride (pedalling, riding, tucked in, or
+## sitting in the car), turn the ride along its travel, bank two-wheelers into turns, spin the wheels;
+## or sit a passenger on the partner's ride (sidesaddle on the bike's rack, hugging on a motorbike,
+## the passenger seat of the car), with little hearts now and then.
+func _ride_pose(delta: float) -> void:
+	_show_vehicle(_ride_id())
+	var torso := _model.get_node("Torso") as Node3D
+	var leg_l := _model.get_node("LegL") as Node3D
+	var leg_r := _model.get_node("LegR") as Node3D
+	var arm_l := torso.get_node("ArmL") as Node3D
+	var arm_r := torso.get_node("ArmR") as Node3D
+	var gun := _model.get_node_or_null("Torso/ArmR/Gun") as Node3D
+	var drv := _driver_node()
+	if drv:
+		var rn: Node3D = drv.get("_vehicle_node")
+		var yaw: float = drv.get("_ride_yaw")
+		var back: Vector3 = rn.get_meta("back", Vector3(0, 0.6, -0.5))
+		var pose := str(rn.get_meta("pose", "ride"))
+		var side := pose == "pedal"   # sidesaddle on the bike's rack
+		_model.position = Basis(Vector3.UP, yaw) * (back - Vector3(0, HIP, 0)) + Vector3(0, absf(sin(_t * 9.0)) * 0.015, 0)
+		_model.rotation = Vector3(0, yaw + (PI * 0.5 if side else 0.0), float(drv.get("_ride_lean")) * (0.0 if side else 1.0))
+		leg_l.rotation.x = -1.35 if not side else -1.45 + sin(_t * 2.0) * 0.12
+		leg_r.rotation.x = -1.35 if not side else -1.45 - sin(_t * 2.0) * 0.12
+		if pose in ["ride", "tuck"]:   # arms around the driver
+			arm_l.rotation = Vector3(-1.35, 0, 0.55)
+			arm_r.rotation = Vector3(-1.35, 0, -0.55)
+			torso.rotation.x = 0.25
+		elif pose == "sit":
+			arm_l.rotation = Vector3(-0.2, 0, -0.1)
+			arm_r.rotation = Vector3(-2.6 + sin(_t * 6.0) * 0.25, 0, -0.3)   # waving at the wind
+			torso.rotation.x = -0.05
+		else:
+			arm_l.rotation = Vector3(-0.5, 0, 0.2)
+			arm_r.rotation = Vector3(-0.5, 0, -0.2)
+			torso.rotation.x = 0.05
+		if gun:
+			gun.visible = false
+		_heart_t -= delta
+		if _heart_t <= 0.0:
+			_heart_t = randf_range(2.0, 3.5)
+			_float_heart(global_position + Vector3(0, 1.9, 0))
+		return
+	if _vehicle_node == null:
+		_ride_last = Vector3.INF
+		return
+	var rn2 := _vehicle_node
+	var p := global_position
+	if _ride_last == Vector3.INF:
+		_ride_last = p
+		_ride_yaw = _model.rotation.y
+	var d := Vector2(p.x - _ride_last.x, p.z - _ride_last.z)
+	_ride_last = p
+	_ride_spd = lerpf(_ride_spd, d.length() / maxf(delta, 0.001), 1.0 - exp(-8.0 * delta))
+	var turn := 0.0
+	if d.length() > 0.004:
+		var want := atan2(d.x, d.y)
+		var ny := lerp_angle(_ride_yaw, want, 1.0 - exp(-7.0 * delta))
+		turn = wrapf(ny - _ride_yaw, -PI, PI) / maxf(delta, 0.001)
+		_ride_yaw = ny
+	var leans := bool(rn2.get_meta("lean", true))
+	_ride_lean = lerpf(_ride_lean, clampf(-turn * 0.09 * minf(1.0, _ride_spd / 3.0), -0.38, 0.38) if leans else 0.0, 1.0 - exp(-6.0 * delta))
+	rn2.rotation = Vector3(0, _ride_yaw, _ride_lean)
+	var wr := float(rn2.get_meta("wheel_r", 0.35))
+	for w in VehicleModels.wheels(rn2):
+		(w as Node3D).rotation.x += _ride_spd / wr * delta
+	_ride_crank += _ride_spd * 2.2 * delta
+	var crank := rn2.get_node_or_null("Crank") as Node3D
+	if crank:
+		crank.rotation.x = _ride_crank
+	var seat := Vector3(float(rn2.get_meta("seat_x", 0.0)), float(rn2.get_meta("seat_y", 0.8)) - HIP, float(rn2.get_meta("seat_z", 0.0)))
+	_model.position = Basis(Vector3.UP, _ride_yaw) * seat
+	_model.rotation = Vector3(0, _ride_yaw, _ride_lean)
+	var pose2 := str(rn2.get_meta("pose", "ride"))
+	match pose2:
+		"pedal":
+			leg_l.rotation.x = -0.95 + sin(_ride_crank) * 0.45
+			leg_r.rotation.x = -0.95 - sin(_ride_crank) * 0.45
+			torso.rotation.x = 0.15
+		"tuck":
+			leg_l.rotation.x = -1.1
+			leg_r.rotation.x = -1.1
+			torso.rotation.x = 0.6
+		"sit":
+			leg_l.rotation.x = -1.5
+			leg_r.rotation.x = -1.5
+			torso.rotation.x = -0.05
+		_:
+			leg_l.rotation.x = -1.3
+			leg_r.rotation.x = -1.3
+			torso.rotation.x = 0.1
+	arm_l.rotation = Vector3(-1.25 if pose2 != "tuck" else -1.0, 0, 0.12)
+	arm_r.rotation = Vector3(-1.25 if pose2 != "tuck" else -1.0, 0, -0.12)
+	arm_r.position.z = 0.0
+	if gun:
+		gun.visible = false
+
+
+## A little heart rising and fading (angkas rides).
+func _float_heart(at: Vector3) -> void:
+	var l := Label3D.new()
+	l.text = "♥"
+	l.font_size = 64
+	l.outline_size = 8
+	l.modulate = Color("ff7aa8")
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.pixel_size = 0.006
+	get_parent().add_child(l)
+	l.global_position = at
+	var tw := l.create_tween()
+	tw.tween_property(l, "global_position:y", at.y + 0.7, 1.2)
+	tw.parallel().tween_property(l, "modulate:a", 0.0, 1.2)
+	tw.tween_callback(l.queue_free)
+
 
 
 func _show_vehicle(id: String) -> void:
@@ -909,6 +1060,7 @@ func _animate(delta: float) -> void:
 	head.rotation.z = -s * 0.05 * _walk
 	head.rotation.x = -0.05 * _walk - (aim_pitch * 0.6 if not store_hours else 0.0)   # looks up and down with the aim
 	torso.rotation.x -= aim_pitch * 0.12 if not store_hours else 0.0
+	_ride_pose(delta)
 
 
 func _update_aim() -> void:

@@ -44,3 +44,28 @@ func test_vehicle_shop_needs_memory_blueprint_materials_money() -> void:
 	assert_eq(VehicleRules.best(s), "motor")
 	assert_true(VehicleRules.speed("motor") > VehicleRules.speed("bike"))
 	assert_eq(VehicleRules.speed(""), 1.0)
+
+
+func test_angkas_hop_on_and_off() -> void:
+	var s := {"money": 0, "vehicles": {"motor": true}, "riding": {"1": true}}
+	# Not near: X just rides your own.
+	assert_eq(VehicleRules.toggle(s, "2", "1", false), {"riding": true})
+	VehicleRules.toggle(s, "2", "1", false)   # off again
+	# Near the riding partner: hop on behind.
+	assert_eq(VehicleRules.toggle(s, "2", "1", true), {"angkas": true})
+	assert_eq(VehicleRules.driver_of(s, "2"), "1")
+	# The driver stops: the passenger is dropped.
+	assert_eq(VehicleRules.toggle(s, "1", "2", true), {"riding": false})
+	assert_eq(VehicleRules.driver_of(s, "2"), "")
+	# X while a passenger hops off.
+	s.riding["1"] = true
+	VehicleRules.toggle(s, "2", "1", true)
+	assert_eq(VehicleRules.toggle(s, "2", "1", true), {"angkas": false})
+
+
+func test_every_ride_has_wheels_and_a_back_seat() -> void:
+	for id in VehicleRules.ORDER:
+		var r := VehicleModels.build(id)
+		assert_true(VehicleModels.wheels(r).size() >= 2, id)
+		assert_true(r.has_meta("back") and r.has_meta("seat_y"), id)
+		r.free()

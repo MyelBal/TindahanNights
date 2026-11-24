@@ -175,6 +175,9 @@ func _build_sfx() -> void:
 	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
 	_streams.meow = _wav(_mix([_tone(720, 520, 0.28, "tri", 0.3, 0.02, 0.2), _tone(1080, 760, 0.28, "sine", 0.1, 0.02, 0.2)]))
 	_streams.chirp = _wav(_seq([[2400, 0.05], [2900, 0.05], [2600, 0.07]], "sine", 0.22))
+	_streams.bikebell = _wav(_mix([_seq([[2349, 0.07], [0, 0.04], [2349, 0.07], [0, 0.04]], "sine", 0.3),
+		_seq([[3136, 0.07], [0, 0.04], [3136, 0.07], [0, 0.04]], "sine", 0.12)]))   # kring kring
+	_streams.horn = _wav(_mix([_seq([[392, 0.13], [0, 0.06], [392, 0.2]], "square", 0.22), _seq([[494, 0.13], [0, 0.06], [494, 0.2]], "square", 0.16)]))   # beep beep
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
 
 

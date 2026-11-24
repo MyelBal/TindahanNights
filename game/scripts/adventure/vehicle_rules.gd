@@ -63,5 +63,33 @@ static func best(s: Dictionary) -> String:
 	return b
 
 
+## X pressed by `peer` (a player's node name). Riding your own ride toggles; but standing next to your
+## partner (`partner_near`) while they ride and you do not, you hop on behind them instead (angkas), and X
+## again hops off. Stopping your ride drops whoever rode with you. Returns {"riding": bool} or {"angkas": bool}.
+static func toggle(s: Dictionary, peer: String, partner: String, partner_near: bool) -> Dictionary:
+	if not s.has("riding"):
+		s.riding = {}
+	if not s.has("angkas"):
+		s.angkas = {}
+	if s.angkas.has(peer):
+		s.angkas.erase(peer)
+		return {"angkas": false}
+	var me_riding := bool(s.riding.get(peer, false))
+	if not me_riding and partner != "" and partner_near and bool(s.riding.get(partner, false)) and not s.angkas.has(partner):
+		s.angkas[peer] = partner
+		return {"angkas": true}
+	s.riding[peer] = not me_riding and best(s) != ""
+	if not bool(s.riding[peer]):
+		for p in s.angkas.keys():
+			if str(s.angkas[p]) == peer:
+				s.angkas.erase(p)
+	return {"riding": s.riding[peer]}
+
+
+## Whose ride `peer` sits on as a passenger ("" for none).
+static func driver_of(s: Dictionary, peer: String) -> String:
+	return str(s.get("angkas", {}).get(peer, ""))
+
+
 static func speed(id: String) -> float:
 	return float(VEHICLES.get(id, {"speed": 1.0}).speed) if id != "" else 1.0

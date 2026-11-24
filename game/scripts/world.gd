@@ -1947,6 +1947,15 @@ func _run_test_flags() -> void:
 			GameState.s.vehicles = {str(_args["ride"]): true}
 			GameState.s.riding = {"1": true}
 			GameState.touch()
+			if _args.has("ride-cycle") and _args.has("shot"):   # --ride-cycle: each ride in turn, a shot of each
+				var t0 := float(_args.get("ride-from", "4"))   # --ride-from=S: start the cycle later (expeditions load first)
+				var dt := float(_args.get("ride-step", "3"))   # --ride-step=S: seconds per ride
+				for i in VehicleRules.ORDER.size():
+					var id: String = VehicleRules.ORDER[i]
+					get_tree().create_timer(t0 + i * dt).timeout.connect(func() -> void:
+						GameState.s.vehicles = {id: true}
+						GameState.touch())
+					get_tree().create_timer(t0 + dt * 0.8 + i * dt).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_%s.png" % id)))
 		pass)
 	if _args.has("pat-at"):
 		get_tree().create_timer(float(_args["pat-at"])).timeout.connect(func() -> void:

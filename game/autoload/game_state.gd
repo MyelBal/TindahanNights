@@ -264,10 +264,17 @@ func _request(action: String, args: Array) -> void:
 		"vehicle_buy":
 			r = {"result": VehicleRules.buy(s, str(args[0])), "id": str(args[0])}
 		"ride":
-			if not s.has("riding"):
-				s.riding = {}
-			s.riding[str(peer)] = not bool(s.riding.get(str(peer), false)) and VehicleRules.best(s) != ""
-			r = {"riding": s.riding[str(peer)]}
+			# Next to your partner while they ride: hop on behind them (angkas) instead.
+			var partner := ""
+			var near := false
+			var players := get_tree().current_scene.get_node_or_null("Players") if get_tree().current_scene else null
+			if players and players.has_node(str(peer)):
+				var me := players.get_node(str(peer)) as Node3D
+				for p in players.get_children():
+					if p.name != str(peer):
+						partner = str(p.name)
+						near = (p as Node3D).global_position.distance_to(me.global_position) < 3.0
+			r = VehicleRules.toggle(s, str(peer), partner, near)
 		"buy_lot":
 			r = {"result": "bad"}
 			if s.phase == "expedition":
