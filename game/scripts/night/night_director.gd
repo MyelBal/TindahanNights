@@ -84,9 +84,11 @@ var _ot_sent := -1
 func _process(delta: float) -> void:
 	if _waves and _running:
 		var left := int(ceil(_waves.time_left()))
-		if left != _ot_sent:   # the countdown to sunrise, for the HUD
+		var nxt := int(ceil(_waves.next_wave_in()))
+		if left != _ot_sent or nxt != int(GameState.s.night.get("next_in", -9)):   # the countdowns, for the HUD
 			_ot_sent = left
 			GameState.s.night["left"] = left
+			GameState.s.night["next_in"] = nxt   # to the next wave; -1 on the last wave
 			GameState.touch()
 	if _running and _prep <= 0.0:
 		_guard_t -= delta

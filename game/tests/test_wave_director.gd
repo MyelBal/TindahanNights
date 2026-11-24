@@ -304,3 +304,20 @@ func test_newer_stranger_creatures_join_later_waves_and_nights() -> void:
 		assert_true(FolkloreModels.NAMES.has(t), t + " has a name")
 	assert_true(FolkloreModels.FLYING.has("santelmo"), "santelmo flies over houses")
 	d.free()
+
+
+func test_each_wave_has_its_own_countdown() -> void:
+	var d := _make()
+	d.start_night(1, 1, 3)
+	var first: float = d.next_wave_in()
+	assert_true(first > 0.0, "counting down to wave 1")
+	while d.current_wave < 1:
+		d.tick(0.1)
+	var gap: float = d.next_wave_in()
+	assert_true(gap > 0.0 and gap <= d.WAVE_SLOT + 0.01, "then to wave 2, about one wave slot away")
+	d.tick(1.0)
+	assert_almost(d.next_wave_in(), gap - 1.0, 0.05)   # it counts down
+	while d.current_wave < d.WAVES:
+		d.tick(0.5)
+	assert_almost(d.next_wave_in(), -1.0, 0.001)   # the final wave: no next
+	d.free()

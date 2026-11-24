@@ -18,6 +18,7 @@ var mode := "store"
 ## A copy in the pet panel's showroom: shows accessories, grooming, pose and tricks; never walks.
 var showroom := false
 var _groom_shown := ""
+var _coat_shown := "natural"
 var _trick_t := 0.0
 var follow_target: Node3D
 var _bark_cd := 3.0
@@ -94,6 +95,20 @@ func setup(kind: String) -> void:
 	_goal = position
 
 
+## Rebuild the shih tzu's model in a new coat color (accessories are put back on next frame).
+func _recoat(cs: String) -> void:
+	_coat_shown = cs
+	var r := ShihTzuModel.build("queenchie" if pid == "queenchie" else "queenie", cs)
+	var tr := _body.transform
+	_body.free()
+	_body = r[0]
+	_tail = r[1]
+	_head = r[2] if r.size() > 2 else null
+	_body.transform = tr
+	add_child(_body)
+	_acc_shown = "\u0001"   # forces the accessory back onto the new head
+
+
 ## A pat. Returns false (and growls) when the pet is grumpy from too many pats in a row.
 func love() -> bool:
 	if _angry_t > 0.0:
@@ -137,6 +152,9 @@ func _process(delta: float) -> void:
 	var acc := PetRules.wearing(GameState.s, pid)
 	if acc != _acc_shown:
 		_show_acc(acc)
+	var cs := PetRules.coat(GameState.s, pid)
+	if cs != _coat_shown and PetRules.COAT_PETS.has(pid):
+		_recoat(cs)
 	var g := PetRules.groom(GameState.s, pid)
 	if g != _groom_shown:   # the grooming cut: the whole pet a little slimmer, rounder or fluffier
 		_groom_shown = g
@@ -233,7 +251,15 @@ func _carried_frame(delta: float) -> bool:
 		if p:
 			var yaw: float = p.get("aim_yaw") if p.get("aim_yaw") != null else 0.0
 			var fwd := Vector3(sin(yaw), 0, cos(yaw))
-			global_position = p.global_position + fwd * 1.0 + Vector3(0, 0.62, 0)   # in view, face visible
+			var reach := 1.0
+			if is_inside_tree():   # held closer when a shelf or wall is right ahead, never inside it
+				var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3(0, 0.62, 0), p.global_position + Vector3(0, 0.62, 0) + fwd * 1.4, 1)
+				if p is CollisionObject3D:
+					q.exclude = [(p as CollisionObject3D).get_rid()]
+				var hit := get_world_3d().direct_space_state.intersect_ray(q)
+				if not hit.is_empty():
+					reach = clampf(p.global_position.distance_to(Vector3(hit.position.x, p.global_position.y, hit.position.z)) - 0.42, 0.35, 1.0)
+			global_position = p.global_position + fwd * reach + Vector3(0, 0.62, 0)   # in view, face visible
 			rotation.y = yaw + PI   # looking up at whoever holds them
 			_body.position.y = sin(_t * 3.0) * 0.01
 			if _tail:
@@ -258,13 +284,13 @@ func _carried_frame(delta: float) -> bool:
 		if _perched <= 0.0:
 			_body.scale = Vector3.ONE
 			if position.y > 0.05:   # hop down off the counter or shelf
-				var land := Vector3(position.x, 0, position.z) + Vector3(0, 0, 0.6)
-				if StoreNav.active():
-					if StoreNav.inside_solid(land):
-						land = StoreNav.layout.nodes[StoreNav.nearest(land)]
-				else:
+				# Down beside the shelf or counter (the free floor nearest it, toward whoever is near), never into it.
+				var land := StoreNav.free_floor(Vector3(position.x, 0, position.z), StoreNav.PET_R + 0.05, _nearest_player())
+				if not StoreNav.active():
 					land.x = clampf(land.x, AREA.position.x, AREA.end.x)
 					land.z = clampf(land.z, AREA.position.y, AREA.end.y)
+				if OS.get_cmdline_user_args().has("--log"):
+					print("PETHOP %s from %s to %s clear=%s" % [pid, position, land, StoreNav.clear_at(land, StoreNav.PET_R)])
 				var tw := create_tween()
 				tw.tween_property(self, "position", (position + land) * 0.5 + Vector3(0, 0.4, 0), 0.2)
 				tw.tween_property(self, "position", land, 0.2)

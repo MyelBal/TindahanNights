@@ -265,6 +265,33 @@ static func set_groom(s: Dictionary, pid: String, g: String) -> String:
 	return "ok"
 
 
+## Coat colors for the shih tzus (a salon treatment; the real colors are "natural"). Unlocked by bond.
+const COAT_SKINS := {
+	"natural": {"name": "Natural colors", "bond": 0},
+	"sunkissed": {"name": "Sun-kissed", "bond": 1},
+	"cocoa": {"name": "Cocoa", "bond": 2},
+	"snow": {"name": "Snow white", "bond": 3},
+	"berry": {"name": "Berry tips (salon dye)", "bond": 4},
+}
+const COAT_ORDER := ["natural", "sunkissed", "cocoa", "snow", "berry"]
+## Pets that have coat colors (the shih tzus).
+const COAT_PETS := ["queenchie", "dog"]
+
+
+static func coat(s: Dictionary, pid: String) -> String:
+	return str(s.get("pets", {}).get(pid, {}).get("coat", "natural"))
+
+
+## "ok", "none" (no such pet, or one without coat colors), "bond" (not close enough yet).
+static func set_coat(s: Dictionary, pid: String, c: String) -> String:
+	if not s.get("pets", {}).has(pid) or not COAT_SKINS.has(c) or not COAT_PETS.has(pid):
+		return "none"
+	if bond(s, pid) < int(COAT_SKINS[c].bond):
+		return "bond"
+	s.pets[pid]["coat"] = c
+	return "ok"
+
+
 # ------------------------------------------------------------------ treats (bought in the shop)
 
 const TREATS := {

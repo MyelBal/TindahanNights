@@ -250,6 +250,8 @@ func _pet_carry_key() -> void:
 				at.y = 0.0
 		elif hit.is_empty():
 			at.y = 0.0
+		if at.y < 0.05:   # on the floor: where the whole pet fits, clear of shelves and the counter
+			at = StoreNav.free_floor(at, StoreNav.PET_R, global_position)
 		gs.request("pet_drop", [at.x, at.y, at.z])
 	elif hovered_kind == "pet":
 		gs.request("pet_pick", [hovered_pid])

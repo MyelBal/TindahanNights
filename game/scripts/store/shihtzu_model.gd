@@ -17,8 +17,31 @@ const COATS := {
 }
 
 
-static func build(which: String) -> Array:
-	var c: Dictionary = COATS.get(which, COATS.queenchie)
+## The coat colors with a salon skin applied (PetRules.COAT_SKINS): only the fur, tips and ears change;
+## eyes, nose, harness and headband stay.
+static func skinned(which: String, skin: String) -> Dictionary:
+	var c: Dictionary = (COATS.get(which, COATS.queenchie) as Dictionary).duplicate()
+	var keys := ["fur", "fur2", "deep", "ears"]
+	match skin:
+		"sunkissed":
+			for k in keys:
+				c[k] = (c[k] as Color).lerp(Color("f2c27a"), 0.35).lightened(0.12)
+		"cocoa":
+			for k in keys:
+				c[k] = (c[k] as Color).lerp(Color("6b4226"), 0.6)
+		"snow":
+			for k in keys:
+				c[k] = (c[k] as Color).lerp(Color("f4f1ea"), 0.5 if k == "ears" else 0.78)
+			c.muzzle = (c.muzzle as Color).lerp(Color.WHITE, 0.5)
+		"berry":
+			c.deep = (c.deep as Color).lerp(Color("ff5c8a"), 0.65)
+			c.ears = (c.ears as Color).lerp(Color("ff5c8a"), 0.7)
+			c.fur2 = (c.fur2 as Color).lerp(Color("ffb3c9"), 0.25)
+	return c
+
+
+static func build(which: String, skin := "natural") -> Array:
+	var c: Dictionary = skinned(which, skin)
 	var body := Node3D.new()
 	var tail := Node3D.new()
 	var m := VoxelMesher.new()

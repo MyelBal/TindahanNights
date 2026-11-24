@@ -336,6 +336,15 @@ static func wave_mult(k: int) -> float:
 	return 1.0 + WAVE_HP_STEP * maxi(0, k - 1)
 
 
+## Seconds until the next wave starts (the earliest spawn of a later wave); -1 when the current wave is
+## the last one.
+func next_wave_in() -> float:
+	for e in queue:   # sorted by delay
+		if int(e["wave"]) > current_wave:
+			return maxf(0.0, float(e["delay"]) - elapsed)
+	return -1.0
+
+
 ## Is there a wave after the current one still to come?
 func has_next() -> bool:
 	for e in queue:

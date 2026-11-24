@@ -43,6 +43,69 @@ static func inside_solid(p: Vector3) -> bool:
 	return false
 
 
+## Half the width of a pet: a spot is free for a pet when its whole body clears every solid.
+const PET_R := 0.35
+
+
+## The sari-sari store's shop floor (behind the counter, inside the walls and wall shelves).
+const FLOOR := Rect2(-4.2, -11.2, 8.15, 5.9)
+## Anything this close around the store counts as "in the store" (a drop there must land on its floor).
+const STORE_ZONE := Rect2(-5.0, -12.0, 10.0, 8.6)
+
+
+## Is a point on the store floor (the shop floor, or the west wing when `wing`)?
+static func on_floor(q: Vector3, wing: bool) -> bool:
+	if active():
+		return true
+	return q.x < -5.0 if wing else FLOOR.has_point(Vector2(q.x, q.z))
+
+
+## Is a body of radius `r` standing at `p` clear of every shelf, counter and partition?
+static func clear_at(p: Vector3, r: float) -> bool:
+	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r),
+			Vector2(r, r) * 0.7, Vector2(-r, r) * 0.7, Vector2(r, -r) * 0.7, Vector2(-r, -r) * 0.7]:
+		if inside_solid(p + Vector3(o.x, 0, o.y)):
+			return false
+	return true
+
+
+## The nearest floor spot to `p` where a body of radius `r` fits (rings of 0.2 m out to 2.4 m, preferring
+## the side toward `toward`); the nearest walkway node if nothing fits. y = 0.
+static func free_floor(p: Vector3, r: float, toward := Vector3.INF) -> Vector3:
+	var base := Vector3(p.x, 0, p.z)
+	var wing := base.x < -5.0
+	var indoors := active() or wing or STORE_ZONE.has_point(Vector2(base.x, base.z))
+	if clear_at(base, r) and (not indoors or on_floor(base, wing)):
+		return base
+	var best := Vector3.INF
+	var bd := INF
+	for ring in range(1, 13):
+		var rad := ring * 0.2
+		for k in 16:
+			var a := TAU * k / 16.0
+			var q := base + Vector3(cos(a), 0, sin(a)) * rad
+			if not clear_at(q, r) or (indoors and not on_floor(q, wing)):
+				continue
+			var score := rad + (0.0 if toward == Vector3.INF else 0.15 * Vector2(q.x - toward.x, q.z - toward.z).length())
+			if score < bd:
+				bd = score
+				best = q
+		if best != Vector3.INF:
+			return best
+	var n: Vector3 = (layout.nodes[nearest(p)] if active() else NODES[nearest(p)])
+	return Vector3(n.x, 0, n.z)
+
+
+## Does the straight walk from a to b stay clear of every solid (sampled every 0.15 m)?
+static func clear_line(a: Vector3, b: Vector3) -> bool:
+	var d := Vector2(b.x - a.x, b.z - a.z).length()
+	var steps := maxi(1, int(ceil(d / 0.15)))
+	for i in steps + 1:
+		if inside_solid(a.lerp(b, float(i) / steps)):
+			return false
+	return true
+
+
 ## Walkway spots pets wander to (never inside a shelf): the shop floor, and the wing's once it is open.
 const PET_SPOTS := ["counter", "front_mid", "front_left", "left_mid", "left_back", "back_mid", "gondola_front",
 	"right_mid", "fridge_front", "restocker"]
@@ -166,12 +229,33 @@ static func nearest(p: Vector3) -> String:
 	return best
 
 
+## The nearest walkway node reachable in a straight line from `p` without crossing a shelf (the nearest
+## node if none is).
+static func nearest_clear(p: Vector3) -> String:
+	var best := nearest(p)
+	var bd := INF
+	var nodes: Dictionary = layout.nodes if active() else NODES
+	var in_wing := p.x < -5.0
+	for k in nodes:
+		if not active():
+			if str(k).begins_with("wing_") and str(k) != "wing_door_in" and not in_wing:
+				continue
+			if in_wing and not str(k).begins_with("wing_"):
+				continue
+		var q: Vector3 = nodes[k]
+		var d := Vector2(p.x - q.x, p.z - q.z).length()
+		if d < bd and clear_line(p, q):
+			bd = d
+			best = k
+	return best
+
+
 ## A walking route from `from` to `to`: onto the nearest walkway, along it, then off to the target.
 static func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var g := _lay_astar if active() else _graph()
 	var ids: Dictionary = _lay_ids if active() else _ids
-	var a: int = ids[nearest(from)]
-	var b: int = ids[nearest(to)]
+	var a: int = ids[nearest_clear(from)]
+	var b: int = ids[nearest_clear(to)]
 	var out := PackedVector3Array()
 	for p in g.get_point_path(a, b):
 		out.append(Vector3(p.x, 0, p.z))

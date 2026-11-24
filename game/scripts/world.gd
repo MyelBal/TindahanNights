@@ -1739,18 +1739,28 @@ func _run_test_flags() -> void:
 			for who in str(_args["hire"]).split(","):
 				GameState.s.staff[who] = true
 			GameState.touch()
+		if _args.has("carry-pet") and _args.has("log"):  # test: where the pet ends up after the drop and its hop down
+			for at in [6.0, 9.0, 17.0]:
+				get_tree().create_timer(at).timeout.connect(func() -> void:
+					var pet := find_child("Pet_" + str(_args["carry-pet"]), true, false) as Node3D
+					if pet:
+						print("PET %s at %s clear=%s" % [str(_args["carry-pet"]), str(pet.position.snapped(Vector3.ONE * 0.01)), str(StoreNav.clear_at(pet.position, StoreNav.PET_R))]))
 		if _args.has("carry-pet") and _args.has("shot"):  # test: pick up a pet, shot, put it on the counter, shot
 			var cp := str(_args["carry-pet"])
 			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("pet_pick", [cp]))
 			get_tree().create_timer(5.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_held.png")))
-			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [0.6, 1.02, -4.4]))
+			var dp: PackedStringArray = str(_args.get("carry-drop", "0.6,1.02,-4.4")).split(",")   # --carry-drop=X,Y,Z
+			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [float(dp[0]), float(dp[1]), float(dp[2])]))
 			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
+			get_tree().create_timer(16.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_later.png")))   # after it hops down
 		if _args.has("pet-panel"):  # test flag: open a pet's panel (--pet-tab=acc|pose|talent|tricks|groom)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
 				var pp := str(_args["pet-panel"])
 				if GameState.s.get("pets", {}).has(pp):
 					GameState.s.pets[pp].bond = 5
 				_store_ui.open_pet_panel(pp)
+				if _args.has("pet-coat"):   # test flag: --pet-coat=snow|cocoa|sunkissed|berry
+					GameState.request("pet_coat", [pp, str(_args["pet-coat"])])
 				if _args.has("pet-tab") and _store_ui._modal is PetPanel:
 					_store_ui._modal._tab = str(_args["pet-tab"])
 					_store_ui._modal._refresh())

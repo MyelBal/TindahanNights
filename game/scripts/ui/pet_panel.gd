@@ -239,6 +239,13 @@ func _refresh() -> void:
 			for g in PetRules.GROOM_ORDER:
 				_body_box.add_child(_choice(PetRules.GROOM[g].name, PetRules.groom(s, pid) == g, true, "",
 					func() -> void: GameState.request("pet_groom", [pid, g])))
+			if PetRules.COAT_PETS.has(pid):
+				_body_box.add_child(_text("[b]Coat color[/b]"))
+				var bnd := PetRules.bond(s, pid)
+				for coat_id in PetRules.COAT_ORDER:
+					var cneed := int(PetRules.COAT_SKINS[coat_id].bond)
+					_body_box.add_child(_choice(PetRules.COAT_SKINS[coat_id].name, PetRules.coat(s, pid) == coat_id, bnd >= cneed,
+						"" if bnd >= cneed else "bond %d" % cneed, func() -> void: GameState.request("pet_coat", [pid, coat_id])))
 
 
 func _choice(label: String, on: bool, open: bool, why: String, cb: Callable) -> Control:

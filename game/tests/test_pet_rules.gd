@@ -148,3 +148,23 @@ func test_treats_bring_pets_close_and_build_bond() -> void:
 	PetRules.hold_treat(s, 1, "dog_treat")
 	assert_eq(PetRules.give_treat(s, 1, "dog"), "bond_up", "the third treat raises the bond")
 	assert_eq(PetRules.treats(s, "dog_treat"), 0)
+
+
+func test_coat_colors_unlock_by_bond_for_the_shih_tzus() -> void:
+	var s := StoreRules.new_game()
+	if not s.get("pets", {}).has("queenchie"):
+		s["pets"] = s.get("pets", {})
+		s.pets["queenchie"] = {"bond": 0}
+	s.pets.queenchie.bond = 0
+	assert_eq(PetRules.coat(s, "queenchie"), "natural", "the real colors first")
+	assert_eq(PetRules.set_coat(s, "queenchie", "snow"), "bond", "snow white needs bond 3")
+	s.pets.queenchie.bond = 3
+	assert_eq(PetRules.set_coat(s, "queenchie", "snow"), "ok")
+	assert_eq(PetRules.coat(s, "queenchie"), "snow")
+	assert_eq(PetRules.set_coat(s, "queenchie", "plaid"), "none")
+	s.pets["cat"] = {"bond": 5}
+	assert_eq(PetRules.set_coat(s, "cat", "snow"), "none", "only the shih tzus")
+	var nat := ShihTzuModel.skinned("queenie", "natural")
+	var snow := ShihTzuModel.skinned("queenie", "snow")
+	assert_true((snow.fur as Color).v > (nat.fur as Color).v + 0.5, "the black coat goes white")
+	assert_eq(snow.harness, nat.harness, "the harness keeps its color")

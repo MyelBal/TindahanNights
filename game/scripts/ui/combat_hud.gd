@@ -349,6 +349,33 @@ func _draw_forest_top() -> void:
 
 
 ## Top center: night emblem with wave pips | store health bar (shakes when hit) | money.
+## Seconds between waves (WaveDirector.WAVE_SLOT: 240 s * 0.72 / 10 waves).
+const WAVE_GAP := 17.28
+var _tick_val := {}   # countdown key -> last second shown
+var _tick_at := {}    # countdown key -> when that second began (ms)
+
+
+## A countdown number centered at `c`. In its last 10 seconds it turns red and zooms on every tick (a
+## pop that settles), with a red glow behind it and a click each second from 5.
+func _countdown(f: Font, c: Vector2, text: String, fsize: int, col: Color, secs: int, key: String) -> void:
+	var now := Time.get_ticks_msec()
+	if int(_tick_val.get(key, -99)) != secs:
+		_tick_val[key] = secs
+		_tick_at[key] = now
+		if secs >= 0 and secs <= 5 and secs > 0:
+			Sfx.play("click", null, -10.0 + (5 - secs) * 1.5)
+	var hot := secs >= 0 and secs <= 10
+	var pop := clampf(1.0 - float(now - int(_tick_at.get(key, 0))) / 450.0, 0.0, 1.0) if hot else 0.0
+	var sc := (1.18 + 0.5 * pop * pop) if hot else 1.0
+	var c2: Color = Color("ff3b3b").lerp(Color.WHITE, pop * 0.55) if hot else col
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize).x
+	if hot:
+		draw_circle(c, 13.0 * sc, Color(1.0, 0.15, 0.15, 0.18 + 0.3 * pop))
+	draw_set_transform(c, 0.0, Vector2(sc, sc))
+	draw_string(f, Vector2(-w * 0.5, fsize * 0.35), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fsize, c2)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw_top() -> void:
 	var f := get_theme_default_font()
 	var n: Dictionary = GameState.s.get("night", {})
@@ -361,11 +388,30 @@ func _draw_top() -> void:
 	var waves := maxi(1, int(n.get("waves", 10)))
 	var wave := int(n.get("wave", 0))
 	var wtxt := ("WAVE %d/%d" % [wave, waves]) if wave > 0 else ("%d WAVES" % waves)
-	if n.has("left") and int(n.get("prep", 0)) <= 0:
-		wtxt += "   %d:%02d" % [int(n.left) / 60, int(n.left) % 60]
 	if int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0:
-		wtxt += "  ▶▶"
-	draw_string(f, er.position + Vector2(0, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 15, CREAM)
+		wtxt += " ▶▶"
+	if n.has("left") and int(n.get("prep", 0)) <= 0:   # the whole night's countdown, beside the wave number
+		draw_string(f, er.position + Vector2(6, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x * 0.6, 15, CREAM)
+		var lf := int(n.left)
+		_countdown(f, er.position + Vector2(er.size.x * 0.8, 40), "%d:%02d" % [lf / 60, lf % 60], 15, CREAM, lf, "night")
+	else:
+		draw_string(f, er.position + Vector2(0, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 15, CREAM)
+	# Each wave's own timer: the countdown to the next wave, with a bar that fills as it comes.
+	if wave > 0 and int(n.get("prep", 0)) <= 0 and n.has("next_in"):
+		var tr := Rect2(cx - 430, 74, 170, 30)
+		Ornate.plate(self, tr, false)
+		var nx := int(n.next_in)
+		var label := "FINAL WAVE" if nx < 0 else ("NEXT WAVE  %d:%02d" % [nx / 60, nx % 60])
+		var soon := nx >= 0 and nx <= 10
+		if nx < 0:
+			draw_string(f, tr.position + Vector2(0, 19), label, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, 14, GOLD)
+		else:
+			draw_string(f, tr.position + Vector2(0, 19), "NEXT WAVE", HORIZONTAL_ALIGNMENT_CENTER, tr.size.x * 0.62, 14, Color("ff6b6b") if soon else GOLD)
+			_countdown(f, tr.position + Vector2(tr.size.x * 0.78, 14), "%d:%02d" % [nx / 60, nx % 60], 15, GOLD, nx, "wave")
+		if nx >= 0:
+			var k := clampf(1.0 - float(nx) / WAVE_GAP, 0.0, 1.0)
+			draw_rect(Rect2(tr.position + Vector2(14, 24), Vector2(tr.size.x - 28, 3)), Color(0, 0, 0, 0.35))
+			draw_rect(Rect2(tr.position + Vector2(14, 24), Vector2((tr.size.x - 28) * k, 3)), Color("ff6b6b") if soon else GOLD)
 	# Store health
 	var sr := Rect2(cx - 240, 22, 480, 34)
 	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))

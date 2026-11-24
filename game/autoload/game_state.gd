@@ -214,7 +214,10 @@ func _request(action: String, args: Array) -> void:
 		"pet_pick":
 			r = {"result": PetRules.pick_up(s, args[0], peer), "pid": args[0]}
 		"pet_drop":
-			r = {"pid": PetRules.put_down(s, peer, Vector3(float(args[0]), float(args[1]), float(args[2])))}
+			var at := Vector3(float(args[0]), float(args[1]), float(args[2]))
+			if at.y < 0.05:   # on the floor: where the whole pet fits, clear of shelves and the counter
+				at = StoreNav.free_floor(at, StoreNav.PET_R)
+			r = {"pid": PetRules.put_down(s, peer, at)}
 		"tindera_toggle":
 			r = {"on": StaffRules.toggle_tindera(s)}
 		"tower_unlock":
@@ -229,6 +232,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"pid": args[0], "result": PetRules.set_acc(s, args[0], str(args[1]))}
 		"pet_pose":
 			r = {"pid": args[0], "result": PetRules.set_pose(s, args[0], str(args[1]))}
+		"pet_coat":
+			r = {"pid": args[0], "result": PetRules.set_coat(s, args[0], str(args[1]))}
 		"pet_groom":
 			r = {"pid": args[0], "result": PetRules.set_groom(s, args[0], str(args[1]))}
 		"pet_trick":
