@@ -58,6 +58,9 @@ const SHIRTS := {
 @export var store_pos := Vector3.ZERO
 ## Distance from store_pos that counts as "at the store".
 @export var store_reach := 1.5
+## The store's footprint (x, z), a little grown: creatures never go inside it, and a player standing in it
+## is out of their reach (they keep to the path and hit the store from the front). Empty = no limit.
+@export var keep_out := Rect2()
 
 ## Lane waypoints (host only). The creature walks them, then attacks the store at store_pos.
 var path := PackedVector3Array()
@@ -123,6 +126,19 @@ static func pick_target(from: Vector3, players: Array[Vector3], store: Vector3, 
 			best_d = d
 			best = p
 	return best
+
+
+## `p` moved to the nearest edge of `rect` if it is inside (else unchanged).
+static func outside(p: Vector2, rect: Rect2) -> Vector2:
+	if not rect.has_area() or not rect.has_point(p):
+		return p
+	var d := [p.x - rect.position.x, rect.end.x - p.x, p.y - rect.position.y, rect.end.y - p.y]
+	var m := d.find(d.min())
+	match m:
+		0: return Vector2(rect.position.x - 0.01, p.y)
+		1: return Vector2(rect.end.x + 0.01, p.y)
+		2: return Vector2(p.x, rect.position.y - 0.01)
+	return Vector2(p.x, rect.end.y + 0.01)
 
 
 # --- Lifecycle ---------------------------------------------------------------------
@@ -261,9 +277,12 @@ func _physics_process(delta: float) -> void:
 # --- Host logic --------------------------------------------------------------------
 
 func _host_step(delta: float) -> void:
-	var players := _player_nodes()
+	var players: Array[Node3D] = []
 	var positions: Array[Vector3] = []
-	for p in players:
+	for p in _player_nodes():
+		if keep_out.has_area() and not hunter and keep_out.has_point(Vector2(p.global_position.x, p.global_position.z)):
+			continue   # inside the store: not theirs to chase
+		players.append(p)
 		positions.append(p.global_position)
 	_tick_status(delta / _pace)
 	_boss_ability(delta)
@@ -300,6 +319,12 @@ func _host_step(delta: float) -> void:
 	velocity.y = 0.0 if (is_on_floor() or flyer) else velocity.y - GRAVITY * delta
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCK_DECAY * delta)
 	move_and_slide()
+	if not flyer and not hunter:
+		var out := outside(Vector2(global_position.x, global_position.z), keep_out)
+		if out.x != global_position.x or out.y != global_position.z:
+			global_position = Vector3(out.x, global_position.y, out.y)   # never inside the store
+			if OS.get_cmdline_user_args().has("--log"):
+				print("KEEPOUT %s pushed out at (%.1f, %.1f)" % [type, out.x, out.y])
 	if dist > 0.01:
 		var face := move if move.length() > 0.01 else to
 		rotation.y = lerp_angle(rotation.y, atan2(face.x, face.z), clampf(delta * 8.0, 0.0, 1.0))
@@ -649,6 +674,11 @@ func _animate(delta: float) -> void:
 		_model.scale = Vector3.ONE * sc
 
 
+var _lift := 0.0
+var _lift_goal := 0.0
+var _lift_t := 0.0
+
+
 ## Manananggal: hovering, wings beat, body bobs; dives a little when attacking.
 func _animate_flyer(delta: float, k: float) -> void:
 	var beat := sin(_t * 9.0)
@@ -662,7 +692,15 @@ func _animate_flyer(delta: float, k: float) -> void:
 		_atk_t = 0.0
 	_body.rotation.x = lerpf(_body.rotation.x, 0.3 + dive, k)
 	_head.rotation.z = sin(_t * 1.3) * 0.1
-	_model.position.y = HOVER + sin(_t * 4.5) * 0.12 - dive * 0.6
+	# Rise over whatever is below (roofs, houses, trees) instead of flying through it.
+	_lift_t -= delta
+	if _lift_t <= 0.0 and is_inside_tree():
+		_lift_t = 0.1
+		var q := PhysicsRayQueryParameters3D.create(global_position + Vector3(0, 8, 0), global_position + Vector3(0, -0.2, 0), 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		_lift_goal = clampf(float(hit.position.y) - global_position.y + 0.4, 0.0, 6.0) if not hit.is_empty() else 0.0
+	_lift = move_toward(_lift, _lift_goal, delta * (6.0 if _lift < _lift_goal else 2.5))
+	_model.position.y = HOVER + _lift + sin(_t * 4.5) * 0.12 - dive * 0.6
 
 
 ## A pale claw-swipe arc in front of the creature when it strikes.

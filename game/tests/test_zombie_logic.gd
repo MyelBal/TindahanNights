@@ -78,3 +78,24 @@ func test_zombie_builds_typed_model() -> void:
 	assert_eq(z.type, "walker", "unknown type falls back")
 	assert_eq(z.health.max_hp, 52)
 	z.free()
+
+
+func test_outside_pushes_to_nearest_edge() -> void:
+	var r := Rect2(-5.0, -12.0, 10.0, 8.0)   # store footprint, front edge at z -4
+	assert_eq(Zombie.outside(Vector2(0, 2), r), Vector2(0, 2))          # outside: unchanged
+	var front := Zombie.outside(Vector2(0.3, -4.3), r)                 # just inside the front wall
+	assert_true(front.y > -4.0 and absf(front.x - 0.3) < 0.001)
+	var west := Zombie.outside(Vector2(-4.8, -8.0), r)                 # just inside the west wall
+	assert_true(west.x < -5.0)
+	assert_eq(Zombie.outside(Vector2(1, 1), Rect2()), Vector2(1, 1))     # no limit
+
+
+func test_lane_end_is_outside_the_store() -> void:
+	var fp := StoreLayout.footprint(1).grow(0.45)
+	for lane in LaneMap.ORDER:
+		var p := LaneMap.path(lane)
+		var end := p[p.size() - 1]
+		assert_true(not fp.has_point(Vector2(end.x, end.z)), lane)
+	var big := StoreLayout.footprint(4).grow(0.45)
+	var e := LaneMap.TRUNK[2] as Vector3
+	assert_true(not big.has_point(Vector2(e.x, e.z)))

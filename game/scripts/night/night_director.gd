@@ -147,6 +147,7 @@ func _spawn(type: String, lane: String) -> void:
 	# Walk down the hill trail to the lane, then follow it.
 	z.path = p.slice(0, p.size() - 1) if not (type in FolkloreModels.FLYING) else PackedVector3Array()
 	z.store_pos = p[p.size() - 1]
+	z.keep_out = StoreLayout.footprint(int(GameState.s.get("store_tier", 1))).grow(0.45)
 	var dir := (p[0] - start).normalized()
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
@@ -166,6 +167,7 @@ func _spawn(type: String, lane: String) -> void:
 		z.path = p.slice(0, int(raid.wp) + 1)
 		z.store_pos = raid.point
 		z.set_meta("house", int(raid.id))
+		z.set_meta("raid_wp", int(raid.wp))
 		z.hit_store.connect(_on_hit_house.bind(int(raid.id), z))
 	enemies.add_child(z, true)
 
@@ -194,8 +196,10 @@ func _retarget_store(e: Node) -> void:
 	for c in e.hit_store.get_connections():
 		e.hit_store.disconnect(c.callable)
 	e.hit_store.connect(_on_hit_store)
+	# Back to its own path where it left it, then on to the store's front like the rest.
 	var lp := LaneMap.path(str(e.get_meta("lane", "south_w")))
-	e.path = PackedVector3Array()
+	e.path = lp.slice(int(e.get_meta("raid_wp", 0)) + 1, lp.size() - 1)
+	e._wp = 0
 	e.store_pos = lp[lp.size() - 1]
 
 

@@ -654,6 +654,12 @@ func _bake_nav() -> void:
 	if blockers == null:
 		return
 	NavigationServer3D.parse_source_geometry_data(nm, src, blockers)
+	# The store is not walkable for creatures (only they use this mesh): they stay outside and come
+	# to its front, never in through a door.
+	var fp := StoreLayout.footprint(int(GameState.s.get("store_tier", 1)))
+	src.add_projected_obstruction(PackedVector3Array([Vector3(fp.position.x, 0, fp.position.y),
+		Vector3(fp.end.x, 0, fp.position.y), Vector3(fp.end.x, 0, fp.end.y), Vector3(fp.position.x, 0, fp.end.y)]),
+		-1.0, 8.0, false)
 	var t0 := Time.get_ticks_msec()
 	NavigationServer3D.bake_from_source_geometry_data_async(nm, src, func() -> void:
 		if not is_instance_valid(region):
