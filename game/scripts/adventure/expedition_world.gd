@@ -369,12 +369,15 @@ func _build_chunk(k: Vector2i) -> Node3D:
 				var fz := wz * 4 + rng.randi_range(0, 3)
 				small.add(Vector3i(fx, 0, fz), Color("3f7a2c"))
 				small.add(Vector3i(fx, 1, fz), [Color("ff8fb1"), Color("ffd166"), Color("c9a4f5"), Color("f4efe6")][rng.randi() % 4])
+	# A clearing around the chunk's chest, shrine, picnic or carved tree, so groves and trees do not hide it.
+	var fe := ExpeditionRules.feature(seed_value, k.x, k.y)
+	var clearing := Vector2(fe.pos.x, fe.pos.z) if fe.kind != "" else Vector2(INF, INF)
 	# Bamboo groves: clumps of tall jointed stalks with leaf tufts.
 	if bio == "bamboo":
 		for c in rng.randi_range(4, 7):
 			var cx0 := bx + rng.randi_range(2, n - 3)
 			var cz0 := bz + rng.randi_range(2, n - 3)
-			if Vector2(cx0, cz0).length() < 10 or _near_branch(Vector2(cx0, cz0) * V, 4.5):
+			if Vector2(cx0, cz0).length() < 10 or _near_branch(Vector2(cx0, cz0) * V, 4.5) or (Vector2(cx0, cz0) * V).distance_to(clearing) < 3.5:
 				continue
 			for s in rng.randi_range(4, 7):
 				var sx := cx0 + rng.randi_range(-1, 1)
@@ -390,7 +393,7 @@ func _build_chunk(k: Vector2i) -> Node3D:
 	for i in tree_n:
 		var tx := bx + rng.randi_range(2, n - 3)
 		var tz := bz + rng.randi_range(2, n - 3)
-		if Vector2(tx, tz).length() < 10 or _near_branch(Vector2(tx, tz) * V, 4.5):
+		if Vector2(tx, tz).length() < 10 or _near_branch(Vector2(tx, tz) * V, 4.5) or (Vector2(tx, tz) * V).distance_to(clearing) < 3.5:
 			continue
 		var h := rng.randi_range(5, 9) + (4 if bio == "deep" else 0)
 		for y in h:

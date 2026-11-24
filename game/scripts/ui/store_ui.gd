@@ -690,6 +690,9 @@ func _chapter_banner(index: int, title: String, reward: int) -> void:
 
 
 func toast(text: String, color: Color) -> void:
+	for c in _toasts.get_children():   # the same line still showing: do not stack a copy
+		if c is Label and (c as Label).text == text and not c.is_queued_for_deletion():
+			return
 	var l := _label(text, 22, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toasts.add_child(l)

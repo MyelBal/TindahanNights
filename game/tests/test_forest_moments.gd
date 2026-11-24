@@ -53,7 +53,7 @@ func test_one_wish_a_trip_brings_a_little_luck() -> void:
 
 
 func test_the_lines_never_name_a_real_memory() -> void:
-	for pool in [ForestMoments.PICNIC_TOGETHER, ForestMoments.PICNIC_ALONE, ForestMoments.CARVINGS, ForestMoments.WISHES]:
+	for pool in [ForestMoments.PICNIC_TOGETHER, ForestMoments.PICNIC_ALONE, ForestMoments.CARVINGS, ForestMoments.WISHES, ForestMoments.WISHES_TOGETHER]:
 		for line in pool:
 			for word in ["remember when", "our first", "anniversary", "that night we"]:
 				assert_true(not String(line).to_lower().contains(word), "made-up, forward-looking lines only: " + line)
@@ -65,3 +65,11 @@ func test_eleven_eleven_comes_once_a_day() -> void:
 	assert_true(ForestMoments.eleven_eleven(t - 0.001, t + 0.001))
 	assert_true(not ForestMoments.eleven_eleven(t + 0.001, t + 0.002), "only as it passes")
 	assert_true(not ForestMoments.eleven_eleven(0.0, t - 0.01))
+
+
+func test_a_wish_alone_never_says_you_both() -> void:
+	for line in ForestMoments.WISHES:
+		assert_true(not String(line).to_lower().contains("both"), line)
+	var s := {"money": 0, "day": 1}
+	ExpeditionRules.start(s)
+	assert_true(ForestMoments.wish(s, _rng(), true).line in ForestMoments.WISHES_TOGETHER)

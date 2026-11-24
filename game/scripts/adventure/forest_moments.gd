@@ -34,8 +34,12 @@ const CARVINGS := [
 const WISHES := [
 	"A shooting star! Wish made. Secret muna.",
 	"You close your eyes and wish. The flame flickers: noted.",
-	"You both wish. Neither says it out loud, but you both smile.",
 	"Wish made. The forest feels a little lighter.",
+]
+const WISHES_TOGETHER := [
+	"You both wish. Neither says it out loud, but you both smile.",
+	"Two wishes, one shooting star. Maybe the same wish.",
+	"You wish together, pinkies linked. Secret muna.",
 ]
 const WISH_COINS := 50
 const PICNIC_HEAL := 100
@@ -60,13 +64,14 @@ static func picnic(s: Dictionary, id: String, together: bool, rng: RandomNumberG
 
 
 ## Make a wish at a shrine: once per trip, a little luck (coins). {"result": "ok", "line", "coins"} or "done".
-static func wish(s: Dictionary, rng: RandomNumberGenerator) -> Dictionary:
+static func wish(s: Dictionary, rng: RandomNumberGenerator, together := false) -> Dictionary:
 	var e: Dictionary = s.get("expedition", {})
 	if bool(e.get("wished", false)):
 		return {"result": "done"}
 	e["wished"] = true
 	s.money = int(s.get("money", 0)) + WISH_COINS
-	return {"result": "ok", "line": WISHES[rng.randi() % WISHES.size()], "coins": WISH_COINS}
+	var pool: Array = WISHES_TOGETHER if together else WISHES
+	return {"result": "ok", "line": pool[rng.randi() % pool.size()], "coins": WISH_COINS}
 
 
 ## 11:11 on the store clock (6 AM + clock x 12 h): a shooting star over the store and a line to wish on.

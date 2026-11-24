@@ -262,19 +262,12 @@ func _request(action: String, args: Array) -> void:
 				_emit("expedition_start", {"seed": s.expedition.seed})
 		"picnic":   # sit at a picnic blanket (once each per trip): both of you there makes it a moment
 			if s.phase == "expedition":
-				var near := false
-				var players := get_tree().current_scene.get_node_or_null("Players") if get_tree().current_scene else null
-				if players and players.has_node(str(peer)) and players.get_child_count() > 1:
-					var me := players.get_node(str(peer)) as Node3D
-					for p in players.get_children():
-						if p != me and (p as Node3D).global_position.distance_to(me.global_position) < 3.5:
-							near = true
-				r = ForestMoments.picnic(s, str(args[0]), near, _rng)
+				r = ForestMoments.picnic(s, str(args[0]), _partner_near(peer), _rng)
 				if r.result == "ok":
 					_emit("picnic", {"peer": peer, "together": r.together, "line": r.line, "heal": r.heal})
 		"wish":
 			if s.phase == "expedition":
-				r = ForestMoments.wish(s, _rng)
+				r = ForestMoments.wish(s, _rng, _partner_near(peer))
 				if r.result == "ok":
 					_emit("wish", {"peer": peer, "line": r.line, "coins": r.coins})
 		"chest":
@@ -435,6 +428,18 @@ func _memory_tick(delta: float) -> void:
 		save_game()
 		_emit("memory_end", {})
 		_emit("day_start", {"day": s.day})
+
+
+## Is the other player within 3.5 m of `peer` (a moment shared by both)?
+func _partner_near(peer: int) -> bool:
+	var players := get_tree().current_scene.get_node_or_null("Players") if get_tree().current_scene else null
+	if players == null or not players.has_node(str(peer)) or players.get_child_count() < 2:
+		return false
+	var me := players.get_node(str(peer)) as Node3D
+	for p in players.get_children():
+		if p != me and (p as Node3D).global_position.distance_to(me.global_position) < 3.5:
+			return true
+	return false
 
 
 ## Host helpers for systems that change state outside a request (night director, timers).

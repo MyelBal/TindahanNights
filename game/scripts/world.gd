@@ -873,7 +873,7 @@ func _tp_to_lot() -> void:
 					if f.kind == kind and best == Vector3.INF:
 						best = f.pos
 	if best != Vector3.INF:
-		_me.teleport(ExpeditionRules.ORIGIN + best + Vector3(0, 0, 2.6 if kind == "lot" else (2.2 if kind == "carving" else 1.2)))
+		_me.teleport(ExpeditionRules.ORIGIN + best + (Vector3(0, 0, 2.6) if kind == "lot" else (Vector3(1.2, 0, 1.6) if kind == "carving" else Vector3(0, 0, 1.2))))
 		_me.bot = false
 
 
@@ -1046,6 +1046,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 						_me._float_heart(_me.global_position + Vector3(randf_range(-0.6, 0.6), 1.9, randf_range(-0.6, 0.6))))
 	if name == "wish" and is_instance_valid(_me):
 		_shooting_star(_me.global_position)
+	if name in ["wish", "picnic"]:
+		_exp_hover_kind = ""   # re-read the prompt (the blanket or shrine has been used)
 	if name == "eleven":   # 11:11 on the store clock
 		_shooting_star(Vector3(0, 0, -2))
 	if name == "kill" and int(_data.get("by", 0)) == multiplayer.get_unique_id() and not _args.has("no-hitstop"):
