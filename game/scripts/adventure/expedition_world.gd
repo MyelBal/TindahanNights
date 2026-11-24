@@ -264,6 +264,21 @@ func lot_near(pos: Vector3, range_m := 3.2) -> Dictionary:
 	return {}
 
 
+## A picnic blanket, carved tree or shrine within range of `pos`: {"kind", "cx", "cz", "id"} or {}.
+func moment_near(pos: Vector3, range_m := 2.4) -> Dictionary:
+	var local := pos - position
+	var cc := Vector2i(floori(local.x / ExpeditionRules.CHUNK), floori(local.z / ExpeditionRules.CHUNK))
+	for dx in range(-1, 2):
+		for dz in range(-1, 2):
+			var k := cc + Vector2i(dx, dz)
+			if _owned_chunks.has(k):
+				continue
+			var f := ExpeditionRules.feature(seed_value, k.x, k.y)
+			if f.kind in ["picnic", "carving", "shrine"] and Vector2(f.pos.x - local.x, f.pos.z - local.z).length() < range_m:
+				return {"kind": f.kind, "cx": k.x, "cz": k.y, "id": f.id}
+	return {}
+
+
 ## Id of an owned branch within range of `pos`, or "".
 func branch_near(pos: Vector3, list: Array, range_m := 3.8) -> String:
 	var local := pos - position
@@ -439,6 +454,10 @@ func _build_chunk(k: Vector2i) -> Node3D:
 			root.add_child(_lot_marker(f.pos))
 		"shrine":
 			root.add_child(_shrine(f.pos))
+		"picnic":
+			root.add_child(_picnic(f.pos))
+		"carving":
+			root.add_child(_carved_tree(f.pos))
 	add_child(root)
 	return root
 
@@ -522,6 +541,72 @@ func _shrine(at: Vector3) -> Node3D:
 	flame.light_energy = 1.8
 	flame.position = Vector3(0, 2.2, 0)
 	root.add_child(flame)
+	return root
+
+
+## A checkered picnic blanket with a basket, two cushions and a thermos.
+func _picnic(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = at
+	var m := VoxelMesher.new()
+	for x in range(-10, 10):
+		for z in range(-8, 8):
+			var red := (floori(x / 2.0) + floori(z / 2.0)) % 2 == 0
+			m.add(Vector3i(x, 0, z), Color("d94a4a") if red else Color("f6efe2"))
+	for c in [Vector3i(-7, 1, -5), Vector3i(4, 1, -5)]:   # two cushions
+		for x in 4:
+			for z in 4:
+				m.add(c + Vector3i(x, 0, z), Color("f4a6c0"))
+				m.add(c + Vector3i(x, 1, z), Color("f4a6c0") if x in [0, 3] or z in [0, 3] else Color("ffc4d6"))
+	for x in range(-2, 3):   # the basket, with a handle
+		for z in range(1, 5):
+			for y in range(1, 4):
+				m.add(Vector3i(x, y, z), Color("b07a3c") if (x + y) % 2 == 0 else Color("8f5f2c"))
+	for x in range(-2, 3):
+		m.add(Vector3i(x, 6 if absi(x) < 2 else 5, 3), Color("8f5f2c"))
+	m.add(Vector3i(-2, 4, 3), Color("8f5f2c"))
+	m.add(Vector3i(2, 4, 3), Color("8f5f2c"))
+	m.add(Vector3i(-1, 4, 2), Color("e8c37a"))   # pandesal peeking out
+	m.add(Vector3i(1, 4, 2), Color("e8c37a"))
+	for y in range(1, 6):   # a thermos
+		m.add(Vector3i(6, y, 3), Color("3a7bd5") if y < 5 else Color("dddddd"))
+	for mesh in m.build_chunks(0.0625, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		root.add_child(mi)
+	return root
+
+
+## An old tree with a heart carved in its trunk.
+func _carved_tree(at: Vector3) -> Node3D:
+	var root := Node3D.new()
+	root.position = at
+	var m := VoxelMesher.new()
+	var bark := Color("6b4a2e")
+	for y in range(0, 22):
+		for x in range(-4, 4):
+			for z in range(-4, 4):
+				if (x in [-4, 3] and z in [-4, 3]) and y > 2:
+					continue
+				m.add(Vector3i(x, y, z), bark if (x + y * 3 + z) % 5 != 0 else bark.darkened(0.15))
+	for r in [Vector3i(-5, 0, 0), Vector3i(4, 0, -1), Vector3i(-1, 0, -5), Vector3i(1, 0, 4)]:   # roots
+		m.add(r, bark.darkened(0.1))
+		m.add(r + Vector3i(signi(r.x), 0, signi(r.z)), bark.darkened(0.1))
+	var heart := ["01100110", "11111111", "11111111", "01111110", "00111100", "00011000"]
+	for row in heart.size():   # the carved heart on the street side (+z), cut lighter into the bark
+		for col in 8:
+			if heart[row][col] == "1":
+				m.add(Vector3i(col - 4, 10 - row, 4), Color("c98a5a") if row < 4 else Color("b67848"))
+	for x in range(-8, 8):   # the crown
+		for z in range(-8, 8):
+			for y in range(20, 27):
+				var d := Vector3(x + 0.5, (y - 23) * 1.4, z + 0.5).length()
+				if d < 7.2 and (x * 7 + y * 3 + z * 5) % 11 != 0:
+					m.add(Vector3i(x, y, z), Color("2f7a3a") if (x + z + y) % 3 != 0 else Color("3f9448"))
+	for mesh in m.build_chunks(0.25, 4096):
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		root.add_child(mi)
 	return root
 
 

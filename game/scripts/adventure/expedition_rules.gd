@@ -78,7 +78,8 @@ static func ambush_kill(s: Dictionary, type: String) -> int:
 	return coins
 
 
-## What sits in chunk (cx, cz): {"kind": "chest"|"lot"|"shrine"|"", "pos": Vector3 (local to ORIGIN), "id": String}.
+## What sits in chunk (cx, cz): {"kind": "chest"|"lot"|"shrine"|"picnic"|"carving"|"", "pos": Vector3 (local to
+## ORIGIN), "id": String}. Picnic blankets and carved trees: ForestMoments.
 static func feature(seed_value: int, cx: int, cz: int) -> Dictionary:
 	if cx == 0 and cz == 0:
 		return {"kind": "", "pos": Vector3.ZERO, "id": ""}
@@ -91,6 +92,10 @@ static func feature(seed_value: int, cx: int, cz: int) -> Dictionary:
 		kind = "lot"
 	elif roll < 52:
 		kind = "shrine"
+	elif roll < 56:
+		kind = "picnic"
+	elif roll < 60:
+		kind = "carving"
 	var ox := float((h / 100) % 9) - 4.0
 	var oz := float((h / 900) % 9) - 4.0
 	return {"kind": kind, "pos": Vector3(cx * CHUNK + CHUNK * 0.5 + ox, 0, cz * CHUNK + CHUNK * 0.5 + oz), "id": "%d_%d" % [cx, cz]}

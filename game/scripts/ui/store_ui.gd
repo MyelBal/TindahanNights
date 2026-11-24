@@ -222,6 +222,12 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text = "[Click] Open the fridge (cold drinks)"
 		"warp":
 			_prompt.text = "[F] Warp to %s" % str(BranchRules.warp_next(BranchRules.list(s), pid).name)
+		"picnic":
+			_prompt.text = "A lovely spot. You've had your picnic here." if (s.get("expedition", {}).get("picnics", []) as Array).has(pid) else "[F] Sit on the picnic blanket (better together)"
+		"carving":
+			_prompt.text = "[F] Read the heart carved in the old tree"
+		"shrine":
+			_prompt.text = "[F] Make a wish at the shrine" if not bool(s.get("expedition", {}).get("wished", false)) else "You already made a wish this trip"
 		"stray":
 			_prompt.text = "[F] Rescue %s — a lost %s, shivering and scared" % [PetRules.PETS[pid].name, str(PetRules.PETS[pid].kind).to_lower()]
 		"lot":
@@ -415,6 +421,12 @@ func _on_event(name: String, data: Dictionary) -> void:
 			_chapter_banner(int(data.index), str(data.title), int(data.reward))
 		"ambush":
 			toast("Something is coming through the trees...", RED)
+		"picnic":
+			toast(str(data.line) + "  ♥", ROSE)
+		"eleven":
+			toast(str(data.line) + "  ✦", Color("fff1a8"))
+		"wish":
+			toast("%s  +₱%d" % [data.line, int(data.coins)], GOLD)
 		"pet_rescued":
 			toast("You rescued %s! They'll be waiting at the store. ♥" % PetRules.PETS[data.pid].name, ROSE)
 		"dusk":

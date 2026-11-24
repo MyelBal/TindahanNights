@@ -94,9 +94,12 @@ func _process(delta: float) -> void:
 	for e in StaffRules.tick(s, delta * speed, _rng):
 		_emit(e, {})
 		_dirty = true
+	var before := float(s.get("clock", 0.0))
 	for e in StoreRules.tick(s, delta * speed, _rng):
 		_emit(e, {})
 		_dirty = true
+	if s.phase == "day" and ForestMoments.eleven_eleven(before, float(s.get("clock", 0.0))):   # 11:11: make a wish
+		_emit("eleven", {"line": ForestMoments.ELEVEN_LINES[int(s.get("day", 1)) % ForestMoments.ELEVEN_LINES.size()]})
 	_since_sync += delta
 	if _dirty or (s.phase in ["day", "memory"] and _since_sync >= (0.1 if s.phase == "memory" else SNAPSHOT_EVERY)):
 		_since_sync = 0.0
@@ -257,6 +260,23 @@ func _request(action: String, args: Array) -> void:
 			if s.phase == "dawn":
 				ExpeditionRules.start(s)
 				_emit("expedition_start", {"seed": s.expedition.seed})
+		"picnic":   # sit at a picnic blanket (once each per trip): both of you there makes it a moment
+			if s.phase == "expedition":
+				var near := false
+				var players := get_tree().current_scene.get_node_or_null("Players") if get_tree().current_scene else null
+				if players and players.has_node(str(peer)) and players.get_child_count() > 1:
+					var me := players.get_node(str(peer)) as Node3D
+					for p in players.get_children():
+						if p != me and (p as Node3D).global_position.distance_to(me.global_position) < 3.5:
+							near = true
+				r = ForestMoments.picnic(s, str(args[0]), near, _rng)
+				if r.result == "ok":
+					_emit("picnic", {"peer": peer, "together": r.together, "line": r.line, "heal": r.heal})
+		"wish":
+			if s.phase == "expedition":
+				r = ForestMoments.wish(s, _rng)
+				if r.result == "ok":
+					_emit("wish", {"peer": peer, "line": r.line, "coins": r.coins})
 		"chest":
 			r = {"coins": ExpeditionRules.open_chest(s, int(args[0]), int(args[1]))} if s.phase == "expedition" else {"coins": 0}
 			if int(r.coins) > 0:

@@ -472,8 +472,9 @@ func _portal_frame(delta: float) -> void:
 		var warp := _exp.warp_near(pos)
 		var lot := _exp.lot_near(pos)
 		var br := _exp.branch_near(pos, branches)
-		var hk := "stray" if stray != "" else ("warp" if warp != "" else ("lot" if not lot.is_empty() else ("branch" if br != "" else "")))
-		var hid: String = stray if stray != "" else (warp if warp != "" else lot.get("id", br))
+		var mo := _exp.moment_near(pos)
+		var hk := "stray" if stray != "" else ("warp" if warp != "" else ("lot" if not lot.is_empty() else ("branch" if br != "" else str(mo.get("kind", "")))))
+		var hid: String = stray if stray != "" else (warp if warp != "" else lot.get("id", br if br != "" else str(mo.get("id", ""))))
 		if hk != _exp_hover_kind or hid != _exp_hover_id:
 			_exp_hover_kind = hk
 			_exp_hover_id = hid
@@ -489,7 +490,7 @@ func _portal_frame(delta: float) -> void:
 			_teleport_fx(_exp.position + (nx.pos as Vector3) + Vector3(0, 0.2, 0))
 			if _args.has("log"):
 				print("WARP %s -> %s" % [warp, nx.id])
-		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots"):
+		elif Input.is_action_just_pressed("interact") or _args.has("buy-lots") or (_args.has("auto-moment") and not mo.is_empty()):
 			var k := _exp.chest_near(pos, GameState.s.expedition.opened)
 			if k.x != 9999:
 				GameState.request("chest", [k.x, k.y])
@@ -499,6 +500,42 @@ func _portal_frame(delta: float) -> void:
 			elif br != "" and Input.is_action_just_pressed("interact"):
 				GameState.request("branch_up", [br])
 				_portal_cd = 0.5
+			elif not mo.is_empty():   # F at a picnic blanket, a carved tree or a shrine
+				_portal_cd = 1.0
+				match str(mo.kind):
+					"picnic":
+						GameState.request("picnic", [mo.id])
+					"shrine":
+						GameState.request("wish")
+					"carving":
+						_store_ui.toast(ForestMoments.carving(int(GameState.s.expedition.seed), int(mo.cx), int(mo.cz)), Color("ffc4d6"))
+						if is_instance_valid(_me):
+							_me._float_heart(_me.global_position + Vector3(0, 2.0, 0))
+
+
+## A shooting star across the sky above `at` (a wish at a shrine; 11:11 at the store).
+func _shooting_star(at: Vector3) -> void:
+	var star := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.12, 0.12, 2.6)
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color("fff6c8")
+	mat.emission_enabled = true
+	mat.emission = Color("fff1a8")
+	mat.emission_energy_multiplier = 4.0
+	bm.material = mat
+	star.mesh = bm
+	add_child(star)
+	var a := at + Vector3(-16, 16, -18)
+	var b := at + Vector3(14, 10, -20)
+	star.global_position = a
+	star.look_at_from_position(a, b)
+	var tw := star.create_tween()
+	tw.tween_property(star, "global_position", b, 1.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 1.3).set_delay(0.6)
+	tw.tween_callback(star.queue_free)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 
 
 var _ambush_t := 15.0
@@ -816,17 +853,19 @@ func _tp_to_lot() -> void:
 	if not is_instance_valid(_me):
 		return
 	var best := Vector3.INF
-	for b in BranchRules.list(GameState.s):
-		best = Vector3(float(b.x), 0, float(b.z))
+	var kind := str(_args.get("exp-feature", "chest" if _args.has("exp-chest") else "lot"))   # --exp-feature=picnic|carving|shrine
+	if not _args.has("exp-feature"):
+		for b in BranchRules.list(GameState.s):
+			best = Vector3(float(b.x), 0, float(b.z))
 	if best == Vector3.INF:
 		for r in range(1, 6):
 			for cx in range(-r, r + 1):
 				for cz in range(-r, r + 1):
 					var f := ExpeditionRules.feature(int(GameState.s.expedition.seed), cx, cz)
-					if f.kind == ("chest" if _args.has("exp-chest") else "lot") and best == Vector3.INF:
+					if f.kind == kind and best == Vector3.INF:
 						best = f.pos
 	if best != Vector3.INF:
-		_me.teleport(ExpeditionRules.ORIGIN + best + Vector3(0, 0, 1.2 if _args.has("exp-chest") else 2.6))
+		_me.teleport(ExpeditionRules.ORIGIN + best + Vector3(0, 0, 2.6 if kind == "lot" else (2.2 if kind == "carving" else 1.2)))
 		_me.bot = false
 
 
@@ -990,6 +1029,17 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		var idx := 0 if multiplayer.is_server() else 1
 		_teleport_fx(ExpeditionRules.ORIGIN + Vector3(idx * 1.2 - 0.6, 0, -1.5))
 		return
+	if name == "picnic" and is_instance_valid(_me):   # a picnic: hearts, and a full heal for whoever sat down
+		if bool(_data.together) or int(_data.peer) == multiplayer.get_unique_id():
+			_me.heal_by(int(_data.heal))
+			for i in (6 if bool(_data.together) else 2):
+				get_tree().create_timer(i * 0.35).timeout.connect(func() -> void:
+					if is_instance_valid(_me):
+						_me._float_heart(_me.global_position + Vector3(randf_range(-0.6, 0.6), 1.9, randf_range(-0.6, 0.6))))
+	if name == "wish" and is_instance_valid(_me):
+		_shooting_star(_me.global_position)
+	if name == "eleven":   # 11:11 on the store clock
+		_shooting_star(Vector3(0, 0, -2))
 	if name == "kill" and int(_data.get("by", 0)) == multiplayer.get_unique_id() and not _args.has("no-hitstop"):
 		_hitstop = 0.2 if str(_data.get("type", "")).begins_with("boss") else 0.05
 	if name == "expedition_end":
@@ -2359,7 +2409,7 @@ func _run_test_flags() -> void:
 							_me.bot = false)
 				if _args.has("exp-clock"):   # test flag: start the forest clock at S seconds (dusk/sunset tests)
 					GameState.s.expedition["t"] = float(_args["exp-clock"])
-				if _args.has("exp-lot") or _args.has("exp-chest"):
+				if _args.has("exp-lot") or _args.has("exp-chest") or _args.has("exp-feature"):
 					get_tree().create_timer(1.5).timeout.connect(_tp_to_lot)
 				if _args.has("exp-walk"):
 					get_tree().create_timer(1.5).timeout.connect(func() -> void:
