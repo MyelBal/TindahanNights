@@ -113,7 +113,9 @@ static func converse(a: Node3D, b: Node3D, speaker: Node3D, t: float) -> void:
 ## stay on (the current camera, so cuts keep the 180-degree line). Even lines: over the listener's
 ## shoulder; odd lines: a clean single from the front three-quarter. The camera is pushed out sideways
 ## until the listener's head is clear of the line of sight to the speaker's face.
-static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: float, side_ref: Vector3) -> Array:
+## `near_ref` (when finite): the camera stays within that many meters of `side_ref` (a set's planned shot,
+## placed inside its room), so a shot never ends up behind a wall.
+static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: float, side_ref: Vector3, near_ref := INF) -> Array:
 	var sh := head_point(speaker)
 	var lh := head_point(listener)
 	var axis := sh - lh
@@ -124,25 +126,38 @@ static func dialogue_shot(speaker: Node3D, listener: Node3D, line: int, lt: floa
 	var mid := (sh + lh) * 0.5
 	# The camera goes on the side their faces point to (side by side, both facing the same way: in
 	# front of them); when that is unclear (facing each other), it keeps the current camera's side.
+	var to_ref := side_ref - mid
+	to_ref.y = 0.0
 	var facing := speaker.global_basis.z + listener.global_basis.z
 	facing.y = 0.0
-	if absf(facing.normalized().dot(side)) > 0.3 and facing.length() > 0.2:
-		if facing.dot(side) < 0.0:
+	if absf(to_ref.normalized().dot(side)) > 0.2:   # the set's planned shot knows the open side of the room
+		if to_ref.dot(side) < 0.0:
 			side = -side
-	elif side.dot(side_ref - mid) < 0.0:
+	elif facing.dot(side) < 0.0:   # planned shot on their line: go where their faces point
 		side = -side
 	var push := 1.0 - 0.14 * minf(1.0, lt / 4.0)
 	if d < 1.1:   # close together (a hug, an apology at the gate): no shoulder to look over. Try camera
 		# spots on a circle around the speaker and keep the best: the speaker's face (neck turn included)
 		# seen from the front, the listener not in the way, and on the side the set's camera already is
 		# (`side_ref`: the open side, never through a wall behind them).
-		return close_shot(speaker, listener, side_ref, push)
+		var cs := close_shot(speaker, listener, side_ref, push)
+		if near_ref < INF and (cs[0] as Vector3).distance_to(side_ref) > near_ref:
+			cs[0] = side_ref + ((cs[0] as Vector3) - side_ref).limit_length(near_ref)
+		return cs
 	var from: Vector3
 	if line % 2 == 0:   # over the listener's shoulder: their shoulder at the frame's edge, the speaker's face in it
 		from = lh - axis * 1.9 * push + side * 1.05 + Vector3(0, 0.22, 0)
 	else:   # a clean single from the front three-quarter
 		from = sh - axis * (d + 0.6) * push + side * 1.5 + Vector3(0, 0.0, 0)
 	var at := sh + Vector3(0, -0.06, 0) + side * 0.05
+	# Never further from the pair than the set's own shot: beyond it there may be a wall.
+	var lim := maxf(1.6, to_ref.length() + 0.3)
+	var off := from - mid
+	off.y = 0.0
+	if off.length() > lim:
+		from -= off - off.normalized() * lim
+	if near_ref < INF and from.distance_to(side_ref) > near_ref:
+		from = side_ref + (from - side_ref).limit_length(near_ref)
 	for i in 12:   # clear the listener (and their hair) out of the way
 		if _seg_dist(lh, from, at) > 0.75:
 			break
@@ -158,6 +173,7 @@ static func close_shot(speaker: Node3D, listener: Node3D, side_ref: Vector3, pus
 	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
 	var open := side_ref - (sh + lh) * 0.5
 	open.y = 0.0
+	var reach := clampf(open.length() + 0.3, 1.6, 3.1) * push   # not past the set's own shot
 	open = open.normalized() if open.length() > 0.1 else f
 	# Face to face, the speaker's front is the listener: the frame is a profile two-shot from the open side
 	# of the pair, turned a little toward the speaker's face.
@@ -171,7 +187,7 @@ static func close_shot(speaker: Node3D, listener: Node3D, side_ref: Vector3, pus
 	var best_score := -INF
 	for i in 16:
 		var dir := Vector3.FORWARD.rotated(Vector3.UP, float(i) * TAU / 16.0)
-		var from := sh + dir * (3.1 * push) + Vector3(0, 0.12, 0)
+		var from := sh + dir * reach + Vector3(0, 0.12, 0)
 		var score := dir.dot(f) * 0.6 + dir.dot(prof) * 1.5 + dir.dot(open) * 0.4
 		if _seg_dist(lh, from, sh) < 0.5:
 			score -= 3.0
