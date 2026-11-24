@@ -2042,6 +2042,13 @@ func _run_test_flags() -> void:
 				_set_fps_combat(true)
 				if _args.has("ads") and is_instance_valid(_me):
 					_me.test_ads = true
+					if _args.has("ads-cycle") and _args.has("shot"):   # --ads-cycle: each gun in the sights, a shot of each
+						var guns := ["pistol", "smg", "shotgun", "rifle"]
+						for i in guns.size():
+							get_tree().create_timer(1.0 + i * 2.5).timeout.connect(func() -> void:
+								if is_instance_valid(_me):
+									_me.gun = guns[i])
+							get_tree().create_timer(3.0 + i * 2.5).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_%s.png" % guns[i])))
 				if _args.has("fp-anim") and is_instance_valid(_me) and _me.fp_arms:   # --fp-anim=swipe|toss, 2 s later
 					get_tree().create_timer(2.0).timeout.connect(Callable(_me.fp_arms, str(_args["fp-anim"]))))
 		if _args.has("pause-at"):

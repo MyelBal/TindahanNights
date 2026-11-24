@@ -41,6 +41,10 @@ var _acc_shown := "-"
 var _route: Array = []
 var _placed_n := 0              # last pet_place count shown (a new one teleports the pet there)
 var _perched := 0.0             # seconds left sitting where a player put it        # waypoints on the way to _goal (doorway, wing hub)
+var _lids: Array = []   # eyelid nodes (shown to blink or sleep)
+var _blink_cd := 2.0
+var _blink_t := 0.0
+var _shut_test := -1
 var _store_act := "wander"    # in the store: wander, nap, beg (paws up at a player), scratch (cat)
 var _zzz: Label3D
 var _acc_anchor := Vector3.ZERO   # top of the head (body space)
@@ -49,7 +53,7 @@ var _heart: Label3D
 var _head: Node3D   # turns to look at the nearest player (or the treat), up to HEAD_YAW / HEAD_PITCH
 const HEAD_YAW := 1.0
 const HEAD_PITCH := 0.55
-const LOOK_RANGE := 4.5
+const LOOK_RANGE := 6.5
 signal fetched(pid: String, thrower: Node3D)
 var _hobby_len := 0.0
 var _fetch_state := ""          # "", "chase" (running to the ball), "bring" (carrying it back)
@@ -69,6 +73,7 @@ func setup(kind: String) -> void:
 	_body = r[0]
 	_tail = r[1]
 	_head = r[2] if r.size() > 2 else null
+	_lids = r[3] if r.size() > 3 else []
 	add_child(_body)
 	var target := StaticBody3D.new()
 	target.collision_layer = StoreInterior.INTERACT_LAYER
@@ -104,6 +109,7 @@ func _recoat(cs: String) -> void:
 	_body = r[0]
 	_tail = r[1]
 	_head = r[2] if r.size() > 2 else null
+	_lids = r[3] if r.size() > 3 else []
 	_body.transform = tr
 	add_child(_body)
 	_acc_shown = "\u0001"   # forces the accessory back onto the new head
@@ -144,8 +150,31 @@ func come(to: Vector3) -> void:
 	_roam_goal = to
 
 
+## Asleep (napping in the store, or posed lying asleep in the showroom): eyes shut, the head still.
+func is_sleeping() -> bool:
+	return _store_act == "nap" and _zzz != null and _zzz.visible
+
+
+## Blinks every few seconds (now and then a double blink); eyes stay shut while asleep.
+func _blink(delta: float) -> void:
+	_blink_cd -= delta
+	_blink_t -= delta
+	if _blink_cd <= 0.0:
+		_blink_t = 0.12
+		_blink_cd = _rng.randf_range(2.0, 5.5) if _rng.randf() > 0.2 else 0.25
+	var shut := is_sleeping() or _blink_t > 0.0
+	if _shut_test < 0:   # test flag --pets-blink: eyes shut every other second (a burst catches both)
+		_shut_test = 1 if OS.get_cmdline_user_args().has("--pets-blink") else 0
+	if _shut_test == 1:
+		shut = fmod(_t, 2.0) > 1.0
+	for l in _lids:
+		if is_instance_valid(l):
+			(l as Node3D).visible = shut
+
+
 func _process(delta: float) -> void:
 	_t += delta
+	_blink(delta)
 	_look(delta)
 	if _tail:
 		_tail.rotation.z = sin(_t * (9.0 if pid in ["dog", "queenchie"] else 3.0)) * 0.5
@@ -324,6 +353,11 @@ func _plan_route() -> void:
 func _look(delta: float) -> void:
 	if _head == null:
 		return
+	if is_sleeping():   # asleep: head settles down, follows no one
+		var ks := 1.0 - exp(-3.0 * delta)
+		_head.rotation.y = lerp_angle(_head.rotation.y, 0.0, ks)
+		_head.rotation.x = lerpf(_head.rotation.x, 0.18, ks)
+		return
 	var yaw := sin(_t * 0.7 + float(pid.hash() % 7)) * 0.35   # idle: glancing around
 	var pitch := 0.0
 	var target := Vector3.INF
@@ -344,7 +378,11 @@ func _look(delta: float) -> void:
 	if target != Vector3.INF:
 		var local := global_transform.affine_inverse() * target
 		var flat := Vector2(local.x, local.z)
-		yaw = clampf(atan2(local.x, local.z), -HEAD_YAW, HEAD_YAW)
+		var full := atan2(local.x, local.z)
+		yaw = clampf(full, -HEAD_YAW, HEAD_YAW)
+		# Standing still and you are off to the side or behind: the whole pet turns to face you.
+		if not showroom and _wait > 0.0 and _store_act in ["wander", "nap"] and absf(full) > HEAD_YAW * 0.7 				and _trick_t <= 0.0 and get_parent() and not get_parent() is Player:
+			rotation.y += clampf(full - yaw * 0.5, -1.0, 1.0) * (1.0 - exp(-2.5 * delta))
 		pitch = clampf(atan2(local.y - 0.45, maxf(0.2, flat.length())), -0.2, HEAD_PITCH)
 	var k := 1.0 - exp(-6.0 * delta)
 	_head.rotation.y = lerp_angle(_head.rotation.y, yaw, k)
@@ -970,4 +1008,10 @@ static func _build(kind: String) -> Array:
 	_mesh(hm, h)
 	head.add_child(hm)
 	body.add_child(head)
-	return [body, tail, head]
+	# Eyelids over each eye (hidden until a blink or sleep): [voxel center of the eye's front, lid color].
+	var lids: Array = []
+	var eyes: Array = [[Vector3(-1.5, 7.5, 9.0), Vector3(1.5, 7.5, 9.0), Color("e8954a")]] if kind == "cat" else 		[[Vector3(-1.5, 7.5, 5.0), Vector3(1.5, 7.5, 5.0), Color("ffd84a")]]
+	for e in eyes:
+		for k in 2:
+			lids.append(PetEyes.lid(hm, e[k], Vector3(1.2, 1.2, 0.4), V, e[2]))
+	return [body, tail, head, lids]

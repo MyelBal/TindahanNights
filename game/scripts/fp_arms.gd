@@ -27,7 +27,7 @@ var _reload := 0.0      # 0..1 through a reload
 var _holster := 0.0     # 0 = in hand, 1 = put away
 var holstered := false  # the player wants it away (petting)
 var ads := 0.0          # 0..1 aiming down the sights: the gun comes to the centre of the view
-const ADS_AT := Vector3(0.0, -0.085, -0.4)
+const ADS_AT := Vector3(0.05, -0.16, -0.44)   # low and a touch right: the view above the sights stays clear
 ## Where each hand holds each gun, in the gun mesh's voxels (barrel along -Y, grip toward +Z): [right hand on
 ## the grip, left hand: under the grip (pistol), on the magazine (SMG), on the pump (shotgun), under the
 ## barrel (rifle)].

@@ -116,7 +116,12 @@ static func build(which: String, skin := "natural") -> Array:
 	_mesh(hm, h)
 	head.add_child(hm)
 	body.add_child(head)
-	return [body, tail, head]
+	# Eyelids (hidden until a blink or sleep): fur over each eye, a dark lash line along the bottom.
+	var lids: Array = []
+	for side in [-1, 1]:
+		var ex: int = side * 3 - (1 if side < 0 else 0)
+		lids.append(PetEyes.lid(hm, Vector3(ex + 1.0, hc.y + 1.5, hc.z + 8.0), Vector3(2.3, 3.2, 0.5), VS, c.fur))
+	return [body, tail, head, lids]
 
 
 ## Where the head turns (voxels): the top of the neck, under the back of the head.
