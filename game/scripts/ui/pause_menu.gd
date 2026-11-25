@@ -124,12 +124,15 @@ func _campaign_page() -> void:
 	var s: Dictionary = get_tree().root.get_node("GameState").s
 	_page.add_child(_title("CAMPAIGN"))
 	var cur := CampaignRules.current(s)
+	var active := CampaignRules.perk_summary(s)
+	_page.add_child(UiKit.label("Perks earned %d/%d:  %s" % [mini(cur, CampaignRules.CHAPTERS.size()), CampaignRules.CHAPTERS.size(),
+		", ".join(active) if not active.is_empty() else "none yet (finish a chapter)"], 16, GOLD, false, true))
 	for i in CampaignRules.CHAPTERS.size():
 		var ch: Dictionary = CampaignRules.CHAPTERS[i]
 		var done := i < cur
 		var perk: Dictionary = CampaignRules.PERKS[ch.perk]
-		var line := "%d. %s   %s" % [i + 1, ch.title, ("DONE   perk: %s, %s" % [perk.name, str(perk.text).to_lower()]) if done else (
-			"%d/%d" % [mini(CampaignRules.progress(s, ch.goal), int(ch.target)), ch.target] if i == cur else "")]
+		var line := "%d. %s   %s" % [i + 1, ch.title, ("DONE   perk: %s, %s" % [perk.name, str(perk.text).left(1).to_lower() + str(perk.text).substr(1)]) if done else (
+			"%d/%d" % [mini(CampaignRules.progress(s, ch.goal), int(ch.target)), ch.target] if i == cur else "perk: %s" % perk.name)]
 		var l := UiKit.label(line, 17, Color("c9f2b0") if done else (GOLD if i == cur else CREAM.darkened(0.35)), false)
 		_page.add_child(l)
 		if i == cur:

@@ -62,6 +62,27 @@ static func bonus(s: Dictionary, kind: String) -> float:
 	return t
 
 
+## How each kind of perk reads once summed ("%d" gets the total; fractions are shown as percent).
+const SUMMARY := [
+	["pace", "+%d%% customers"], ["patience", "customers wait +%d%%"], ["tip", "+₱%d a tip"],
+	["shelf", "+%d a shelf"], ["crate", "boxes -%d%%"], ["wages", "wages -%d%%"], ["branch", "branches +%d%%"],
+	["store_hp", "+%d store HP"], ["repair", "repairs -%d%%"], ["bounty", "+%d%% bounty"],
+	["boss_dmg", "bosses take +%d%%"], ["chest", "+%d%% chest coins"],
+]
+const COUNT_KINDS := ["store_hp", "tip", "shelf"]
+
+
+## What the finished chapters' perks add up to, one short phrase per kind in effect (empty when none):
+## two store HP perks read as one "+100 store HP", not two lines.
+static func perk_summary(s: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for row in SUMMARY:
+		var v := bonus(s, row[0])
+		if v > 0.0:
+			out.append(str(row[1]) % int(round(v if COUNT_KINDS.has(row[0]) else v * 100.0)))
+	return out
+
+
 static func data(s: Dictionary) -> Dictionary:
 	if not s.has("campaign"):
 		s.campaign = {"done": 0, "stats": {"served": 0, "nights": 0, "chests": 0, "bosses": 0, "evolves": 0}}

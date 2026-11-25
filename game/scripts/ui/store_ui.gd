@@ -308,7 +308,8 @@ func _refresh() -> void:
 	var c := StoreRules.front(ws)
 	var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
 	var ready: bool = not c.is_empty() and (store == null or store.front_ready(int(c.id)) or c.state != "waiting")
-	_order.visible = s.phase == "day" and ready
+	# (The register shows the name and the total, and its calculator would cover a long order's last lines.)
+	_order.visible = s.phase == "day" and ready and not _paying()
 	if not c.is_empty():
 		var t := "[b][color=#ffd166]%s[/color][/b]\n" % c.name
 		for pid in c.order:
@@ -336,7 +337,7 @@ func _refresh() -> void:
 	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(ws.cashier) == my_id:
 		if _modal_kind != c.pay + str(c.id):
 			_open_payment(c)
-	elif _modal_kind.begins_with("cash") or _modal_kind.begins_with("ewallet") or _modal_kind.begins_with("utang"):
+	elif _paying():
 		_close_modal()   # that payment is over (only payments close here: the armory or a pet panel stay open)
 	if s.phase == "summary" and _summary_shown_for != int(s.day):
 		_summary_shown_for = int(s.day)
@@ -356,7 +357,7 @@ func _refresh() -> void:
 	if _view.visible:
 		_view.text = "Third person  [T]" if cw.is_first_person() else "First person  [T]"
 	if s.phase != "night":
-		_toasts.position.y = 90.0
+		_place_day_toasts()
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.store_hp_max(s))), 0, 10)
@@ -756,6 +757,19 @@ func toast(text: String, color: Color) -> void:
 	tw.tween_interval(2.4)
 	tw.tween_property(l, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(l.queue_free)
+	if str(GameState.s.get("phase", "")) != "night":
+		_place_day_toasts.call_deferred()   # a new line makes the column taller: keep it on screen at the bottom
+
+
+## By day toasts sit under the top HUD. While a payment panel covers the middle the customer's subtitles move
+## up there, so the toasts go to the bottom middle instead (they piled onto the subtitles before).
+func _place_day_toasts() -> void:
+	_toasts.position.y = get_viewport().get_visible_rect().size.y - _toasts.size.y - 24.0 if _paying() else 90.0
+
+
+## A payment panel (cash, e-wallet or utang) is open.
+func _paying() -> bool:
+	return _modal_kind.begins_with("cash") or _modal_kind.begins_with("ewallet") or _modal_kind.begins_with("utang")
 
 
 # ------------------------------------------------------------------ payment modals

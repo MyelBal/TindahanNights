@@ -112,3 +112,18 @@ func test_a_store_hp_perk_is_granted_at_once_not_billed_as_a_repair() -> void:
 	assert_eq(CampaignRules.current(s), 2)
 	assert_eq(int(s.store_hp), hp + 40)
 	assert_eq(int(s.store_hp), StoreRules.store_hp_max(s), "full: nothing to repair")
+
+
+func test_perk_summary_sums_each_kind_once() -> void:
+	var s := StoreRules.new_game()
+	assert_true(CampaignRules.perk_summary(s).is_empty())
+	CampaignRules.data(s).done = 2
+	assert_eq(CampaignRules.perk_summary(s), ["+5% customers", "+40 store HP"])
+	CampaignRules.data(s).done = CampaignRules.CHAPTERS.size()
+	var all := CampaignRules.perk_summary(s)
+	assert_true(all.has("+100 store HP"), str(all))
+	assert_true(all.has("+25% bounty"), str(all))
+	assert_true(all.has("+₱5 a tip"), str(all))
+	assert_eq(all.size(), CampaignRules.SUMMARY.size(), "every kind is in effect once all chapters are done")
+	for kind in CampaignRules.PERKS.values().map(func(p: Dictionary) -> String: return p.kind):
+		assert_true(CampaignRules.SUMMARY.any(func(r: Array) -> bool: return r[0] == kind), "%s has a summary line" % kind)
