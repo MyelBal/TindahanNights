@@ -364,9 +364,11 @@ func open_loadout() -> void:
 func _armory_cards(s: Dictionary) -> void:
 	# Towers are unlocked and picked in the armory screen (also O any time), not sold here.
 	var lo := TowerRules.loadout(s)
-	var locked := TowerRules.ALL.filter(func(t): return not TowerRules.owned(s, t)).size()
+	var locked: Array = TowerRules.ALL.filter(func(t): return not TowerRules.owned(s, t))
+	var ahead := ("   ·   %d still locked, next: %s (%s)" % [locked.size(), TowerRules.TOWERS[locked[0]].name, TowerRules.lock_tag(s, locked[0])]) \
+		if not locked.is_empty() else "   ·   all unlocked"
 	_body.add_child(_card(GOLD, "build", "Towers", "Loadout: " + "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name]))
-		+ ("   ·   %d still locked" % locked if locked > 0 else "   ·   all unlocked"), "Open the armory", 0, open_loadout))
+		+ ahead, "Open the armory", 0, open_loadout))
 	var at := int(s.get("armor", 0))
 	var cur: Dictionary = GunRules.ARMOR[at]
 	if at < GunRules.ARMOR.size() - 1:

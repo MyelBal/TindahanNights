@@ -22,6 +22,7 @@ extends Node3D
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
+##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -2773,6 +2774,13 @@ func _run_test_flags() -> void:
 						get_tree().create_timer(1.5).timeout.connect(_tp_to_lot))
 	elif _args.has("join"):
 		_start_join(_args["join"])
+	if _args.has("close-at"):  # test flag (host or solo): closing time S s in (the clock runs out, the line goes home)
+		get_tree().create_timer(float(_args["close-at"])).timeout.connect(func() -> void:
+			if multiplayer.is_server() and GameState.s.phase == "day":
+				GameState.s.clock = 1.0
+				GameState.s.queue.clear()
+				for k in GameState.s.get("lines", {}):
+					GameState.s.lines[k].clear())
 	if _args.has("open-loadout-at"):  # test flag (any mode): --open-loadout-at=S opens the armory the way O does
 		get_tree().create_timer(float(_args["open-loadout-at"])).timeout.connect(func() -> void:
 			print("LOADOUT allowed=%s" % _store_ui.loadout_open())
