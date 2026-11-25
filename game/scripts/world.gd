@@ -98,6 +98,8 @@ func _ready() -> void:
 	var roof_from := all_pads.size()
 	all_pads.append_array(StoreLayout.roof_pads())   # and on a grown store's roof, from tier 3
 	_towers.setup(all_pads, town.pads.size(), roof_from)
+	if multiplayer.is_server():   # the town was re-laid out since this save: towers follow their spot, not their pad index
+		TowerRules.relayout(GameState.s)
 	_build_lane_arrows()
 	_build_caves()
 	_tower_ui = TowerUI.new()
@@ -175,6 +177,10 @@ func _ready() -> void:
 	_store_ui.name = "StoreUI"
 	add_child(_store_ui)
 	_boot_mark("add_child(_store_ui)")
+	var moved := int(GameState.s.get("relayout_refund", 0))
+	if moved > 0:
+		_store_ui.toast("The barangay was re-laid out: towers that lost their spot were packed up, ₱%d back." % moved, StoreUI.GOLD)
+		GameState.s.erase("relayout_refund")
 	var subs := Subtitles.new()
 	subs.name = "Subtitles"
 	_store_ui.add_child(subs)
@@ -332,7 +338,7 @@ var _blend_cam: Camera3D
 
 ## Road lamps: dark by day, warm pools of light at night.
 func _build_lamps() -> void:
-	for x in [-16.0, -9.0, -4.4, 4.5, 11.0, 17.5]:   # -4.4: clear of the walk up to the store front
+	for x in [-22.5, -16.0, -9.0, -4.4, 4.5, 11.0, 17.5, 22.0]:   # -4.4: clear of the walk up to the store front; the ends light the road out to the 26 m edge
 		var post := Node3D.new()
 		post.position = Vector3(x, 0, 5.4 + 1.5 * sin(x * 0.16))
 		add_child(post)

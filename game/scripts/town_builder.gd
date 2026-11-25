@@ -2,10 +2,10 @@ class_name TownBuilder
 extends RefCounted
 ## Builds the voxel barangay (0.25 m voxels) as chunked meshes with baked AO, plus box colliders.
 ## Voxel coords are integers; world position = coord * S. Ground top is at y = 0.
-## Layout in meters is stable: store front counter ~ z -4.5, road ~ z 3, map 44 x 44 m.
+## Layout in meters is stable: store front counter ~ z -4.5, road ~ z 3, map 52 x 52 m.
 
 const S := 0.25
-const HALF := 88  # ground half-size in voxels (22 m)
+const HALF := 104  # ground half-size in voxels (26 m)
 
 const GRASS := [Color("4f7d34"), Color("5b8a3a"), Color("679644"), Color("74a24b"), Color("86ad55")]
 const DIRT := [Color("8f6a45"), Color("9c7650"), Color("a8825a")]
@@ -15,6 +15,31 @@ const SOIL := [Color("5b4330"), Color("6a4d36"), Color("4d3828"), Color("7a5a3c"
 const WOOD := Color("7a5134")
 const WOOD_LIGHT := Color("9a6a43")
 const DARK_WOOD := Color("4b3121")
+## The four neighbors' houses (voxel origin, size, colors, porch). The two north houses sit well out to the sides
+## so the north lanes (x -13.5 and x 10.5) and the store lot between them stay open; tests read this list.
+const HOUSES := [
+	{"origin": Vector3i(-92, 0, -48), "size": Vector3i(20, 12, 16), "wall": Color("e8dcc0"), "roof": Color("b5452f"), "porch": true},
+	{"origin": Vector3i(58, 0, -52), "size": Vector3i(24, 12, 18), "wall": Color("cfe0e3"), "roof": Color("2f6f73"), "porch": false},
+	{"origin": Vector3i(-72, 0, 28), "size": Vector3i(18, 10, 18), "wall": Color("c79a6b"), "roof": Color("8c3b2a"), "porch": false},
+	{"origin": Vector3i(48, 0, 32), "size": Vector3i(20, 12, 16), "wall": Color("efe6d2"), "roof": Color("c0602c"), "porch": true},
+]
+## Tree and rock voxel spots. build() skips any that land on a lane, the store lot or a creature entrance, and a
+## test checks that none is skipped. The last nine trees and last three rocks fill the outer band (21 to 25.5 m
+## from the center) added when the town grew from 22 m to 26 m, spread over all four sides and not mirrored.
+const TREES := [Vector2i(-60, -50), Vector2i(-59, -13), Vector2i(48, -10), Vector2i(68, -12), Vector2i(-15, 50),
+		Vector2i(16, 56), Vector2i(-53, 70), Vector2i(71, 73), Vector2i(-80, -4), Vector2i(24, -90),
+		Vector2i(-8, 72), Vector2i(59, -78), Vector2i(-80, -79), Vector2i(80, 2),
+		Vector2i(-48, 92), Vector2i(56, 94), Vector2i(-96, -6), Vector2i(-94, 76), Vector2i(94, -36),
+		Vector2i(96, 36), Vector2i(-30, -98), Vector2i(60, -98), Vector2i(-86, -96)]
+const ROCKS := [Vector2i(-22, 24), Vector2i(49, 4), Vector2i(-12, -88), Vector2i(76, 44), Vector2i(-78, 50),
+		Vector2i(2, 98), Vector2i(-98, 32), Vector2i(98, -88)]
+## The clothesline beside the NW house (it moved with the house), running along +x from this voxel.
+const LAUNDRY_ORIGIN := Vector3i(-92, 0, -26)
+const LAUNDRY_LENGTH := 18
+## Trees and rocks must stay this far (meters) from every lane's entry point, so creatures' entrances stay open.
+const ENTRY_CLEAR := 3.0
+## ... and this far from the approach trails that lead to those entry points.
+const TRAIL_CLEAR := 2.5
 const LEAF := [Color("2f6a2c"), Color("3c7a33"), Color("4a8a3a"), Color("5a9b43"), Color("6fae4f")]
 const PRODUCTS := [Color("d8432f"), Color("f2b632"), Color("3a7bd5"), Color("47a35a"), Color("f07c2a"), Color("e9e2d0"), Color("b03a8c")]
 
@@ -62,19 +87,15 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_store_blockers.y = _blockers.size()
 	_in_shell = false
 	_tag = "plaster"
-	_house(Vector3i(-68, 0, -48), Vector3i(20, 12, 16), Color("e8dcc0"), Color("b5452f"), true)
-	_house(Vector3i(40, 0, -52), Vector3i(24, 12, 18), Color("cfe0e3"), Color("2f6f73"), false)
-	_house(Vector3i(-72, 0, 28), Vector3i(18, 10, 18), Color("c79a6b"), Color("8c3b2a"), false)
-	_house(Vector3i(48, 0, 32), Vector3i(20, 12, 16), Color("efe6d2"), Color("c0602c"), true)
-	for t in [Vector2i(-36, -60), Vector2i(-48, -16), Vector2i(28, -24), Vector2i(68, -12), Vector2i(-24, 44),
-			Vector2i(16, 56), Vector2i(-56, 64), Vector2i(72, 68), Vector2i(-80, -4), Vector2i(24, -72),
-			Vector2i(-8, 72), Vector2i(60, -72), Vector2i(-80, -76), Vector2i(80, 4)]:
+	for h in HOUSES:
+		_house(h.origin, h.size, h.wall, h.roof, h.porch)
+	for t in TREES:
 		_tag = "tree"
-		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2 and not _on_lot(Vector2(t.x, t.y) * S, 1.5):
+		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2 and not _on_lot(Vector2(t.x, t.y) * S, 1.5) and _entrance_clear(t) and not _on_plaza(t):
 			_tree(t)
 	_tag = "rock"
-	for r in [Vector2i(-32, 28), Vector2i(36, 12), Vector2i(-12, -68), Vector2i(76, 44), Vector2i(-78, 50)]:
-		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4 and not _on_lot(Vector2(r.x, r.y) * S, 1.0):
+	for r in ROCKS:
+		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4 and not _on_lot(Vector2(r.x, r.y) * S, 1.0) and _entrance_clear(r) and not _on_plaza(r):
 			_rock(r)
 	# The ring around the store stays clear so players can circle it (no fences, crates or pots there).
 	_tag = "wood"
@@ -84,7 +105,7 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_tag = "clay"
 	_pot(Vector3i(-70, 0, 30))
 	_tag = "cloth"
-	_laundry(Vector3i(-66, 0, -26), 18)
+	_laundry(LAUNDRY_ORIGIN, LAUNDRY_LENGTH)
 	_tag = "plants"
 	_flower_bed(Vector3i(46, 0, 50), 14, 3)
 	_flower_bed(Vector3i(-70, 0, 48), 12, 3)
@@ -142,6 +163,23 @@ func _near_lot_pad(p: Vector3) -> bool:
 ## On the lot the store grows into (StoreLayout.MAX_RECT grown by `pad` meters).
 static func _on_lot(p: Vector2, pad: float) -> bool:
 	return StoreLayout.MAX_RECT.grow(pad).has_point(p)
+
+
+## True when voxel `p` is on or within 1 m of the paved plaza in front of a grown store.
+static func _on_plaza(p: Vector2i) -> bool:
+	return StoreLayout.PLAZA.grow(1.0).has_point(Vector2(p.x, p.y) * S)
+
+
+## True when a prop at voxel `p` leaves every lane's entry point and approach trail open for the creatures.
+static func _entrance_clear(p: Vector2i) -> bool:
+	var m := Vector3(p.x, 0, p.y) * S
+	if LaneMap.dist_to_trails(m) < TRAIL_CLEAR:
+		return false
+	for lane in LaneMap.LANES:
+		var e: Vector3 = LaneMap.LANES[lane][0]
+		if Vector2(e.x - m.x, e.z - m.z).length() < ENTRY_CLEAR:
+			return false
+	return true
 
 
 func _box(o: Vector3i, size: Vector3i, color: Color, jitter := 0.05) -> void:
@@ -416,7 +454,7 @@ func _carve_lanes() -> void:
 func _build_pads() -> void:
 	var store := AABB(Vector3(-10.0, -1, -12.8), Vector3(15.8, 6, 9.6))   # the store and its west wing
 	for cand in LaneMap.pad_candidates():
-		if absf(cand.x) > 20.3 or absf(cand.z) > 20.3:
+		if absf(cand.x) > 24.3 or absf(cand.z) > 24.3:
 			continue
 		if LaneMap.dist_to_lanes(cand) < 1.6 or store.has_point(cand + Vector3(0, 0.5, 0)) or _on_lot(Vector2(cand.x, cand.z), 1.6):
 			continue

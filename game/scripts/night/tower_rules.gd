@@ -497,6 +497,21 @@ static var lot_from := 1 << 30
 static var roof_from := 1 << 30
 ## Towers that send things out onto the ground (a fence, tanods, a jeep) cannot stand on the roof.
 const NOT_ON_ROOF := ["bakod", "barracks", "garage"]
+## Version of the pad layout. Saves below it may hold towers whose pad index now points somewhere else.
+const PADS_V := 2
+## A tower whose pad is this close (m, XZ) to its saved spot has not moved.
+const SAME_SPOT := 0.3
+## How far (m, XZ) a tower may slide to the nearest free pad when its own spot is gone.
+const MOVE_RANGE := 3.0
+## Pads closer than this in height (m) count as the same level (ground or roof).
+const SAME_LEVEL := 1.0
+## Height of a ground pad, for a saved spot that has no height.
+const GROUND_Y := 0.25
+
+
+static func _flat(v: Vector3) -> Vector2:
+	return Vector2(v.x, v.z)
+
 
 
 static func is_roof(pad: int) -> bool:
@@ -541,7 +556,10 @@ static func build(s: Dictionary, pad: int, type: String) -> String:
 	if int(s.money) < cost:
 		return "money"
 	s.money -= cost
-	s.towers[str(pad)] = {"type": type, "level": 1, "spent": cost}
+	var made := {"type": type, "level": 1, "spent": cost}
+	if pad < pad_positions.size():
+		made["at"] = [pad_positions[pad].x, pad_positions[pad].z, pad_positions[pad].y]   # where it stands, so a re-laid-out town can find the spot again
+	s.towers[str(pad)] = made
 	return "ok"
 
 
@@ -574,3 +592,63 @@ static func sell(s: Dictionary, pad: int) -> int:
 	s.money += refund
 	s.towers.erase(str(pad))
 	return refund
+
+
+## The town's layout changed, and towers follow their SPOT, not their pad index. Called by the world right
+## after pad_positions is set on load. A tower saved without "at" (before this version) cannot be placed,
+## so it is packed up at full price. One with "at" stays if its pad is still there, else it slides to the
+## nearest free, usable pad within MOVE_RANGE, else it is packed up too. Height counts: a roof pad can sit
+## right above a ground pad in XZ, so a tower only keeps or moves to pads within SAME_LEVEL m of its saved
+## height (an "at" with no height is a ground tower). Returns the total refunded.
+static func relayout(s: Dictionary) -> int:
+	if pad_positions.is_empty():
+		return 0
+	var old: Dictionary = s.get("towers", {})
+	if old.is_empty():
+		s["pads_v"] = PADS_V
+		return 0
+	var legacy := int(s.get("pads_v", 1)) < PADS_V
+	var back := 0
+	var kept := {}
+	var moving: Array = []   # [tower, at] pairs that need a new pad
+	for key in old.keys():
+		var t: Dictionary = old[key]
+		if not t.has("at"):
+			if legacy:
+				back += int(t.get("spent", 0))
+			else:
+				kept[key] = t
+			continue
+		var at := Vector3(float(t.at[0]), float(t.at[2]) if t.at.size() > 2 else GROUND_Y, float(t.at[1]))
+		var pad := int(key)
+		if pad >= 0 and pad < pad_positions.size() and _flat(pad_positions[pad]).distance_to(_flat(at)) <= SAME_SPOT and absf(pad_positions[pad].y - at.y) < SAME_LEVEL:
+			kept[key] = t
+		else:
+			moving.append([t, at])
+	for m in moving:
+		var t: Dictionary = m[0]
+		var at: Vector3 = m[1]
+		var best := -1
+		var best_d := MOVE_RANGE + 0.0001
+		for i in pad_positions.size():
+			if kept.has(str(i)) or not pad_usable(s, i) or not fits(i, str(t.get("type", ""))):
+				continue
+			if absf(pad_positions[i].y - at.y) >= SAME_LEVEL:
+				continue
+			var d := _flat(pad_positions[i]).distance_to(_flat(at))
+			if d < best_d:
+				best_d = d
+				best = i
+		if best < 0:
+			back += int(t.get("spent", 0))
+			continue
+		t["at"] = [pad_positions[best].x, pad_positions[best].z, pad_positions[best].y]
+		kept[str(best)] = t
+	old.clear()
+	for key in kept.keys():
+		old[key] = kept[key]
+	s["pads_v"] = PADS_V
+	if back > 0:
+		s.money = int(s.get("money", 0)) + back
+		s["relayout_refund"] = back
+	return back

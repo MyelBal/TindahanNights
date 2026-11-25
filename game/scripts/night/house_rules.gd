@@ -5,8 +5,8 @@ extends RefCounted
 ## every house back up (₱1 per missing HP). s.houses = {"0": {"hp": int}, ...}.
 
 const HOUSES := [
-	{"name": "Aling Nena's house", "rect": Rect2(-17.0, -12.0, 5.0, 4.0)},
-	{"name": "Mang Kanor's house", "rect": Rect2(10.0, -13.0, 6.0, 4.5)},
+	{"name": "Aling Nena's house", "rect": Rect2(-23.0, -12.0, 5.0, 4.0)},
+	{"name": "Mang Kanor's house", "rect": Rect2(14.5, -13.0, 6.0, 4.5)},
 	{"name": "Lola Pilar's house", "rect": Rect2(-18.0, 7.0, 4.5, 4.5)},
 	{"name": "Kuya Ben's house", "rect": Rect2(12.0, 8.0, 5.0, 4.0)},
 ]

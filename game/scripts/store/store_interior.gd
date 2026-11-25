@@ -108,6 +108,8 @@ var _staff_tier := -1    # the tier the staff were dressed for (a new tier: new 
 var _win_w := StoreLayout.WINDOW_W   # this tier's window opening (narrower with many windows)
 var _marks := {}          # pid -> the order marker over its shelf (from Osev up: WindowLines.wanted)
 var _mark_mat: StandardMaterial3D
+## The stem under each diamond: the same see-through look but fainter, so the gem stays the strong part.
+var _stem_mat: StandardMaterial3D
 var _decor: Node3D
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
@@ -332,6 +334,10 @@ func _process(delta: float) -> void:
 ## grows with distance so it stays readable across the store; it goes once that item is on my tray.
 func _update_marks() -> void:
 	var want := WindowLines.wanted(GameState.s, Net.my_id())
+	# Same gate as the HUD's order card: no markers while the customer is still walking up or greeting.
+	var front := StoreRules.front(WindowLines.view(GameState.s, Net.my_id()))
+	if front.is_empty() or (str(front.get("state", "")) == "waiting" and not front_ready(int(front.id))):
+		want = {}
 	for pid in _marks.keys():
 		if not want.has(pid) or not _slots.has(pid):
 			(_marks[pid] as Node3D).queue_free()
@@ -350,9 +356,17 @@ func _update_marks() -> void:
 		gem.rotation.y = _t * 2.2
 		gem.position.y = sin(_t * 3.0) * 0.05
 		var l := m.get_node("Tag") as Label3D
-		l.text = "%d× %s
-%.0f m" % [int(want[pid]), Catalog.info(pid).name, d] if d >= 1.5 else "%d× %s" % [int(want[pid]), Catalog.info(pid).name]
+		l.text = "%d× %s\n%.0f m" % [int(want[pid]), Catalog.info(pid).name, d] if d >= 1.5 else "%d× %s" % [int(want[pid]), Catalog.info(pid).name]
 		l.position.y = 0.2 + 0.11 * gem.scale.y
+		# The stem runs from under the diamond down to the shelf spot; it is a child of the marker and not of
+		# the gem, so it keeps its thin width however far the camera is.
+		var stem := m.get_node("Stem") as MeshInstance3D
+		var top := gem.position.y - 0.13 * gem.scale.y
+		var bottom: float = (sl.tag_pos as Vector3).y - m.position.y
+		var stem_len := maxf(top - bottom, 0.01)
+		(stem.mesh as BoxMesh).size = Vector3(0.015, stem_len, 0.015)
+		stem.position.y = bottom + stem_len * 0.5
+		stem.visible = top > bottom
 
 
 func _make_mark(sl: Dictionary) -> Node3D:
@@ -362,10 +376,15 @@ func _make_mark(sl: Dictionary) -> Node3D:
 		_mark_mat.no_depth_test = true
 		_mark_mat.albedo_color = Color("ffd166")
 		_mark_mat.render_priority = 10
+		_stem_mat = StandardMaterial3D.new()
+		_stem_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_stem_mat.no_depth_test = true
+		_stem_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_stem_mat.albedo_color = Color(1.0, 0.82, 0.4, 0.55)
+		_stem_mat.render_priority = 10
 	var tp: Vector3 = sl.tag_pos
-	var st: Vector3 = sl.stand
 	var m := Node3D.new()
-	m.position = Vector3(lerpf(tp.x, st.x, 0.4), 2.0, tp.z)   # over the product, a little out over the aisle
+	m.position = Vector3(tp.x, 2.0, tp.z)   # right over the price tag; the stem drops straight onto it (no depth test, so the shelf top cannot hide it)
 	var gem := Node3D.new()
 	gem.name = "Gem"
 	m.add_child(gem)
@@ -382,6 +401,13 @@ func _make_mark(sl: Dictionary) -> Node3D:
 		mi.position.y = 0.065 if up else -0.065
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gem.add_child(mi)
+	var stem := MeshInstance3D.new()
+	stem.name = "Stem"
+	var sm := BoxMesh.new()
+	sm.material = _stem_mat
+	stem.mesh = sm
+	stem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.add_child(stem)
 	var l := Label3D.new()
 	l.name = "Tag"
 	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -1218,6 +1244,7 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 			pl.font_size = 72
 			pl.outline_size = 8
 			pl.pixel_size = 0.006
+			_fit_label(pl, 1.6)   # the light box is 1.6 m wide
 			pl.modulate = info.text
 			pl.position = Vector3(px, 5.25, pz + face * 0.19)
 			pl.rotation.y = 0.0 if face > 0 else PI
@@ -1233,9 +1260,24 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 		big.font_size = 160
 		big.outline_size = 14
 		big.pixel_size = 0.009
+		_fit_label(big, r.size.x)   # the tall facade is as wide as the store
 		big.modulate = info.text
 		big.position = Vector3(cx, h + 1.25, fz + 0.24)
 		_decor.add_child(big)
+
+
+## Shrinks a sign label until its text fits `max_w` meters (never grows it past the pixel_size it was given), so a
+## long brand name cannot spill off its light box or board. Measures with the label's own font, else the project
+## theme's default font (the game's Fredoka, set in project settings), else the engine fallback; the 0.86 margin
+## also covers the outline.
+func _fit_label(l: Label3D, max_w: float) -> void:
+	var f: Font = l.font
+	if f == null:
+		var th := ThemeDB.get_project_theme()
+		f = th.default_font if th != null and th.has_default_font() else ThemeDB.fallback_font
+	var px := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x
+	if px > 0.0:
+		l.pixel_size = minf(l.pixel_size, max_w * 0.86 / px)
 
 
 ## Each grown store's own wall color: Dale and Osev clean white (the brand on the fascia), PureG painted green,
@@ -1308,6 +1350,7 @@ func _grown_facade(L: Dictionary, info: Dictionary, t: int, wall: Color) -> void
 		l.font_size = 96
 		l.outline_size = 12
 		l.pixel_size = 0.0085
+		_fit_label(l, sw)
 		l.modulate = info.text
 		l.position = Vector3(cx, top + front_h * 0.5 + 0.02, fz + 0.14)
 		_decor.add_child(l)

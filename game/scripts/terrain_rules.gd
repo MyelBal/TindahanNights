@@ -5,7 +5,7 @@ extends RefCounted
 ## palms (north-east). Heights are in 0.5 m steps (one voxel), so players walk up with the auto-jump.
 ## The ground eases up from the town edge, and the outer edge is far enough to stay hidden in the haze.
 
-const TOWN_HALF := 22.0
+const TOWN_HALF := 26.0
 const OUTER := 96.0
 const STEP := 0.5
 const BLEND := 7.0

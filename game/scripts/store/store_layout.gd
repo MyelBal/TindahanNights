@@ -281,7 +281,7 @@ static func lot_pads() -> PackedVector3Array:
 
 ## Tower pads on a grown store's flat roof: from tier 4 the building covers the whole lot, so the roof
 ## takes over. [from tier, x, z], each inside the footprint of the tier it opens at (a pad never moves).
-const ROOF_PADS := [[2, -5.8, -7.4], [3, 4.1, -7.4], [4, -6.3, -15.4], [4, 4.1, -15.4], [5, -7.6, -19.0], [5, 4.6, -19.0]]
+const ROOF_PADS := [[2, -5.95, -7.4], [2, 4.1, -7.4], [4, -6.3, -15.4], [4, 4.1, -15.4], [5, -7.6, -19.0], [5, 4.6, -19.0]]
 const ROOF_Y := 4.05   # the roof's top (StoreInterior.GROWN_H + 0.2) plus a pad's 0.25
 
 

@@ -23,7 +23,7 @@ const LANE_MINI := Color("9c7a4e")
 const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"), "railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a")}
 const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
 const STORE := Rect2(-5, -12, 10, 8)
-const WORLD_HALF := 22.0
+const WORLD_HALF := 26.0
 ## The full map shows this many meters from the town center (town plus the nearby biomes).
 const FULL_HALF := 70.0
 ## Map colors of the mainland biomes (TerrainRules.biome).
