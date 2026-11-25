@@ -91,6 +91,7 @@ func _ready() -> void:
 	_night_sub.position = Vector2(-380, 112)
 	_night_sub.custom_minimum_size = Vector2(760, 0)
 	_night_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_night_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a big night's list wraps instead of running off center
 	_skip = UiKit.button("Skip build phase  [N]", GOLD, "sm")
 	_skip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_skip.position = Vector2(-130, 214)
@@ -385,7 +386,10 @@ func _refresh() -> void:
 		_night_hud.text = _night_hud.text.strip_edges()
 		_night_sub.visible = prep
 		if prep:
-			_night_sub.text = str(n.get("preview", "")).replace("Incoming: ", "").replace("\nfrom ", "   ·   from ")
+			# One line when it fits; a big night's list keeps "from N ENTRY POINTS" on a line of its own (the wrap
+			# would split it).
+			var pv := str(n.get("preview", "")).replace("Incoming: ", "")
+			_night_sub.text = pv.replace("\nfrom ", "   ·   from ") if pv.length() < 90 else pv
 		var under := _night_sub if prep else _night_hud
 		_skip.visible = prep or bool(n.get("next", false))
 		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱"
