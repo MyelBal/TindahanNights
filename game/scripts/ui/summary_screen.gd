@@ -453,9 +453,11 @@ func _card(accent: Color, icon: String, title: String, sub: String, action: Stri
 	var t := VBoxContainer.new()
 	t.add_theme_constant_override("separation", 2)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	t.add_child(_l(title, 19, CREAM))
+	# Both lines wrap: an unwrapped line sets the card's minimum width, and one long title ("Dog biscuit x5
+	# (for Queenchie, Queenie)") widened the whole grid past the window's right edge.
+	t.add_child(_l(title, 19, CREAM, true))
 	if sub != "":
-		t.add_child(_l(sub, 14, DIM, sub.length() > 34))
+		t.add_child(_l(sub, 14, DIM, true))
 	h.add_child(t)
 	if action != "":
 		var afford := price >= 0 and money >= price

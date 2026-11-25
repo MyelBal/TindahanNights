@@ -3,6 +3,7 @@ extends TestCase
 ## restocks from the bodega, exact change, catches fakes, refuses utang).
 
 const SERVE_SEC := 8.0
+const SPOT_SEC := 3.0
 
 
 static func simulate_day(s: Dictionary, rng_seed: int) -> Dictionary:
@@ -19,7 +20,8 @@ static func simulate_day(s: Dictionary, rng_seed: int) -> Dictionary:
 			at_front = 0.0
 			continue
 		at_front += 1.0
-		if at_front < SERVE_SEC:
+		# A careful player shutters an aswang within SPOT_SEC (it jumps out 5-15 s after reaching the window).
+		if at_front < (SPOT_SEC if c.get("disguised", false) else SERVE_SEC):
 			continue
 		at_front = 0.0
 		if c.get("disguised", false):

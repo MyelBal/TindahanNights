@@ -129,7 +129,7 @@ func test_tindera_gets_better_at_spotting_aswang() -> void:
 	assert_eq(StaffRules.spot_chance(10), 1.0)
 
 
-func test_tindera_shuts_out_an_aswang_she_spots_and_reopens_after() -> void:
+func test_tindera_warns_of_an_aswang_but_never_touches_my_shutter() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.start_day(s)
 	s.staff = {"tindera": true}
@@ -140,15 +140,13 @@ func test_tindera_shuts_out_an_aswang_she_spots_and_reopens_after() -> void:
 	var ev: Array = []
 	for i in 30:
 		ev.append_array(StaffRules.tick(s, 0.1, r))
-	assert_true(ev.has("staff_spotted"), "she spotted it")
-	assert_true(bool(s.shutter), "shutter down")
+	assert_true(ev.has("staff_spotted"), "she spotted it and warned me")
+	assert_true(not bool(s.get("shutter", false)), "the window is mine: she leaves the shutter alone")
 	assert_true(not s.queue[0].get("claimed", false), "she never serves it")
-	for i in 60:
-		ev.append_array(StoreRules.tick(s, 0.1, r))
-		ev.append_array(StaffRules.tick(s, 0.1, r))
-	assert_true(ev.has("aswang_left"), "it gave up")
-	assert_true(ev.has("staff_open"), "she opened up again")
-	assert_true(not bool(s.shutter))
+	s.shutter = true
+	s.tindera_shut = true   # an old save from when she shut it herself
+	ev = StaffRules.tick(s, 0.1, r)
+	assert_true(ev.has("staff_open") and not bool(s.shutter), "an old save gets its window back")
 
 
 func test_tindera_looks_once_per_aswang() -> void:

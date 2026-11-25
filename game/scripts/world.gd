@@ -21,6 +21,7 @@ extends Node3D
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
+##   --fit-check                      FIT lines for controls past the window edge (with --resolution WxH)
 ##   --hotbar=N (--night-now)         press hotbar key N in fight mode 4 s in
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
 ##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
@@ -615,6 +616,22 @@ func _hotbar_slot(i: int) -> void:
 					("buy the %s first" % GunRules.GUNS[need].name) if tag.begins_with("Needs") else "sold for " + tag], Color("fff4d6"))
 			return
 		_me.switch_gun(g)
+
+
+## --fit-check: report each visible control whose box runs past the window's sides (once per control). Inside a
+## ScrollContainer only the container itself counts (its content scrolls by design).
+func _fit_check(n: Node, w: float, seen: Dictionary) -> void:
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is Control:
+		var r := (n as Control).get_global_rect()
+		if r.size.x > 1.0 and (r.position.x < -2.0 or r.end.x > w + 2.0) and not seen.has(n.get_path()):
+			seen[n.get_path()] = true
+			print("FIT over x=%d..%d (window %d) %s" % [int(r.position.x), int(r.end.x), int(w), n.get_path()])
+		if n is ScrollContainer:
+			return
+	for c in n.get_children():
+		_fit_check(c, w, seen)
 
 
 ## A see-through hologram of the chosen tower follows the cursor, snapping onto the nearest free pad
@@ -2219,6 +2236,13 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
+		if _args.has("fit-check"):  # test flag: FIT lines for any visible control that pokes past the window's left or right edge
+			var seen := {}
+			var tick := Timer.new()
+			tick.wait_time = 1.0
+			tick.autostart = true
+			add_child(tick)
+			tick.timeout.connect(func() -> void: _fit_check(get_tree().root, get_viewport().get_visible_rect().size.x, seen))
 		if _args.has("hotbar"):  # test flag: --hotbar=N presses hotbar key N in fight mode 4 s in (a locked gun: the where-to-buy toast)
 			get_tree().create_timer(4.0).timeout.connect(func() -> void:
 				set_build_mode(false)

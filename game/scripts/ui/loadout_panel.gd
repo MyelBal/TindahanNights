@@ -130,7 +130,7 @@ func _ready() -> void:
 	split.add_child(_steps_box)
 	var lo := TowerRules.loadout(GameState.s)
 	_pick = str(lo[0]) if not lo.is_empty() else "turret"
-	GameState.changed.connect(_refresh)
+	GameState.changed.connect(_on_state_changed)
 	GameState.event.connect(_on_event)
 	_refresh()
 
@@ -155,6 +155,20 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e.is_action_pressed("ui_cancel"):
 		_close()
 		get_viewport().set_input_as_handled()
+
+
+## By day the state changes many times a second (customers): rebuilding the panel on each one restarted the
+## diorama before its tower could fire (user: "the towers are not shooting the mobs when i open it at
+## morning"). Only what the armory shows counts.
+var _sig := ""
+
+
+func _on_state_changed() -> void:
+	var s := GameState.s
+	var sig := var_to_str([s.get("money"), s.get("day"), TowerRules.loadout(s), s.get("tower_owned", []), s.get("blueprints", {}), s.get("towers_v")])
+	if sig != _sig:
+		_sig = sig
+		_refresh()
 
 
 func _refresh() -> void:

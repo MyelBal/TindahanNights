@@ -79,9 +79,13 @@ static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 
 ## Disguised aswang: from day 2 a "customer" may be an aswang in disguise (pale, red eyes, twitchy, creepy
 ## lines). Roll down the steel shutter (s.shutter) and it gives up and leaves after SHUTTER_LEAVE_SEC.
-## Serve it, or let it wait at the window until its patience runs out, and it reveals its true form:
-## the store takes damage (weaker tonight) and every customer in line runs away.
+## Serve it, or leave the window open while it stands at the front, and it reveals its true form: a
+## jumpscare SCARE_MIN..SCARE_MAX s after it reaches the window (user: "make the aswang jumpscare you on
+## random time between 5 to 15 seconds on not shuttering the window"); the store takes damage (weaker
+## tonight) and every customer in line runs away.
 const SHUTTER_LEAVE_SEC := 4.0
+const SCARE_MIN := 5.0
+const SCARE_MAX := 15.0
 const REVEAL_STORE_DMG := 40
 const REVEAL_REP := 10
 
@@ -151,7 +155,9 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 		if c.get("claimed", false):  # the tindera is fetching their order: they wait happily
 			continue
 		c.patience -= dt * (1.0 if i == 0 else 0.5) * (1.5 if shut else 1.0)
-		if c.patience <= 0.0 and c.get("disguised", false) and i == 0:
+		if c.get("disguised", false) and i == 0 and not shut:
+			c.scare_in = float(c.get("scare_in", SCARE_MAX)) - dt   # its fuse burns only while my window is open
+		if c.get("disguised", false) and i == 0 and (c.patience <= 0.0 or float(c.get("scare_in", 1.0)) <= 0.0):
 			reveal(s)
 			events.append("aswang_reveal")
 			break
@@ -242,6 +248,7 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 	if rng.randf() < disguise_chance(int(s.day)) or bool(s.get("force_aswang", false)):
 		s.force_aswang = false
 		c.disguised = true
+		c.scare_in = rng.randf_range(SCARE_MIN, SCARE_MAX)
 		c.pay = "cash"
 		c.paid = cash_tendered(total, rng)
 	c.suki = CustomerTalk.is_suki(s, c.name) and not c.get("disguised", false)

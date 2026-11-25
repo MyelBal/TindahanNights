@@ -108,6 +108,8 @@ func _ready() -> void:
 
 ## Show `w` dressed for `t` (own clothes on a day off).
 func show_worker(w: String, t: int, is_off := false, faded := false) -> void:
+	if _model and w == who and t == tier and is_off == off and faded == dim:
+		return   # the staff panel refreshes on every state change (customers): keep the animation running
 	who = w
 	tier = t
 	off = is_off

@@ -455,7 +455,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"aswang_left":
 			toast("The creepy \"customer\" gave up and left. Good call!", GREEN)
 		"staff_spotted":
-			toast("Tindera: \"That's no customer!\" She rolled the shutter down.", GREEN)
+			toast("Tindera: \"That's no customer! Shut the window!\" (G)", RED)
 		"staff_missed":
 			toast("Tindera: \"Something's off about this one...\" (she's still learning)", Color("ffd166"))
 		"staff_open":

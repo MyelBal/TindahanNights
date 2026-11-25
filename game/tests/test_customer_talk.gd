@@ -71,6 +71,30 @@ func test_shutter_sends_the_aswang_away() -> void:
 	assert_eq(int(s.store_hp), hp)
 
 
+func test_an_aswang_left_at_an_open_window_jumps_out_within_5_to_15_s() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	for k in 20:
+		var s := _aswang_day()
+		s.queue[0].scare_in = rng.randf_range(StoreRules.SCARE_MIN, StoreRules.SCARE_MAX)
+		var t := 0.0
+		var revealed := false
+		while t < 20.0 and not revealed:
+			revealed = StoreRules.tick(s, 0.1, rng).has("aswang_reveal")
+			t += 0.1
+		assert_true(revealed and t >= StoreRules.SCARE_MIN - 0.01 and t <= StoreRules.SCARE_MAX + 0.11,
+			"it jumped out at %.1f s" % t)
+
+
+func test_the_aswang_fuse_waits_while_the_shutter_is_down() -> void:
+	var s := _aswang_day()
+	s.queue[0].scare_in = 5.0
+	StoreRules.toggle_shutter(s)
+	var ev := StoreRules.tick(s, 3.0, RandomNumberGenerator.new())
+	assert_true(not ev.has("aswang_reveal"))
+	assert_almost(float(s.queue[0].scare_in), 5.0, 0.001, "no fuse while shut")
+
+
 func test_serving_the_aswang_reveals_it() -> void:
 	var s := _aswang_day()
 	var hp := int(s.store_hp)

@@ -64,6 +64,8 @@ func _ready() -> void:
 
 ## Rebuild the diorama for a tower at a level (and branch for level 3).
 func show_tower(t: String, lv: int, br := "a") -> void:
+	if _model and t == type and lv == level and br == branch:
+		return   # already showing it: a rebuild would restart its fire cooldown
 	type = t
 	level = lv
 	branch = br
