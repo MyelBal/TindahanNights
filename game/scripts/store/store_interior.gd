@@ -11,8 +11,11 @@ const QUEUE_POS := [Vector3(0.0, 0, -3.35), Vector3(0.4, 0, -2.45), Vector3(-0.3
 const ROAD_IN := Vector3(-12.0, 0, 3.0)
 
 
-## Where player `idx` starts the day: behind the (main) window.
-static func spawn_at(idx: int) -> Vector3:
+## Where player `idx` starts the day: behind their own window `k` in a grown store (WindowLines.player_window),
+## else behind the main window.
+static func spawn_at(idx: int, k := -1) -> Vector3:
+	if StoreNav.active() and k >= 0 and StoreNav.layout.nodes.has("w%d" % k):
+		return window_spot(k)
 	if StoreNav.active():
 		return (StoreNav.layout.nodes["w0"] as Vector3) + Vector3(-0.5 + idx * 1.1, 0, 0)
 	return SPAWNS[mini(idx, SPAWNS.size() - 1)]

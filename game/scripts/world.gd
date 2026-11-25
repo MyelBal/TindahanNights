@@ -184,7 +184,11 @@ func _ready() -> void:
 	_store.set_town_parts(_town_parts[0], _town_parts[1], _town_parts[2])
 	_store.layout_changed.connect(func() -> void:
 		if get_node_or_null("Blockers"):
-			_bake_nav())
+			_bake_nav()
+		# The building changed around me in store hours (a joining client learns the tier after it placed
+		# itself; a new tier bought at closing): stand at my window again, not inside the new shelving.
+		if is_instance_valid(_me) and not _in_memory and str(GameState.s.phase) in ["day", "summary"]:
+			_apply_phase.call_deferred(true))
 	if StoreNav.active():   # a saved grown store was built before this hookup: bake it in
 		_bake_nav()
 	_boot_mark("add_child(_store)")
@@ -1165,8 +1169,16 @@ func _apply_phase(move: bool) -> void:
 		return
 	var day: bool = GameState.s.phase in ["day", "summary"]
 	var idx := 0 if multiplayer.is_server() else 1
+	var face := PI   # first person looks out of my window (the second player's tier-1 spot is beside it, not behind)
 	if move:
-		_me.teleport(StoreInterior.spawn_at(idx) if day else StoreInterior.night_exit() + Vector3(idx * 0.8, 0, 0))
+		var k := WindowLines.player_window(GameState.s, Net.my_id())
+		var at := StoreInterior.spawn_at(idx, k) if day else StoreInterior.night_exit() + Vector3(idx * 0.8, 0, 0)
+		_me.teleport(at)
+		if day:
+			var to := StoreInterior.queue_at(0, k) - at
+			face = atan2(-to.x, -to.z)
+			if _fps_on:   # already in first person (the store was rebuilt around me): turn now
+				_me.set_fps(true, face)
 	_store_ui.show_store(true)
 	_hud.set_reticle(not day)
 	_store.set_pet_mode([] if day else _players.get_children())
@@ -1180,7 +1192,7 @@ func _apply_phase(move: bool) -> void:
 		_set_fps_combat(false)
 	if day != _fps_on:
 		_fps_on = day
-		_me.set_fps(day)
+		_me.set_fps(day, face)
 		_rig.input_enabled = not day
 		_blend_to(_me.fps_cam if day else _rig.camera)
 
