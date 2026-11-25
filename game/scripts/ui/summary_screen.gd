@@ -301,7 +301,7 @@ func _restock_cards(s: Dictionary) -> void:
 		var info: Dictionary = Catalog.info(pid)
 		if int(info.unlock_day) > int(s.day) + 1 or Catalog.tier_of(pid) > int(s.get("store_tier", 1)):
 			continue   # not yet, or the store is not big enough for it
-		var cost: int = int(info.cost) * Catalog.CRATE_UNITS
+		var cost: int = StoreRules.crate_cost(s, pid)
 		var soon := int(info.unlock_day) > int(s.day)
 		var sub := "Bodega %d  ·  Shelf %d" % [int(s.bodega.get(pid, 0)), int(s.shelf.get(pid, 0))]
 		_body.add_child(_card(info.colors[0], "", info.name + ("   NEW tomorrow" if soon else ""), sub,

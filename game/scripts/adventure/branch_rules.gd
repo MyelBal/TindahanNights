@@ -59,7 +59,7 @@ static func daily_income(s: Dictionary) -> int:
 	var t := 0
 	for b in list(s):
 		t += income(int(b.level))
-	return t
+	return int(round(t * (1.0 + CampaignRules.bonus(s, "branch"))))
 
 
 ## Host: buy the lot `id` at local position `pos`. Returns "ok", "max", "owned" or "money".

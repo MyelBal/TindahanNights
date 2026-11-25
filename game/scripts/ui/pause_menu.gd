@@ -127,12 +127,13 @@ func _campaign_page() -> void:
 	for i in CampaignRules.CHAPTERS.size():
 		var ch: Dictionary = CampaignRules.CHAPTERS[i]
 		var done := i < cur
-		var line := "%d. %s   %s" % [i + 1, ch.title, "DONE" if done else (
+		var perk: Dictionary = CampaignRules.PERKS[ch.perk]
+		var line := "%d. %s   %s" % [i + 1, ch.title, ("DONE   perk: %s, %s" % [perk.name, str(perk.text).to_lower()]) if done else (
 			"%d/%d" % [mini(CampaignRules.progress(s, ch.goal), int(ch.target)), ch.target] if i == cur else "")]
 		var l := UiKit.label(line, 17, Color("c9f2b0") if done else (GOLD if i == cur else CREAM.darkened(0.35)), false)
 		_page.add_child(l)
 		if i == cur:
-			_page.add_child(UiKit.label("    " + CampaignRules.goal_text(ch) + "   reward ₱%d" % ch.reward, 15, CREAM, false))
+			_page.add_child(UiKit.label("    " + CampaignRules.goal_text(ch) + "   reward ₱%d and the perk %s: %s" % [ch.reward, perk.name, perk.text], 15, CREAM, false))
 
 
 func _settings_page() -> void:

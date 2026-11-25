@@ -457,7 +457,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
 		"chapter_done":
-			_chapter_banner(int(data.index), str(data.title), int(data.reward))
+			_chapter_banner(int(data.index), str(data.title), int(data.reward), str(data.get("perk", "")), str(data.get("perk_text", "")))
 		"ambush":
 			toast("Something is coming through the trees...", RED)
 		"picnic":
@@ -708,7 +708,8 @@ func _cd(t: float) -> String:
 
 
 ## Big centered card when the couple finishes a campaign chapter.
-func _chapter_banner(index: int, title: String, reward: int) -> void:
+## `perk` / `perk_text`: what finishing the chapter changes for good (CampaignRules.PERKS).
+func _chapter_banner(index: int, title: String, reward: int, perk := "", perk_text := "") -> void:
 	Snd.play(self, "dawn", null, -2.0)
 	var p := UiKit.panel(Color("c9f2b0"), Color(PLUM, 0.95), 22)
 	var v := VBoxContainer.new()
@@ -717,8 +718,9 @@ func _chapter_banner(index: int, title: String, reward: int) -> void:
 	p.add_child(v)
 	var a := _label("CHAPTER %d COMPLETE" % index, 18, Color("c9f2b0"))
 	var b := _label(title, 34, GOLD)
-	var c := _label("+₱%d" % reward, 22, CREAM)
-	for l in [a, b, c]:
+	var c := _label("+₱%d" % reward + ("    New perk: %s" % perk if perk != "" else ""), 22, CREAM)
+	var d := _label(perk_text, 17, Color("c9f2b0"))
+	for l in [a, b, c, d]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
 	var nxt := CampaignRules.current(GameState.s)
@@ -736,7 +738,7 @@ func _chapter_banner(index: int, title: String, reward: int) -> void:
 	var tw := p.create_tween()
 	tw.tween_property(p, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(p, "modulate:a", 1.0, 0.2)
-	tw.tween_interval(3.2)
+	tw.tween_interval(4.2)   # a beat longer: there is a perk to read
 	tw.tween_property(p, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(p.queue_free)
 

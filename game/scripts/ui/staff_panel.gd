@@ -262,7 +262,7 @@ func _show_profile(s: Dictionary, tier: int) -> void:
 		c.queue_free()
 	for sk in StaffRules.skills(who):
 		_skills.add_child(_skill_card(sk, tier, st == "locked"))
-	_pay.text = "Wage ₱%d a day (none on a day off)  ·  Hiring fee ₱%d" % [int(info.wage), int(info.hire)]
+	_pay.text = "Wage ₱%d a day (none on a day off)  ·  Hiring fee ₱%d" % [StaffRules.wage(s, who), int(info.hire)]
 	for c in _actions.get_children():
 		c.queue_free()
 	match st:

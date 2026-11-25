@@ -74,7 +74,7 @@ static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 	var opening := 1.3 if int(s.day) <= 1 else 1.0  # soft opening: a calmer first day
 	# Every open extra window (WindowLines) draws more customers.
 	var windows := 1.0 + 0.6 * WindowLines.open(s).size()
-	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25) / windows / StoreUpgrades.pace_mult(s)
+	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25) / windows / StoreUpgrades.pace_mult(s) / (1.0 + CampaignRules.bonus(s, "pace"))
 
 
 ## Disguised aswang: from day 2 a "customer" may be an aswang in disguise (pale, red eyes, twitchy, creepy
@@ -245,7 +245,7 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		c.pay = "cash"
 		c.paid = cash_tendered(total, rng)
 	c.suki = CustomerTalk.is_suki(s, c.name) and not c.get("disguised", false)
-	c.patience = float(c.patience) * PetRules.patience_mult(s) * StoreUpgrades.patience_mult(s)
+	c.patience = float(c.patience) * PetRules.patience_mult(s) * StoreUpgrades.patience_mult(s) * (1.0 + CampaignRules.bonus(s, "patience"))
 	c.max_patience = c.patience
 	if c.suki:
 		c.patience = float(c.patience) * CustomerTalk.SUKI_PATIENCE
@@ -444,8 +444,13 @@ static func stock_shelf(s: Dictionary, peer: int, pid: String) -> int:
 
 
 ## Buy wholesale crates during the summary. Returns false when money is short.
+## What `crates` wholesale boxes of `pid` cost (the Supplier deal perk takes its share off).
+static func crate_cost(s: Dictionary, pid: String, crates := 1) -> int:
+	return int(round(Catalog.info(pid).cost * Catalog.CRATE_UNITS * crates * (1.0 - CampaignRules.bonus(s, "crate"))))
+
+
 static func buy_crates(s: Dictionary, pid: String, crates: int) -> bool:
-	var cost: int = Catalog.info(pid).cost * Catalog.CRATE_UNITS * crates
+	var cost: int = crate_cost(s, pid, crates)
 	if cost > s.money or Catalog.info(pid).unlock_day > s.day + 1:
 		return false
 	s.money -= cost
@@ -475,7 +480,7 @@ static func _finish_sale(s: Dictionary, c: Dictionary) -> int:
 	var mood := float(c.patience) / float(c.max_patience)
 	var tip := 0
 	if mood > 0.5 and wait < 8.0:
-		tip = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s) + StoreUpgrades.tip_bonus(s) + (CustomerTalk.SUKI_TIP if c.get("suki", false) else 0)
+		tip = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s) + StoreUpgrades.tip_bonus(s) + int(CampaignRules.bonus(s, "tip")) + (CustomerTalk.SUKI_TIP if c.get("suki", false) else 0)
 		s.money += tip
 		s.log.tips += tip
 	_rep(s, 2 if mood > 0.5 else 1)
@@ -519,7 +524,7 @@ const STORE_HP_MAX := 250
 
 ## The store's full HP: the base plus the window grills (StoreUpgrades).
 static func store_hp_max(s: Dictionary) -> int:
-	return STORE_HP_MAX + StoreUpgrades.hp_bonus(s)
+	return STORE_HP_MAX + StoreUpgrades.hp_bonus(s) + int(CampaignRules.bonus(s, "store_hp"))
 const STORE_DAMAGE_MULT := 0.65  # harder default (was 0.5)
 const BOUNTY := {"walker": 10, "runner": 8, "brute": 35, "boss": 300, "boss_aswang": 180, "boss_kapre": 240, "flyer": 22,
 	"duwende": 5, "santelmo": 15, "sigbin": 30}
@@ -535,7 +540,7 @@ static func night_start(s: Dictionary, waves_total: int) -> void:
 
 ## A creature died: pay its bounty. Returns the coins earned.
 static func night_kill(s: Dictionary, type: String) -> int:
-	var coins: int = int(round(BOUNTY.get(type, 5) * PetRules.bounty_mult(s)))
+	var coins: int = int(round(BOUNTY.get(type, 5) * PetRules.bounty_mult(s) * (1.0 + CampaignRules.bonus(s, "bounty"))))
 	s.night.kills += 1
 	s.night.bounty += coins
 	s.night.by_type[type] = int(s.night.by_type.get(type, 0)) + 1
@@ -559,7 +564,7 @@ static func night_store_hit(s: Dictionary, dmg: int) -> bool:
 ## Dawn: repair the store (cost scales with damage; a fallen store also costs reputation).
 static func night_end(s: Dictionary) -> void:
 	var missing := store_hp_max(s) - int(s.store_hp)
-	var repair := missing * REPAIR_PER_HP
+	var repair := int(round(missing * REPAIR_PER_HP * (1.0 - CampaignRules.bonus(s, "repair"))))
 	var paid := mini(repair, int(s.money))
 	s.money -= paid
 	s.night.repair = paid

@@ -664,6 +664,10 @@ var _status_t := 0.0
 func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "") -> void:
 	if not multiplayer.is_server() or health.is_dead():
 		return
+	if type.begins_with("boss"):   # the Giant slayer perk (the autoload by path: tests load this script without it)
+		var gs := get_tree().root.get_node_or_null("GameState")
+		if gs:
+			amount = int(round(amount * (1.0 + CampaignRules.bonus(gs.s, "boss_dmg"))))
 	var killed_now := health.take_damage(amount)
 	if knock:
 		var push := global_position - at

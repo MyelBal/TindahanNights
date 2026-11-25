@@ -141,7 +141,7 @@ static func open_chest(s: Dictionary, cx: int, cz: int) -> int:
 	var id := "%d_%d" % [cx, cz]
 	if feature(int(e.seed), cx, cz).kind != "chest" or e.opened.has(id):
 		return 0
-	var coins := chest_coins(int(e.seed), cx, cz)
+	var coins := int(round(chest_coins(int(e.seed), cx, cz) * (1.0 + CampaignRules.bonus(s, "chest"))))
 	e.opened.append(id)
 	e.coins = int(e.coins) + coins
 	s.money += coins

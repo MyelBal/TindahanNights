@@ -34,7 +34,7 @@ static func next_tier(s: Dictionary) -> Dictionary:
 ## Units each product's shelf holds at this tier: 8 in the sari-sari store, 4 more per tier (the overflow
 ## sits on the west wing's racks from Dale on).
 static func shelf_max(s: Dictionary) -> int:
-	return Catalog.SHELF_MAX + 4 * (clampi(int(s.get("store_tier", 1)), 1, TIERS.size()) - 1) + StoreUpgrades.shelf_bonus(s)
+	return Catalog.SHELF_MAX + 4 * (clampi(int(s.get("store_tier", 1)), 1, TIERS.size()) - 1) + StoreUpgrades.shelf_bonus(s) + int(CampaignRules.bonus(s, "shelf"))
 
 
 ## The west wing (more floor and racks) opens from Dale (tier 2).

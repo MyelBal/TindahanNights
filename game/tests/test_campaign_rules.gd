@@ -59,3 +59,46 @@ func test_hud_line_and_completion() -> void:
 	assert_eq(CampaignRules.check(s).size(), 0)
 	for ch in CampaignRules.CHAPTERS:
 		assert_true(CampaignRules.goal_text(ch) != "")
+
+
+func test_every_chapter_has_a_perk_that_changes_a_rule() -> void:
+	var kinds := ["pace", "store_hp", "bounty", "chest", "boss_dmg", "repair", "patience", "crate", "branch", "tip", "shelf", "wages"]
+	for ch in CampaignRules.CHAPTERS:
+		assert_true(CampaignRules.PERKS.has(ch.perk), str(ch.title))
+		assert_true(kinds.has(CampaignRules.PERKS[ch.perk].kind), str(ch.perk))
+
+
+func test_finished_chapters_grant_their_perks_for_good() -> void:
+	var s := StoreRules.new_game()
+	s.money = 5000
+	var hp0 := StoreRules.store_hp_max(s)
+	var crate0 := StoreRules.crate_cost(s, "kape")
+	var shelf0 := StoreTiers.shelf_max(s)
+	assert_true(CampaignRules.perks(s).is_empty())
+	CampaignRules.data(s).done = 2   # Open for business, The first night
+	assert_eq(CampaignRules.perks(s), ["word_of_mouth", "night_watch"])
+	assert_eq(StoreRules.store_hp_max(s), hp0 + 40, "Night watch")
+	assert_almost(CampaignRules.bonus(s, "pace"), 0.05, 0.0001)
+	CampaignRules.data(s).done = CampaignRules.CHAPTERS.size()
+	assert_eq(StoreRules.store_hp_max(s), hp0 + 100, "Night watch + Stronger together")
+	assert_almost(CampaignRules.bonus(s, "bounty"), 0.25, 0.0001, "Sharp eyes + Night market")
+	assert_eq(StoreRules.crate_cost(s, "kape"), int(round(crate0 * 0.9)), "Supplier deal")
+	assert_eq(StoreTiers.shelf_max(s), shelf0 + 4, "Barangay pride")
+	assert_eq(StaffRules.wage(s, "tindera"), int(round(int(StaffRules.STAFF.tindera.wage) * 0.8)), "Good boss")
+	s.night = {"kills": 0, "bounty": 0, "by_type": {}, "damage": 0, "destroyed": false, "repair": 0}
+	var before := int(s.money)
+	var coins := StoreRules.night_kill(s, "walker")
+	assert_eq(coins, int(round(StoreRules.BOUNTY.get("walker", 5) * PetRules.bounty_mult(s) * 1.25)))
+	assert_eq(int(s.money), before + coins)
+	s.store_hp = StoreRules.store_hp_max(s) - 100
+	before = int(s.money)
+	StoreRules.night_end(s)
+	assert_eq(before - int(s.money), int(round(100 * StoreRules.REPAIR_PER_HP * 0.75)), "Spare parts")
+
+
+func test_chapter_done_event_names_the_perk() -> void:
+	var s := StoreRules.new_game()
+	s.campaign = {"done": 0, "stats": {"served": 10}}
+	var out := CampaignRules.check(s)
+	assert_eq(out[0].perk, "Word of mouth")
+	assert_eq(out[0].perk_text, "Customers come 5% more often")

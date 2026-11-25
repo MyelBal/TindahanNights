@@ -161,7 +161,7 @@ static func manager_order(s: Dictionary) -> int:
 		var guard := 0
 		while int(s.bodega.get(pid, 0)) + int(s.shelf.get(pid, 0)) < StoreTiers.shelf_max(s) and guard < 10:
 			guard += 1
-			var cost: int = Catalog.info(pid).cost * Catalog.CRATE_UNITS
+			var cost: int = StoreRules.crate_cost(s, pid)
 			if int(s.money) - cost < MANAGER_RESERVE:
 				break
 			if not StoreRules.buy_crates(s, pid, 1):
@@ -280,12 +280,17 @@ static func hire(s: Dictionary, who: String) -> String:
 
 
 ## Morning payroll. Returns the staff who left because the wage could not be paid.
+## Today's wage for `who` (the Good boss perk lowers it).
+static func wage(s: Dictionary, who: String) -> int:
+	return int(round(int(STAFF[who].wage) * (1.0 - CampaignRules.bonus(s, "wages"))))
+
+
 static func pay_wages(s: Dictionary) -> Array[String]:
 	var left: Array[String] = []
 	for who in s.get("staff", {}).keys():
 		if not s.staff[who] or day_off(s, who):
 			continue   # nobody is paid for a day off
-		var w := int(STAFF[who].wage)
+		var w := wage(s, who)
 		if int(s.money) >= w:
 			s.money -= w
 		else:
