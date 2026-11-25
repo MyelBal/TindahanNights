@@ -2265,10 +2265,6 @@ func _run_test_flags() -> void:
 				get_tree().create_timer(at + 1.65).timeout.connect(func() -> void: Input.action_release("jump"))
 				get_tree().create_timer(at + 1.9).timeout.connect(func() -> void:
 					print("MOVE view=%s jump_height=%.2f" % ["first" if _me.fps else "third", _me.global_position.y - float(_me.get_meta("y0"))]))
-		if _args.has("open-loadout-at"):  # test flag: --open-loadout-at=S opens the loadout screen the way O does
-			get_tree().create_timer(float(_args["open-loadout-at"])).timeout.connect(func() -> void:
-				print("LOADOUT allowed=%s" % _store_ui.loadout_open())
-				_store_ui.open_loadout())
 		if _args.has("bench"):  # test flag: --bench=S measures S s after a 2 s warm-up (--bench-at, --bench-label, --bench-out)
 			get_tree().create_timer(float(_args.get("bench-at", "6"))).timeout.connect(func() -> void:
 				var label := "%s %s" % [str(_args.get("bench-label", "run")), GraphicsQuality.NAMES[_quality]]
@@ -2777,6 +2773,10 @@ func _run_test_flags() -> void:
 						get_tree().create_timer(1.5).timeout.connect(_tp_to_lot))
 	elif _args.has("join"):
 		_start_join(_args["join"])
+	if _args.has("open-loadout-at"):  # test flag (any mode): --open-loadout-at=S opens the armory the way O does
+		get_tree().create_timer(float(_args["open-loadout-at"])).timeout.connect(func() -> void:
+			print("LOADOUT allowed=%s" % _store_ui.loadout_open())
+			_store_ui.open_loadout())
 	if _args.has("follow-at") or _args.has("angkas-at"):  # online test: stand beside the partner at S s (--angkas-at: and press X)
 		get_tree().create_timer(float(_args.get("follow-at", _args.get("angkas-at")))).timeout.connect(func() -> void:
 			for p in _players.get_children():
