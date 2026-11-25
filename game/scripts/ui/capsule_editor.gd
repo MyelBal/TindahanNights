@@ -228,6 +228,8 @@ func _convert_video(src: String) -> void:
 	if pid <= 0:
 		_status.text = "Could not start ffmpeg."
 		return
+	# Its poster frame for the memory wall (video_001.ogv.jpg), taken from the source half a second in.
+	OS.create_process(ff, ["-y", "-ss", "0.5", "-i", src, "-frames:v", "1", "-vf", "scale=480:-2", dst + ".jpg"])
 	CapsuleRules.add_media(data, name)
 	_status.text = "Converting %s in the background..." % src.get_file()
 	_save()

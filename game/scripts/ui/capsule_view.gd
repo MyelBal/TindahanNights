@@ -1,10 +1,16 @@
 class_name CapsuleView
 extends Control
-## The opened memory capsule (chapter 5, and the editor's preview): a warm night-sky backdrop with drifting
-## hearts, the title, a wall of pixel-art polaroids of their photos that sway gently, and the letter typing
-## itself out on a paper card. Videos play in a frame below the letter (Ogg Theora). Esc or Close leaves.
+## The memory capsule (chapter 5, and the editor's preview), shown as a 3D scene (CapsuleScene, in its own
+## world through a SubViewport) with the letter over it.
+##
+## First the opening: on a rooftop at night he finds a ribboned tin under the bench where she sits, opens
+## it, light pours out while blurred scenes from the chapters flash by, and the camera falls into the light
+## (a white-gold flash). Click, Space or F skips it. Then the memory wall: the title, the letter typing
+## itself onto a paper card in the middle, and their photos and videos hanging on strings of fairy lights
+## to both sides. Hovering a card lifts it; clicking opens it big (CapsuleLightbox). Esc or Close leaves.
 
 signal closed
+var _prev_mouse := Input.MOUSE_MODE_VISIBLE
 
 const PAPER := Color("fbf6e4")
 const INK := Color("3a2a3f")
@@ -13,226 +19,306 @@ const ROSE := Color("ff7aa8")
 const CREAM := Color("fff4d6")
 
 var data: Dictionary = {}
-var _t := 0.0
-var _polaroids: Array[Control] = []
-var _letter: Label
-var _video: VideoStreamPlayer
-var _video_i := 0
-## Shown inside memory chapter 5: no Close button or Esc; a hint to press F appears after `hint_after` s.
+## Shown inside memory chapter 5: no Close button or Esc; a hint to press F appears `hint_after` seconds
+## after the memory wall appears.
 var embedded := false
 var hint_after := 12.0
+var scene: CapsuleScene
+var _view: SubViewport
+var _box: SubViewportContainer
+var _white: ColorRect
+var _flash: TextureRect
+var _flash_tex: Array = []
+var _flash_i := -1
+var _skip: Label
+var _wall_ui: Control
+var _letter: Label
 var _hint: Label
+var _lightbox: CapsuleLightbox
+var _wall_t := -1.0
+var _sounds := {}
+var _args := PackedStringArray()
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_prev_mouse = Input.mouse_mode
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_args = OS.get_cmdline_user_args()
 	if data.is_empty():
 		data = CapsuleRules.load_data()
-	var title := SummaryScreen.text_label(str(data.get("title", "Happy Monthsarry!")), 54, GOLD)
+	_box = SubViewportContainer.new()
+	_box.stretch = true
+	_box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_box)
+	_view = SubViewport.new()
+	_view.own_world_3d = true
+	_view.msaa_3d = Viewport.MSAA_DISABLED
+	_view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	_view.audio_listener_enable_3d = false
+	_box.add_child(_view)
+	scene = CapsuleScene.new()
+	scene.data = data
+	scene.flash_peak.connect(_on_flash_peak)
+	_view.add_child(scene)
+	# the opening's overlays: chapter flashes, the white-gold flash, the skip hint
+	_flash_tex = CapsuleScene.flash_textures(48)
+	_flash = TextureRect.new()
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_flash.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_flash.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_flash.modulate = Color(1.0, 0.92, 0.8, 0.0)
+	add_child(_flash)
+	_white = ColorRect.new()
+	_white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_white.color = Color(1.0, 0.95, 0.84, 0.0)
+	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_white)
+	_skip = SummaryScreen.text_label("Click or Space to skip", 16, Color(CREAM, 0.55))
+	_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+	_skip.position = Vector2(-230, -48)
+	_skip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_skip)
+	_build_wall_ui()
+	_wall_ui.visible = false
+	if _args.has("--capsule-wall"):   # test: straight to the wall
+		scene.show_wall()
+		_on_flash_peak()
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.6)
+
+
+func _build_wall_ui() -> void:
+	_wall_ui = Control.new()
+	_wall_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_wall_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_wall_ui)
+	var title := SummaryScreen.text_label(str(data.get("title", "Happy Monthsarry!")), 50, GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	title.position = Vector2(-500, 26)
+	title.position = Vector2(-500, 18)
 	title.custom_minimum_size = Vector2(1000, 0)
-	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.45))
-	title.add_theme_constant_override("outline_size", 10)
-	add_child(title)
-	# Photo wall on the left two thirds.
-	var photos: Array = data.get("photos", [])
-	var cols := 4
-	for i in photos.size():
-		var p := _polaroid(str(photos[i]), i)
-		p.position = Vector2(60 + (i % cols) * 205, 130 + (i / cols) * 230)
-		p.rotation = deg_to_rad([-6.0, 4.0, -2.0, 7.0, -5.0, 3.0][i % 6])
-		add_child(p)
-		_polaroids.append(p)
-		p.modulate.a = 0.0
-		p.create_tween().tween_property(p, "modulate:a", 1.0, 0.5).set_delay(0.3 + i * 0.12)
-	# The letter on a paper card on the right.
+	title.add_theme_color_override("font_outline_color", Color("2a1430"))
+	title.add_theme_constant_override("outline_size", 12)
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wall_ui.add_child(title)
+	var sub := "%s%s" % [("for " + str(data.to) + "  ·  ") if str(data.get("to", "")) != "" else "",
+		"%d %s together" % [int(data.get("months", 1)), "month" if int(data.get("months", 1)) == 1 else "months"]]
+	var subl := SummaryScreen.text_label(sub, 18, Color(CREAM, 0.85))
+	subl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subl.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	subl.position = Vector2(-300, 82)
+	subl.custom_minimum_size = Vector2(600, 0)
+	subl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wall_ui.add_child(subl)
+	# the letter: a paper card in the middle, a rose heart seal at the top
 	var card := PanelContainer.new()
 	var cs := StyleBoxFlat.new()
 	cs.bg_color = PAPER
-	cs.set_corner_radius_all(10)
-	cs.set_content_margin_all(28)
-	cs.shadow_color = Color(0, 0, 0, 0.35)
-	cs.shadow_size = 12
+	cs.set_corner_radius_all(8)
+	cs.content_margin_left = 34
+	cs.content_margin_right = 30
+	cs.content_margin_top = 34
+	cs.content_margin_bottom = 26
+	cs.shadow_color = Color(0, 0, 0, 0.4)
+	cs.shadow_size = 18
+	cs.shadow_offset = Vector2(0, 8)
+	cs.border_color = Color("e9dcb8")
+	cs.set_border_width_all(2)
 	card.add_theme_stylebox_override("panel", cs)
-	card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	card.position = Vector2(-640, 130)
-	card.custom_minimum_size = Vector2(580, 0)
-	card.rotation = deg_to_rad(-1.5)
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	card.position = Vector2(-270, 124)
+	card.custom_minimum_size = Vector2(540, 470)
+	card.size = Vector2(540, 470)
+	card.mouse_filter = Control.MOUSE_FILTER_PASS
+	card.rotation = deg_to_rad(-0.8)
+	card.pivot_offset = Vector2(270, 0)
+	_wall_ui.add_child(card)
+	var lines := Control.new()   # faint ruled lines on the paper
+	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lines.draw.connect(func() -> void:
+		for y in range(56, 460, 29):
+			lines.draw_line(Vector2(-6, y), Vector2(480, y), Color("d9c9a8", 0.45), 1.0)
+		lines.draw_line(Vector2(-14, -10), Vector2(-14, 430), Color(ROSE, 0.35), 1.0))
+	card.add_child(lines)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.custom_minimum_size = Vector2(476, 410)
+	card.add_child(scroll)
 	_letter = SummaryScreen.text_label(str(data.get("letter", "")), 20, INK, true)
-	_letter.custom_minimum_size = Vector2(524, 0)
+	_letter.custom_minimum_size = Vector2(466, 0)
+	_letter.add_theme_constant_override("line_spacing", 6)
 	_letter.visible_ratio = 0.0
-	card.add_child(_letter)
-	add_child(card)
-	var n := str(data.get("letter", "")).length()
-	create_tween().tween_property(_letter, "visible_ratio", 1.0, clampf(n * 0.035, 1.5, 40.0)).set_delay(1.2)
-	# Videos.
-	if not (data.get("videos", []) as Array).is_empty():
-		_video = VideoStreamPlayer.new()
-		_video.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		_video.position = Vector2(-640, -330)
-		_video.size = Vector2(480, 270)
-		_video.expand = true
-		_video.finished.connect(_next_video)
-		add_child(_video)
-		_play_video(0)
+	scroll.add_child(_letter)
+	var seal := TextureRect.new()
+	seal.texture = CapsuleScene.heart_texture()
+	seal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	seal.modulate = Color("e8433d")
+	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	seal.size = Vector2(44, 44)
+	seal.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	seal.position = Vector2(-22, 102)
+	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_wall_ui.add_child(seal)
+	var tip := SummaryScreen.text_label("Click a photo or video to see it bigger", 15, Color(CREAM, 0.6))
+	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	tip.position = Vector2(-300, 604)
+	tip.custom_minimum_size = Vector2(600, 0)
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip.visible = not CapsuleRules.wall_items(data).is_empty()
+	_wall_ui.add_child(tip)
 	if embedded:
 		_hint = SummaryScreen.text_label("Press F to go on", 22, CREAM)
 		_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 		_hint.position = Vector2(40, -70)
 		_hint.modulate.a = 0.0
-		add_child(_hint)
+		_wall_ui.add_child(_hint)
 	else:
 		var close := UiKit.button("Close", CREAM, "md")
 		close.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 		close.position = Vector2(40, -80)
+		close.custom_minimum_size = Vector2(140, 0)
 		close.pressed.connect(_close)
-		add_child(close)
-	modulate.a = 0.0
-	create_tween().tween_property(self, "modulate:a", 1.0, 0.6)
+		_wall_ui.add_child(close)
 
 
-func _polaroid(name: String, i: int) -> Control:
-	var frame := PanelContainer.new()
-	var fs := StyleBoxFlat.new()
-	fs.bg_color = Color("fffdf6")
-	fs.content_margin_left = 10
-	fs.content_margin_right = 10
-	fs.content_margin_top = 10
-	fs.content_margin_bottom = 34
-	fs.shadow_color = Color(0, 0, 0, 0.3)
-	fs.shadow_size = 8
-	frame.add_theme_stylebox_override("panel", fs)
-	var tr := TextureRect.new()
-	tr.custom_minimum_size = Vector2(170, 170)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	tr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # chunky pixels: the game's look
-	var img := Image.load_from_file(ProjectSettings.globalize_path(CapsuleRules.dir + "/" + name))
-	if img:
-		tr.texture = ImageTexture.create_from_image(CapsuleRules.pixelate(img, 80))
-	frame.add_child(tr)
-	frame.pivot_offset = Vector2(95, 107)
-	frame.set_meta("phase", float(i) * 0.9)
-	return frame
-
-
-func _play_video(i: int) -> void:
-	var vids: Array = data.get("videos", [])
-	if vids.is_empty():
+func _on_flash_peak() -> void:
+	if _wall_t >= 0.0:
 		return
-	_video_i = i % vids.size()
-	var path := ProjectSettings.globalize_path(CapsuleRules.dir + "/" + str(vids[_video_i]))
-	if not FileAccess.file_exists(path) or CapsuleRules.ext(path) != "ogv":
+	_wall_t = 0.0
+	_skip.visible = false
+	_flash.modulate.a = 0.0
+	_wall_ui.visible = true
+	_wall_ui.modulate.a = 0.0
+	_white.color.a = 1.0
+	var tw := create_tween()
+	tw.tween_property(_white, "color:a", 0.0, CapsuleRules.FLASH_OUT).set_ease(Tween.EASE_OUT)
+	var tw2 := create_tween()
+	tw2.tween_interval(0.5)
+	tw2.tween_property(_wall_ui, "modulate:a", 1.0, 0.8)
+	var n := str(data.get("letter", "")).length()
+	create_tween().tween_property(_letter, "visible_ratio", 1.0, clampf(n * 0.035, 1.5, 40.0)).set_delay(1.3)
+	_play_once("chime", "chime", -2.0)
+	if _arg("--capsule-open", "") != "":   # test: open card N big after a moment
+		var k := 0   # --capsule-open=3,0: card 3 big, then card 0 (each 3.5 s)
+		for c in _arg("--capsule-open", "0").split(","):
+			get_tree().create_timer(2.0 + k * 3.5).timeout.connect(func() -> void:
+				if _lightbox:
+					_lightbox.close()
+					_lightbox = null
+				open_card(int(c)))
+			k += 1
+
+
+## Open card `i` of the wall big.
+func open_card(i: int) -> void:
+	var items := CapsuleRules.wall_items(data)
+	if i < 0 or i >= items.size() or _lightbox:
 		return
-	var st := VideoStreamTheora.new()
-	st.file = path
-	_video.stream = st
-	_video.play()
+	_lightbox = CapsuleLightbox.new()
+	_lightbox.items = items
+	_lightbox.index = i
+	var lb := _lightbox
+	_lightbox.closed.connect(func() -> void:
+		if _lightbox == lb:
+			_lightbox = null)
+	add_child(_lightbox)
+	Snd.play(self, "magic", null, -8.0)
 
 
-func _next_video() -> void:
-	_play_video(_video_i + 1)
+func _arg(key: String, def: String) -> String:
+	for a in _args:
+		if a.begins_with(key + "="):
+			return a.split("=", true, 1)[1]
+	return def
+
+
+func _play_once(key: String, sound: String, db := 0.0) -> void:
+	if not _sounds.has(key):
+		_sounds[key] = true
+		Snd.play(self, sound, null, db)
 
 
 func _process(delta: float) -> void:
-	_t += delta
-	for p in _polaroids:
-		p.rotation += sin(_t * 0.8 + float(p.get_meta("phase"))) * 0.0006
-	if _hint and _t > hint_after:
-		_hint.modulate.a = minf(1.0, _hint.modulate.a + delta) * (0.75 + 0.25 * sin(_t * 3.0))
-	queue_redraw()
-
-
-func _draw() -> void:
-	# Night sky gradient with a warm horizon and drifting hearts.
-	var h := size.y
-	var top := Color("1b1530")
-	var bottom := Color("6b2f4a")
-	for i in 24:
-		var a := float(i) / 24.0
-		draw_rect(Rect2(0, a * h, size.x, h / 24.0 + 1.0), top.lerp(bottom, a))
-	for k in 18:
-		var x := fmod(float(k) * 97.0 + _t * (12.0 + k % 5 * 4.0), size.x)
-		var y := h - fmod(_t * (18.0 + k % 4 * 6.0) + k * 61.0, h + 40.0)
-		var s := 5.0 + float(k % 3) * 3.0
-		var c := Color(ROSE, 0.25 + 0.1 * float(k % 3))
-		draw_circle(Vector2(x - s * 0.5, y), s * 0.55, c)
-		draw_circle(Vector2(x + s * 0.5, y), s * 0.55, c)
-		draw_colored_polygon(PackedVector2Array([Vector2(x - s * 1.05, y + s * 0.15), Vector2(x + s * 1.05, y + s * 0.15), Vector2(x, y + s * 1.25)]), c)
-	# Queenchie and Queenie play along the bottom: run, stop, sit and pant, run back.
-	_pup(_t, h - 46.0, Color("d9a35b"), Color("a8642e"), Color("f6ead2"), true)
-	_pup(_t + 3.7, h - 40.0, Color("1d1a1e"), Color("4a3a30"), Color("9a9aa2"), false)
-
-
-## A fluffy shih tzu drawn in code. Its x follows a run-and-rest cycle along the bottom-left of the screen.
-func _pup(t: float, ground: float, coat: Color, ears: Color, muzzle: Color, heart: bool) -> void:
-	var span := minf(size.x * 0.52, 900.0)
-	var cycle := fmod(t, 10.0)
-	var u := 0.0
-	var running := true
-	if cycle < 4.0:
-		u = cycle / 4.0
-	elif cycle < 5.5:
-		u = 1.0
-		running = false
-	elif cycle < 9.0:
-		u = 1.0 - (cycle - 5.5) / 3.5
+	var visible_now := is_visible_in_tree()
+	# The capsule owns the cursor while it is open: the first-person camera (or a click that reaches the
+	# player) captures it again, and then nothing on the wall could be clicked.
+	if visible_now and Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if visible_now else SubViewport.UPDATE_DISABLED
+	if size.x > 0.0:
+		var m := get_local_mouse_position() / size * 2.0 - Vector2.ONE
+		scene.set_mouse(m.clamp(Vector2(-1, -1), Vector2(1, 1)))
+	if _wall_t < 0.0:
+		_opening_overlays()
+		return
+	_wall_t += delta
+	if _lightbox == null:
+		var hit := scene.card_at(get_local_mouse_position() * (Vector2(_view.size) / size))
+		scene.hovered = hit
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hit >= 0 else Control.CURSOR_ARROW
 	else:
-		running = false
-	var dir := 1.0 if cycle < 5.5 else -1.0
-	var x := 300.0 + u * span  # clear of the Close button
-	var bounce := absf(sin(t * 14.0)) * 7.0 if running else 0.0
-	var c := Vector2(x, ground - 30.0 - bounce)
-	var zoom := 1.7  # drawn bigger, scaled about the paws
-	draw_set_transform(Vector2(x, ground) * (1.0 - zoom), 0.0, Vector2(zoom, zoom))
-	# Legs (paddle while running).
-	for k in 4:
-		var lx := c.x + (-16.0 + k * 11.0) * dir
-		var sw := sin(t * 14.0 + k * 1.6) * 6.0 if running else 0.0
-		draw_rect(Rect2(lx - 4.0 + sw, c.y + 10.0, 8.0, 18.0 + bounce * 0.3), coat.darkened(0.1))
-	# Fluffy body and tail.
-	for k in 7:
-		draw_circle(c + Vector2((-20.0 + k * 6.0) * dir, sin(k * 1.9) * 3.0), 15.0, coat)
-	draw_circle(c + Vector2(-30.0 * dir, -12.0 + sin(t * 9.0) * 3.0), 10.0, coat.lightened(0.08))
-	# Head: a fur ball with a fringe, hanging ears, cream muzzle, nose, eyes, tongue.
-	var hc := c + Vector2(26.0 * dir, -18.0)
-	for k in 10:
-		var a := TAU * k / 10.0
-		draw_circle(hc + Vector2(cos(a), sin(a)) * 13.0, 9.0, coat)
-	draw_circle(hc, 17.0, coat)
-	for side in [-1.0, 1.0]:
-		draw_circle(hc + Vector2(side * 15.0, 8.0), 9.0, ears)
-	draw_circle(hc + Vector2(6.0 * dir, 6.0), 10.0, muzzle)
-	draw_circle(hc + Vector2(9.0 * dir, 2.0), 3.6, Color("120d0c"))
-	for side in [-1.0, 1.0]:
-		draw_circle(hc + Vector2(dir * 2.0 + side * 7.0, -4.0), 3.0, Color("120d0c"))
-		draw_circle(hc + Vector2(dir * 2.0 + side * 7.0 + 1.0, -5.0), 1.0, Color.WHITE)
-	if not running or fmod(t, 1.2) < 0.6:
-		draw_circle(hc + Vector2(8.0 * dir, 13.0 + absf(sin(t * 10.0)) * 2.0), 4.0, Color("ff8fa8"))  # tongue out, panting
-	if heart:
-		var hp := hc + Vector2(-6.0 * dir, -20.0)
-		draw_circle(hp + Vector2(-4, 0), 5.0, Color("e8433d"))
-		draw_circle(hp + Vector2(4, 0), 5.0, Color("e8433d"))
-		draw_colored_polygon(PackedVector2Array([hp + Vector2(-9, 1), hp + Vector2(9, 1), hp + Vector2(0, 11)]), Color("e8433d"))
-		draw_rect(Rect2(c + Vector2(-8.0, -4.0), Vector2(18.0, 10.0)), Color("c7362f"))  # red harness
-	# Sitting: a little heart pops up.
-	if not running:
-		var rise := fmod(t * 0.9, 1.0)
-		var hp2 := hc + Vector2(0, -36.0 - rise * 26.0)
-		var col := Color(ROSE, 1.0 - rise)
-		draw_circle(hp2 + Vector2(-3, 0), 4.0, col)
-		draw_circle(hp2 + Vector2(3, 0), 4.0, col)
-		draw_colored_polygon(PackedVector2Array([hp2 + Vector2(-7, 1), hp2 + Vector2(7, 1), hp2 + Vector2(0, 9)]), col)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		scene.hovered = -1
+	if _hint and _wall_t > hint_after:
+		_hint.modulate.a = minf(1.0, _hint.modulate.a + delta) * (0.75 + 0.25 * sin(_wall_t * 3.0))
+
+
+## During the opening: sounds on the beats, blurred chapter scenes flashing by while the light pours out,
+## and the white-gold flash building as the camera falls in.
+func _opening_overlays() -> void:
+	var t := scene.t
+	var total := CapsuleRules.opening_length()
+	if t > CapsuleRules.beat_start("kneel") + 0.9:
+		_play_once("pull", "take", -4.0)
+	if t > CapsuleRules.beat_start("ribbon") + 0.4:
+		_play_once("ribbon", "magic", -10.0)
+	if t > CapsuleRules.beat_start("lid"):
+		_play_once("lid", "evolve", -6.0)
+	var w := CapsuleRules.flash_window()
+	if t >= w.x and t < w.y and not _flash_tex.is_empty():
+		var u := (t - w.x) / 0.34
+		var i := int(u)
+		if i != _flash_i:
+			_flash_i = i
+			_flash.texture = _flash_tex[(i * 5 + 3) % _flash_tex.size()]
+		var f := fmod(u, 1.0)
+		var depth := (t - w.x) / maxf(0.01, w.y - w.x)
+		_flash.modulate.a = sin(f * PI) * lerpf(0.28, 0.6, depth)
+		_flash.pivot_offset = size * 0.5
+		_flash.scale = Vector2.ONE * (1.06 - f * 0.06)
+	else:
+		_flash.modulate.a = 0.0
+	_white.color.a = smoothstep(total - 0.75, total, t)
+
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+		if _wall_t < 0.0:
+			scene.skip()
+			accept_event()
+		elif _lightbox == null and scene.hovered >= 0:
+			open_card(scene.hovered)
+			accept_event()
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not embedded and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+	if not (event is InputEventKey and event.pressed and not event.echo):
+		return
+	if _wall_t < 0.0 and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_F]:
+		scene.skip()
+		if event.keycode != KEY_F:
+			get_viewport().set_input_as_handled()
+	elif not embedded and event.keycode == KEY_ESCAPE and _lightbox == null:
 		_close()
 		get_viewport().set_input_as_handled()
+
+
+func _exit_tree() -> void:
+	Input.mouse_mode = _prev_mouse   # hand the cursor back as it was (captured in first person)
 
 
 func _close() -> void:

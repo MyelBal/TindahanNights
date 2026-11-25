@@ -136,7 +136,10 @@ static func pack(folder := "") -> Dictionary:
 	var f := folder if folder != "" else dir
 	var data := load_data(f)
 	var files := {}
-	for name in data.photos + data.videos:
+	var names: Array = data.photos + data.videos
+	for v in data.videos:   # and each video's poster frame
+		names.append(poster(str(v)))
+	for name in names:
 		var path := f + "/" + str(name)
 		if FileAccess.file_exists(path):
 			files[str(name)] = FileAccess.get_file_as_bytes(path)
@@ -173,3 +176,93 @@ static func chunks(blob: PackedByteArray, size := CHUNK) -> Array:
 		out.append(blob.slice(i, mini(i + size, blob.size())))
 		i += size
 	return out
+
+
+# ------------------------------------------------------------------ the opening and the memory wall
+
+## The opening scene (CapsuleScene), beat by beat: [name, seconds]. He walks up to the bench where she sits,
+## sees something glint under it, kneels and pulls out a ribboned tin, sits beside her, unties the ribbon,
+## lifts the lid (light pours out, the chapters flash by), and the camera falls into the light.
+const OPENING := [["wide", 1.8], ["kneel", 1.7], ["rise", 1.5], ["ribbon", 1.4], ["lid", 1.6], ["push", 1.3]]
+## How long the white-gold flash takes to clear once the memory wall shows.
+const FLASH_OUT := 0.9
+
+
+static func opening_length() -> float:
+	var t := 0.0
+	for b in OPENING:
+		t += float(b[1])
+	return t
+
+
+## The beat at `t` seconds into the opening: [name, 0..1 through it]. Past the end: ["done", 1].
+static func beat_at(t: float) -> Array:
+	var at := 0.0
+	for b in OPENING:
+		if t < at + float(b[1]):
+			return [str(b[0]), clampf((t - at) / float(b[1]), 0.0, 1.0)]
+		at += float(b[1])
+	return ["done", 1.0]
+
+
+## When a beat starts (seconds into the opening).
+static func beat_start(name: String) -> float:
+	var at := 0.0
+	for b in OPENING:
+		if str(b[0]) == name:
+			return at
+		at += float(b[1])
+	return at
+
+
+## The stretch of the opening where blurred scenes from the chapters flash by (from the lid to the end).
+static func flash_window() -> Vector2:
+	return Vector2(beat_start("lid") + 0.3, opening_length() - 0.25)
+
+
+## Where the memory wall hangs `n` cards (videos first, then photos): alternating left and right of the
+## letter, two columns a side, rows from the top. Each slot is Vector3(x, y, scale) in the wall's space
+## (the letter covers |x| < 1.8). More rows shrink the cards so everything fits.
+static func wall_slots(n: int) -> Array:
+	var out: Array = []
+	var per_side := int(ceil(n / 2.0))
+	var rows := maxi(1, int(ceil(per_side / 2.0)))
+	var top := 3.7
+	var bottom := 0.55
+	var step := minf(1.25, (top - bottom) / maxf(1.0, float(rows - 1))) if rows > 1 else 0.0
+	var s := clampf(step / 1.15, 0.42, 1.0) if rows > 1 else 1.0
+	for i in n:
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var k := i / 2
+		var row := k / 2
+		var col := k % 2
+		var x := side * (2.45 + col * 1.3 * maxf(s, 0.75))
+		var y := top - row * step if rows > 1 else 2.4
+		out.append(Vector3(x, y, s))
+	return out
+
+
+## The cards in wall order: every video, then every photo, as [kind, file].
+static func wall_items(data: Dictionary) -> Array:
+	var out: Array = []
+	for v in data.get("videos", []):
+		out.append(["video", str(v)])
+	for p in data.get("photos", []):
+		out.append(["photo", str(p)])
+	return out
+
+
+## A video's poster frame (written next to it when it is converted): video_001.ogv -> video_001.ogv.jpg.
+static func poster(video: String) -> String:
+	return video + ".jpg"
+
+
+## Seconds as m:ss.
+static func time_text(sec: float) -> String:
+	var s := maxi(0, int(sec))
+	return "%d:%02d" % [s / 60, s % 60]
+
+
+## Step through a list of `n` with wrap-around (the viewer's previous / next).
+static func step(i: int, d: int, n: int) -> int:
+	return 0 if n <= 0 else posmod(i + d, n)
