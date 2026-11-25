@@ -130,6 +130,8 @@ static func check(s: Dictionary) -> Array:
 			break
 		s.money = int(s.money) + int(ch.reward)
 		c.done = int(c.done) + 1
+		if PERKS[ch.perk].kind == "store_hp":   # the new HP is there at once (not charged as a repair at dawn)
+			s.store_hp = int(s.get("store_hp", 0)) + int(PERKS[ch.perk].value)
 		out.append({"index": int(c.done), "title": ch.title, "reward": int(ch.reward), "perk": PERKS[ch.perk].name, "perk_text": PERKS[ch.perk].text})
 	return out
 

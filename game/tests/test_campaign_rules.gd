@@ -102,3 +102,13 @@ func test_chapter_done_event_names_the_perk() -> void:
 	var out := CampaignRules.check(s)
 	assert_eq(out[0].perk, "Word of mouth")
 	assert_eq(out[0].perk_text, "Customers come 5% more often")
+
+
+func test_a_store_hp_perk_is_granted_at_once_not_billed_as_a_repair() -> void:
+	var s := StoreRules.new_game()
+	s.campaign = {"done": 1, "stats": {"nights": 1}}   # The first night: Night watch +40
+	var hp := int(s.store_hp)
+	CampaignRules.check(s)
+	assert_eq(CampaignRules.current(s), 2)
+	assert_eq(int(s.store_hp), hp + 40)
+	assert_eq(int(s.store_hp), StoreRules.store_hp_max(s), "full: nothing to repair")
