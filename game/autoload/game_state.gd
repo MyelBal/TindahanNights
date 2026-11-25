@@ -91,6 +91,14 @@ func _process(delta: float) -> void:
 		return
 	if s.phase == "memory":
 		_memory_tick(delta)
+	var ps: Array = [1]   # the players in the game: each gets a window of their own (WindowLines.plan)
+	var others := Array(multiplayer.get_peers()) if multiplayer.multiplayer_peer else []
+	others.sort()
+	ps.append_array(others)
+	ps.append_array(s.get("test_peers", []))   # test flag --test-peers: pretend players
+	if ps != s.get("peers", []):
+		s.peers = ps
+		_dirty = true
 	for e in StaffRules.tick(s, delta * speed, _rng):
 		_emit(e, {})
 		_dirty = true
@@ -172,23 +180,25 @@ func _request(action: String, args: Array) -> void:
 	var r := {}
 	if action in ["take", "return", "handover", "grab", "stock", "cash", "ewallet", "utang"]:
 		s.player_touch = s.clock  # the tindera waits while a player is working
+	# A player serves their own window (WindowLines.plan): the serving rules run on its line and tray.
+	var win := WindowLines.player_window(s, peer)
 	match action:
 		"take":
-			r = {"result": StoreRules.take_item(s, args[0]), "pid": args[0]}
+			r = {"result": WindowLines.as_window(s, win, func() -> Variant: return StoreRules.take_item(s, args[0])), "pid": args[0]}
 		"return":
-			r = {"result": StoreRules.return_item(s, args[0]), "pid": args[0]}
+			r = {"result": WindowLines.as_window(s, win, func() -> Variant: return StoreRules.return_item(s, args[0])), "pid": args[0]}
 		"handover":
-			r = {"result": StoreRules.handover(s, peer)}
+			r = {"result": WindowLines.as_window(s, win, func() -> Variant: return StoreRules.handover(s, peer))}
 			if r.result == "revealed":
 				_emit("aswang_reveal", {})
 		"shutter":
 			r = {"result": "down" if StoreRules.toggle_shutter(s) else "up"}
 		"cash":
-			r = StoreRules.resolve_cash(s, int(args[0]))
+			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_cash(s, int(args[0])))
 		"ewallet":
-			r = StoreRules.resolve_ewallet(s, bool(args[0]))
+			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_ewallet(s, bool(args[0])))
 		"utang":
-			r = StoreRules.resolve_utang(s, bool(args[0]))
+			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_utang(s, bool(args[0])))
 		"grab":
 			r = {"result": StoreRules.grab_crate(s, peer, args[0]), "pid": args[0]}
 		"stock":

@@ -47,6 +47,8 @@ static func start_day(s: Dictionary) -> void:
 	s.clock = 0.0
 	s.queue = []
 	s["lines"] = {}
+	s["trays"] = {}
+	s["cashiers"] = {}
 	s.tray = {}
 	s.carrying = {}
 	s.cashier = 0

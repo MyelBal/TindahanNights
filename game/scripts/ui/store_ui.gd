@@ -223,9 +223,9 @@ func set_hover(kind: String, pid: String) -> void:
 			else:
 				_prompt.text = "[Click] Pick up a box of %s (%d units)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))]
 		"tray":
-			_prompt.text = "[Click] Put back the last item" if not s.tray.is_empty() else "Picked items go here"
+			_prompt.text = "[Click] Put back the last item" if not WindowLines.view(s, my_id).tray.is_empty() else "Picked items go here"
 		"window":
-			_prompt.text = "[Click] Hand over the order" if not StoreRules.front(s).is_empty() else "No customer at the window"
+			_prompt.text = "[Click] Hand over the order" if not StoreRules.front(WindowLines.view(s, my_id)).is_empty() else "No customer at your window"
 		"register":
 			_prompt.text = "Cash register"
 		"fridge":
@@ -287,7 +287,8 @@ func _refresh() -> void:
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214  # above the vitals panel
 	_goal.visible = s.phase != "memory"
 	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
-	var c := StoreRules.front(s)
+	var ws := WindowLines.view(s, my_id)   # my window's line and tray (each player serves their own)
+	var c := StoreRules.front(ws)
 	var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
 	var ready: bool = not c.is_empty() and (store == null or store.front_ready(int(c.id)) or c.state != "waiting")
 	_order.visible = s.phase == "day" and ready
@@ -295,15 +296,15 @@ func _refresh() -> void:
 		var t := "[b][color=#ffd166]%s[/color][/b]\n" % c.name
 		for pid in c.order:
 			var want := int(c.order[pid])
-			var have := int(s.tray.get(pid, 0))
+			var have := int(ws.tray.get(pid, 0))
 			var col := "#7ee081" if have == want else ("#ff6b6b" if have > want else "#fff4d6")
 			t += "[color=%s]%d× %s  (%d/%d)[/color]\n" % [col, want, Catalog.info(pid).name, have, want]
-		for pid in s.tray:
+		for pid in ws.tray:
 			if not c.order.has(pid):
-				t += "[color=#ff6b6b]✗ %d× %s (not in the order)[/color]\n" % [int(s.tray[pid]), Catalog.info(pid).name]
+				t += "[color=#ff6b6b]✗ %d× %s (not in the order)[/color]\n" % [int(ws.tray[pid]), Catalog.info(pid).name]
 		t += "[b]Total: ₱%d[/b]   " % int(c.total)
 		t += {"cash": "Cash", "ewallet": "E-wallet", "utang": "Utang?"}[c.pay]
-		if StoreRules.tray_matches(s.tray, c.order) and c.state == "waiting":
+		if StoreRules.tray_matches(ws.tray, c.order) and c.state == "waiting":
 			t += "\n[color=#7ee081]Complete! Click the window to hand it over.[/color]"
 		elif c.state == "waiting":
 			var short := StoreRules.missing(s, c)
@@ -314,7 +315,7 @@ func _refresh() -> void:
 				t += "\n[color=#ff6b6b]Sold out: %s. Click the window to say sorry.[/color]" % ", ".join(names)
 		_order_text.text = t
 	# Payment modal for whoever handed the order over.
-	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(s.cashier) == my_id:
+	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(ws.cashier) == my_id:
 		if _modal_kind != c.pay + str(c.id):
 			_open_payment(c)
 	elif _modal_kind != "" and not _modal_kind.begins_with("summary") and not _modal_kind.begins_with("night") and _modal_kind != "pet":

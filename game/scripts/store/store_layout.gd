@@ -29,6 +29,9 @@ const CLEAR := 0.25            # walkways keep this far from any solid
 ## west and back: the north-east lane runs at x 7.8 and the north-west one at x -10.6, and the neighbors'
 ## houses stand beyond them. Tier 1 is the sari-sari store (x -5..5, depth 7.5).
 const SIZE := {2: [-7.0, 5.5, 11.0], 3: [-8.0, 5.8, 13.0], 4: [-9.0, 6.0, 14.5], 5: [-9.3, 6.2, 16.0]}
+## The paved plaza in front of a grown store, from the front wall to just short of the road (the town's
+## grass and pebbles there hide once the store grows; StoreInterior paves the part its tier uses).
+const PLAZA := Rect2(-10.0, -4.5, 17.0, 4.9)
 ## The biggest footprint any tier reaches (kept clear of trees and rocks from the start).
 const MAX_RECT := Rect2(-9.3, -20.5, 15.5, 16.0)
 ## Serving windows per tier: the sari-sari store 1, Dale 2, Osev 4, PureG 6, SN Save No 8.

@@ -129,7 +129,8 @@ func test_a_day_off_closes_her_window_and_skips_her_wage() -> void:
 	StaffRules.hire(s, "tindera3")
 	assert_eq(WindowLines.open(s), [1, 2] as Array[int])
 	assert_true(StaffRules.set_day_off(s, "tindera2", true))
-	assert_eq(WindowLines.open(s), [2] as Array[int], "her window closes for the day")
+	assert_eq(WindowLines.open(s), [1] as Array[int], "one window fewer for the day")
+	assert_eq(WindowLines.window_of(s, "tindera3"), 1, "the next cashier takes the free window")
 	assert_true(not StaffRules.working(s, "tindera2"))
 	var before := int(s.money)
 	StaffRules.pay_wages(s)
@@ -145,15 +146,58 @@ func test_positions_uniforms_and_skills() -> void:
 	assert_eq(StaffRules.position("restocker2"), "Restocker")
 	assert_eq(StaffRules.position("manager"), "Store Manager")
 	assert_true(StaffRules.uniform(1).is_empty(), "the sari-sari store: own clothes")
-	assert_eq(StaffRules.uniform(2)[0], Color("2f6fd1"), "Dale blue")
+	assert_eq(StaffRules.uniform(2)[0], Color("8a2c9c"), "Dale purple, its staff color")
 	assert_eq(StaffRules.uniform(3)[0], Color("d8352f"), "Osev red")
 	assert_true(not StaffRules.look("tindera", 1).get("uniform", false))
 	var dale := StaffRules.look("restocker", 2)
 	assert_true(dale.uniform)
-	assert_eq(dale.shirt, Color("2f6fd1"))
+	assert_eq(dale.shirt, Color("8a2c9c"))
 	assert_eq(StaffRules.look("manager", 3).trim, Color("f4f4f4"), "the manager: white collar")
 	for who in StaffRules.ORDER:
 		assert_true(StaffRules.skills(who).size() >= 2, who + " has skills to show")
 		for sk in StaffRules.skills(who):
 			assert_true(SkillIcons.KINDS.has(sk[0]), "%s: icon %s exists" % [who, sk[0]])
 	assert_eq(StaffRules.skills("restocker")[0][0], "lift", "the restocker lifts boxes")
+
+
+func test_open_windows_are_the_players_plus_the_cashiers_at_work() -> void:
+	var s := _store(3)   # Osev: four windows
+	StaffRules.hire(s, "tindera")
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera"}, "one for me, one for Ate Lorna")
+	assert_eq(WindowLines.open(s), [1] as Array[int], "the other two stay shut")
+	s.peers = [1, 7]
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "p7", 2: "tindera"}, "two players and a cashier: three open")
+	assert_eq(WindowLines.player_window(s, 7), 1)
+	assert_eq(WindowLines.cashier_windows(s), [2] as Array[int])
+	var small := _store(1)   # the sari-sari store: one window
+	StaffRules.hire(small, "tindera")
+	assert_eq(WindowLines.window_of(small, "tindera"), -1, "no window free: she helps at the main one")
+
+
+func test_a_second_player_serves_their_own_line_and_tray() -> void:
+	var s := _store(3)
+	s.peers = [1, 7]
+	WindowLines.line(s, 1).append(_customer(5, {"kape": 1}))
+	s.queue = [_customer(6, {"canton": 1})]
+	assert_eq(WindowLines.as_window(s, 1, func() -> Variant: return StoreRules.take_item(s, "kape")), "ok")
+	assert_eq(WindowLines.tray(s, 1), {"kape": 1}, "on player 2's tray")
+	assert_true(s.tray.is_empty(), "the main tray untouched")
+	assert_eq(StoreRules.front(WindowLines.view(s, 7)).id, 5, "player 2 sees their own customer")
+	var r: String = WindowLines.as_window(s, 1, func() -> Variant: return StoreRules.handover(s, 7))
+	assert_true(r == "paying" or r == "exact", "handed over at window 2: " + r)
+	assert_eq(int(s.queue[0].id), 6, "the main line still has its customer")
+
+
+func test_shelf_markers_show_what_my_customer_still_needs_from_osev() -> void:
+	var s := _store(2)
+	s.queue = [_customer(3, {"kape": 2, "canton": 1})]
+	assert_true(WindowLines.wanted(s, 1).is_empty(), "no markers at Dale")
+	s.store_tier = 3
+	assert_eq(WindowLines.wanted(s, 1), {"kape": 2, "canton": 1})
+	StoreRules.take_item(s, "canton")
+	StoreRules.take_item(s, "kape")
+	assert_eq(WindowLines.wanted(s, 1), {"kape": 1}, "the canton is on the tray, one kape to go")
+	s.peers = [1, 7]
+	assert_true(WindowLines.wanted(s, 7).is_empty(), "player 2's window has nobody")
+	WindowLines.line(s, 1).append(_customer(4, {"pandesal": 1}))
+	assert_eq(WindowLines.wanted(s, 7), {"pandesal": 1}, "player 2 sees their own customer's items")

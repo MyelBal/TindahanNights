@@ -1,23 +1,119 @@
 class_name WindowLines
 extends RefCounted
-## The extra serving windows of a grown store (StoreLayout: Dale 2, Osev 4, PureG 6, SN Save No 8). Window 0 is the
-## main one (s.queue: you and Ate Lorna serve it). Window k >= 1 opens when its own tindera is hired
-## (EXTRA[k - 1]) and has its own line, s.lines[str(k)]. She serves it alone: picks every unit from the
-## shelves (StaffRules.PICK_SEC each), walks to her window (WALK_SEC), takes the payment (cash, e-wallet she
-## checks like Ate Lorna, utang she writes on the listahan), and the customer may tip. New customers join the
-## shortest line; a disguised aswang always goes to the main window.
+## The serving windows of a store (StoreLayout: sari-sari 1, Dale 2, Osev 4, PureG 6, SN Save No 8).
+## Open windows = the players in the game + the cashiers at work, never more than the store has; the rest
+## stay shuttered. plan() says who serves each: window 0 (the main one, s.queue) is the host's, the other
+## players get the next windows, then the cashiers in StaffRules order. A player's window k >= 1 has its own
+## line (s.lines[str(k)]) and its own tray (s.trays[str(k)]): as_window() runs the usual StoreRules serving
+## on it. A cashier's window is served by her alone: she picks every unit from the shelves
+## (StaffRules.PICK_SEC each), walks to her window (WALK_SEC), takes the payment (cash, e-wallet she checks,
+## utang she writes on the listahan), and the customer may tip. Ate Lorna without a window of her own helps
+## at the main one (StaffRules). New customers join the shortest open line; an aswang always the main one.
 
-const EXTRA := ["tindera2", "tindera3", "tindera4", "tindera5", "tindera6", "tindera7", "tindera8"]   # window 1..7
+const EXTRA := ["tindera2", "tindera3", "tindera4", "tindera5", "tindera6", "tindera7", "tindera8"]
+const CASHIERS := ["tindera", "tindera2", "tindera3", "tindera4", "tindera5", "tindera6", "tindera7", "tindera8"]
 
 
-## The extra windows open now (their tindera is hired and the store has that many windows).
+## The players in the game (peer ids, host first). The host keeps s.peers current.
+static func peers(s: Dictionary) -> Array:
+	var p: Array = s.get("peers", [1])
+	return p if not p.is_empty() else [1]
+
+
+## Who serves each open window: {k: "p<peer>" for a player, or a cashier id}. Windows not in it are shut.
+static func plan(s: Dictionary) -> Dictionary:
+	var nw := StoreLayout.windows(int(s.get("store_tier", 1)))
+	var out := {}
+	var k := 0
+	for p in peers(s):
+		if k < nw:
+			out[k] = "p%d" % int(p)
+			k += 1
+	for who in CASHIERS:
+		if k < nw and StaffRules.working(s, who):
+			out[k] = who
+			k += 1
+	return out
+
+
+## The open windows besides the main one.
 static func open(s: Dictionary) -> Array[int]:
 	var out: Array[int] = []
-	var nw := StoreLayout.windows(int(s.get("store_tier", 1)))
-	for k in range(1, nw):
-		if k - 1 < EXTRA.size() and StaffRules.working(s, EXTRA[k - 1]):
-			out.append(k)
+	var pl := plan(s)
+	for k in pl:
+		if int(k) > 0:
+			out.append(int(k))
+	out.sort()
 	return out
+
+
+## The windows a cashier serves on her own.
+static func cashier_windows(s: Dictionary) -> Array[int]:
+	var out: Array[int] = []
+	var pl := plan(s)
+	for k in pl:
+		if int(k) > 0 and not str(pl[k]).begins_with("p"):
+			out.append(int(k))
+	out.sort()
+	return out
+
+
+## The window `who` (a cashier id) serves, or -1 (no window free for her).
+static func window_of(s: Dictionary, who: String) -> int:
+	var pl := plan(s)
+	for k in pl:
+		if str(pl[k]) == who:
+			return int(k)
+	return -1
+
+
+## The window a player serves (the host's is 0; one without a window shares the main one).
+static func player_window(s: Dictionary, peer: int) -> int:
+	var k := window_of(s, "p%d" % peer)
+	return maxi(k, 0)
+
+
+static func tray(s: Dictionary, k: int) -> Dictionary:
+	if not s.has("trays"):
+		s["trays"] = {}
+	if not s.trays.has(str(k)):
+		s.trays[str(k)] = {}
+	return s.trays[str(k)]
+
+
+## Run `f` (StoreRules serving on s.queue / s.tray / s.cashier) on window k's line and tray instead.
+static func as_window(s: Dictionary, k: int, f: Callable) -> Variant:
+	if k <= 0:
+		return f.call()
+	var mq: Array = s.queue
+	var mt: Dictionary = s.tray
+	var mc := int(s.get("cashier", 0))
+	if not s.has("cashiers"):
+		s["cashiers"] = {}
+	s.queue = line(s, k)
+	s.tray = tray(s, k)
+	s.cashier = int(s.cashiers.get(str(k), 0))
+	var r: Variant = f.call()
+	s.lines[str(k)] = s.queue
+	s.trays[str(k)] = s.tray
+	s.cashiers[str(k)] = int(s.cashier)
+	s.queue = mq
+	s.tray = mt
+	s.cashier = mc
+	return r
+
+
+## What a player sees at their window: the state with that window's line, tray and cashier in place
+## (a shallow copy; read only).
+static func view(s: Dictionary, peer: int) -> Dictionary:
+	var k := player_window(s, peer)
+	if k <= 0:
+		return s
+	var v := s.duplicate()
+	v.queue = s.get("lines", {}).get(str(k), [])
+	v.tray = s.get("trays", {}).get(str(k), {})
+	v.cashier = int(s.get("cashiers", {}).get(str(k), 0))
+	return v
 
 
 static func line(s: Dictionary, k: int) -> Array:
@@ -67,9 +163,15 @@ static func patience(s: Dictionary, dt: float, max_main: int) -> Array[String]:
 		var k := int(key)
 		var ln: Array = s.lines[key]
 		if not opened.has(k):
+			var tr: Dictionary = s.get("trays", {}).get(key, {})
+			for pid in tr:   # a player's window shut with things on its tray: back on the shelf
+				s.shelf[pid] = int(s.shelf.get(pid, 0)) + int(tr[pid])
+			tr.clear()
 			while not ln.is_empty():
 				var c: Dictionary = ln.pop_front()
 				c.erase("job")
+				c.state = "waiting"
+				c.erase("claimed")
 				if (s.queue as Array).size() < max_main:
 					s.queue.append(c)
 				else:
@@ -80,8 +182,8 @@ static func patience(s: Dictionary, dt: float, max_main: int) -> Array[String]:
 			if float(c.get("walk", 0.0)) > 0.0:
 				c.walk = float(c.walk) - dt
 				continue
-			if c.has("job"):
-				continue
+			if c.has("job") or str(c.get("state", "")) == "paying":
+				continue   # being served: waits happily
 			c.patience -= dt * (1.0 if i == 0 else 0.5)
 			if c.patience <= 0.0:
 				leave(s, k, i, false)
@@ -94,7 +196,7 @@ static func patience(s: Dictionary, dt: float, max_main: int) -> Array[String]:
 ## The extra tinderas at work (dt already scaled by the manager's speed).
 static func serve(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[String]:
 	var ev: Array[String] = []
-	for k in open(s):
+	for k in cashier_windows(s):
 		var ln := line(s, k)
 		if ln.is_empty():
 			continue
@@ -219,3 +321,20 @@ static func _rep(s: Dictionary, d: int) -> void:
 static func _served() -> Array[String]:
 	var r: Array[String] = ["staff_served"]
 	return r
+
+
+## Shelf markers (from Osev up): the products the customer at `peer`'s window still needs on the tray,
+## {pid: units still missing}. Empty below Osev, outside the day, or with nobody waiting at that window.
+static func wanted(s: Dictionary, peer: int) -> Dictionary:
+	var out := {}
+	if int(s.get("store_tier", 1)) < 3 or s.get("phase", "day") != "day":
+		return out
+	var ws := view(s, peer)
+	var c := StoreRules.front(ws)
+	if c.is_empty() or c.get("state", "") != "waiting":
+		return out
+	for pid in c.order:
+		var miss := int(c.order[pid]) - int(ws.tray.get(pid, 0))
+		if miss > 0:
+			out[pid] = miss
+	return out

@@ -182,7 +182,11 @@ func _state(s: Dictionary, who: String) -> String:
 	if bool(s.get("staff", {}).get(who, false)):
 		if not StaffRules.available(s, who):
 			return "away"   # hired for a bigger store than this one (should not happen; kept safe)
-		return "off" if StaffRules.day_off(s, who) else "working"
+		if StaffRules.day_off(s, who):
+			return "off"
+		if who != "tindera" and WindowLines.CASHIERS.has(who) and WindowLines.window_of(s, who) < 0:
+			return "nowin"   # every window is taken (players first): she waits for one
+		return "working"
 	return "hire" if StaffRules.available(s, who) else "locked"
 
 
@@ -222,6 +226,9 @@ func _tile(who: String, s: Dictionary, tier: int) -> Control:
 		"off":
 			line = "Day off"
 			lc = GOLD
+		"nowin":
+			line = "No free window"
+			lc = Color("e8a0a0")
 		"hire":
 			line = "Hire  ₱%d" % int(StaffRules.STAFF[who].hire)
 			lc = CREAM
@@ -245,7 +252,7 @@ func _show_profile(s: Dictionary, tier: int) -> void:
 	var st := _state(s, who)
 	_demo.show_worker(who, tier, st == "off", st == "locked")
 	_title.text = StaffRules.position(who)
-	_sub.text = str(info.name) + ("  ·  on a day off" if st == "off" else "")
+	_sub.text = str(info.name) + ("  ·  on a day off" if st == "off" else ("  ·  no free window: every window has someone" if st == "nowin" else ""))
 	var u := StaffRules.uniform(tier)
 	var tname := str(StoreTiers.tier(s).name)
 	_uniform.text = ("Own clothes: the sari-sari store has no uniform." if u.is_empty()
@@ -258,7 +265,7 @@ func _show_profile(s: Dictionary, tier: int) -> void:
 	for c in _actions.get_children():
 		c.queue_free()
 	match st:
-		"working":
+		"working", "nowin":
 			var b := UiKit.button("Give a day off", Color("e8c27a"), "sm")
 			b.pressed.connect(func() -> void:
 				GameState.request("staff_off", [who, true])

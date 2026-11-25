@@ -9,13 +9,13 @@ const TIERS := [
 	{"name": "Sari-sari Store", "sign": "SARI-SARI STORE", "cost": 0, "rep": 0, "price": 1.0, "pace": 1.0,
 		"board": Color("c7362f"), "band": Color("c7362f"), "text": Color("fff4d6")},
 	{"name": "Dale", "sign": "DALE  discount mart", "cost": 1500, "rep": 55, "price": 1.08, "pace": 0.9,
-		"board": Color("1f4fa8"), "band": Color("ffd23b"), "text": Color("ffd23b")},
+		"board": Color("c81d7e"), "band": Color("f7e1ee"), "text": Color("ffffff")},   # magenta with white letters
 	{"name": "Osev", "sign": "OSEV  mini-mart", "cost": 4000, "rep": 65, "price": 1.16, "pace": 0.8,
-		"board": Color("f4f4f4"), "band": Color("2fa84f"), "text": Color("1f7a3a")},
+		"board": Color("d8231f"), "band": Color("ffd23b"), "text": Color("ffffff")},   # red with white letters
 	{"name": "PureG", "sign": "PureG  grocery", "cost": 5500, "rep": 72, "price": 1.25, "pace": 0.7,
-		"board": Color("1f6b3a"), "band": Color("f2c94c"), "text": Color("f2c94c")},
+		"board": Color("f7d117"), "band": Color("1f8a34"), "text": Color("17702a")},   # green walls, yellow board, green letters
 	{"name": "SN Save No", "sign": "SN SAVE NO  supermarket", "cost": 7000, "rep": 80, "price": 1.33, "pace": 0.62,
-		"board": Color("f4f4f4"), "band": Color("1f4fa8"), "text": Color("d8352f")},
+		"board": Color("ffd200"), "band": Color("1c2a8c"), "text": Color("1c2a8c")},   # yellow facade, navy letters
 	{"name": "WalkerMart", "sign": "WALKERMART", "cost": 0, "rep": 0, "price": 1.4, "pace": 0.55, "soon": true,
 		"board": Color("2f3442"), "band": Color("ffd166"), "text": Color("ffd166")},
 ]

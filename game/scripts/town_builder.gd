@@ -199,14 +199,14 @@ func _ground() -> void:
 			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)):
 				if _rng.randf() < 0.75:
 					var gp := Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S)
-					if _on_lot(Vector2(gp.x, gp.z), LOT_PAD):
+					if _on_lot(Vector2(gp.x, gp.z), LOT_PAD) or StoreLayout.PLAZA.has_point(Vector2(gp.x, gp.z)):
 						if not _near_lot_pad(gp):
 							lot_grass_points.append(gp)
 							lot_grass_colors.append(c)
 					else:
 						grass_points.append(gp)
 						grass_colors.append(c)
-			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05:
+			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05 and not StoreLayout.PLAZA.has_point(Vector2((x + 0.5) * S, (z + 0.5) * S)):
 				_put(Vector3i(x, 0, z), COBBLE[_rng.randi() % 4].darkened(0.1), 0.06)  # pebbles at the road edge
 			# Diorama cliff: layered soil under the edge of the map.
 			var edge := mini(mini(x + HALF, HALF - 1 - x), mini(z + HALF, HALF - 1 - z))

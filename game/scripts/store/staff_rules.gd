@@ -33,13 +33,13 @@ const STAFF := {
 }
 const ORDER := ["tindera", "restocker", "manager", "tindera2", "restocker2", "tindera3", "tindera4", "tindera5",
 	"tindera6", "tindera7", "tindera8"]
-## Uniform per store tier (the sari-sari store has none: everyone in their own clothes). Parody brands:
-## Dale blue, Osev red, PureG green, SN Save No gold. [shirt, trim/collar, pants].
+## Uniform per store tier (the sari-sari store has none: everyone in their own clothes). Parody brands, in
+## their brand colors: Dale purple, Osev red, PureG green, SN Save No navy and yellow. [shirt, trim/collar, pants].
 const UNIFORM := {
-	2: [Color("2f6fd1"), Color("f4f4f4"), Color("1f2a44")],
+	2: [Color("8a2c9c"), Color("f4f4f4"), Color("2b2433")],
 	3: [Color("d8352f"), Color("ffd166"), Color("2b2b30")],
-	4: [Color("2f9e5a"), Color("f4f4f4"), Color("24332a")],
-	5: [Color("f2b134"), Color("c7362f"), Color("2d3a55")],
+	4: [Color("2f9e3a"), Color("f7d117"), Color("24332a")],
+	5: [Color("1c2a8c"), Color("ffd200"), Color("2b2b30")],
 }
 ## What each kind of worker does, for the staff screen: [icon, title, line]. The icons are line art
 ## (UiKit.IconRect kinds "lift", "shelf", "serve", "cash", "eye", "clipboard", "speed", "window").
@@ -307,8 +307,9 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 		ev.append_array(_restocker(s, dt, "restock_job2", "restock_t2", str(s.get("restock_job", {}).get("pid", ""))))
 	ev.append_array(WindowLines.serve(s, dt, rng))
 	if working(s, "tindera"):
-		ev.append_array(_watch_for_aswang(s, dt, rng))
-		ev.append_array(_tindera(s, dt, rng))
+		ev.append_array(_watch_for_aswang(s, dt, rng))   # she keeps an eye on the main window either way
+		if WindowLines.window_of(s, "tindera") < 0:
+			ev.append_array(_tindera(s, dt, rng))   # no window of her own: she helps at the main one
 	return ev
 
 

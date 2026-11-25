@@ -195,7 +195,7 @@ func _ready() -> void:
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()
 	_dummy.name = "Dummy"
-	_dummy.position = Vector3(6, 0, 0)
+	_dummy.position = Vector3(8, 0, 7.5)   # across the road: the store front stays clear
 	add_child(_dummy)
 	_rig = CameraRig.new()
 	_rig.name = "CameraRig"
@@ -332,7 +332,7 @@ var _blend_cam: Camera3D
 
 ## Road lamps: dark by day, warm pools of light at night.
 func _build_lamps() -> void:
-	for x in [-16.0, -9.0, -2.5, 4.5, 11.0, 17.5]:
+	for x in [-16.0, -9.0, -4.4, 4.5, 11.0, 17.5]:   # -4.4: clear of the walk up to the store front
 		var post := Node3D.new()
 		post.position = Vector3(x, 0, 5.4 + 1.5 * sin(x * 0.16))
 		add_child(post)
@@ -1224,8 +1224,9 @@ func store_interact(kind: String, pid: String) -> void:
 			if Catalog.info(pid).unlock_day <= int(s.day):
 				GameState.request("grab", [pid])
 		"tray":
-			if not s.tray.is_empty():
-				GameState.request("return", [s.tray.keys().back()])
+			var my_tray: Dictionary = WindowLines.view(s, Net.my_id()).tray
+			if not my_tray.is_empty():
+				GameState.request("return", [my_tray.keys().back()])
 		"window":
 			GameState.request("handover")
 		"fridge":
@@ -2127,6 +2128,26 @@ func _run_test_flags() -> void:
 					_me.teleport(Vector3(float(v[0]), 0, float(v[1])))
 					_me._look_yaw = deg_to_rad(float(v[2]))
 					_me._look_pitch = -0.2)
+		if _args.has("tour") and _args.has("shot"):  # test flag: --tour="T:x,y,z:tx,ty,tz;..." each view held 4 s
+			# (store tier T, a free camera at x,y,z looking at tx,ty,tz), then a shot <shot>_tour<i>.png; quits after.
+			var tcam := Camera3D.new()
+			tcam.fov = 55.0
+			add_child(tcam)
+			var views: PackedStringArray = str(_args["tour"]).split(";")
+			for i in views.size():
+				var parts: PackedStringArray = views[i].split(":")
+				var at := 2.5 + i * 4.0
+				get_tree().create_timer(at).timeout.connect(func() -> void:
+					if int(parts[0]) != int(GameState.s.get("store_tier", 1)):
+						GameState.s.store_tier = int(parts[0])
+						GameState.touch()
+					var a3: PackedStringArray = parts[1].split(",")
+					var b3: PackedStringArray = parts[2].split(",")
+					tcam.position = Vector3(float(a3[0]), float(a3[1]), float(a3[2]))
+					tcam.look_at(Vector3(float(b3[0]), float(b3[1]), float(b3[2])))
+					tcam.make_current())
+				get_tree().create_timer(at + 3.6).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_tour%d.png" % i)))
+			get_tree().create_timer(2.5 + views.size() * 4.0 + 0.5).timeout.connect(func() -> void: get_tree().quit())
 		if _args.has("stand"):  # test flag: --stand=X,Z,YAW_DEG: stand there (in the store) looking that way
 			get_tree().create_timer(2.5).timeout.connect(func() -> void:
 				var v: PackedStringArray = str(_args["stand"]).split(",")
@@ -2227,6 +2248,8 @@ func _run_test_flags() -> void:
 			get_tree().root.get_node("Game").open_capsule_view()
 		if _args.has("cash"):
 			GameState.s.force_cash = true
+		if _args.has("test-peers"):   # test flag: --test-peers=N pretends N players (windows for each)
+			GameState.s.test_peers = range(2, int(_args["test-peers"]) + 1)
 		if _args.has("hire"):
 			if not GameState.s.has("staff"):
 				GameState.s.staff = {}

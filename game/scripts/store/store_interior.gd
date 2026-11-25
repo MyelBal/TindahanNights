@@ -49,10 +49,13 @@ static func window_spot(k: int) -> Vector3:
 ## Where a staff member waits when there is nothing to do.
 static func staff_home(who: String) -> Vector3:
 	match who:
-		"tindera":
-			return StoreNav.spot("counter")
-		_ when WindowLines.EXTRA.has(who):
-			return window_spot(WindowLines.EXTRA.find(who) + 1) + Vector3(0.7, 0, -0.3)
+		_ when WindowLines.CASHIERS.has(who):
+			var k := WindowLines.window_of(GameState.s, who)
+			if k > 0:
+				return window_spot(k) + Vector3(0.7, 0, -0.3)
+			if who == "tindera":
+				return StoreNav.spot("counter")   # no window of her own: she helps at the main one
+			return StoreNav.spot("manager") + Vector3(0.9 * (WindowLines.EXTRA.find(who) + 1), 0, -0.6)   # waiting for a window
 		"restocker", "restocker2", "manager":
 			return StoreNav.spot(who)
 	return StoreNav.spot("manager")
@@ -100,8 +103,11 @@ var _lot_grass: Node3D
 signal layout_changed
 var _tier_shown := 0
 var _staff := {}         # who -> Node3D
+var _win_trays := {}     # window k -> its tray node (grown stores)
 var _staff_tier := -1    # the tier the staff were dressed for (a new tier: new uniforms)
 var _win_w := StoreLayout.WINDOW_W   # this tier's window opening (narrower with many windows)
+var _marks := {}          # pid -> the order marker over its shelf (from Osev up: WindowLines.wanted)
+var _mark_mat: StandardMaterial3D
 var _decor: Node3D
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
@@ -318,6 +324,80 @@ func _process(delta: float) -> void:
 			set_fridge.rpc(false)
 	_update_customers(delta)
 	_update_staff(delta)
+	_update_marks()
+
+
+## Order markers: a spinning gold diamond over the shelf spot of every product my customer still needs,
+## with its name, how many and how far, drawn through walls and shelves (no depth test). The diamond
+## grows with distance so it stays readable across the store; it goes once that item is on my tray.
+func _update_marks() -> void:
+	var want := WindowLines.wanted(GameState.s, Net.my_id())
+	for pid in _marks.keys():
+		if not want.has(pid) or not _slots.has(pid):
+			(_marks[pid] as Node3D).queue_free()
+			_marks.erase(pid)
+	var cam := get_viewport().get_camera_3d()
+	for pid in want:
+		var sl: Dictionary = _slots.get(pid, {})
+		if not sl.has("tag_pos"):
+			continue
+		if not _marks.has(pid):
+			_marks[pid] = _make_mark(sl)
+		var m: Node3D = _marks[pid]
+		var d := cam.global_position.distance_to(m.global_position) if cam else 4.0
+		var gem := m.get_node("Gem") as Node3D
+		gem.scale = Vector3.ONE * clampf(d * 0.2, 0.9, 5.0)
+		gem.rotation.y = _t * 2.2
+		gem.position.y = sin(_t * 3.0) * 0.05
+		var l := m.get_node("Tag") as Label3D
+		l.text = "%d× %s
+%.0f m" % [int(want[pid]), Catalog.info(pid).name, d] if d >= 1.5 else "%d× %s" % [int(want[pid]), Catalog.info(pid).name]
+		l.position.y = 0.2 + 0.11 * gem.scale.y
+
+
+func _make_mark(sl: Dictionary) -> Node3D:
+	if _mark_mat == null:
+		_mark_mat = StandardMaterial3D.new()
+		_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_mark_mat.no_depth_test = true
+		_mark_mat.albedo_color = Color("ffd166")
+		_mark_mat.render_priority = 10
+	var tp: Vector3 = sl.tag_pos
+	var st: Vector3 = sl.stand
+	var m := Node3D.new()
+	m.position = Vector3(lerpf(tp.x, st.x, 0.4), 2.0, tp.z)   # over the product, a little out over the aisle
+	var gem := Node3D.new()
+	gem.name = "Gem"
+	m.add_child(gem)
+	for up in [true, false]:   # an octahedron: two four-sided cones base to base
+		var mi := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.radial_segments = 4
+		cm.rings = 1
+		cm.height = 0.13
+		cm.top_radius = 0.0 if up else 0.1
+		cm.bottom_radius = 0.1 if up else 0.0
+		cm.material = _mark_mat
+		mi.mesh = cm
+		mi.position.y = 0.065 if up else -0.065
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gem.add_child(mi)
+	var l := Label3D.new()
+	l.name = "Tag"
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 30
+	l.outline_size = 10
+	l.modulate = Color("ffd166")
+	l.outline_modulate = Color("2a1a14")
+	l.render_priority = 11
+	l.outline_render_priority = 10
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	m.add_child(l)
+	add_child(m)
+	return m
 
 
 # ------------------------------------------------------------------ building
@@ -640,7 +720,7 @@ func _tier_interior(t: int, info: Dictionary) -> void:
 				_panel(Vector3(-3.9, 0.06, z), Vector3(0.9, 0.12, 0.7), Color("9a7a52"))
 				for k in 3:
 					_panel(Vector3(-3.9 + (k % 2) * 0.05, 0.32 + k * 0.4, z), Vector3(0.78, 0.38, 0.6), Color("b88a55").darkened(0.06 * k))
-			_banner(Vector3(-2.2, 3.05, -8.0), "SULIT!  LOW PRICES", Color("ffd23b"), Color("1f4fa8"))
+			_banner(Vector3(-2.2, 3.05, -8.0), "SULIT!  LOW PRICES", Color("ffffff"), Color("c81d7e"))
 		3:
 			_panel(Vector3(2.05, 1.05, -4.55), Vector3(0.34, 0.12, 0.26), Color("30343c"))  # POS terminal
 			_panel(Vector3(2.05, 1.2, -4.62), Vector3(0.28, 0.18, 0.03), Color("7df9ff"), true)
@@ -1017,6 +1097,9 @@ func _build_grown(t: int, info: Dictionary) -> void:
 	_grown_shell(L, info, t)
 	_grown_counter(L)
 	_slots = _grown_slots(L)
+	for pid in _marks:   # the shelves moved: markers rebuild at the new spots
+		(_marks[pid] as Node3D).queue_free()
+	_marks.clear()
 	_grown_shelves(L, info)
 	for pid in Catalog.for_tier(t):
 		_build_slot(pid)
@@ -1056,6 +1139,19 @@ func _grown_ground(L: Dictionary, t: int) -> void:
 		[Color("e8eef6"), Color("d4dce8")]]
 	var fc: Array = cols[clampi(t - 2, 0, cols.size() - 1)]
 	_tiles(Vector3(r.get_center().x, 0.03, r.get_center().y), r.size, fc[0], fc[1], 0.5 if t == 2 else 0.4)
+	# The plaza: paving the store's width (plus a margin) from its front wall to the road, with a curb, so the
+	# walk up to the windows and the lines in front of them sit on one clean surface whatever the tier.
+	var pz := StoreLayout.PLAZA
+	var px0 := maxf(pz.position.x, r.position.x - 1.2)
+	var px1 := minf(pz.end.x, r.end.x + 1.2)
+	var plaza := Rect2(px0, pz.position.y, px1 - px0, pz.size.y)
+	_tiles(Vector3(plaza.get_center().x, 0.02, plaza.get_center().y), plaza.size, Color("cfcac0"), Color("c3beb3"), 0.8)
+	_panel(Vector3(plaza.get_center().x, 0.06, plaza.end.y), Vector3(plaza.size.x, 0.12, 0.18), Color("9e998f"))   # curb
+	for bx in [plaza.position.x + 0.3, plaza.end.x - 0.3]:   # bollards at the plaza's front corners
+		_panel(Vector3(bx, 0.35, plaza.end.y - 0.3), Vector3(0.16, 0.7, 0.16), Color("f2c94c"))
+	# The side walk: from the side door (right wall, front aisle) round to the plaza.
+	var d1 := float(L.counter_back) - StoreLayout.FRONT_AISLE + 0.15
+	_tiles(Vector3(r.end.x + 0.6, 0.025, (d1 + plaza.position.y) * 0.5), Vector2(1.2, plaza.position.y - d1), Color("cfcac0"), Color("c3beb3"), 0.6)
 
 
 ## Walls (serving windows in the front, a side door on the right), ceiling, roof, the brand sign.
@@ -1067,7 +1163,7 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 	var fz := StoreLayout.FRONT_Z
 	var h := GROWN_H
 	var wt := StoreLayout.WALL
-	var wall := Color("efe9dd")
+	var wall: Color = WALL_COLOR.get(t, Color("efe9dd"))
 	var cx := r.get_center().x
 	var cz := r.get_center().y
 	_gwall(Vector3(cx, h * 0.5, back + wt * 0.5), Vector3(r.size.x, h, wt), wall)        # back
@@ -1096,7 +1192,6 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 		_panel(Vector3(wx, (2.3 + h) * 0.5, fz - wt * 0.5), Vector3(b - a, h - 2.3, wt), wall)
 		_panel(Vector3(wx, 2.33, fz + 0.03), Vector3(b - a + 0.16, 0.08, 0.1), Color("6b6f78"))
 		_panel(Vector3(wx, 1.03, fz + 0.08), Vector3(b - a + 0.16, 0.06, 0.24), Color("6b6f78"))   # sill
-		_panel(Vector3(wx, 2.55, fz + 0.45), Vector3(b - a + 0.5, 0.06, 0.9), info.band)           # awning
 		var wk := (L.windows as Array).find(wxv)
 		if wk > 0:
 			_closed_nodes[wk] = _closed_window(wx, fz)
@@ -1110,22 +1205,12 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 	_panel(Vector3(cx, h - 0.03, cz), Vector3(r.size.x - 0.4, 0.04, r.size.y - 0.4), Color("f4f2ec"))
 	_panel(Vector3(cx, h + 0.1, cz), Vector3(r.size.x + 0.5, 0.2, r.size.y + 0.5), (info.board as Color).darkened(0.25))   # roof in the brand color
 	# The sign over the windows.
-	var sw := minf(r.size.x * 0.8, 12.0)
-	_panel(Vector3(cx, h - 0.55, fz + 0.1), Vector3(sw, 0.85, 0.08), info.board)
-	_panel(Vector3(cx, h - 1.02, fz + 0.1), Vector3(sw, 0.1, 0.1), info.band)
-	var l := Label3D.new()
-	l.text = info.sign
-	l.font_size = 96
-	l.outline_size = 12
-	l.pixel_size = 0.0085
-	l.modulate = info.text
-	l.position = Vector3(cx, h - 0.53, fz + 0.16)
-	_decor.add_child(l)
+	_grown_facade(L, info, t, wall)
 	if t >= 3:   # a light-box pole sign at the front-right corner
 		var px := xr + 0.7
 		var pz := fz + 1.0
 		_panel(Vector3(px, 2.6, pz), Vector3(0.16, 5.2, 0.16), Color("8a8f98"))
-		_panel(Vector3(px, 5.1, pz), Vector3(1.6, 1.0, 0.36), Color("f4f8ff"), true)
+		_panel(Vector3(px, 5.1, pz), Vector3(1.6, 1.0, 0.36), info.board, true)   # the light box in the brand color
 		_panel(Vector3(px, 4.7, pz), Vector3(1.62, 0.16, 0.38), info.band, true)
 		for face in [-1.0, 1.0]:
 			var pl := Label3D.new()
@@ -1141,16 +1226,170 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 		for i in 3:
 			_cart(Vector3(xr - 0.45, 0, fz + 0.7 + i * 0.34))
 	if t >= 5:   # a tall supermarket facade above the roof
-		_panel(Vector3(cx, h + 0.95, fz + 0.12), Vector3(r.size.x, 1.7, 0.2), info.board)
-		_panel(Vector3(cx, h + 1.85, fz + 0.12), Vector3(r.size.x + 0.2, 0.14, 0.26), info.band)
+		_panel(Vector3(cx, h + 1.15, fz + 0.12), Vector3(r.size.x, 2.1, 0.2), info.board)
+		_panel(Vector3(cx, h + 2.25, fz + 0.12), Vector3(r.size.x + 0.2, 0.14, 0.26), info.band)
 		var big := Label3D.new()
 		big.text = "SN SAVE NO"
 		big.font_size = 160
 		big.outline_size = 14
 		big.pixel_size = 0.009
 		big.modulate = info.text
-		big.position = Vector3(cx, h + 0.95, fz + 0.24)
+		big.position = Vector3(cx, h + 1.25, fz + 0.24)
 		_decor.add_child(big)
+
+
+## Each grown store's own wall color: Dale and Osev clean white (the brand on the fascia), PureG painted green,
+## SN Save No white under its yellow facade.
+const WALL_COLOR := {2: Color("f4f3f1"), 3: Color("f6f5f0"), 4: Color("4fb544"), 5: Color("f3f3ef")}
+## The checkout counter's body per tier (a steel top on all): Dale pink, Osev white, PureG green, SN Save No navy.
+const COUNTER_COLOR := {2: Color("d93a92"), 3: Color("ecebe8"), 4: Color("2f8f3a"), 5: Color("26348f")}
+
+
+## The architecture around the box: a dark plinth, corner pilasters, a parapet hiding the flat roof (taller
+## in front, carrying the sign), one canopy along the whole front with a fascia and downlights (it shades
+## every window and the lines), a brand stripe round the sides and back, rooftop units, and each brand's own
+## touch: Dale a ribbed parapet, Osev a striped fascia and a 24-hour sign, PureG a brick base and planters,
+## SN Save No pilasters along its tall facade. Visual only (the walls' colliders are unchanged).
+func _grown_facade(L: Dictionary, info: Dictionary, t: int, wall: Color) -> void:
+	var r: Rect2 = L.rect
+	var xl := r.position.x
+	var xr := r.end.x
+	var back := r.position.y
+	var fz := StoreLayout.FRONT_Z
+	var h := GROWN_H
+	var cx := r.get_center().x
+	var cz := r.get_center().y
+	var w := r.size.x
+	var d := r.size.y
+	var brand: Color = info.board if t < 4 else info.band   # the brand's strong color (PureG green, SN navy)
+	var dark := brand.darkened(0.35)
+	var top := h + 0.2   # the roof's top
+	# Plinth (a brick base for PureG, up to the window sills).
+	var ph := 0.38
+	var pc := Color("1d5e27") if t == 4 else Color("4a5262")
+	_panel(Vector3(cx, ph * 0.5, fz + 0.04), Vector3(w + 0.1, ph, 0.1), pc)
+	_panel(Vector3(cx, ph * 0.5, back - 0.04), Vector3(w + 0.1, ph, 0.1), pc)
+	_panel(Vector3(xl - 0.04, ph * 0.5, cz), Vector3(0.1, ph, d + 0.1), pc)
+	_panel(Vector3(xr + 0.04, ph * 0.5, cz), Vector3(0.1, ph, d + 0.1), pc)
+	# Parapet: low on the sides and back, tall in front (the sign lives there).
+	var pt := 0.16
+	var side_h := 0.55
+	var front_h := 1.35 if t < 5 else 0.55
+	_panel(Vector3(cx, top + side_h * 0.5, back + pt * 0.5), Vector3(w, side_h, pt), wall)
+	_panel(Vector3(xl + pt * 0.5, top + side_h * 0.5, cz), Vector3(pt, side_h, d), wall)
+	_panel(Vector3(xr - pt * 0.5, top + side_h * 0.5, cz), Vector3(pt, side_h, d), wall)
+	_panel(Vector3(cx, top + front_h * 0.5 - 0.2, fz - pt * 0.5), Vector3(w, front_h + 0.4, pt), wall)
+	var cap := wall.lightened(0.4)   # coping along the top
+	_panel(Vector3(cx, top + side_h + 0.03, back + pt * 0.5), Vector3(w + 0.08, 0.06, pt + 0.08), cap)
+	_panel(Vector3(xl + pt * 0.5, top + side_h + 0.03, cz), Vector3(pt + 0.08, 0.06, d + 0.08), cap)
+	_panel(Vector3(xr - pt * 0.5, top + side_h + 0.03, cz), Vector3(pt + 0.08, 0.06, d + 0.08), cap)
+	_panel(Vector3(cx, top + front_h + 0.03, fz - pt * 0.5), Vector3(w + 0.08, 0.06, pt + 0.08), cap)
+	if t == 2:   # Dale: a ribbed (corrugated) parapet front
+		var n := int(w / 0.5)
+		for i in n:
+			_panel(Vector3(xl + 0.25 + i * 0.5, top + front_h * 0.5, fz + 0.03), Vector3(0.12, front_h - 0.1, 0.04), wall.darkened(0.08))
+	# Corner pilasters, full height, in the brand's strong color.
+	var ptop := top + front_h + 0.1
+	for c in [Vector2(xl, fz), Vector2(xr, fz)]:
+		_panel(Vector3(c.x, ptop * 0.5, c.y + 0.05), Vector3(0.42, ptop, 0.32), dark)
+	for c in [Vector2(xl, back), Vector2(xr, back)]:
+		_panel(Vector3(c.x, (top + side_h + 0.1) * 0.5, c.y), Vector3(0.38, top + side_h + 0.1, 0.38), dark)
+	if t == 5:   # SN Save No: pilasters marching along the tall facade
+		for i in range(1, 6):
+			var px := xl + w * i / 6.0
+			_panel(Vector3(px, h + 1.15, fz + 0.24), Vector3(0.22, 2.1, 0.06), info.band)
+	# The sign board on the front parapet (SN Save No's is on its tall facade, its tagline on the fascia).
+	if t < 5:
+		var sw := minf(w * 0.78, 12.0)
+		_panel(Vector3(cx, top + front_h * 0.5, fz + 0.08), Vector3(sw, front_h - 0.25, 0.08), info.board)
+		_panel(Vector3(cx, top + 0.12, fz + 0.1), Vector3(sw, 0.1, 0.1), info.band)
+		var l := Label3D.new()
+		l.text = info.sign
+		l.font_size = 96
+		l.outline_size = 12
+		l.pixel_size = 0.0085
+		l.modulate = info.text
+		l.position = Vector3(cx, top + front_h * 0.5 + 0.02, fz + 0.14)
+		_decor.add_child(l)
+	# One canopy along the whole front: slab, fascia, downlights, tie rods to the wall.
+	var cy := 2.62
+	var cd := 1.5
+	_panel(Vector3(cx, cy, fz + cd * 0.5), Vector3(w + 0.3, 0.1, cd), Color("e9e6df"))
+	_panel(Vector3(cx, cy - 0.02, fz + cd), Vector3(w + 0.34, 0.34, 0.08), brand)
+	if t == 3:   # Osev: white and yellow stripes on the red fascia
+		var stripes := [Color("ffffff"), Color("ffd23b"), Color("ffffff")]
+		for k in 3:
+			_panel(Vector3(cx, cy - 0.12 + k * 0.1, fz + cd + 0.045), Vector3(w + 0.34, 0.05, 0.01), stripes[k])
+	else:
+		_panel(Vector3(cx, cy - 0.15, fz + cd + 0.045), Vector3(w + 0.34, 0.05, 0.01), info.band)
+	if t == 5:
+		var tag := Label3D.new()
+		tag.text = "supermarket  ·  open daily"
+		tag.font_size = 56
+		tag.outline_size = 8
+		tag.pixel_size = 0.0055
+		tag.modulate = Color("f4f4f4")
+		tag.position = Vector3(cx, cy - 0.02, fz + cd + 0.06)
+		_decor.add_child(tag)
+	var nl := maxi(2, int(w / 1.6))
+	for i in nl:   # warm downlights under the canopy
+		_panel(Vector3(xl + w * (i + 0.5) / nl, cy - 0.055, fz + cd * 0.55), Vector3(0.22, 0.02, 0.22), Color("fff1cf"), true)
+	var nr := maxi(1, int(w / 3.2))
+	for i in nr + 1:   # tie rods up to the parapet
+		var tx := xl + 0.4 + (w - 0.8) * i / float(nr)
+		var rod := MeshInstance3D.new()
+		var rb := BoxMesh.new()
+		rb.size = Vector3(0.04, 0.04, 1.75)
+		var rm := StandardMaterial3D.new()
+		rm.albedo_color = Color("3a3f4b")
+		rb.material = rm
+		rod.mesh = rb
+		rod.position = Vector3(tx, cy + 0.45, fz + cd * 0.5)
+		rod.rotation.x = atan2(0.9, cd)
+		_decor.add_child(rod)
+	if t == 3:   # Osev: a lit 24-hour sign under the canopy's right end
+		var o := Label3D.new()
+		o.text = "OPEN 24 HRS"
+		o.font_size = 54
+		o.outline_size = 8
+		o.pixel_size = 0.006
+		o.modulate = Color("ffd23b")
+		o.position = Vector3(xr - 0.9, cy - 0.42, fz + cd + 0.02)
+		_decor.add_child(o)
+	if t == 3:   # Osev: red and white bunting strung over the canopy
+		var nf := int(w / 0.3)
+		_panel(Vector3(cx, cy + 0.45, fz + cd - 0.12), Vector3(w + 0.2, 0.015, 0.015), Color("e8e8e8"))
+		for i in nf:
+			_panel(Vector3(xl + 0.15 + i * 0.3, cy + 0.36, fz + cd - 0.12), Vector3(0.16, 0.17, 0.01),
+				Color("d8231f") if i % 2 == 0 else Color("ffffff"))
+	if t == 4:   # PureG: a red welcome banner on the fascia
+		_panel(Vector3(cx, cy - 0.02, fz + cd + 0.06), Vector3(3.4, 0.3, 0.02), Color("d8231f"))
+		var wb := Label3D.new()
+		wb.text = "TULOY PO KAYO!"
+		wb.font_size = 56
+		wb.outline_size = 8
+		wb.pixel_size = 0.0055
+		wb.modulate = Color("ffe34d")
+		wb.position = Vector3(cx, cy - 0.02, fz + cd + 0.08)
+		_decor.add_child(wb)
+	if t == 4:   # PureG: planters at the front corners
+		for px in [xl + 0.42, xr - 0.42]:
+			_panel(Vector3(px, 0.3, fz + 0.55), Vector3(0.5, 0.6, 0.5), Color("8a4a32"))
+			_panel(Vector3(px, 0.72, fz + 0.55), Vector3(0.56, 0.34, 0.56), Color("4f9a43"))
+	# A brand stripe round the sides and the back.
+	_panel(Vector3(xl - 0.02, 2.95, cz), Vector3(0.04, 0.2, d - 0.4), info.band)
+	_panel(Vector3(xr + 0.02, 2.95, cz), Vector3(0.04, 0.2, d - 0.4), info.band)
+	_panel(Vector3(cx, 2.95, back - 0.02), Vector3(w - 0.4, 0.2, 0.04), info.band)
+	# Rooftop: AC units with fans and a vent, clear of the tower pads.
+	for k in 2:
+		var ax := cx + (k - 0.5) * 2.4
+		var az := cz - 0.6 * k
+		_panel(Vector3(ax, top + 0.35, az), Vector3(1.1, 0.7, 0.8), Color("c9ccd2"))
+		_panel(Vector3(ax, top + 0.71, az), Vector3(0.6, 0.02, 0.6), Color("3a3f4b"))
+	_panel(Vector3(cx + 1.0, top + 0.5, cz + 1.6), Vector3(0.3, 1.0, 0.3), Color("8d949c"))
+	# Downspouts at the back corners.
+	for px in [xl + 0.3, xr - 0.3]:
+		_panel(Vector3(px, top * 0.5, back - 0.08), Vector3(0.12, top, 0.12), Color("8d949c"))
 
 
 func _gwall(pos: Vector3, size: Vector3, c: Color) -> void:
@@ -1190,15 +1429,20 @@ func _grown_counter(L: Dictionary) -> void:
 	var fz := StoreLayout.FRONT_Z
 	var depth := fz - StoreLayout.WALL - cb
 	var cz := cb + depth * 0.5
-	_panel(Vector3((x0 + x1) * 0.5, 0.48, cz), Vector3(x1 - x0, 0.96, depth), Color("8a5a32"))
-	_panel(Vector3((x0 + x1) * 0.5, 0.99, cz), Vector3(x1 - x0, 0.06, depth + 0.06), Color("d9c3a0"))
+	_panel(Vector3((x0 + x1) * 0.5, 0.48, cz), Vector3(x1 - x0, 0.96, depth), COUNTER_COLOR.get(int(L.tier), Color("8a5a32")))
+	_panel(Vector3((x0 + x1) * 0.5, 0.99, cz), Vector3(x1 - x0, 0.06, depth + 0.06), Color("c9ccd2"))
 	_gsolid(Vector3((x0 + x1) * 0.5, 0.5, cz), Vector3(x1 - x0, 1.0, depth))
 	var wx := float(L.windows[0])
-	_tray_node = Node3D.new()
-	_tray_node.position = Vector3(wx - 0.35, 1.02, cz)
-	_cur.add_child(_tray_node)
-	_target(Vector3(wx - 0.15, 1.08, cz), Vector3(1.4, 0.25, 0.5), "tray", "")
-	_target(Vector3(wx, 1.65, fz - 0.1), Vector3(_win_w, 1.2, 0.3), "window", "")
+	_win_trays.clear()
+	for k in (L.windows as Array).size():   # a tray and a window to click at every window (each player has one)
+		var kx := float(L.windows[k])
+		var tn := Node3D.new()
+		tn.position = Vector3(kx - 0.35, 1.02, cz)
+		_cur.add_child(tn)
+		_win_trays[k] = tn
+		_target(Vector3(kx - 0.15, 1.08, cz), Vector3(minf(1.4, _win_w), 0.25, 0.5), "tray", "")
+		_target(Vector3(kx, 1.65, fz - 0.1), Vector3(_win_w, 1.2, 0.3), "window", "")
+	_tray_node = _win_trays[0]
 	var reg := CharacterBuilder.register_model()
 	reg.position = Vector3(wx + 1.15, 1.02, cz)
 	reg.rotation.y = PI
@@ -1215,7 +1459,7 @@ func _grown_slots(L: Dictionary) -> Dictionary:
 func _grown_shelves(L: Dictionary, info: Dictionary) -> void:
 	var faces: Array = L.faces
 	var last := faces.size() - 1
-	var col := Color("9a6a43") if int(L.tier) == 2 else Color("cfd4dc")
+	var col: Color = {2: Color("8d939c"), 3: Color("e2e2e2"), 4: Color("cfd4dc"), 5: Color("f2f4f7")}.get(int(L.tier), Color("cfd4dc"))
 	for i in faces.size():
 		var f: Dictionary = faces[i]
 		var two := i != 0 and i != last
@@ -1287,6 +1531,12 @@ func _shelf_goods(L: Dictionary) -> void:
 			var z0 := rr.end.y - 0.2 - sg * SEG
 			var boards := [2.23] if used.has("%d:%d" % [fi, sg]) else [0.75, 1.5, 2.23]
 			for by in boards:
+				if int(L.tier) <= 3 and float(by) > 2.0:   # Dale and Osev (hard discount): the stock in its own cartons
+					for i in 2:
+						var cs := Vector3(0.3, rng.randf_range(0.24, 0.3), 0.3)
+						xf.append(Transform3D(Basis.from_scale(cs), Vector3(face_x - nrm.x * 0.18, float(by) + cs.y * 0.5, z0 - 0.25 - i * 0.62)))
+						cols.append(Color("b9894e").darkened(rng.randf_range(0.0, 0.12)))
+					continue
 				for i in 4:
 					var sz := Vector3(rng.randf_range(0.1, 0.16), rng.randf_range(0.14, 0.3), rng.randf_range(0.14, 0.22))
 					var p := Vector3(face_x - nrm.x * 0.17, float(by) + sz.y * 0.5, z0 - 0.17 - i * 0.34)
@@ -1587,16 +1837,20 @@ func _update_staff(delta: float) -> void:
 	var s: Dictionary = GameState.s
 	var day: bool = s.get("phase", "") == "day"
 	var t: Node3D = _staff.get("tindera")
-	if t:
+	if t and WindowLines.window_of(s, "tindera") <= 0:   # helping at the main window
 		_tindera_frame(t, StaffRules.tindera_goal(s) if day else "", s.get("tindera_job", {}), StoreRules.front(s),
 			staff_home("tindera"), StoreNav.spot("window"), delta)
-	for k in range(1, WindowLines.EXTRA.size() + 1):
-		var tk: Node3D = _staff.get(WindowLines.EXTRA[k - 1])
-		if tk:
-			var ln: Array = s.get("lines", {}).get(str(k), [])
-			var fc: Dictionary = ln[0] if not ln.is_empty() else {}
-			_tindera_frame(tk, WindowLines.goal(s, k) if day else "", fc.get("job", {}), fc, staff_home(WindowLines.EXTRA[k - 1]),
-				window_spot(k), delta)
+	for who in WindowLines.CASHIERS:
+		var tk: Node3D = _staff.get(who)
+		var k := WindowLines.window_of(s, who)
+		if tk == null or (who == "tindera" and k <= 0):
+			continue
+		if k <= 0:   # no window free for her: she waits by the shelves
+			_tindera_frame(tk, "", {}, {}, staff_home(who), staff_home(who), delta)
+			continue
+		var ln: Array = s.get("lines", {}).get(str(k), [])
+		var fc: Dictionary = ln[0] if not ln.is_empty() else {}
+		_tindera_frame(tk, WindowLines.goal(s, k) if day else "", fc.get("job", {}), fc, staff_home(who), window_spot(k), delta)
 	for who in ["restocker", "restocker2"]:
 		var rn: Node3D = _staff.get(who)
 		if rn:
@@ -1876,18 +2130,25 @@ func _refresh() -> void:
 			tag.text = ("%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]) if unlocked else ("%s — unlocks Day %d" % [Catalog.info(pid).name, Catalog.info(pid).unlock_day])
 			tag.modulate = Color("fff4d6") if unlocked else Color("ffd166", 0.7)
 	_sync_wing(s)
-	var sig := str(s.tray)
+	var sig := str(s.tray) + str(s.get("trays", {}))
 	if sig != _tray_sig:
 		_tray_sig = sig
-		for c in _tray_node.get_children():
-			c.queue_free()
-		var k := 0
-		for pid in s.tray:
-			for u in int(s.tray[pid]):
-				var m := Catalog.build_model(pid)
-				m.position = Vector3((k % 6) * 0.13, 0, (k / 6) * 0.13)
-				_tray_node.add_child(m)
-				k += 1
+		var trays := {0: s.tray}
+		for key in s.get("trays", {}):
+			trays[int(key)] = s.trays[key]
+		for w in trays:
+			var node: Node3D = _tray_node if int(w) == 0 else _win_trays.get(int(w))
+			if node == null or not is_instance_valid(node):
+				continue
+			for c in node.get_children():
+				c.queue_free()
+			var k := 0
+			for pid in trays[w]:
+				for u in int(trays[w][pid]):
+					var m := Catalog.build_model(pid)
+					m.position = Vector3((k % 6) * 0.13, 0, (k / 6) * 0.13)
+					node.add_child(m)
+					k += 1
 	_sync_customers(s)
 	if int(s.get("store_tier", 1)) != _staff_tier:   # a new tier: everyone comes back in its uniform
 		_staff_tier = int(s.get("store_tier", 1))
