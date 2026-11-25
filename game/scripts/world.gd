@@ -18,6 +18,7 @@ extends Node3D
 ##   --bench=S [--bench-at=S]        measure S s of frames, print a BENCH line (Bench), append to --bench-out
 ##   --recoil-log=S                  first person, trigger held 4 s from S; RECOIL lines (view kick, aim)
 ##   --fire-at=S                     trigger held 3 s from S in the current view
+##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
@@ -1168,6 +1169,8 @@ func _apply_phase(move: bool) -> void:
 	if day or phase == "dawn":
 		_bosses_out = 0
 	Snd.music(self, Snd.track_for(phase, _bosses_out))
+	if phase == "night":
+		_warm_up()
 	if day and _fps_combat:
 		_set_fps_combat(false)
 	if day != _fps_on:
@@ -1175,6 +1178,21 @@ func _apply_phase(move: bool) -> void:
 		_me.set_fps(day)
 		_rig.input_enabled = not day
 		_blend_to(_me.fps_cam if day else _rig.camera)
+
+
+var _warmed_level := -1   # the graphics level the shaders were last warmed for
+
+
+## At night start (and after a graphics level change, which swaps the full / lite shaders): draw one of
+## everything tiny in front of the camera for two frames, so no pipeline compiles in the middle of a fight.
+func _warm_up() -> void:
+	if _warmed_level == _quality or not is_instance_valid(_rig) or _rig.camera == null or get_node_or_null("ShaderWarmup"):
+		return
+	_warmed_level = _quality
+	var w := ShaderWarmup.new()
+	w.name = "ShaderWarmup"
+	add_child(w)
+	w.start(_rig.camera, [_voxel_mat])
 
 
 ## A pet brought the ball back. Playing counts as a pat for the thrower (bond), up to the daily limit.
@@ -1402,6 +1420,8 @@ func _input(event: InputEvent) -> void:
 			GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
 		elif event.keycode == KEY_J and GameState.s.phase == "night":
 			GameState.request("speed")
+		elif event.keycode == KEY_O and is_instance_valid(_store_ui) and not _store_ui.has_modal():
+			_store_ui.open_loadout()   # the tower loadout screen (by day and in the build phase)
 		elif event.keycode == KEY_K and is_instance_valid(_me):
 			var held := str(GameState.s.get("treat_hold", {}).get(str(Net.my_id()), ""))
 			var order: Array = PetRules.TREAT_ORDER
@@ -1573,6 +1593,9 @@ func set_quality(level: int) -> void:
 		var g := get_node_or_null(n)
 		if g and g.has_method("set_density"):
 			g.set_density(float(q.grass))
+	_warmed_level = -1   # the shaders changed: warm them again at the next night (or now, if it is night)
+	if is_instance_valid(_me) and GameState.s.get("phase", "") == "night":
+		_warm_up()
 
 
 ## Shake the local camera if `at` is within `radius` of the local player (amount scales with distance).
@@ -2195,6 +2218,10 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(float(_args["fire-at"]) + 3.0).timeout.connect(func() -> void:
 				if is_instance_valid(_me):
 					_me.auto_fire = false)
+		if _args.has("open-loadout-at"):  # test flag: --open-loadout-at=S opens the loadout screen the way O does
+			get_tree().create_timer(float(_args["open-loadout-at"])).timeout.connect(func() -> void:
+				print("LOADOUT allowed=%s" % _store_ui.loadout_open())
+				_store_ui.open_loadout())
 		if _args.has("bench"):  # test flag: --bench=S measures S s after a 2 s warm-up (--bench-at, --bench-label, --bench-out)
 			get_tree().create_timer(float(_args.get("bench-at", "6"))).timeout.connect(func() -> void:
 				var label := "%s %s" % [str(_args.get("bench-label", "run")), GraphicsQuality.NAMES[_quality]]
@@ -2652,6 +2679,8 @@ func _run_test_flags() -> void:
 				if str(_args["host-phase"]) == "night":
 					GameState.s.phase = "summary"
 					GameState._advance_phase()
+					if _args.has("skip-prep"):   # online test: the waves start 2 s into the night
+						get_tree().create_timer(2.0).timeout.connect(func() -> void: GameState.request("skip_prep"))
 				else:
 					GameState.s.phase = "dawn"
 					GameState.request("expedition")
@@ -2667,6 +2696,17 @@ func _run_test_flags() -> void:
 					_me.bot = false
 					if _args.has("angkas-at"):
 						get_tree().create_timer(0.3).timeout.connect(func() -> void: GameState.request("ride")))
+	if _args.has("snap-log"):  # online test: each second, snapshots seen (urgent/soft) and the night counters on this peer
+		var st := Timer.new()
+		st.wait_time = 1.0
+		st.autostart = true
+		add_child(st)
+		st.timeout.connect(func() -> void:
+			var g := GameState.s
+			var nt: Dictionary = g.get("night", {}) if g.get("night") is Dictionary else {}
+			print("SNAPLOG t=%.0f host=%s urgent=%d soft=%d phase=%s money=%d store=%d prep=%s left=%s next=%s" % [Time.get_ticks_msec() / 1000.0,
+				multiplayer.is_server(), GameState.snaps_urgent, GameState.snaps_soft, g.get("phase", ""), int(g.get("money", 0)),
+				int(g.get("store_hp", 0)), str(nt.get("prep", "-")), str(nt.get("left", "-")), str(nt.get("next_in", "-"))]))
 	if _args.has("ride-log"):  # online test: each second, who rides, who sits behind whom, where, and HP
 		var tm := Timer.new()
 		tm.wait_time = 1.0

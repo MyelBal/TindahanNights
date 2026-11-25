@@ -89,7 +89,7 @@ func _process(delta: float) -> void:
 			_ot_sent = left
 			GameState.s.night["left"] = left
 			GameState.s.night["next_in"] = nxt   # to the next wave; -1 on the last wave
-			GameState.touch()
+			GameState.touch(true)
 	if _running and _prep <= 0.0:
 		_guard_t -= delta
 		var slow := PetRules.guard_slow(GameState.s)
@@ -102,7 +102,7 @@ func _process(delta: float) -> void:
 		var nx: bool = _waves.can_call()
 		if nx != bool(GameState.s.night.get("next", false)):
 			GameState.s.night["next"] = nx
-			GameState.touch()
+			GameState.touch(true)
 	if not _running or _prep <= 0.0:
 		return
 	var before := int(ceil(_prep))
@@ -110,7 +110,7 @@ func _process(delta: float) -> void:
 	var now := maxi(0, int(ceil(_prep)))
 	if now != before:
 		GameState.s.night.prep = now
-		GameState.touch()
+		GameState.touch(true)
 	if _prep <= 0.0 and _waves:
 		_waves.start_night(_pending.n, _pending.players, _rng.randi())
 
@@ -177,7 +177,7 @@ func _on_hit_house(dmg: int, id: int, z: Node) -> void:
 	if not _running:
 		return
 	var r := HouseRules.hit(GameState.s, id, maxi(1, int(round(dmg * _store_mult))))
-	GameState.touch()
+	GameState.touch(true)   # soft; a house falling sends its own urgent event below
 	if r == "fell":
 		GameState.host_event("house_fell", {"id": id, "name": HouseRules.name_of(id)})
 		for e in enemies.get_children():
@@ -186,7 +186,7 @@ func _on_hit_house(dmg: int, id: int, z: Node) -> void:
 	elif r == "hit":
 		var hp := HouseRules.hp(GameState.s, id)
 		if hp + dmg >= HouseRules.HP:  # first hit this night
-			GameState.host_event("house_hit", {"id": id, "name": HouseRules.name_of(id)})
+			GameState.host_event("house_hit", {"id": id, "name": HouseRules.name_of(id)}, true)
 	else:
 		_retarget_store(z)
 
@@ -215,7 +215,7 @@ func spawn_ambush(type: String, pos: Vector3) -> void:
 	z.killed.connect(func(t: String, by: int) -> void:
 		var gs := get_tree().root.get_node("GameState")
 		var coins := ExpeditionRules.ambush_kill(gs.s, t)
-		gs.host_event("kill", {"type": t, "by": by, "coins": coins}))
+		gs.host_event("kill", {"type": t, "by": by, "coins": coins}, true))
 	enemies.add_child(z, true)
 
 
@@ -223,7 +223,7 @@ func _on_killed(type: String, by: int) -> void:
 	var coins := StoreRules.night_kill(GameState.s, type)
 	if type.begins_with("boss"):
 		GameState.host_event("boss_down", {"type": type})
-	GameState.host_event("kill", {"type": type, "by": by, "coins": coins})
+	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
 	if _waves:
 		_waves.enemy_died()
 
@@ -232,8 +232,8 @@ func _on_hit_store(dmg: int) -> void:
 	if not _running:
 		return
 	var fell := StoreRules.night_store_hit(GameState.s, maxi(1, int(round(dmg * _store_mult))))
-	GameState.touch()
-	GameState.host_event("store_hit", {"hp": GameState.s.store_hp})
+	GameState.touch(true)
+	GameState.host_event("store_hit", {"hp": GameState.s.store_hp}, true)
 	if fell:
 		GameState.host_event("store_fell", {})
 		_finish()

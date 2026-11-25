@@ -20,6 +20,7 @@ var _night_hud: Label
 var _night_sub: Label   # the small dim "what is coming" line under it (build phase)
 var _skip: Button
 var _speed: Button
+var _loadout: Button
 var _view: Button
 var _shut: Button
 var _mode: Button
@@ -117,6 +118,16 @@ func _ready() -> void:
 		if w and w.has_method("toggle_view"):
 			w.toggle_view())
 	add_child(_view)
+	# The tower loadout (the Armory screen: every tower, its animation per upgrade, the five slots) is open by
+	# day and in the build phase, not only from the dawn summary.
+	_loadout = UiKit.button("Tower loadout  [O]", GOLD, "md")
+	_loadout.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_loadout.position = Vector2(-230, 204)
+	_loadout.custom_minimum_size = Vector2(200, 0)
+	_loadout.visible = false
+	_loadout.focus_mode = Control.FOCUS_NONE
+	_loadout.pressed.connect(open_loadout)
+	add_child(_loadout)
 	_shut = UiKit.button("Shutter  [G]", Color("aeb6bf"), "md")
 	_shut.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_shut.position = Vector2(24, -74)
@@ -158,6 +169,9 @@ func _ready() -> void:
 	_center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_center)
 	GameState.changed.connect(_refresh)
+	# Night counters (countdowns, kills, store hp) arrive in soft snapshots (at most 10 a second): this HUD reads
+	# them, so it refreshes on both. Panels that rebuild themselves listen to `changed` only.
+	GameState.changed_soft.connect(_refresh)
 	GameState.event.connect(_on_event)
 	visible = false
 
@@ -324,6 +338,7 @@ func _refresh() -> void:
 	if s.phase != "night":
 		_speed.visible = false
 		_skip.visible = false
+	_loadout.visible = loadout_open() and _modal_kind == ""
 	var cw := get_tree().current_scene
 	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person")
 	if _view.visible:
@@ -757,6 +772,28 @@ func open_pet_panel(pid: String) -> void:
 	_modal = p
 	add_child(_modal)
 	modal_changed.emit(true)
+
+
+## The tower loadout screen (LoadoutPanel) as a modal over the game: browse every tower and its steps, put
+## lines in the five slots. Open by day and in the night's build phase (loadout_open()).
+func open_loadout() -> void:
+	if not loadout_open():
+		return
+	_close_modal()
+	_modal_kind = "loadout"
+	var lp := LoadoutPanel.new()
+	lp.closed.connect(_close_modal)
+	_modal = lp
+	add_child(_modal)
+	modal_changed.emit(true)
+
+
+## Whether the loadout screen may open now: by day, and at night only in the build phase (not mid-fight).
+func loadout_open() -> bool:
+	var s: Dictionary = GameState.s
+	if s.phase == "day":
+		return true
+	return s.phase == "night" and int(s.get("night", {}).get("prep", 0)) > 0
 
 
 func has_modal() -> bool:

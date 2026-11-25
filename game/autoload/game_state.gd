@@ -3,6 +3,8 @@ extends Node
 ## Players send requests with `request(action, args)`; results come back as `event` signals on all peers.
 
 signal changed
+## A snapshot that only moved night counters (kills, store hp, countdowns): the HUD polls them, nothing rebuilds.
+signal changed_soft
 signal event(name: String, data: Dictionary)
 
 const SNAPSHOT_EVERY := 0.2
@@ -16,7 +18,17 @@ var chapters: Dictionary = {}
 var _mem_inputs := {}   # role -> {inputs, peer, at}
 var _rng := RandomNumberGenerator.new()
 var _since_sync := 0.0
-var _dirty := false
+## Urgent changes (requests, builds, phases) are sent the same frame; soft ones (night counters) at most every
+## 0.1 s. See SnapshotPacer.
+var _dirty_urgent := false
+var _dirty_soft := false
+var _pacer := SnapshotPacer.new()
+var _last_phase := ""
+## A night with nothing changing still sends a snapshot this often (they are unreliable, so a lost one heals).
+const NIGHT_HEARTBEAT := 1.0
+## Snapshots seen on this peer (the host counts its own sends: call_local), for the --snap-log test flag.
+var snaps_urgent := 0
+var snaps_soft := 0
 ## s.peers is recomputed only when this is set (a peer came or went, a new game replaced `s`) or the test peers
 ## changed, not every frame.
 var _peers_dirty := true
@@ -60,7 +72,7 @@ func begin(continue_save := false) -> void:
 		s.guns = GunRules.default_guns()
 	StoreRules.start_day(s)
 	_peers_dirty = true
-	_dirty = true
+	_dirty_urgent = true
 	save_game()
 	_emit("day_start", {"day": s.day})
 
@@ -107,22 +119,33 @@ func _process(delta: float) -> void:
 		var ps := PeerList.of(real, test_peers)
 		if ps != s.get("peers", []):
 			s.peers = ps
-			_dirty = true
+			_dirty_urgent = true
 	var before := float(s.get("clock", 0.0))
 	if s.phase == "day":   # staff and the store only work in the day (both return at once otherwise)
 		for e in StaffRules.tick(s, delta * speed, _rng):
 			_emit(e, {})
-			_dirty = true
+			_dirty_urgent = true
 		for e in StoreRules.tick(s, delta * speed, _rng):
 			_emit(e, {})
-			_dirty = true
+			_dirty_urgent = true
 	if s.phase == "day" and ForestMoments.eleven_eleven(before, float(s.get("clock", 0.0))):   # 11:11: make a wish
 		_emit("eleven", {"line": ForestMoments.ELEVEN_LINES[int(s.get("day", 1)) % ForestMoments.ELEVEN_LINES.size()]})
+	if s.phase != _last_phase:   # a new phase always goes out at once
+		_last_phase = s.phase
+		_dirty_urgent = true
 	_since_sync += delta
-	if _dirty or (s.phase in ["day", "memory"] and _since_sync >= (0.1 if s.phase == "memory" else SNAPSHOT_EVERY)):
-		_since_sync = 0.0
-		_dirty = false
-		_snapshot.rpc(s)
+	var periodic: bool = s.phase in ["day", "memory"] and _since_sync >= (0.1 if s.phase == "memory" else SNAPSHOT_EVERY)
+	var heartbeat: bool = s.phase == "night" and _since_sync >= NIGHT_HEARTBEAT
+	match _pacer.decide(_dirty_urgent or periodic, _dirty_soft or heartbeat, delta):
+		SnapshotPacer.URGENT:
+			_since_sync = 0.0
+			_dirty_urgent = false
+			_dirty_soft = false
+			_snapshot.rpc(s)
+		SnapshotPacer.SOFT:
+			_since_sync = 0.0
+			_dirty_soft = false
+			_snapshot_soft.rpc(s)
 
 
 # ------------------------------------------------------------------ memory capsule sharing
@@ -349,7 +372,7 @@ func _request(action: String, args: Array) -> void:
 				r = {"speed": int(s.night.speed)}
 	r["action"] = action
 	r["peer"] = peer
-	_dirty = true
+	_dirty_urgent = true
 	_snapshot.rpc(s)
 	_emit("result", r)
 
@@ -394,7 +417,7 @@ func start_chapter(ch: int) -> void:
 		return
 	ChapterRules.start(s, ch)
 	_mem_inputs.clear()
-	_dirty = true
+	_dirty_urgent = true
 	_emit("memory_start", {"chapter": ch})
 
 
@@ -464,14 +487,19 @@ func _partner_near(peer: int) -> bool:
 	return false
 
 
-## Host helpers for systems that change state outside a request (night director, timers).
-func touch() -> void:
-	_dirty = true
+## Host helpers for systems that change state outside a request (night director, timers). `soft` marks a night
+## counter nobody waits on (a kill, a store hit, a countdown): it is sent at most 10 times a second and emits
+## `changed_soft` instead of `changed`. Anything a player or a panel acts on stays urgent (the default).
+func touch(soft := false) -> void:
+	if soft:
+		_dirty_soft = true
+	else:
+		_dirty_urgent = true
 
 
-func host_event(name: String, data: Dictionary) -> void:
+func host_event(name: String, data: Dictionary, soft := false) -> void:
 	if is_host():
-		_dirty = true
+		touch(soft)
 		_emit(name, data)
 
 
@@ -484,7 +512,7 @@ func _emit(name: String, data: Dictionary) -> void:
 	if is_host() and name != "chapter_done" and s.phase != "menu":
 		CampaignRules.observe(s, name, data)
 		for ch in CampaignRules.check(s):
-			_dirty = true
+			_dirty_urgent = true
 			_event.rpc("chapter_done", ch)
 
 
@@ -495,9 +523,19 @@ func _event(name: String, data: Dictionary) -> void:
 
 @rpc("authority", "call_local", "unreliable_ordered")
 func _snapshot(state: Dictionary) -> void:
+	snaps_urgent += 1
 	if not is_host():
 		s = state
 	changed.emit()
+
+
+## The 10 Hz snapshot of night counters: the whole state like any other, but only `changed_soft` fires.
+@rpc("authority", "call_local", "unreliable_ordered")
+func _snapshot_soft(state: Dictionary) -> void:
+	snaps_soft += 1
+	if not is_host():
+		s = state
+	changed_soft.emit()
 
 
 ## Convenience for UI.
