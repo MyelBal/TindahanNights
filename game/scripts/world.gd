@@ -21,6 +21,7 @@ extends Node3D
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
+##   --hotbar=N (--night-now)         press hotbar key N in fight mode 4 s in
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
 ##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
@@ -602,7 +603,14 @@ func _hotbar_slot(i: int) -> void:
 		var t: String = lo[i]
 		_set_holo("" if _holo_type == t else t)
 	elif is_instance_valid(_me):
-		_me.switch_gun(GunRules.ORDER[i])
+		var g: String = GunRules.ORDER[i]
+		var tag := GunRules.lock_tag(GameState.s, g)
+		if tag != "":   # not owned yet: say where it is sold instead of a dead key
+			var need: String = GunRules.NEEDS.get(g, "")
+			_store_ui.toast("%s: %s (closing time, Guns & gear)." % [GunRules.GUNS[g].name,
+				("buy the %s first" % GunRules.GUNS[need].name) if tag.begins_with("Needs") else "sold for " + tag], Color("fff4d6"))
+			return
+		_me.switch_gun(g)
 
 
 ## A see-through hologram of the chosen tower follows the cursor, snapping onto the nearest free pad
@@ -2207,6 +2215,10 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
+		if _args.has("hotbar"):  # test flag: --hotbar=N presses hotbar key N in fight mode 4 s in (a locked gun: the where-to-buy toast)
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				set_build_mode(false)
+				_hotbar_slot(int(_args["hotbar"]) - 1))
 		if _args.has("gun"):  # test flag: --gun=rifle[:3] owns every gun at that level and holds this one
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				set_build_mode(false)   # nights open in build mode, where guns do not fire

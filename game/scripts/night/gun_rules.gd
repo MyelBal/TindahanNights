@@ -219,6 +219,16 @@ static func upgrade_cost(gun: String, level: int) -> int:
 	return -1 if level >= MAX_LEVEL else int(GUNS[gun].up) * level
 
 
+## What stands between the player and a gun they do not own, for the hotbar slot: "" when owned,
+## "Needs Rifle" when another gun comes first, else its price ("₱350").
+static func lock_tag(s: Dictionary, gun: String) -> String:
+	if s.get("guns", {}).has(gun):
+		return ""
+	if NEEDS.has(gun) and not s.get("guns", {}).has(NEEDS[gun]):
+		return "Needs %s" % GUNS[NEEDS[gun]].name
+	return "₱%d" % int(GUNS[gun].cost)
+
+
 static func buy(s: Dictionary, gun: String) -> String:
 	if not GUNS.has(gun):
 		return "bad"

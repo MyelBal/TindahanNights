@@ -10,6 +10,15 @@ func test_levels_scale_damage_mag_and_reload() -> void:
 	assert_almost(c.reload, 1.1 * 0.81)
 
 
+func test_lock_tag_says_the_price_or_the_gun_that_comes_first() -> void:
+	var s := {"money": 0, "guns": {"pistol": {"level": 1}}}
+	assert_eq(GunRules.lock_tag(s, "pistol"), "")
+	assert_eq(GunRules.lock_tag(s, "smg"), "₱350")
+	assert_eq(GunRules.lock_tag(s, "autorifle"), "Needs Rifle")
+	s.guns["rifle"] = {"level": 1}
+	assert_eq(GunRules.lock_tag(s, "autorifle"), "₱1400")
+
+
 func test_buy_and_upgrade_spend_money() -> void:
 	var s := {"money": 1000, "guns": GunRules.default_guns()}
 	assert_eq(GunRules.buy(s, "pistol"), "owned")

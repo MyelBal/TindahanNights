@@ -135,7 +135,7 @@ func _build_slots() -> Array:
 	else:
 		for g in GunRules.ORDER:
 			var owned: bool = GameState.s.get("guns", {}).has(g)
-			out.append({"icon": g if owned else "lock", "label": GunRules.GUNS[g].name if owned else "Locked",
+			out.append({"icon": g if owned else "lock", "label": GunRules.GUNS[g].name if owned else GunRules.lock_tag(GameState.s, g),
 				"on": is_instance_valid(player) and player.gun == g, "ok": owned})
 	return out
 
@@ -334,7 +334,7 @@ func _draw_bar() -> void:
 		Ornate.slot(_bar, r, sl.on, sl.ok)
 		var ic := Color(CREAM if sl.ok else MUTED)
 		Icons.draw(_bar, sl.icon, Rect2(r.position + Vector2(12, 8), Vector2(SLOT - 24, SLOT - 28)), ic)
-		_bar.draw_string(f, r.position + Vector2(0, SLOT - 7), sl.label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 12,
+		_bar.draw_string(f, r.position + Vector2(0, SLOT - 7), sl.label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 12 if sl.label.length() <= 8 else 10,   # "Needs Rifle" fits
 			GOLD if sl.on else (CREAM if sl.ok else Color(RED_LIGHT, 0.9) if build else MUTED))
 		var kb := Rect2(r.position + Vector2(-6, -6), Vector2(18, 18))
 		_bar.draw_style_box(_box(GOLD if sl.on else CREAM, 9, false), kb)
