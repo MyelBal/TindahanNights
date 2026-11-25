@@ -20,6 +20,7 @@ extends Node3D
 ##   --fire-at=S                     trigger held 3 s from S in the current view
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
+##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -208,8 +209,9 @@ func _ready() -> void:
 	_store_ui.modal_changed.connect(func(open: bool) -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(open)
-		if _minimap:  # the full-screen summary owns the screen; other panels leave the minimap be
-			_minimap.visible = not (open and _store_ui.has_modal() and str(_store_ui.get("_modal_kind")).begins_with("summary") or str(_store_ui.get("_modal_kind")) in ["dawn", "pet"])
+		if _minimap:  # full-screen panels (summary, dawn, pet, armory) own the screen; payments leave the minimap be
+			var kind := str(_store_ui.get("_modal_kind"))
+			_minimap.visible = not (open and (kind.begins_with("summary") or kind in ["dawn", "pet", "loadout"]))
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()
@@ -2667,6 +2669,16 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("chapter"):
 			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
+			GameState.touch()
+		if _args.has("upgrades"):  # test flag: --upgrades=grills:3,fan:1 (or all) sets store upgrade levels
+			var ups := {}
+			for part in str(_args["upgrades"]).split(","):
+				if part == "all":
+					for id in StoreUpgrades.ORDER:
+						ups[id] = StoreUpgrades.MAX_LEVEL
+				elif part.contains(":"):
+					ups[part.get_slice(":", 0)] = clampi(int(part.get_slice(":", 1)), 0, StoreUpgrades.MAX_LEVEL)
+			GameState.s.upgrades = ups
 			GameState.touch()
 		if _args.has("pause-page"):
 			get_tree().create_timer(float(_args.get("pause-at", "4")) + 0.2).timeout.connect(func() -> void:

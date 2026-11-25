@@ -7,13 +7,13 @@ extends RefCounted
 const LINES := {
 	"shelves": {"name": "Deeper shelves", "icon": "build", "costs": [250, 600, 1200],
 		"text": "Every shelf holds %d more units (fewer trips to the bodega)"},
-	"fan": {"name": "Electric fan", "icon": "speaker", "costs": [200, 500, 1000],
+	"fan": {"name": "Electric fan", "icon": "power", "costs": [200, 500, 1000],
 		"text": "Customers wait %d%% longer before they leave"},
 	"tipjar": {"name": "Tip jar", "icon": "coin", "costs": [150, 400, 900],
 		"text": "+₱%d on every tip"},
 	"grills": {"name": "Window grills", "icon": "lock", "costs": [300, 700, 1500],
 		"text": "+%d store HP at night (and its repair at dawn)"},
-	"signboard": {"name": "Lit signboard", "icon": "flag", "costs": [250, 650, 1400],
+	"signboard": {"name": "Lit signboard", "icon": "screen", "costs": [250, 650, 1400],
 		"text": "Customers come %d%% more often"},
 }
 const ORDER := ["shelves", "fan", "tipjar", "grills", "signboard"]

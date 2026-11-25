@@ -336,8 +336,8 @@ func _refresh() -> void:
 	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(ws.cashier) == my_id:
 		if _modal_kind != c.pay + str(c.id):
 			_open_payment(c)
-	elif _modal_kind != "" and not _modal_kind.begins_with("summary") and not _modal_kind.begins_with("night") and _modal_kind != "pet":
-		_close_modal()
+	elif _modal_kind.begins_with("cash") or _modal_kind.begins_with("ewallet") or _modal_kind.begins_with("utang"):
+		_close_modal()   # that payment is over (only payments close here: the armory or a pet panel stay open)
 	if s.phase == "summary" and _summary_shown_for != int(s.day):
 		_summary_shown_for = int(s.day)
 		_open_summary()

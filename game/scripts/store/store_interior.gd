@@ -109,6 +109,12 @@ var _win_w := StoreLayout.WINDOW_W   # this tier's window opening (narrower with
 var _marks := {}          # pid -> the order marker over its shelf (from Osev up: WindowLines.wanted)
 var _win_spots := {}      # window k -> where its window markers float (inside, over the opening)
 var _win_marks := {}      # "guide" or "red<k>" -> its marker (see _update_win_marks)
+## Window k's opening in the front wall: [x, z of the wall's middle, width, bottom y, top y] (grills go there).
+var _win_open := {}
+var _upg_sig := "~"      # the upgrade levels the props were built for
+var _upg_node: Node3D
+var _fan_head: Node3D
+var _prop_mats := {}
 var _red_mat: StandardMaterial3D
 ## The window I last handed an order over at: the gold "your window" diamond shows until it equals my window.
 var _guided := -1
@@ -159,6 +165,7 @@ func _ready() -> void:
 	_target(Vector3(-0.15, 1.05, -4.5), Vector3(1.6, 0.25, 0.45), "tray", "0")
 	_target(Vector3(0.0, 1.6, -4.12), Vector3(2.8, 1.1, 0.25), "window", "0")
 	_win_spots = {0: Vector3(0.0, 2.3, -4.45)}
+	_win_open = {0: [0.0, -4.12, 2.6, 1.05, 2.15]}
 	_build_fridge()
 	_build_cabinet_glass()
 	_build_register()
@@ -344,6 +351,138 @@ func _process(delta: float) -> void:
 	_update_staff(delta)
 	_update_marks()
 	_update_win_marks()
+	_update_upgrade_props(delta)
+
+
+## Store upgrades you can see (StoreUpgrades): iron grills on every window, a stand fan behind the main window
+## that turns its head, a tip jar on the counter, a lit OPEN sign over the main window outside. Rebuilt when a
+## level changes or the store is rebuilt (a new tier); the fan's head sweeps every frame.
+func _update_upgrade_props(delta: float) -> void:
+	var gs: Dictionary = GameState.s
+	var sig := "%s|%s|%d" % [str(gs.get("upgrades", {})), str(_win_open.get(0, [])), _win_open.size()]
+	if sig != _upg_sig:
+		_upg_sig = sig
+		_build_upgrade_props(gs)
+	if is_instance_valid(_fan_head):
+		_fan_head.rotation.y = sin(_t * 0.6) * 0.7
+		var blades := _fan_head.get_node_or_null("Blades") as Node3D
+		if blades:
+			blades.rotation.z += delta * 18.0
+
+
+func _build_upgrade_props(gs: Dictionary) -> void:
+	if is_instance_valid(_upg_node):
+		_upg_node.queue_free()
+	_fan_head = null
+	_upg_node = Node3D.new()
+	_upg_node.name = "UpgradeProps"
+	add_child(_upg_node)
+	if not _win_open.has(0) or not is_instance_valid(_tray_node):
+		return
+	var iron := Color("2b2d33")
+	var grills := StoreUpgrades.level(gs, "grills")
+	if grills > 0:
+		# Vertical bars over each opening, closer together each level, with the serving gap at counter height
+		# left open (like a real sari-sari store's grilles).
+		var gap: float = [0.22, 0.17, 0.13][grills - 1]
+		for k in _win_open:
+			var o: Array = _win_open[k]
+			var x0 := float(o[0]) - float(o[2]) * 0.5
+			var n := int(float(o[2]) / gap)
+			var y_low := float(o[3]) + 0.38
+			for i in range(1, n):
+				var bx := x0 + i * float(o[2]) / n
+				_prop_box(Vector3(bx, (y_low + float(o[4])) * 0.5, float(o[1])), Vector3(0.025, float(o[4]) - y_low, 0.025), iron)
+			_prop_box(Vector3(float(o[0]), y_low, float(o[1])), Vector3(float(o[2]), 0.04, 0.04), iron)
+	var tray: Vector3 = _tray_node.global_position - global_position
+	if StoreUpgrades.level(gs, "tipjar") > 0:
+		var jar := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.07
+		cm.bottom_radius = 0.07
+		cm.height = 0.18
+		var glass := StandardMaterial3D.new()
+		glass.albedo_color = Color(0.8, 0.95, 1.0, 0.35)
+		glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cm.material = glass
+		jar.mesh = cm
+		jar.position = tray + Vector3(-0.45, 0.1, 0.0)
+		_upg_node.add_child(jar)
+		for i in StoreUpgrades.level(gs, "tipjar") * 3:   # coins inside, more each level
+			_prop_box(tray + Vector3(-0.45 + (i % 3 - 1) * 0.03, 0.03 + int(i / 3) * 0.025, (i % 2) * 0.02 - 0.01), Vector3(0.035, 0.012, 0.035), Color("e8b93a"))
+		var tag := Label3D.new()
+		tag.text = "TIPS"
+		tag.font_size = 28
+		tag.pixel_size = 0.0012
+		tag.modulate = Color("2a1a14")
+		tag.outline_size = 0
+		tag.position = tray + Vector3(-0.45, 0.12, 0.072)
+		_upg_node.add_child(tag)
+	if StoreUpgrades.level(gs, "fan") > 0:
+		var base := tray + Vector3(-1.35, -tray.y, -1.0)   # on the floor behind the counter, by the main window
+		_prop_box(base + Vector3(0, 0.02, 0), Vector3(0.32, 0.04, 0.32), Color("e9e4da"))
+		_prop_box(base + Vector3(0, 0.6, 0), Vector3(0.04, 1.15, 0.04), Color("e9e4da"))
+		_fan_head = Node3D.new()
+		_fan_head.position = base + Vector3(0, 1.22, 0)
+		_upg_node.add_child(_fan_head)
+		var cage := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = 0.2
+		cyl.bottom_radius = 0.2
+		cyl.height = 0.12
+		var blue := StandardMaterial3D.new()
+		blue.albedo_color = Color(0.55, 0.78, 0.95, 0.45)
+		blue.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cyl.material = blue
+		cage.mesh = cyl
+		cage.rotation.x = PI * 0.5
+		_fan_head.add_child(cage)
+		var blades := Node3D.new()
+		blades.name = "Blades"
+		_fan_head.add_child(blades)
+		for i in 3:
+			var b := MeshInstance3D.new()
+			var bm := BoxMesh.new()
+			bm.size = Vector3(0.06, 0.17, 0.01)
+			var bmat := StandardMaterial3D.new()
+			bmat.albedo_color = Color("3f8fd2")
+			bm.material = bmat
+			b.mesh = bm
+			b.position = Vector3(0, 0.09, 0).rotated(Vector3.FORWARD, i * TAU / 3.0)
+			b.rotation.z = -i * TAU / 3.0
+			blades.add_child(b)
+		_fan_head.rotation.y = 0.0
+	if StoreUpgrades.level(gs, "signboard") > 0:
+		var o0: Array = _win_open[0]
+		var sign := Label3D.new()
+		sign.text = ["OPEN", "OPEN  ·  WELCOME", "OPEN  ·  WELCOME  ·  SUKI"][StoreUpgrades.level(gs, "signboard") - 1]
+		sign.font_size = 64
+		sign.pixel_size = 0.003
+		sign.modulate = Color(1.6, 0.35, 0.55)   # over 1: it glows with the bloom
+		sign.outline_size = 14
+		sign.outline_modulate = Color(0.25, 0.02, 0.1)
+		sign.shaded = false
+		sign.position = Vector3(float(o0[0]), float(o0[4]) + 0.22, float(o0[1]) + 0.2)
+		if _win_open.size() > 1:   # a grown store (two windows or more): its canopy band covers the wall above, so the
+			sign.position = Vector3(float(o0[0]), float(o0[4]) - 0.14, float(o0[1]) + 0.25)   # sign hangs in the opening's top
+			sign.pixel_size = 0.0019
+			sign.text = "OPEN"
+		_upg_node.add_child(sign)
+
+
+func _prop_box(pos: Vector3, size: Vector3, c: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	if not _prop_mats.has(c):   # one material per color: the grills alone are dozens of bars
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		_prop_mats[c] = m
+	bm.material = _prop_mats[c]
+	mi.mesh = bm
+	mi.position = pos
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_upg_node.add_child(mi)
 
 
 ## I handed an order over at my window: the gold "your window" diamond has done its job.
@@ -1637,6 +1776,7 @@ func _grown_counter(L: Dictionary) -> void:
 	var wx := float(L.windows[0])
 	_win_trays.clear()
 	_win_spots.clear()
+	_win_open.clear()
 	for k in (L.windows as Array).size():   # a tray and a window to click at every window (each player has one)
 		var kx := float(L.windows[k])
 		var tn := Node3D.new()
@@ -1647,6 +1787,7 @@ func _grown_counter(L: Dictionary) -> void:
 		_target(Vector3(kx - 0.15, 1.08, cz), Vector3(minf(1.4, _win_w), 0.25, 0.5), "tray", str(k))
 		_target(Vector3(kx, 1.65, fz - 0.1), Vector3(_win_w, 1.2, 0.3), "window", str(k))
 		_win_spots[k] = Vector3(kx, 2.55, fz - 0.35)
+		_win_open[k] = [kx, fz - StoreLayout.WALL * 0.5, _win_w, 1.05, 2.3]
 	_tray_node = _win_trays[0]
 	var reg := CharacterBuilder.register_model()
 	reg.position = Vector3(wx + 1.15, 1.02, cz)
