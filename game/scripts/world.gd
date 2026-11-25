@@ -2753,6 +2753,12 @@ func _run_test_flags() -> void:
 					GameState.touch())
 	elif _args.has("host"):
 		_start_host()
+		if _args.has("tier"):   # online test: a grown store (the partner joins into it: windows, spawn spots)
+			GameState.s.store_tier = int(_args["tier"])
+			GameState.touch()
+		if _args.has("money"):
+			GameState.s.money = int(_args["money"])
+			GameState.touch()
 		if _args.has("memory"):
 			get_tree().create_timer(8.0).timeout.connect(GameState.debug_memory)
 		if _args.has("chapter"):  # online test: the host starts chapter N once the partner has joined
