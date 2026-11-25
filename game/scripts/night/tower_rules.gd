@@ -348,6 +348,19 @@ static func owned(s: Dictionary, type: String) -> bool:
 	return (s.get("tower_owned", []) as Array).has(type)
 
 
+## The short line under a locked tower in the armory grid: what stands between the player and it right now
+## ("Day 4", "Needs blueprint", or its price), so the next unlocks read at a glance. "" when owned.
+static func lock_tag(s: Dictionary, type: String) -> String:
+	if owned(s, type) or not UNLOCKS.has(type):
+		return ""
+	var u: Dictionary = UNLOCKS[type]
+	if int(s.get("day", 1)) < int(u.get("day", 1)):
+		return "Day %d" % int(u.day)
+	if u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
+		return "Needs blueprint"
+	return "Unlock ₱%d" % int(u.cost)
+
+
 ## What it takes to unlock a line: "ok" (now owned), "owned", "day" (too early), "blueprint", "money", "bad".
 static func unlock(s: Dictionary, type: String) -> String:
 	if not ALL.has(type):

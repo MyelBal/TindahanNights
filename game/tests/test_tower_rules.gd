@@ -264,3 +264,18 @@ func test_new_games_start_with_two_towers_and_old_saves_keep_five() -> void:
 	s.money = 99999
 	assert_eq(TowerRules.unlock(s, "turret"), "ok")
 	assert_eq(TowerRules.loadout(s), ["cannon", "wizard", "turret"], "the new line takes the first empty slot")
+
+
+func test_lock_tag_says_what_stands_in_the_way() -> void:
+	var s := StoreRules.new_game()
+	s.day = 1
+	assert_eq(TowerRules.lock_tag(s, "cannon"), "", "a starter is owned")
+	assert_eq(TowerRules.lock_tag(s, "turret"), "Unlock ₱200")
+	assert_eq(TowerRules.lock_tag(s, "parol"), "Day 4")
+	s.day = 8
+	assert_eq(TowerRules.lock_tag(s, "railgun"), "Needs blueprint")
+	s.money = 0
+	assert_eq(TowerRules.lock_tag(s, "turret"), "Unlock ₱200", "the price shows even when short of money")
+	s.money = 99999
+	TowerRules.unlock(s, "turret")
+	assert_eq(TowerRules.lock_tag(s, "turret"), "")

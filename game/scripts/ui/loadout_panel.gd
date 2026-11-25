@@ -247,7 +247,7 @@ func _tower_tile(t: String, lo: Array) -> Control:
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(nl)
-	var tag := ("Slot %d" % (lo.find(t) + 1)) if lo.has(t) else ("" if owned else "Locked")
+	var tag := ("Slot %d" % (lo.find(t) + 1)) if lo.has(t) else ("" if owned else TowerRules.lock_tag(GameState.s, t))
 	if tag != "":
 		var tl := UiKit.label(tag, 12, (PLUM if picked else (GOLD if owned else LOCK)), false)
 		tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
