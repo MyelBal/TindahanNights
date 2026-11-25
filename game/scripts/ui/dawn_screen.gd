@@ -93,9 +93,13 @@ func _night_card(n: Dictionary) -> Control:
 	var repair := int(n.get("repair", 0))
 	var houses := int(n.get("house_repair", 0))
 	var lost := int(n.get("houses_lost", 0))
-	v.add_child(_row("coin", "Bounty", bounty, GREEN))
+	# The chapter perks that changed these numbers say so (CampaignRules.PERKS): they were earned, show them working.
+	var bounty_perk := CampaignRules.bonus(GameState.s, "bounty")
+	var repair_perk := CampaignRules.bonus(GameState.s, "repair")
+	v.add_child(_row("coin", "Bounty" + ("  (+%d%% from chapter perks)" % int(round(bounty_perk * 100.0)) if bounty_perk > 0.0 and bounty > 0 else ""), bounty, GREEN))
 	v.add_child(_row("lock", "Overtime fines", -fines, RED))
-	v.add_child(_row("build", "Store repairs  (%d damage)" % int(n.get("damage", 0)), -repair, RED))
+	v.add_child(_row("build", "Store repairs  (%d damage%s)" % [int(n.get("damage", 0)),
+		", Spare parts -%d%%" % int(round(repair_perk * 100.0)) if repair_perk > 0.0 and repair > 0 else ""], -repair, RED))
 	v.add_child(_row("heart", "Neighbors' houses" + ("  (%d wrecked, reputation down)" % lost if lost > 0 else ""), -houses, RED))
 	var sep := ColorRect.new()
 	sep.color = Color(CREAM, 0.15)

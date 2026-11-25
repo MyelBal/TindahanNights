@@ -21,6 +21,7 @@ extends Node3D
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
+##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -2316,6 +2317,8 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
 				GameState._advance_phase())
+		if _args.has("dawn-at"):  # test flag: --dawn-at=S brings the sunrise S s in (the dawn screen; --store-hp for repairs)
+			get_tree().create_timer(float(_args["dawn-at"])).timeout.connect(func() -> void: _night._finish())
 		if _args.has("waves-at"):  # test flag: --waves-at=S ends the build phase S s in (the waves start)
 			get_tree().create_timer(float(_args["waves-at"])).timeout.connect(func() -> void: GameState.request("skip_prep"))
 		if _args.has("watch-store"):  # test flag: STOREWATCH each second: creatures inside the store (must be 0), flyers, behind it
