@@ -358,6 +358,7 @@ func _refresh() -> void:
 		_view.text = "Third person  [T]" if cw.is_first_person() else "First person  [T]"
 	if s.phase != "night":
 		_place_day_toasts()
+	_center_toasts()
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.store_hp_max(s))), 0, 10)
@@ -757,6 +758,7 @@ func toast(text: String, color: Color) -> void:
 	tw.tween_interval(2.4)
 	tw.tween_property(l, "modulate:a", 0.0, 0.6)
 	tw.tween_callback(l.queue_free)
+	_center_toasts.call_deferred()
 	if str(GameState.s.get("phase", "")) != "night":
 		_place_day_toasts.call_deferred()   # a new line makes the column taller: keep it on screen at the bottom
 
@@ -765,6 +767,12 @@ func toast(text: String, color: Color) -> void:
 ## up there, so the toasts go to the bottom middle instead (they piled onto the subtitles before).
 func _place_day_toasts() -> void:
 	_toasts.position.y = get_viewport().get_visible_rect().size.y - _toasts.size.y - 24.0 if _paying() else 90.0
+
+
+## A line wider than the column widens it to the right: keep the column centered on its real width.
+func _center_toasts() -> void:
+	_toasts.reset_size()   # (a container keeps its widest size after the long line is gone)
+	_toasts.position.x = (get_viewport().get_visible_rect().size.x - _toasts.size.x) * 0.5
 
 
 ## A payment panel (cash, e-wallet or utang) is open.
