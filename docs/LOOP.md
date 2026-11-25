@@ -720,3 +720,4 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - Pet head mobility needs the head as its own node: ShihTzuModel.build puts head, ears, muzzle, eyes and headband into the body mesh; split them into a head pivot at the neck (and hang accessories on it).
 - Before adding a class_name, grep for it: VehicleRules already existed (garage bikes and cars, adventure/); a duplicate class_name breaks every script that uses either.
 - Effects that must show every frame (a beam): keep persistent MeshInstances and update their transform; recreating transparent meshes each frame left the beam invisible.
+- Heat gap: two launches went out 1m51s and 1m56s after the previous START (the gap counts from launch to launch, not from exit). Before a launch, check `date` against the last launch time plus 2:00, and wait with a background `sleep` that covers the whole gap.
