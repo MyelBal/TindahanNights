@@ -6,9 +6,14 @@ extends RefCounted
 ## The shooter id of the tower whose damage numbers are shown (0 = none). Set by the local selection.
 static var focus_shooter := 0
 
+## The five classic lines (saves from before STARTERS had all five from the start).
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
-## Every tower line. The first five are yours from the start; the others are unlocked in the Armory
-## (UNLOCKS: money, a day, sometimes a blueprint from expedition chests). You bring a LOADOUT of five.
+## A new game starts with two lines: the Lantaka Cannon and the Albularyo Tower. Every other line is
+## unlocked in the Armory (UNLOCKS: money, a day, sometimes a blueprint from expedition chests) and fills
+## one of the empty hotbar slots. You bring a LOADOUT of up to five.
+const STARTERS := ["cannon", "wizard"]
+const TOWERS_V := 2   # saves with towers_v < 2 keep the five classics owned
+## Every tower line.
 const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "bakod", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
 ## How long a Lechon Pit's fire keeps burning a creature after it leaves the coals.
@@ -16,6 +21,9 @@ const FIRE_SEC := 3.0
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
+	"turret": {"cost": 200, "day": 1},
+	"salt": {"cost": 250, "day": 1},
+	"bomb": {"cost": 450, "day": 2},
 	"bakod": {"cost": 300, "day": 2},
 	"barracks": {"cost": 600, "day": 3},
 	"parol": {"cost": 750, "day": 4},
@@ -333,7 +341,11 @@ static func boost(beacons: Array, at: Vector3) -> float:
 
 ## Does the player own this tower line (free ones always)?
 static func owned(s: Dictionary, type: String) -> bool:
-	return not UNLOCKS.has(type) or (s.get("tower_owned", []) as Array).has(type)
+	if not UNLOCKS.has(type):
+		return true
+	if ORDER.has(type) and int(s.get("towers_v", 1)) < TOWERS_V:
+		return true   # an older save: the classics were free then
+	return (s.get("tower_owned", []) as Array).has(type)
 
 
 ## What it takes to unlock a line: "ok" (now owned), "owned", "day" (too early), "blueprint", "money", "bad".
@@ -353,6 +365,7 @@ static func unlock(s: Dictionary, type: String) -> String:
 	if not s.has("tower_owned"):
 		s["tower_owned"] = []
 	s.tower_owned.append(type)
+	fill_slot(s, type)
 	return "ok"
 
 
@@ -371,10 +384,21 @@ static func buy_bp(s: Dictionary, bp: String) -> String:
 	return "ok"
 
 
-## The towers you bring to the night (the hotbar, keys 1-5).
+## The towers you bring to the night (the hotbar, keys 1-5; up to five, the rest of the bar is empty).
 static func loadout(s: Dictionary) -> Array:
 	var l: Array = s.get("loadout", [])
-	return l if not l.is_empty() else ORDER.duplicate()
+	if not l.is_empty():
+		return l
+	return (STARTERS if int(s.get("towers_v", 1)) >= TOWERS_V else ORDER).duplicate()
+
+
+## A line just unlocked goes straight into the first empty hotbar slot (if there is one).
+static func fill_slot(s: Dictionary, type: String) -> void:
+	var l := loadout(s).duplicate()
+	if l.has(type) or l.size() >= LOADOUT_SIZE:
+		return
+	l.append(type)
+	s["loadout"] = l
 
 
 ## Put `type` in the loadout: in slot `slot` (swapping out what was there), or "" to take it out.

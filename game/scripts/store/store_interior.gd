@@ -194,9 +194,12 @@ func _update_shutter() -> void:
 		tw.tween_property(_shutter, "scale:y", 1.0 if down else 0.02, 0.45).set_trans(Tween.TRANS_BOUNCE if down else Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 
-## Left unattended, the aswang comes in: the lights flicker, it crawls over the window sill, drops to the
-## floor and lunges at your face with a screech. Your eyes shut (EyeBlink); when they open the creature is
-## gone and the store is a mess (fallen goods, claw marks) for the rest of the day.
+const SCARE := StoreRules.SCARE
+
+
+## Left unattended, the aswang comes in: the lights cut out, it scrambles over the window sill, drops to
+## the floor and lunges at your face with a shriek. Your eyes shut (EyeBlink); when they open the creature
+## is gone and the store is a mess (fallen goods, claw marks) for the rest of the day.
 func reveal_fx() -> void:
 	# The disguised "customer" was walking away (the queue was cleared): it becomes the creature.
 	var start := queue_at(0) + Vector3(0, 0, 0.55)
@@ -212,23 +215,23 @@ func reveal_fx() -> void:
 	m.position = start
 	m.rotation.y = PI
 	add_child(m)
-	Snd.play(self, "wave", start, 2.0)
-	# Lights flicker for the whole scare (the bulb, and the whole view dims in stutters).
-	_flicker_t = 2.4
-	get_tree().call_group("eye_blink", "flicker", 1.4)
+	# Lights cut out in stutters for the whole scare (the bulb, and the whole view).
+	_flicker_t = 1.2
+	get_tree().call_group("eye_blink", "flicker", 0.8)
 	var tw := m.create_tween()
-	# Climb onto the sill: pitch forward into a crawl, arms reaching.
-	tw.tween_property(m, "position", Vector3(start.x, 1.0, -3.75), 0.45).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(m, "rotation:x", 1.15, 0.45)
-	tw.parallel().tween_property(r.arm_l, "rotation:x", -2.9, 0.2)
-	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.4, 0.3)
-	tw.tween_property(m, "position", Vector3(lerpf(start.x, wx, 0.5), 1.05, -4.55 if not StoreNav.active() else -4.9), 0.45)
-	tw.parallel().tween_property(r.arm_l, "rotation:x", -1.6, 0.22)
-	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.9, 0.22)
-	# Drop down inside, then lunge at the viewer.
-	tw.tween_property(m, "position", Vector3(lerpf(start.x, wx, 0.7), 0.0, in_z), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(m, "rotation:x", 0.25, 0.2)
+	# Scramble onto the sill: pitch forward into a crawl, arms already reaching.
+	r.arm_l.rotation.x = -2.9
+	r.arm_r.rotation.x = -2.4
+	tw.tween_property(m, "position", Vector3(start.x, 1.0, -3.75), SCARE.climb).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(m, "rotation:x", 1.15, SCARE.climb)
+	tw.tween_property(m, "position", Vector3(lerpf(start.x, wx, 0.5), 1.05, -4.55 if not StoreNav.active() else -4.9), SCARE.cross)
+	tw.parallel().tween_property(r.arm_l, "rotation:x", -1.6, SCARE.cross)
+	tw.parallel().tween_property(r.arm_r, "rotation:x", -2.9, SCARE.cross)
+	# Drop down inside, then lunge at the viewer: the shriek hits as it leaps, not after.
+	tw.tween_property(m, "position", Vector3(lerpf(start.x, wx, 0.7), 0.0, in_z), SCARE.drop).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.parallel().tween_property(m, "rotation:x", 0.25, SCARE.drop)
 	tw.tween_callback(func() -> void:
+		Snd.play(self, "stab", null, 6.0)
 		Snd.play(self, "scream", null, 4.0)
 		Snd.play(self, "thud", null, 0.0))
 	var cam := get_viewport().get_camera_3d()
@@ -237,13 +240,14 @@ func reveal_fx() -> void:
 		fwd.y = 0.0
 		var face := to_local(cam.global_position + fwd.normalized() * 0.75 - Vector3(0, 1.55, 0))  # its head at your eyes
 		m.look_at(cam.global_position - Vector3(0, 1.4, 0), Vector3.UP, true)
-		tw.tween_property(m, "position", face, 0.16).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
-		tw.parallel().tween_property(m, "scale", Vector3.ONE * 1.35, 0.16)
-		tw.parallel().tween_property(r.arm_l, "rotation:x", -2.8, 0.1)
-		tw.parallel().tween_property(r.arm_r, "rotation:x", -2.8, 0.1)
-	# Eyes shut; in the dark the creature leaves and the mess appears.
-	tw.tween_callback(func() -> void: get_tree().call_group("eye_blink", "blink", 0.14, 0.8, 0.6))
-	tw.tween_interval(0.2)
+		tw.tween_property(m, "position", face, SCARE.lunge).set_trans(Tween.TRANS_EXPO).set_ease(Tween.EASE_IN)
+		tw.parallel().tween_property(m, "scale", Vector3.ONE * 1.5, SCARE.lunge)
+		tw.parallel().tween_property(r.arm_l, "rotation:x", -2.8, SCARE.lunge)
+		tw.parallel().tween_property(r.arm_r, "rotation:x", -2.8, SCARE.lunge)
+	# Its face fills the view for a beat; then eyes shut, and in the dark it leaves and the mess appears.
+	tw.tween_interval(SCARE.hold)
+	tw.tween_callback(func() -> void: get_tree().call_group("eye_blink", "blink", 0.08, 0.8, 0.6))
+	tw.tween_interval(0.12)
 	tw.tween_callback(func() -> void:
 		m.queue_free()
 		_spawn_mess())

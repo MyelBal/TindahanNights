@@ -17,6 +17,7 @@ const RED := Color("ff6b6b")
 var my_id := 1
 var player: Player
 var _night_hud: Label
+var _night_sub: Label   # the small dim "what is coming" line under it (build phase)
 var _skip: Button
 var _speed: Button
 var _view: Button
@@ -78,11 +79,18 @@ func _ready() -> void:
 	_toasts.position = Vector2(-220, 90)
 	_toasts.custom_minimum_size = Vector2(440, 0)
 	add_child(_toasts)
-	_night_hud = _label("", 24, Color("c9bfff"))
+	# Night, top center: one short line (the build timer, or a boss's name and health), then a small dim
+	# line for what is coming. The rest lives in the bars, buttons and hints already on screen.
+	_night_hud = _label("", 20, Color("d9d2ff"))
 	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_night_hud.position = Vector2(-380, 80)
+	_night_hud.position = Vector2(-380, 84)
 	_night_hud.custom_minimum_size = Vector2(760, 0)
-	_skip = UiKit.button("Skip build phase  [N]", GOLD, "md")
+	_night_sub = _label("", 15, Color(CREAM, 0.6), false)
+	_night_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_night_sub.position = Vector2(-380, 112)
+	_night_sub.custom_minimum_size = Vector2(760, 0)
+	_night_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_skip = UiKit.button("Skip build phase  [N]", GOLD, "sm")
 	_skip.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_skip.position = Vector2(-130, 214)
 	_skip.custom_minimum_size = Vector2(260, 0)
@@ -135,6 +143,7 @@ func _ready() -> void:
 	_night_hud.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_night_hud.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART  # long creature lists wrap instead of running off screen
 	add_child(_night_hud)
+	add_child(_night_sub)
 	combat = CombatHud.new()
 	combat.visible = false
 	add_child(combat)
@@ -159,6 +168,7 @@ func _process(_d: float) -> void:
 	var night: bool = GameState.s.phase == "night"
 	var exped: bool = GameState.s.phase == "expedition"
 	_night_hud.visible = night  # the forest has its own top bar in CombatHud
+	_night_sub.visible = night and _night_sub.visible
 	_hp_label.visible = false  # replaced by the graphic CombatHud
 	_shut.visible = GameState.s.phase == "day"
 	var down := bool(GameState.s.get("shutter", false))
@@ -276,6 +286,7 @@ func _refresh() -> void:
 	else:
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214  # above the vitals panel
 	_goal.visible = s.phase != "memory"
+	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
 	var c := StoreRules.front(s)
 	var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
 	var ready: bool = not c.is_empty() and (store == null or store.front_ready(int(c.id)) or c.state != "waiting")
@@ -327,7 +338,8 @@ func _refresh() -> void:
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
 		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
-		_night_hud.text = "Defeated %d    Bounty +₱%d" % [n.kills, n.bounty]  # night, wave, store, money: CombatHud
+		# (Night, wave, store and money: CombatHud. Kills and bounty: the dawn screen.)
+		_night_hud.text = ""
 		var boss_line := ""
 		var w := get_tree().current_scene
 		var enemies := w.get_node_or_null("Enemies") if w else null
@@ -335,17 +347,22 @@ func _refresh() -> void:
 			for e in enemies.get_children():
 				if String(e.get("type")).begins_with("boss") and e.visible and e.health:
 					var f := float(e.health.hp) / float(e.health.max_hp)
-					var segs := clampi(int(round(f * 30.0)), 0, 30)
-					boss_line = "\n%s   %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(30 - segs)]
+					var segs := clampi(int(round(f * 16.0)), 0, 16)
+					boss_line = "%s  %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(16 - segs)]
 					break
 		_night_hud.text += boss_line
 		var ot := 0   # (overtime fines are gone: the night ends at sunrise)
 		if ot >= 5:
 			var left := WaveDirector.OVERTIME_GRACE - ot
 			_night_hud.text += ("\nOVERTIME  Clear the last creatures!  Fine in %ds" % int(left)) if left > 0 else ("\nOVERTIME  -₱%d every %ds until they are cleared" % [WaveDirector.OVERTIME_FINE, int(WaveDirector.OVERTIME_EVERY)])
-		if int(n.get("prep", 0)) > 0:
-			_night_hud.text += "\nBUILD PHASE  %d:%02d   [B] build towers   [N] start now\n%s" % [int(n.prep) / 60, int(n.prep) % 60, n.get("preview", "")]
 		var prep := int(n.get("prep", 0)) > 0
+		if prep:   # the timer leads; the boss bar waits for the fight
+			_night_hud.text = "Build phase  %d:%02d" % [int(n.prep) / 60, int(n.prep) % 60]
+		_night_hud.text = _night_hud.text.strip_edges()
+		_night_sub.visible = prep
+		if prep:
+			_night_sub.text = str(n.get("preview", "")).replace("Incoming: ", "").replace("\nfrom ", "   ·   from ")
+		var under := _night_sub if prep else _night_hud
 		_skip.visible = prep or bool(n.get("next", false))
 		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱"
 		_speed.visible = not prep
@@ -354,7 +371,7 @@ func _refresh() -> void:
 		# here ignores anchors.)
 		var right := _speed.global_position.x + 230.0
 		if prep:   # build phase: centered under the night text
-			_skip.global_position = Vector2(right * 0.5 - _skip.size.x * 0.5, maxf(214.0, _night_hud.position.y + _night_hud.size.y + 10.0))
+			_skip.global_position = Vector2(right * 0.5 - _skip.size.x * 0.5, under.position.y + under.size.y + 8.0)
 			_toasts.position.y = _skip.position.y + (_skip.size.y + 8.0 if _skip.visible else 0.0)   # toasts never cover the night text
 		else:   # the fight: Call next wave joins the right-hand buttons (Speed, view), off the middle of the screen
 			_skip.global_position = Vector2(_speed.global_position.x + _speed.size.x - _skip.size.x, _speed.global_position.y + 108.0)

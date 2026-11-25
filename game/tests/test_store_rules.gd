@@ -1,6 +1,12 @@
 extends TestCase
 
 
+func test_the_aswang_scare_is_fast() -> void:
+	assert_true(StoreRules.scare_to_face() <= 0.45, "its face is at yours in under half a second")
+	assert_true(float(StoreRules.SCARE.lunge) <= 0.08, "the lunge itself is a snap")
+	assert_true(float(StoreRules.SCARE.hold) >= 0.08, "but its face stays long enough to see")
+
+
 func _rng(seed_value := 1) -> RandomNumberGenerator:
 	var r := RandomNumberGenerator.new()
 	r.seed = seed_value

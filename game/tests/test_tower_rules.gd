@@ -131,7 +131,12 @@ func test_loadout_and_unlocking_new_tower_lines() -> void:
 	var s := StoreRules.new_game()
 	s.day = 3
 	s.money = 99999
-	assert_eq(TowerRules.loadout(s), TowerRules.ORDER, "the five classics to start")
+	assert_eq(TowerRules.loadout(s), TowerRules.STARTERS, "the cannon and the albularyo tower to start")
+	assert_true(not TowerRules.owned(s, "turret"), "the turret is an Armory unlock now")
+	assert_eq(TowerRules.unlock(s, "turret"), "ok")
+	assert_eq(TowerRules.unlock(s, "salt"), "ok")
+	assert_eq(TowerRules.unlock(s, "bomb"), "ok")
+	assert_eq(TowerRules.loadout(s), ["cannon", "wizard", "turret", "salt", "bomb"], "unlocks fill the empty slots in order")
 	assert_true(not TowerRules.owned(s, "railgun"), "the railgun is locked")
 	assert_eq(TowerRules.unlock(s, "railgun"), "day", "too early")
 	s.day = 9
@@ -245,3 +250,17 @@ func test_effects_text_reads_the_stats() -> void:
 	assert_true(TowerRules.effects_text(TowerRules.stats("barracks", 1)).contains("tanods"))
 	assert_true(TowerRules.effects_text(TowerRules.stats("bakod", 1)).begins_with("wall 260 HP"))
 	assert_eq(TowerRules.effects_text({"dmg": 7, "rate": 4.0, "range": 7.0}), "")
+
+
+func test_new_games_start_with_two_towers_and_old_saves_keep_five() -> void:
+	var s := StoreRules.new_game()
+	assert_eq(TowerRules.loadout(s), ["cannon", "wizard"])
+	for t in ["turret", "salt", "bomb"]:
+		assert_true(not TowerRules.owned(s, t), t + " starts locked")
+	var old := StoreRules.new_game()
+	old.erase("towers_v")   # a save from before
+	assert_eq(TowerRules.loadout(old), TowerRules.ORDER, "an older save keeps its five")
+	assert_true(TowerRules.owned(old, "turret"))
+	s.money = 99999
+	assert_eq(TowerRules.unlock(s, "turret"), "ok")
+	assert_eq(TowerRules.loadout(s), ["cannon", "wizard", "turret"], "the new line takes the first empty slot")

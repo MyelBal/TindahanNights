@@ -94,6 +94,8 @@ func _slots() -> Array:
 		for t in TowerRules.loadout(GameState.s):
 			var cost := TowerRules.build_cost(t)
 			out.append({"icon": t, "label": "₱%d" % cost, "on": t == selected_tower, "ok": int(GameState.s.money) >= cost})
+		while out.size() < TowerRules.LOADOUT_SIZE:   # empty slots: filled by unlocking lines in the Armory
+			out.append({"icon": "", "label": "", "on": false, "ok": false, "empty": true})
 	else:
 		for g in GunRules.ORDER:
 			var owned: bool = GameState.s.get("guns", {}).has(g)
@@ -261,6 +263,17 @@ func _draw_bar() -> void:
 	for i in slots.size():
 		var sl: Dictionary = slots[i]
 		var r := Rect2(i * (SLOT + GAP), 0, SLOT, SLOT)
+		if sl.get("empty", false):   # an empty slot: a dashed outline and a faint plus, nothing to read
+			var dc := Color(CREAM, 0.22)
+			var inner := r.grow(-3)
+			for k in range(0, 4):
+				var a: Vector2 = [inner.position, inner.position + Vector2(inner.size.x, 0), inner.end, inner.position + Vector2(0, inner.size.y)][k]
+				var b: Vector2 = [inner.position + Vector2(inner.size.x, 0), inner.end, inner.position + Vector2(0, inner.size.y), inner.position][k]
+				_bar.draw_dashed_line(a, b, dc, 1.5, 5.0)
+			var c := r.get_center()
+			_bar.draw_line(c - Vector2(8, 0), c + Vector2(8, 0), dc, 2.0)
+			_bar.draw_line(c - Vector2(0, 8), c + Vector2(0, 8), dc, 2.0)
+			continue
 		var lift := 4.0 if sl.on else 0.0
 		r.position.y -= lift
 		Ornate.slot(_bar, r, sl.on, sl.ok)

@@ -1,8 +1,8 @@
 class_name UiKit
 extends RefCounted
-## The one look for every panel: warm sari-sari signage. Buttons are stamped painted boards with a dark
-## lip that sinks when pressed; panels are plum boards with a colored header stripe. Sounds on hover and
-## click come from the Sfx autoload (it hooks every BaseButton).
+## The one look for every panel: warm sari-sari signage. Buttons are physical painted boards (TactileBox:
+## three shadows, lit from above) that sink onto their lip when pressed and stay down until the mouse is
+## released (UiKit.hold_until_release, hooked on every button by the Sfx autoload, with the sounds).
 
 const PLUM := Color("2b1d2e")
 const GOLD := Color("ffd166")
@@ -17,7 +17,7 @@ const SIZES := {
 	"lg": {"h": 56, "font": 24, "pad": 20},
 }
 const LIP := 5
-const LIP_PRESSED := 2
+const BOARD_MARGIN := 5.0   # top/bottom content margin at rest (room for the face to sink LIP - 1 px)
 
 
 ## A stamped signage button. `size` is "sm", "md" or "lg".
@@ -28,7 +28,7 @@ static func button(text: String, color: Color, size := "md") -> Button:
 	b.custom_minimum_size = Vector2(0, sz.h)
 	b.add_theme_font_size_override("font_size", sz.font)
 	paint(b, color, int(sz.pad))
-	b.button_down.connect(func() -> void: _pop(b, 0.96))
+	b.button_down.connect(func() -> void: _pop(b, 0.985))
 	b.button_up.connect(func() -> void: _pop(b, 1.0))
 	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
 	return b
@@ -62,30 +62,63 @@ class IconRect extends Control:
 
 ## (Re)color an existing button in the kit style.
 static func paint(b: Button, color: Color, pad := 16) -> void:
-	var n := _board(color, pad)
-	b.add_theme_stylebox_override("normal", n)
-	var hv := _board(color.lightened(0.12), pad)
-	b.add_theme_stylebox_override("hover", hv)
-	var pr := _board(color.darkened(0.05), pad)
-	pr.shadow_offset = Vector2(0, LIP_PRESSED)
-	pr.content_margin_top += LIP - LIP_PRESSED
+	b.add_theme_stylebox_override("normal", _board(color, pad))
+	b.add_theme_stylebox_override("hover", _board(color.lightened(0.1), pad, TactileBox.RAISED))
+	var pr := _board(color, pad, TactileBox.SUNK)
 	b.add_theme_stylebox_override("pressed", pr)
-	var dis := _board(color.lerp(MUTED, 0.65), pad)
-	dis.border_color = Color(Ornate.LINE, 0.35)
+	b.add_theme_stylebox_override("hover_pressed", pr)
+	var dis := _board(color.lerp(MUTED, 0.65), pad, TactileBox.FLAT)
+	dis.line = Color(Ornate.LINE, 0.35)
 	b.add_theme_stylebox_override("disabled", dis)
-	var fc := n.duplicate() as StyleBoxFlat
+	var fc := StyleBoxFlat.new()
 	fc.draw_center = false
+	fc.set_corner_radius_all(TactileBox.RADIUS + 2)
 	fc.border_color = GOLD
 	fc.set_border_width_all(3)
 	fc.expand_margin_left = 3
 	fc.expand_margin_right = 3
 	fc.expand_margin_top = 3
 	fc.expand_margin_bottom = 3
+	fc.anti_aliasing = true
 	b.add_theme_stylebox_override("focus", fc)
 	var ink := ink_for(color)
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		b.add_theme_color_override(k, ink)
 	b.add_theme_color_override("font_disabled_color", Color(ink, 0.55))
+
+
+## Pressed buttons stay sunk until the mouse is released, even when the pointer slides off them (Godot
+## would pop them back up). While held, the normal and hover looks are swapped for the pressed one;
+## releasing outside still cancels the click as usual.
+static func hold_until_release(b: BaseButton) -> void:
+	if b.has_meta("_held_hook"):
+		return
+	b.set_meta("_held_hook", true)
+	b.button_down.connect(func() -> void: _hold(b, true))
+	b.button_up.connect(func() -> void: _hold(b, false))
+
+
+static func _hold(b: BaseButton, down: bool) -> void:
+	if not is_instance_valid(b) or not (b is Control):
+		return
+	var keep := ["normal", "hover"]
+	if down:
+		var pr := b.get_theme_stylebox("pressed")
+		if pr == null:
+			return
+		var saved := {}
+		for st in keep:
+			saved[st] = b.get_theme_stylebox(st) if b.has_theme_stylebox_override(st) else null
+			b.add_theme_stylebox_override(st, pr)
+		b.set_meta("_held", saved)
+	elif b.has_meta("_held"):
+		var saved: Dictionary = b.get_meta("_held")
+		b.remove_meta("_held")
+		for st in keep:
+			if saved.get(st) != null:
+				b.add_theme_stylebox_override(st, saved[st])
+			else:
+				b.remove_theme_stylebox_override(st)
 
 
 ## Dark ink on light boards, cream on dark ones.
@@ -93,22 +126,21 @@ static func ink_for(bg: Color) -> Color:
 	return PLUM if bg.get_luminance() > 0.45 else CREAM
 
 
-## Button board (reference style): the fill color framed by a thin cream outline, with a dark lip below
-## (a hard drop shadow) that shrinks when pressed.
-static func _board(c: Color, pad: int) -> StyleBoxFlat:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.set_corner_radius_all(7)
-	sb.border_color = Ornate.LINE
-	sb.set_border_width_all(2)
-	sb.shadow_color = c.darkened(0.55)
-	sb.shadow_size = 1
-	sb.shadow_offset = Vector2(0, LIP)
+## Button board (reference style): the fill color framed by a thin cream outline on a dark lip, standing
+## on three shadows and lit from above (TactileBox). Sunk, the label drops with the face: the top margin
+## grows by the drop and the bottom one shrinks by it, so the button's size never changes.
+static func _board(c: Color, pad: int, st := TactileBox.REST) -> TactileBox:
+	var sb := TactileBox.new()
+	sb.face = c
+	sb.line = Ornate.LINE
+	sb.line_width = 2
+	sb.lip = LIP
+	sb.state = st
+	var d := TactileBox.drop(st, LIP)
 	sb.content_margin_left = pad
 	sb.content_margin_right = pad
-	sb.content_margin_top = 4
-	sb.content_margin_bottom = 4
-	sb.anti_aliasing = true
+	sb.content_margin_top = BOARD_MARGIN + d
+	sb.content_margin_bottom = BOARD_MARGIN - d
 	return sb
 
 
@@ -229,9 +261,9 @@ static func theme() -> Theme:
 		t.set_stylebox("grabber_highlight", bar, _flat(GOLD, 4))
 		t.set_stylebox("grabber_pressed", bar, _flat(GOLD.lightened(0.2), 4))
 	var probe := button("", CREAM)
-	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
 		t.set_stylebox(st, "Button", probe.get_theme_stylebox(st))
-	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 		t.set_color(k, "Button", PLUM)
 	probe.free()
 	return t

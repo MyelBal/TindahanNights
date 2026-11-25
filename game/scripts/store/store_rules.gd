@@ -3,6 +3,17 @@ extends RefCounted
 ## All tindahan game rules as pure functions over one state Dictionary (host runs them; snapshot syncs).
 ## No scene access, so everything here is unit-tested headless.
 
+## The aswang jumpscare's beats in seconds (StoreInterior.reveal_fx): over the sill, across the counter,
+## down to the floor, the lunge at your face, the moment its face fills the view. Its face is at yours in
+## under half a second, too fast to look away from.
+const SCARE := {"climb": 0.16, "cross": 0.12, "drop": 0.07, "lunge": 0.06, "hold": 0.12}
+
+
+## Seconds from the start of the scare until its face is at yours.
+static func scare_to_face() -> float:
+	return float(SCARE.climb) + float(SCARE.cross) + float(SCARE.drop) + float(SCARE.lunge)
+
+
 const DAY_SECONDS := 240.0       # 6:00 AM -> 6:00 PM
 const LAST_CALL := 0.92          # no new customers after ~5:00 PM
 const QUEUE_MAX := 3
@@ -20,7 +31,7 @@ static func new_game() -> Dictionary:
 		"day": 1, "phase": "menu", "clock": 0.0, "money": START_MONEY, "rep": 50,
 		"shelf": {}, "bodega": {}, "queue": [], "next_id": 1, "tray": {}, "carrying": {},
 		"listahan": [], "cashier": 0, "spawn_timer": 3.0, "log": {}, "date": {"y": 2026, "m": 12, "d": 1},
-		"store_hp": 250, "store_tier": 1, "night": {}, "towers": {}, "guns": {"pistol": {"level": 1}},
+		"store_hp": 250, "store_tier": 1, "night": {}, "towers": {}, "guns": {"pistol": {"level": 1}}, "towers_v": TowerRules.TOWERS_V,
 	}
 	for pid in Catalog.ORDER:
 		s.shelf[pid] = 0

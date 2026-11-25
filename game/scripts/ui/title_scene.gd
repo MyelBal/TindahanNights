@@ -148,13 +148,19 @@ func _store() -> void:
 				if window or door:
 					continue
 				m.add(Vector3i(x, y, z), WALL_DARK if y < 2 else WALL)
+	# Close the walls up to the sloping roof (gables), or the sky shows through under the eaves.
+	for x in range(-10, 10):
+		for z in range(-7, 7):
+			if not (x == -10 or x == 9 or z == -7 or z == 6):
+				continue
+			for y in range(11, _roof_y(z)):
+				m.add(Vector3i(x, y, z), WALL)
 	for x in range(-8, 7):   # counter ledge under the window
 		m.add(Vector3i(x, 3, 7), WOOD)
 	# the roof: tin sloping down to the front, over-hanging, ridged
 	for x in range(-12, 12):
 		for z in range(-9, 10):
-			var y := 12 + int((9 - z) * 0.35)
-			m.add(Vector3i(x, y, z), ROOF if posmod(x, 2) == 0 else ROOF_DARK)
+			m.add(Vector3i(x, _roof_y(z), z), ROOF if posmod(x, 2) == 0 else ROOF_DARK)
 	for x in range(7, 9):   # a wooden door
 		for y in range(0, 9):
 			m.add(Vector3i(x, y, 6), WOOD.darkened(0.2))
@@ -355,6 +361,11 @@ func _animate(delta: float) -> void:
 
 
 # ------------------------------------------------------------------ helpers
+
+## The roof's voxel height over row `z` (it slopes down toward the front).
+static func _roof_y(z: int) -> int:
+	return 12 + int((9 - z) * 0.35)
+
 
 func _vox(m: VoxelMesher, at: Vector3) -> void:
 	for mesh in m.build_chunks(V, 32):

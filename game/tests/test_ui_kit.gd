@@ -11,14 +11,54 @@ func test_button_has_every_state_styled() -> void:
 
 func test_pressed_board_sinks_and_disabled_is_muted() -> void:
 	var b := UiKit.button("Go", UiKit.TEAL, "lg")
-	var n := b.get_theme_stylebox("normal") as StyleBoxFlat
-	var p := b.get_theme_stylebox("pressed") as StyleBoxFlat
-	var d := b.get_theme_stylebox("disabled") as StyleBoxFlat
-	assert_true(p.shadow_offset.y < n.shadow_offset.y, "the lip shrinks when pressed")
-	assert_almost(p.content_margin_top, n.content_margin_top + UiKit.LIP - UiKit.LIP_PRESSED)
-	assert_true(d.bg_color != n.bg_color)
+	var n := b.get_theme_stylebox("normal") as TactileBox
+	var p := b.get_theme_stylebox("pressed") as TactileBox
+	var d := b.get_theme_stylebox("disabled") as TactileBox
+	assert_eq(p.state, TactileBox.SUNK)
+	assert_true(b.get_theme_stylebox("hover_pressed") == p, "held under the pointer looks pressed too")
+	var drop := TactileBox.drop(TactileBox.SUNK, UiKit.LIP)
+	assert_almost(drop, float(UiKit.LIP - TactileBox.SUNK_LIP))
+	assert_almost(p.content_margin_top, n.content_margin_top + drop, 0.001, "the label sinks with the face")
+	assert_almost(p.content_margin_top + p.content_margin_bottom, n.content_margin_top + n.content_margin_bottom, 0.001, "same size pressed")
+	assert_true(d.face != n.face)
 	assert_eq(b.custom_minimum_size.y, 56.0)
 	b.free()
+
+
+func test_boards_stand_on_three_shadows_that_collapse_when_sunk() -> void:
+	var rest := TactileBox.shadows(TactileBox.REST, UiKit.LIP)
+	var sunk := TactileBox.shadows(TactileBox.SUNK, UiKit.LIP)
+	var up := TactileBox.shadows(TactileBox.RAISED, UiKit.LIP)
+	for k in ["ambient", "key"]:
+		assert_true(float(rest[k][1]) > float(sunk[k][1]), k + " tightens when pressed")
+		assert_true(float(up[k][1]) >= float(rest[k][1]), k + " opens on hover")
+	assert_true(float(rest.ambient[1]) > float(rest.key[1]), "ambient is the wide soft one")
+	assert_almost(float(sunk.lip), float(TactileBox.SUNK_LIP))
+	assert_almost(float(rest.lip), float(UiKit.LIP))
+	var r := Rect2(10, 10, 100, 40)
+	assert_almost(TactileBox.face_rect(r, TactileBox.SUNK, UiKit.LIP).position.y, 10.0 + UiKit.LIP - TactileBox.SUNK_LIP)
+	assert_almost(TactileBox.face_rect(r, TactileBox.RAISED, UiKit.LIP).position.y, 9.0)
+
+
+func test_a_held_button_stays_sunk_until_released() -> void:
+	var b := UiKit.button("Hold", UiKit.GOLD)
+	var n := b.get_theme_stylebox("normal")
+	var p := b.get_theme_stylebox("pressed")
+	UiKit.hold_until_release(b)
+	b.button_down.emit()
+	assert_true(b.get_theme_stylebox("normal") == p, "off the button but still held: still sunk")
+	assert_true(b.get_theme_stylebox("hover") == p)
+	b.button_up.emit()
+	assert_true(b.get_theme_stylebox("normal") == n, "released: back up")
+	b.free()
+	var plain := Button.new()   # a themed button with no overrides of its own
+	UiKit.hold_until_release(plain)
+	plain.add_theme_stylebox_override("pressed", p)
+	plain.button_down.emit()
+	assert_true(plain.has_theme_stylebox_override("normal"))
+	plain.button_up.emit()
+	assert_true(not plain.has_theme_stylebox_override("normal"), "its own look comes back")
+	plain.free()
 
 
 func test_ink_contrasts_with_the_board() -> void:

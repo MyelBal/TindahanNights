@@ -45,6 +45,7 @@ var _mem_stage: MemoryStage
 var _mem_ui: MemoryUI
 var _ch_stage: ChapterStage
 var _in_memory := false
+var _bosses_out := 0   # bosses alive tonight (boss_arrive / boss_down): the boss theme plays while > 0
 var _exp: ExpeditionWorld
 var _town_portal: Portal
 var _portal_cd := 0.0
@@ -1078,6 +1079,14 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		get_tree().root.get_node("Game").open_capsule_view()
 	if name == "pet_trick":
 		_store.pet_trick(str(_data.get("pid", "")), str(_data.get("trick", "")))
+	if name == "boss_arrive":
+		# The boss theme cuts in over a sting; the night theme comes back when the last boss is down.
+		_bosses_out += 1
+		Snd.play(self, "boss_sting", null, 2.0)
+		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out))
+	if name == "boss_down":
+		_bosses_out = maxi(0, _bosses_out - 1)
+		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out))
 	if name == "aswang_reveal":
 		_store.reveal_fx()
 		shake_at(_store.global_position + StoreInterior.queue_at(0), 0.9, 30.0)
@@ -1128,7 +1137,9 @@ func _apply_phase(move: bool) -> void:
 	_hud.set_reticle(not day)
 	_store.set_pet_mode([] if day else _players.get_children())
 	var phase: String = GameState.s.phase
-	Snd.music(self, "day" if day else ("forest" if phase == "expedition" else ("title" if phase == "dawn" else "night")))
+	if day or phase == "dawn":
+		_bosses_out = 0
+	Snd.music(self, Snd.track_for(phase, _bosses_out))
 	if day and _fps_combat:
 		_set_fps_combat(false)
 	if day != _fps_on:
@@ -2191,6 +2202,16 @@ func _run_test_flags() -> void:
 				_set_holo(str(_args["holo"])))
 		if _args.has("aswang"):
 			GameState.s.force_aswang = true
+		if _args.has("scare-at"):   # test: play the aswang jumpscare (local effect only) at S seconds
+			get_tree().create_timer(float(_args["scare-at"])).timeout.connect(func() -> void:
+				print("SCARE at t=%.2f" % (Time.get_ticks_msec() / 1000.0))
+				_store.reveal_fx()
+				if _args.has("shot"):   # frames through the scare: <shot>_scare_<ms>.png
+					for ms in [120, 280, 400, 470, 600]:
+						get_tree().create_timer(ms / 1000.0).timeout.connect(func() -> void:
+							var path := str(_args["shot"]).trim_suffix(".png") + "_scare_%d.png" % ms
+							get_viewport().get_texture().get_image().save_png(path)
+							print("SCARE SHOT ", path)))
 		if _args.has("fake-ewallet"):
 			GameState.s.force_fake = true
 		if _args.has("capsule-edit"):

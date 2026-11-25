@@ -214,10 +214,11 @@ func _build_menu() -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.custom_minimum_size = Vector2(90, 40)
-		var on := (b.get_theme_stylebox("normal") as StyleBoxFlat).duplicate() as StyleBoxFlat
-		on.border_color = GOLD
-		on.set_border_width_all(4)
+		var on := (b.get_theme_stylebox("pressed") as TactileBox).duplicate() as TactileBox
+		on.line = GOLD
+		on.line_width = 4
 		b.add_theme_stylebox_override("pressed", on)
+		b.add_theme_stylebox_override("hover_pressed", on)
 		b.button_pressed = Game.my_look == id
 		b.pressed.connect(func() -> void: Game.my_look = id)
 		pick.add_child(b)
@@ -226,6 +227,8 @@ func _build_menu() -> void:
 	var day: int = gs.save_day() if gs else 0
 	if day > 0:
 		var cont := _button("Continue  (Day %d)" % day, Color("7ee081"))
+		if "--hold-btn" in OS.get_cmdline_user_args():   # test: show this button held down
+			cont.ready.connect(func() -> void: cont.button_down.emit())
 		cont.pressed.connect(func() -> void: continue_solo_pressed.emit())
 		col.add_child(cont)
 		var conth := _button("Continue and host", Color("a8d5a2"))

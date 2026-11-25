@@ -17,6 +17,7 @@ var _decks: Array[AudioStreamPlayer] = []
 const MUSIC_DB := -7.0
 var _music_name := ""
 var _tasks: Array[int] = []
+var _pending := {}   # loops being generated
 
 
 func _ready() -> void:
@@ -68,7 +69,8 @@ func play(name: String, at: Variant = null, volume_db := 0.0, pitch_jitter := 0.
 		p.play()
 
 
-## Music per area: "title", "day", "night", "forest" (expedition), "memory", or "" (silence).
+## Music per area: "title", "day", "night", "boss" (a boss is out), "forest" (expedition), "memory", or ""
+## (silence). Snd.track_for picks it from the phase.
 ## Your own track wins if it exists: user://music/<name>.ogg (drop-in, no re-export) or res://music/<name>.ogg.
 ## Otherwise a loop is generated on a worker thread the first time.
 func music(name: String) -> void:
@@ -78,6 +80,8 @@ func music(name: String) -> void:
 	if name == "":
 		create_tween().tween_property(_music, "volume_db", -60.0, 1.5)
 		return
+	if name == "night":
+		_generate("boss")   # ready before the first boss shows up
 	if _streams.has("music_" + name):
 		_start_music(name)
 		return
@@ -86,6 +90,19 @@ func music(name: String) -> void:
 		_streams["music_" + name] = own
 		_start_music(name)
 		return
+	_generate(name)
+
+
+## Build a generated loop on a worker thread (once); it starts if it is still the wanted track.
+func _generate(name: String) -> void:
+	if _streams.has("music_" + name) or _pending.has(name):
+		return
+	if name != _music_name:
+		var own := _own_track(name)
+		if own:
+			_streams["music_" + name] = own
+			return
+	_pending[name] = true
 	_tasks.append(WorkerThreadPool.add_task(func() -> void:
 		var w := _make_music(name)
 		_music_ready.call_deferred(name, w)))
@@ -108,13 +125,17 @@ static func _own_track(name: String) -> AudioStream:
 
 
 func _music_ready(name: String, w: AudioStreamWAV) -> void:
+	_pending.erase(name)
 	_streams["music_" + name] = w
 	if _music_name == name:
 		_start_music(name)
 
 
-## Crossfade from the current deck to the other one over 2 s.
+## Crossfade from the current deck to the other one over 2 s (the boss theme cuts in faster).
 func _start_music(name: String) -> void:
+	var fade := 0.5 if name == "boss" else 2.0
+	if "--log" in OS.get_cmdline_user_args():
+		print("MUSIC ", name, " t=%.1f" % (Time.get_ticks_msec() / 1000.0))
 	var old := _music
 	var nxt: AudioStreamPlayer = _decks[1] if _music == _decks[0] else _decks[0]
 	nxt.stream = _streams["music_" + name]
@@ -122,9 +143,9 @@ func _start_music(name: String) -> void:
 	nxt.play()
 	_music = nxt
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(nxt, "volume_db", MUSIC_DB, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tw.tween_property(nxt, "volume_db", MUSIC_DB, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if old.playing:
-		tw.tween_property(old, "volume_db", -60.0, 2.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		tw.tween_property(old, "volume_db", -60.0, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(old.stop)
 
 
@@ -138,7 +159,10 @@ func _exit_tree() -> void:
 func _on_node_added(n: Node) -> void:
 	if n is BaseButton:
 		n.mouse_entered.connect(func() -> void: play("hover", null, -14.0, 0.02))
+		# A soft thock as the board sinks, the click when it fires (on release).
+		n.button_down.connect(func() -> void: play("press", null, -10.0, 0.03))
 		n.pressed.connect(func() -> void: play("click", null, -6.0, 0.02))
+		UiKit.hold_until_release(n)
 
 
 # ------------------------------------------------------------------ synthesis
@@ -151,6 +175,7 @@ func _build_sfx() -> void:
 	_streams.kaching = _wav(_mix([_seq([[1568, 0.05], [2093, 0.05], [2637, 0.22]], "tri", 0.45), _tone(0, 0, 0.05, "noise", 0.15)]))
 	_streams.bell = _wav(_mix([_tone(1760, 1740, 0.6, "sine", 0.35, 0.002, 0.55), _tone(2637, 2600, 0.5, "sine", 0.15, 0.002, 0.45)]))
 	_streams.click = _wav(_tone(1200, 900, 0.03, "square", 0.25))
+	_streams.press = _wav(_mix([_tone(260, 140, 0.05, "sine", 0.5, 0.001, 0.04), _tone(0, 0, 0.012, "noise", 0.12, 0.001, 0.01)]))
 	_streams.hover = _wav(_tone(1800, 1800, 0.02, "sine", 0.2))
 	_streams.error = _wav(_seq([[220, 0.08], [180, 0.14]], "square", 0.3))
 	_streams.take = _wav(_tone(600, 750, 0.05, "tri", 0.35))
@@ -169,6 +194,13 @@ func _build_sfx() -> void:
 		_seq([[392, 0.36], [494, 0.36], [587, 0.6]], "sine", 0.16),
 	]))
 	_streams.dawn = _wav(_seq([[523, 0.15], [659, 0.15], [784, 0.15], [1047, 0.5]], "tri", 0.3))
+	# A boss arrives: a deep hit, a dissonant brass cluster swelling, a rising rush of noise.
+	_streams.boss_sting = _wav(_mix([_tone(110, 28, 1.4, "sine", 0.7, 0.001, 1.2), _tone(0, 0, 0.5, "noise", 0.35, 0.001, 0.45),
+		_tone(146.8, 146.8, 1.6, "saw", 0.12, 0.05, 1.0), _tone(155.6, 155.6, 1.6, "saw", 0.1, 0.05, 1.0),
+		_tone(207.7, 207.7, 1.6, "saw", 0.1, 0.05, 1.0), _tone(400, 2400, 1.2, "noise", 0.08, 0.6, 0.3)]))
+	# The aswang's lunge: a sharp hit and a shriek that starts at full volume (no fade in).
+	_streams.stab = _wav(_mix([_tone(2200, 900, 0.35, "saw", 0.3, 0.0005, 0.25), _tone(1650, 700, 0.35, "square", 0.14, 0.0005, 0.25),
+		_tone(0, 0, 0.25, "noise", 0.4, 0.0005, 0.2), _tone(90, 40, 0.3, "sine", 0.6, 0.0005, 0.25)]))
 	# A screech for the aswang's jumpscare: a falling howl over a rasp.
 	_streams.scream = _wav(_mix([_tone(1200, 380, 0.9, "saw", 0.32, 0.01, 0.5), _tone(900, 250, 0.85, "square", 0.12, 0.01, 0.5),
 		_tone(0, 0, 0.9, "noise", 0.3, 0.005, 0.6)]))
@@ -300,6 +332,10 @@ func _make_music(name: String) -> AudioStreamWAV:
 			return _make_forest()
 		"memory":
 			return _make_memory()
+		"night":
+			return _make_night()
+		"boss":
+			return _make_boss()
 	var bpm := 92.0 if name == "day" else 70.0
 	var beat := 60.0 / bpm
 	var bars := 8
@@ -385,6 +421,76 @@ func _make_forest() -> AudioStreamWAV:
 			var bt := int((bar * 4 + rng.randf_range(0.5, 3.5)) * beat * RATE)
 			_add(out, bt, _tone(2600, 3400, 0.09, "sine", 0.025, 0.003, 0.07))
 			_add(out, bt + int(0.12 * RATE), _tone(3000, 3800, 0.08, "sine", 0.02, 0.003, 0.06))
+	return _wav(out, true)
+
+
+## Night (serious): D minor at a slow 60. A low drone that rubs a half step against itself, a heartbeat
+## (lub-dub) on every beat, a deep gong every two bars, a ticking clock, cold bells on the tritone (A + Eb)
+## and a slow rising swell into bars 4 and 8. Dread, not a lullaby.
+func _make_night() -> AudioStreamWAV:
+	var beat := 1.0
+	var out := _blank(8, 4, beat)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1031
+	for bar in 8:
+		var t0 := int(bar * 4 * beat * RATE)
+		var root := 73.4 if bar % 4 < 2 else 69.3   # D2, then down a half step to C#2: unease
+		_add(out, t0, _tone(root * 0.5, root * 0.5, beat * 4.0, "saw", 0.05, 0.6, beat * 3.0))
+		_add(out, t0, _tone(root, root, beat * 4.0, "sine", 0.07, 0.6, beat * 3.0))
+		_add(out, t0, _tone(root * 1.06, root * 1.06, beat * 4.0, "sine", 0.025, 1.2, beat * 2.5))   # the rub
+		for b in 4:
+			var tb := int((bar * 4 + b) * beat * RATE)
+			_add(out, tb, _tone(68, 38, 0.2, "sine", 0.3, 0.002, 0.18))                    # lub
+			_add(out, tb + int(0.26 * RATE), _tone(58, 34, 0.16, "sine", 0.2, 0.002, 0.14))  # dub
+			for h in 2:   # the clock
+				_add(out, tb + int(h * 0.5 * beat * RATE), _tone(0, 0, 0.018, "noise", 0.03 if h == 0 else 0.018, 0.001, 0.015))
+		if bar % 2 == 0:   # gong: a low tone with an off-harmonic partial
+			_add(out, t0, _tone(98.0, 96.0, beat * 6.0, "sine", 0.09, 0.005, beat * 5.5))
+			_add(out, t0, _tone(270.5, 268.0, beat * 3.0, "sine", 0.03, 0.005, beat * 2.8))
+		if rng.randf() < 0.75:   # cold bells on the tritone
+			var tt := int((bar * 4 + 1.5 + rng.randi_range(0, 1)) * beat * RATE)
+			_add(out, tt, _tone(880.0, 880.0, beat * 2.5, "sine", 0.04, 0.003, beat * 2.3))
+			_add(out, tt + int(0.18 * RATE), _tone(622.3, 622.3, beat * 2.5, "sine", 0.035, 0.003, beat * 2.3))
+		if bar % 4 == 3:   # a slow swell rising into the next phrase
+			_add(out, t0, _tone(146.8, 155.6, beat * 4.0, "saw", 0.035, beat * 3.2, beat * 0.6))
+			_add(out, t0, _tone(220.0, 233.1, beat * 4.0, "saw", 0.025, beat * 3.2, beat * 0.6))
+	return _wav(out, true)
+
+
+## Boss: D minor at 138, driving. A 16th-note bass ostinato, war drums (kick on every beat, toms on the
+## off-beats, a snare crack on 2 and 4), brass-like stabs on each bar (Dm, Bb, C, A: the A major chord
+## pulls back hard to D) and a high alarm figure on the last bars.
+func _make_boss() -> AudioStreamWAV:
+	var beat := 60.0 / 138.0
+	var out := _blank(8, 4, beat)
+	var s16 := beat * 0.25
+	var roots := [73.4, 58.3, 65.4, 55.0]   # D2, Bb1, C2, A1
+	var chords := [[293.7, 349.2, 440.0], [233.1, 293.7, 349.2], [261.6, 329.6, 392.0], [220.0, 277.2, 329.6]]
+	var riff := [1.0, 1.0, 2.0, 1.0, 1.0, 1.5, 1.0, 1.335]   # octave and fifth jumps in the ostinato
+	for bar in 8:
+		var r: float = roots[bar % 4]
+		for i in 16:
+			var t := int((bar * 16 + i) * s16 * RATE)
+			var f: float = r * float(riff[i % 8])
+			_add(out, t, _tone(f, f, s16 * 0.9, "saw", 0.07, 0.002, s16 * 0.6))
+			_add(out, t, _tone(f * 0.5, f * 0.5, s16 * 0.9, "square", 0.03, 0.002, s16 * 0.6))
+		for b in 4:
+			var tb := int((bar * 4 + b) * beat * RATE)
+			_add(out, tb, _tone(90, 42, 0.22, "sine", 0.34, 0.001, 0.2))   # kick
+			_add(out, tb + int(beat * 0.5 * RATE), _tone(140, 90, 0.16, "sine", 0.16, 0.001, 0.14))   # tom
+			if b == 1 or b == 3:
+				_add(out, tb, _tone(0, 0, 0.14, "noise", 0.16, 0.001, 0.12))   # snare crack
+				_add(out, tb, _tone(220, 180, 0.08, "tri", 0.08, 0.001, 0.07))
+		var ch: Array = chords[bar % 4]
+		var t0 := int(bar * 4 * beat * RATE)
+		for k in [0.0, 1.5, 3.0] if bar % 2 == 0 else [0.0, 2.5]:   # stabs
+			for n in ch:
+				_add(out, t0 + int(k * beat * RATE), _tone(n, n, beat * 0.5, "saw", 0.035, 0.004, beat * 0.4))
+				_add(out, t0 + int(k * beat * RATE), _tone(n * 0.5, n * 0.5, beat * 0.5, "square", 0.015, 0.004, beat * 0.4))
+		if bar >= 6:   # the alarm
+			for i in 8:
+				var fa := 1174.7 if i % 2 == 0 else 1108.7
+				_add(out, t0 + int(i * 0.5 * beat * RATE), _tone(fa, fa, beat * 0.4, "square", 0.022, 0.002, beat * 0.3))
 	return _wav(out, true)
 
 
