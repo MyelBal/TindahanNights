@@ -278,7 +278,7 @@ static func _pay(s: Dictionary, k: int, c: Dictionary, rng: RandomNumberGenerato
 		s.log.served += 1
 		var mood := float(c.patience) / maxf(1.0, float(c.max_patience))
 		if mood > 0.5:
-			var tip: int = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s) + (CustomerTalk.SUKI_TIP if c.get("suki", false) else 0)
+			var tip: int = [1, 2, 5, 5, 10][int(c.seed) % 5] + PetRules.tip_bonus(s) + StoreUpgrades.tip_bonus(s) + (CustomerTalk.SUKI_TIP if c.get("suki", false) else 0)
 			s.money += tip
 			s.log.tips += tip
 		_rep(s, 2 if mood > 0.5 else 1)

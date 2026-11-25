@@ -268,6 +268,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"on": StaffRules.toggle_tindera(s)}
 		"tower_unlock":
 			r = {"type": args[0], "result": TowerRules.unlock(s, args[0])}
+		"store_up":   # [line, the level the buyer saw]: a repeat of the same click is "stale" and charges nothing
+			r = {"id": str(args[0]), "result": StoreUpgrades.buy(s, str(args[0]), int(args[1]))}
 		"tower_bp":
 			r = {"bp": args[0], "result": TowerRules.buy_bp(s, args[0])}
 		"tower_equip":

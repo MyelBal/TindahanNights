@@ -50,9 +50,6 @@ func _ready() -> void:
 	main.add_child(_bottom_bar())
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
-	for arg in OS.get_cmdline_user_args():   # test flag: --summary-tab=ID opens that tab (restock, store, armory, garage)
-		if arg.begins_with("--summary-tab="):
-			_tab = arg.get_slice("=", 1)
 	refresh()
 
 
@@ -332,6 +329,23 @@ func _store_cards(s: Dictionary) -> void:
 			open += 1
 	var line := "%d working" % on + (", %d on a day off" % off if off > 0 else "") + (", %d to hire" % open if open > 0 else "")
 	_body.add_child(_card(CREAM, "heart", "Staff", line + ". Profiles, uniforms, hiring and days off.", "Open staff", 0, open_staff))
+	# Store upgrades (StoreUpgrades): three levels each; level 2 needs Dale, level 3 Osev.
+	for id in StoreUpgrades.ORDER:
+		var info: Dictionary = StoreUpgrades.LINES[id]
+		var lv := StoreUpgrades.level(s, id)
+		var now := StoreUpgrades.describe(id, lv) if lv > 0 else "Not yet"
+		var title := "%s   Lv %d/%d" % [info.name, lv, StoreUpgrades.MAX_LEVEL]
+		if lv >= StoreUpgrades.MAX_LEVEL:
+			_body.add_child(_card(GOLD, info.icon, title, now, "Max", -1, Callable()))
+			continue
+		var next := "Next: " + StoreUpgrades.describe(id, lv + 1)
+		var need := StoreUpgrades.needs_tier(s, id)
+		if int(s.get("store_tier", 1)) < need:
+			_body.add_child(_card(CREAM, info.icon, title, "%s.  %s" % [now, next], "Needs %s" % StoreTiers.TIERS[need - 1].name, -1, Callable()))
+			continue
+		var c := StoreUpgrades.cost(s, id)
+		_body.add_child(_card(CREAM, info.icon, title, "%s.  %s" % [now, next], "Upgrade  ₱%d" % c, c,
+			func() -> void: GameState.request("store_up", [id, lv])))
 
 
 func open_staff() -> void:
@@ -450,7 +464,13 @@ func _card(accent: Color, icon: String, title: String, sub: String, action: Stri
 		if price > money:
 			b.tooltip_text = "Need ₱%d more" % (price - money)
 		if cb.is_valid():
-			b.pressed.connect(cb)
+			# One click, one purchase: the button goes dead until the host answers (every answer resends the
+			# state, which rebuilds these cards).
+			b.pressed.connect(func() -> void:
+				if b.disabled:
+					return
+				b.disabled = true
+				cb.call())
 		h.add_child(b)
 	return p
 
@@ -463,7 +483,7 @@ func _bottom_bar() -> Control:
 	h.add_theme_constant_override("separation", 16)
 	var lanes: Array = LaneMap.lanes_for_night(int(s.day))
 	var hint := _l("Tonight: night %d  ·  creatures from %s  ·  store %d/%d" % [int(s.day), LaneMap.describe(lanes).to_upper(),
-		int(s.store_hp), StoreRules.STORE_HP_MAX], 17, DIM)
+		int(s.store_hp), StoreRules.store_hp_max(s)], 17, DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(hint)

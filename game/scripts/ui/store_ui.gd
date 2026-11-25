@@ -359,7 +359,7 @@ func _refresh() -> void:
 		_toasts.position.y = 90.0
 	if s.phase == "night" and s.night.has("wave"):
 		var n: Dictionary = s.night
-		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.STORE_HP_MAX)), 0, 10)
+		var hearts := clampi(int(ceil(int(s.store_hp) * 10.0 / StoreRules.store_hp_max(s))), 0, 10)
 		# (Night, wave, store and money: CombatHud. Kills and bounty: the dawn screen.)
 		_night_hud.text = ""
 		var boss_line := ""
@@ -621,6 +621,12 @@ func _on_event(name: String, data: Dictionary) -> void:
 						"day": toast("%s unlocks from day %d." % [tn, int(TowerRules.UNLOCKS[data.type].day)], RED)
 						"blueprint": toast("%s needs its blueprint (expedition chests, or buy it)." % tn, RED)
 						"money": toast("Not enough money!", RED)
+				"store_up":
+					var un: String = StoreUpgrades.LINES.get(str(data.id), {}).get("name", "Upgrade")
+					match str(data.result):
+						"ok": toast("%s: level %d! %s." % [un, StoreUpgrades.level(GameState.s, str(data.id)), StoreUpgrades.describe(str(data.id), StoreUpgrades.level(GameState.s, str(data.id)))], GREEN)
+						"money": toast("Not enough money!", RED)
+						"tier": toast("%s: the next level needs a bigger store." % un, RED)
 				"tower_bp":
 					if data.result == "ok":
 						toast("Blueprint bought.", GREEN)

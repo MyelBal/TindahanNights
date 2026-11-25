@@ -72,11 +72,12 @@ func _process(delta: float) -> void:
 		return
 	var night: Dictionary = GameState.s.get("night", {})
 	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))
+	var shp_max := StoreRules.store_hp_max(GameState.s)
 	if _last_store >= 0 and shp < _last_store:
 		_shake = 0.35
 	_last_store = shp
 	_shake = maxf(0.0, _shake - delta)
-	var frac := clampf(float(shp) / StoreRules.STORE_HP_MAX, 0.0, 1.0)
+	var frac := clampf(float(shp) / shp_max, 0.0, 1.0)
 	_store_trail = move_toward(_store_trail, frac, delta * 0.4) if _store_trail > frac else frac
 	var money := int(GameState.s.get("money", 0))
 	if _last_money != -99999 and money != _last_money:
@@ -478,14 +479,15 @@ func _draw_top() -> void:
 	# Store health
 	var sr := Rect2(cx - 240, 22, 480, 34)
 	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))
-	var frac := clampf(float(shp) / StoreRules.STORE_HP_MAX, 0.0, 1.0)
+	var shp_max := StoreRules.store_hp_max(GameState.s)
+	var frac := clampf(float(shp) / shp_max, 0.0, 1.0)
 	var hit := _shake > 0.0
 	var fill := Color("ffd166").lerp(Color("e8433d"), 1.0 - frac)
 	if hit:
 		fill = Color.WHITE.lerp(fill, 1.0 - _shake / 0.35)
 	Ornate.bar(self, Rect2(sr.position + shake, sr.size), frac, fill, _store_trail)
 	Icons.draw(self, "heart", Rect2(sr.position + shake + Vector2(-16, -6), Vector2(44, 44)), Color("ff5c7a"))
-	draw_string(f, sr.position + shake + Vector2(0, 23), "%s   %d / %d" % [str(StoreTiers.tier(GameState.s).name).to_upper(), shp, StoreRules.STORE_HP_MAX], HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 15, Ornate.INK if frac > 0.5 else CREAM)
+	draw_string(f, sr.position + shake + Vector2(0, 23), "%s   %d / %d" % [str(StoreTiers.tier(GameState.s).name).to_upper(), shp, shp_max], HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 15, Ornate.INK if frac > 0.5 else CREAM)
 	Ornate.star(self, sr.position + Vector2(sr.size.x + 4, 2) + shake, 9.0, Ornate.LINE)
 	# Money
 	var mr := Rect2(cx + 260, 22, 150, 34)
