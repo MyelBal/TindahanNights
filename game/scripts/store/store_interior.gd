@@ -397,6 +397,20 @@ func _build_upgrade_props(gs: Dictionary) -> void:
 				var bx := x0 + i * float(o[2]) / n
 				_prop_box(Vector3(bx, (y_low + float(o[4])) * 0.5, float(o[1])), Vector3(0.025, float(o[4]) - y_low, 0.025), iron)
 			_prop_box(Vector3(float(o[0]), y_low, float(o[1])), Vector3(float(o[2]), 0.04, 0.04), iron)
+	var wire := StoreUpgrades.level(gs, "wire")
+	if wire > 0:
+		# Barbed wire strung low along the outside of each window, where creatures stand to hit the store:
+		# one strand per level, with a barb every few centimetres.
+		var steel := Color("8a8f96")
+		for k in _win_open:
+			var o: Array = _win_open[k]
+			var z := float(o[1]) - 0.12   # just outside the wall face
+			var span := float(o[2]) + 0.5
+			for i in wire:
+				var y := 0.22 + i * 0.24
+				_prop_box(Vector3(float(o[0]), y, z), Vector3(span, 0.012, 0.012), steel)
+				for b in int(span / 0.14):
+					_prop_box(Vector3(float(o[0]) - span * 0.5 + (b + 0.5) * 0.14, y, z), Vector3(0.012, 0.06, 0.06), steel)
 	var tray: Vector3 = _tray_node.global_position - global_position
 	if StoreUpgrades.level(gs, "tipjar") > 0:
 		var jar := MeshInstance3D.new()

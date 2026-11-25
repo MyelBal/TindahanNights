@@ -36,6 +36,7 @@ func test_a_double_click_pays_once() -> void:
 
 func test_each_line_changes_its_rule() -> void:
 	var s := _s()
+	s.money = 20000   # every line to the top
 	s.store_tier = 3
 	var shelf0 := StoreTiers.shelf_max(s)
 	var hp0 := StoreRules.store_hp_max(s)
@@ -63,3 +64,15 @@ func test_each_line_changes_its_rule() -> void:
 func test_describe() -> void:
 	assert_eq(StoreUpgrades.describe("tipjar", 2), "+₱4 on every tip")
 	assert_eq(StoreUpgrades.describe("fan", 1), "Customers wait 15% longer before they leave")
+
+
+func test_barbed_wire_hits_back_harder_each_level() -> void:
+	var s := _s()
+	s.store_tier = 3
+	assert_eq(StoreUpgrades.wire_damage(s), 0, "no wire: no damage back")
+	var last := 0
+	for lv in 3:
+		assert_eq(StoreUpgrades.buy(s, "wire", lv), "ok")
+		assert_true(StoreUpgrades.wire_damage(s) > last, "level %d hits harder" % (lv + 1))
+		last = StoreUpgrades.wire_damage(s)
+	assert_eq(StoreUpgrades.describe("wire", 2), "A creature takes 12 damage per hit on the store")
