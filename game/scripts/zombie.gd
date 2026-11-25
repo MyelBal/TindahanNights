@@ -78,6 +78,7 @@ var hunter := false
 var _ability_t := 0.0
 var _lunge := 0.0
 var _wp := 0
+var _chasing := false   # last frame it went for a player or a tanod (off the lane)
 var _slow := 0.0
 var _slow_t := 0.0
 var _frozen_t := 0.0
@@ -139,6 +140,51 @@ static func outside(p: Vector2, rect: Rect2) -> Vector2:
 		1: return Vector2(rect.end.x + 0.01, p.y)
 		2: return Vector2(p.x, rect.position.y - 0.01)
 	return Vector2(p.x, rect.end.y + 0.01)
+
+
+## Where a move from `from` to `to` may end when `rect` (the store, grown a little) is solid: unchanged when
+## `to` is outside it; else the move is undone along the axis that crossed the wall, so the creature slides
+## along it and never comes out on the other side. A creature already inside (the store grew round it) leaves
+## by the nearest edge.
+static func slide_out(from: Vector2, to: Vector2, rect: Rect2) -> Vector2:
+	if not rect.has_area():
+		return to
+	if not rect.has_point(to):
+		return from if _crosses(from, to, rect) else to   # a step (or a knock-back) clean across the store
+	if rect.has_point(from):
+		return outside(to, rect)
+	var keep_z := Vector2(from.x, to.y)
+	if not rect.has_point(keep_z):
+		return keep_z
+	var keep_x := Vector2(to.x, from.y)
+	if not rect.has_point(keep_x):
+		return keep_x
+	return from
+
+
+static func _crosses(a: Vector2, b: Vector2, r: Rect2) -> bool:
+	var c := [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
+	for i in 4:
+		if Geometry2D.segment_intersects_segment(a, b, c[i], c[(i + 1) % 4]) != null:
+			return true
+	return false
+
+
+## The waypoint to walk to after a chase took the creature off its lane: the end of the lane leg nearest to
+## `pos`, never a leg behind `cur` (no walking back up the lane), so every creature still reaches the store's
+## front by its lane.
+static func rejoin_index(lane: PackedVector3Array, pos: Vector3, cur: int) -> int:
+	if cur < 1 or cur >= lane.size():
+		return cur
+	var best := cur
+	var best_d := INF
+	var p := Vector2(pos.x, pos.z)
+	for i in range(cur, lane.size()):
+		var d := LaneMap.seg_dist(p, Vector2(lane[i - 1].x, lane[i - 1].z), Vector2(lane[i].x, lane[i].z))
+		if d < best_d - 0.01:
+			best_d = d
+			best = i
+	return best
 
 
 # --- Lifecycle ---------------------------------------------------------------------
@@ -326,6 +372,11 @@ func _host_step(delta: float) -> void:
 	var target := pick_target(global_position, positions, goal, aggro)
 	var idx := positions.find(target)
 	var target_node: Node3D = players[idx] if idx >= 0 else null
+	if target_node == null and _chasing and not store_leg:
+		# The chase is over: back onto the lane at the nearest leg ahead, then on along it to the store's front.
+		_wp = rejoin_index(path, global_position, _wp)
+		target = path[_wp] if _wp < path.size() else store_pos
+	_chasing = target_node != null
 	var to := target - global_position
 	to.y = 0.0
 	var dist := to.length()
@@ -350,13 +401,14 @@ func _host_step(delta: float) -> void:
 	velocity.z = move.z + _knock.z
 	velocity.y = 0.0 if (is_on_floor() or flyer) else velocity.y - GRAVITY * delta
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCK_DECAY * delta)
+	var before := global_position
 	move_and_slide()
-	if not flyer and not hunter:
-		var out := outside(Vector2(global_position.x, global_position.z), keep_out)
+	if not hunter:   # flyers too: nothing passes through the store
+		var out := slide_out(Vector2(before.x, before.z), Vector2(global_position.x, global_position.z), keep_out)
 		if out.x != global_position.x or out.y != global_position.z:
-			global_position = Vector3(out.x, global_position.y, out.y)   # never inside the store
+			global_position = Vector3(out.x, global_position.y, out.y)
 			if OS.get_cmdline_user_args().has("--log"):
-				print("KEEPOUT %s pushed out at (%.1f, %.1f)" % [type, out.x, out.y])
+				print("KEEPOUT %s held at the wall (%.1f, %.1f)" % [type, out.x, out.y])
 	if dist > 0.01:
 		var face := move if move.length() > 0.01 else to
 		rotation.y = lerp_angle(rotation.y, atan2(face.x, face.z), clampf(delta * 8.0, 0.0, 1.0))

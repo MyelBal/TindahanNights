@@ -59,3 +59,25 @@ func test_build_pads_line_the_trunk() -> void:
 		if q.z > -2.0 and q.z < 8.0 and absf(q.x) < 4.0:
 			trunk += 1
 	assert_true(trunk >= 3, "pads along the trunk")
+
+
+## User: creatures from the back must follow their path round the store to one spot at its front, never
+## through it. Every lane leg and hill trail stays clear of every tier's store (plus the creature keep-out and a
+## half lane), all lanes end on the same spot, and that spot is just in front of the store's front wall.
+func test_every_lane_goes_round_every_store_to_one_front_spot() -> void:
+	var spot: Vector3 = LaneMap.TRUNK[LaneMap.TRUNK.size() - 1]
+	for t in range(1, 6):
+		var fp := StoreLayout.footprint(t)
+		var solid := fp.grow(0.45 + LaneMap.WIDTH * 0.5)
+		for lane in LaneMap.LANES:
+			var p := LaneMap.path(lane)
+			assert_vec_almost(p[p.size() - 1], spot, 0.001, lane + " ends on the one front spot")
+			var legs := [[LaneMap.approach_point(lane), p[0]]]
+			for i in range(1, p.size() - 1):   # the last leg walks up to the front wall itself
+				legs.append([p[i - 1], p[i]])
+			for leg in legs:
+				for k in 41:
+					var q: Vector3 = (leg[0] as Vector3).lerp(leg[1], k / 40.0)
+					assert_true(not solid.has_point(Vector2(q.x, q.z)), "tier %d: %s passes the store at %s" % [t, lane, q])
+		assert_true(spot.z > fp.end.y and spot.z < fp.end.y + 1.5, "tier %d: the spot is just in front of the store" % t)
+		assert_true(spot.x > fp.position.x + 1.0 and spot.x < fp.end.x - 1.0, "tier %d: along the store's front" % t)

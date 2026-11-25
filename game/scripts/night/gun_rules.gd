@@ -42,7 +42,7 @@ static func look(gun: String, level: int) -> Dictionary:
 	return LOOKS.get(gun, LOOKS.pistol)
 
 
-## Armor: damage reduction per tier (0 = none). Bought in the Armory, shared by the couple.
+## Armor: damage reduction per tier (0 = none). Bought under Guns & gear at dawn, shared by the couple.
 const ARMOR := [
 	{"name": "No armor", "cost": 0, "reduce": 0.0},
 	{"name": "Barong vest", "cost": 300, "reduce": 0.15},

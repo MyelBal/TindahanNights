@@ -144,8 +144,9 @@ func _spawn(type: String, lane: String) -> void:
 	var start := LaneMap.approach_point(lane)
 	var z := ZOMBIE_SCENE.instantiate()
 	z.type = type
-	# Walk down the hill trail to the lane, then follow it.
-	z.path = p.slice(0, p.size() - 1) if not (type in FolkloreModels.FLYING) else PackedVector3Array()
+	# Walk down the hill trail to the lane, then follow it to the one spot at the store's front. Flyers follow
+	# it too (over it, in the air): from the back lanes they used to fly straight over the store.
+	z.path = p.slice(0, p.size() - 1)
 	z.store_pos = p[p.size() - 1]
 	z.keep_out = StoreLayout.footprint(int(GameState.s.get("store_tier", 1))).grow(0.45)
 	var dir := (p[0] - start).normalized()

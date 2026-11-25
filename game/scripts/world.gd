@@ -19,6 +19,7 @@ extends Node3D
 ##   --recoil-log=S                  first person, trigger held 4 s from S; RECOIL lines (view kick, aim)
 ##   --fire-at=S                     trigger held 3 s from S in the current view
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
+##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -2313,6 +2314,30 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
 				GameState._advance_phase())
+		if _args.has("waves-at"):  # test flag: --waves-at=S ends the build phase S s in (the waves start)
+			get_tree().create_timer(float(_args["waves-at"])).timeout.connect(func() -> void: GameState.request("skip_prep"))
+		if _args.has("watch-store"):  # test flag: STOREWATCH each second: creatures inside the store (must be 0), flyers, behind it
+			var tick := Timer.new()
+			tick.wait_time = 1.0
+			tick.autostart = true
+			add_child(tick)
+			tick.timeout.connect(func() -> void:
+				var en := get_node_or_null("Enemies")
+				if en == null or GameState.s.phase != "night":
+					return
+				var fp := StoreLayout.footprint(int(GameState.s.get("store_tier", 1)))
+				var inside := 0
+				var behind := 0
+				var fly := 0
+				var fpos := []
+				for e in en.get_children():
+					if e.flyer and fpos.size() < 3:
+						fpos.append("(%.0f,%.0f)" % [e.global_position.x, e.global_position.z])
+					var q := Vector2(e.global_position.x, e.global_position.z)
+					inside += int(fp.has_point(q))
+					behind += int(q.y < fp.position.y + 0.5 * fp.size.y and q.x > fp.position.x - 3.0 and q.x < fp.end.x + 3.0)
+					fly += int(e.flyer)
+				print("STOREWATCH t=%d alive=%d inside=%d behind_half=%d flyers=%d %s store_hp=%d" % [int(Time.get_ticks_msec() / 1000), en.get_child_count(), inside, behind, fly, " ".join(fpos), int(GameState.s.get("store_hp", 0))]))
 		if _args.has("roof-towers"):  # test flag: a tower on every open roof pad (use with --tier=N), waves start after S s
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				GameState.s.money = 99999

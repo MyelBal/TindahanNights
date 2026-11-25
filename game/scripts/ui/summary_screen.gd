@@ -13,7 +13,7 @@ const DIM := Color("c9bfa8")
 const GOLD := Color("ffd166")
 const GREEN := Color("7ee081")
 const RED := Color("ff6b6b")
-const TABS := [["restock", "Restock", "build"], ["store", "Store & staff", "gear"], ["armory", "Armory", "pistol"],
+const TABS := [["restock", "Restock", "build"], ["store", "Store & staff", "gear"], ["armory", "Guns & gear", "pistol"],
 	["garage", "Garage", "map"]]
 
 var _tab := "restock"
@@ -50,6 +50,9 @@ func _ready() -> void:
 	main.add_child(_bottom_bar())
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
+	for arg in OS.get_cmdline_user_args():   # test flag: --summary-tab=ID opens that tab (restock, store, armory, garage)
+		if arg.begins_with("--summary-tab="):
+			_tab = arg.get_slice("=", 1)
 	refresh()
 
 
@@ -331,43 +334,13 @@ func _store_cards(s: Dictionary) -> void:
 	_body.add_child(_card(CREAM, "heart", "Staff", line + ". Profiles, uniforms, hiring and days off.", "Open staff", 0, open_staff))
 
 
-## Towers: your loadout (the five you bring, keys 1-5 at night) and the lines you can unlock.
-func _tower_cards(s: Dictionary) -> void:
-	var lo := TowerRules.loadout(s)
-	_body.add_child(_card(GOLD, "build", "Tower loadout", "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name])),
-		"Open loadout", 0, open_loadout))
-	for t in TowerRules.ALL:
-		var info: Dictionary = TowerRules.TOWERS[t]
-		var sub := "%s  %s, range %.0f m" % [info.desc, TowerRules.power(t, 1), float(TowerRules.stats(t, 1).range)]
-		if TowerRules.owned(s, t):
-			if lo.has(t):
-				_body.add_child(_card(CREAM, t, info.name + "   (slot %d)" % (lo.find(t) + 1), sub, "In loadout", -1, Callable()))
-			else:
-				var slot := mini(lo.size(), TowerRules.LOADOUT_SIZE - 1)
-				var swap := ("Swap in for " + str(TowerRules.TOWERS[lo[slot]].name)) if slot < lo.size() else "Add to loadout"
-				_body.add_child(_card(CREAM, t, info.name, sub, swap, 0, func() -> void: GameState.request("tower_equip", [t, slot])))
-		else:
-			var u: Dictionary = TowerRules.UNLOCKS[t]
-			var need := ""
-			if int(s.get("day", 1)) < int(u.day):
-				need = "Unlocks from day %d. " % int(u.day)
-			if u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
-				need += "Needs its blueprint. "
-			_body.add_child(_card(Color("ffb84a"), t, info.name + "   LOCKED", need + sub, "Unlock  ₱%d" % int(u.cost),
-				int(u.cost) if need == "" else -1, func() -> void: GameState.request("tower_unlock", [t])))
-			if u.has("bp") and not LootRules.has_bp(s, str(u.bp)) and TowerRules.BP_PRICE.has(str(u.bp)):
-				var price := int(TowerRules.BP_PRICE[str(u.bp)])
-				_body.add_child(_card(Color("ff5c8a"), "lock", "%s blueprint" % info.name, "Rare in expedition chests, or buy it here.",
-					"Buy  ₱%d" % price, price, func() -> void: GameState.request("tower_bp", [str(u.bp)])))
-
-
-## The full loadout screen: slots, every tower with a live preview, stats per level.
 func open_staff() -> void:
 	var sp := StaffPanel.new()
 	sp.closed.connect(refresh)
 	add_child(sp)
 
 
+## The armory (LoadoutPanel): slots, every tower with a live preview, unlocks and blueprints.
 func open_loadout() -> void:
 	var lp := LoadoutPanel.new()
 	lp.closed.connect(refresh)
@@ -375,7 +348,11 @@ func open_loadout() -> void:
 
 
 func _armory_cards(s: Dictionary) -> void:
-	_tower_cards(s)
+	# Towers are unlocked and picked in the armory screen (also O any time), not sold here.
+	var lo := TowerRules.loadout(s)
+	var locked := TowerRules.ALL.filter(func(t): return not TowerRules.owned(s, t)).size()
+	_body.add_child(_card(GOLD, "build", "Towers", "Loadout: " + "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name]))
+		+ ("   ·   %d still locked" % locked if locked > 0 else "   ·   all unlocked"), "Open the armory", 0, open_loadout))
 	var at := int(s.get("armor", 0))
 	var cur: Dictionary = GunRules.ARMOR[at]
 	if at < GunRules.ARMOR.size() - 1:

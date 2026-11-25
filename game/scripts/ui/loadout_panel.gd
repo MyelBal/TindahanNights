@@ -1,9 +1,10 @@
 class_name LoadoutPanel
 extends Control
-## The tower loadout screen (Armory). Top: the five slots you bring to the night (keys 1-5); click one to
-## pick it. Left: every tower line, owned or locked. Right: the chosen tower in a live diorama (TowerDemo),
-## its four steps (Level 1, Level 2, Evolve A, Evolve B) with power, range, cost and effects, and the
-## buttons to put it in the picked slot, take it out, or unlock it.
+## The armory: the only place towers are unlocked (O any time in the store's day, night and dawn, or the dawn
+## summary's Towers card). Top: the five slots you bring to the night (keys 1-5); click one to pick it. Left:
+## every tower line, owned or locked. Right: the chosen tower in a live diorama (TowerDemo), its four steps
+## (Level 1, Level 2, Evolve A, Evolve B) with power, range, cost and effects, and the buttons to put it in the
+## picked slot, take it out, unlock it, or buy its blueprint.
 
 signal closed
 
@@ -27,6 +28,9 @@ var _steps_box: VBoxContainer
 var _actions: HBoxContainer
 var _status: Label
 var _demo: TowerDemo
+## A purchase sent to the host and not answered yet ("" when none): its button stays disabled so a double click
+## cannot send it twice (the host's rules are idempotent too: a second unlock answers "owned").
+var _pending := ""
 
 
 func _ready() -> void:
@@ -50,8 +54,8 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	var ht := VBoxContainer.new()
 	ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ht.add_child(UiKit.label("Tower Loadout", 36, GOLD))
-	ht.add_child(UiKit.label("The five towers you bring to the night (keys 1-5). Pick a slot, then a tower.", 16, DIM, false))
+	ht.add_child(UiKit.label("Armory", 36, GOLD))
+	ht.add_child(UiKit.label("Unlock towers and pick the five you bring to the night (keys 1-5). Pick a slot, then a tower.", 16, DIM, false))
 	head.add_child(ht)
 	_status = UiKit.label("", 16, GREEN, false)
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -127,6 +131,18 @@ func _ready() -> void:
 	var lo := TowerRules.loadout(GameState.s)
 	_pick = str(lo[0]) if not lo.is_empty() else "turret"
 	GameState.changed.connect(_refresh)
+	GameState.event.connect(_on_event)
+	_refresh()
+
+
+## The host answered my unlock or blueprint purchase: the buttons may be used again (a refusal, such as not
+## enough money, changes no state, so _refresh alone would never clear the pending purchase).
+func _on_event(name: String, data: Dictionary) -> void:
+	if name != "result" or int(data.get("peer", 0)) != Net.my_id() or not str(data.get("action", "")) in ["tower_unlock", "tower_bp"]:
+		return
+	_pending = ""
+	if str(data.get("result", "")) not in ["ok", "owned"]:
+		_status.text = "Not enough money." if str(data.get("result", "")) == "money" else "Can't do that yet."
 	_refresh()
 
 
@@ -145,6 +161,8 @@ func _refresh() -> void:
 	if not is_inside_tree():
 		return
 	var s := GameState.s
+	if _pending != "" and (TowerRules.owned(s, _pending) or LootRules.has_bp(s, _pending)):
+		_pending = ""
 	var lo := TowerRules.loadout(s)
 	# Slots.
 	for c in _slots_row.get_children():
@@ -277,12 +295,29 @@ func _show_details() -> void:
 			need = "From day %d" % int(u.day)
 		elif u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
 			need = "Needs its blueprint"
+			var bp := str(u.bp)
+			if TowerRules.BP_PRICE.has(bp):   # rare in expedition chests, or bought here
+				var price := int(TowerRules.BP_PRICE[bp])
+				var buy := UiKit.button("Buy blueprint  ₱%d" % price, ROSE, "sm")
+				buy.disabled = int(s.money) < price or _pending != ""
+				buy.pressed.connect(func() -> void:
+					if _pending != "":
+						return
+					_pending = bp
+					buy.disabled = true
+					GameState.request("tower_bp", [bp])
+					_status.text = "%s blueprint bought." % str(info.name))
+				_actions.add_child(buy)
 		if need != "":
 			_actions.add_child(UiKit.label(need, 16, ROSE, false))
 		else:
 			var un := UiKit.button("Unlock  ₱%d" % int(u.cost), GREEN, "sm")
-			un.disabled = int(s.money) < int(u.cost)
+			un.disabled = int(s.money) < int(u.cost) or _pending != ""
 			un.pressed.connect(func() -> void:
+				if _pending != "":
+					return
+				_pending = t
+				un.disabled = true
 				GameState.request("tower_unlock", [t])
 				_status.text = "%s unlocked!" % str(info.name))
 			_actions.add_child(un)

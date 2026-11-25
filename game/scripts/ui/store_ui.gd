@@ -120,7 +120,7 @@ func _ready() -> void:
 	add_child(_view)
 	# The tower loadout (the Armory screen: every tower, its animation per upgrade, the five slots) is open by
 	# day and in the build phase, not only from the dawn summary.
-	_loadout = UiKit.button("Tower loadout  [O]", GOLD, "md")
+	_loadout = UiKit.button("Armory  [O]", GOLD, "md")
 	_loadout.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_loadout.position = Vector2(-230, 204)
 	_loadout.custom_minimum_size = Vector2(200, 0)
@@ -348,7 +348,9 @@ func _refresh() -> void:
 	if s.phase != "night":
 		_speed.visible = false
 		_skip.visible = false
-	_loadout.visible = loadout_open() and _modal_kind == ""
+	# The button shows by day and in the build phase; O opens the armory mid-fight too, but the button stays off the fight HUD.
+	var s_ph: String = GameState.s.phase
+	_loadout.visible = (s_ph == "day" or (s_ph == "night" and int(GameState.s.get("night", {}).get("prep", 0)) > 0)) and _modal_kind == ""
 	var cw := get_tree().current_scene
 	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person")
 	if _view.visible:
@@ -802,12 +804,10 @@ func open_loadout() -> void:
 	modal_changed.emit(true)
 
 
-## Whether the loadout screen may open now: by day, and at night only in the build phase (not mid-fight).
+## Whether the armory (tower loadout) may open now: any time in the store's day, night and dawn (user: "can be
+## accessed anytime even at the day to manage load out"); not in memories, expeditions or the menu.
 func loadout_open() -> bool:
-	var s: Dictionary = GameState.s
-	if s.phase == "day":
-		return true
-	return s.phase == "night" and int(s.get("night", {}).get("prep", 0)) > 0
+	return str(GameState.s.phase) in ["day", "night", "dawn", "summary"]
 
 
 func has_modal() -> bool:

@@ -11,7 +11,7 @@ const COLORS := {"common": Color("d8d2c4"), "rare": Color("5fb0ff"), "epic": Col
 const WEIGHTS := [70.0, 22.0, 6.0, 1.7, 0.3]
 
 const BLUEPRINTS := {
-	"bp_rifle": {"name": "Rifle blueprint", "rarity": "rare", "unlocks": "Buy the Rifle in the Armory"},
+	"bp_rifle": {"name": "Rifle blueprint", "rarity": "rare", "unlocks": "Buy the Rifle under Guns & gear at dawn"},
 	"bp_bawang": {"name": "Bawang Ward blueprint", "rarity": "rare", "unlocks": "Asin Shrine evolves into Bawang Ward"},
 	"bp_sniper": {"name": "Sumpit Sniper blueprint", "rarity": "epic", "unlocks": "Turret evolves into Sumpit Sniper"},
 	"bp_babaylan": {"name": "Babaylan Flame blueprint", "rarity": "epic", "unlocks": "Albularyo evolves into Babaylan Flame"},

@@ -107,3 +107,27 @@ func test_repath_waits_at_least_the_minimum_even_when_the_goal_moves() -> void:
 	assert_true(z.should_repath(0.3, 0.5, true), "goal moved and the plan is old enough")
 	assert_true(not z.should_repath(0.3, 0.2, true), "goal moved but the last plan is too fresh")
 	assert_true(not z.should_repath(0.3, 5.0, false), "nothing changed")
+
+
+func test_slide_out_keeps_creatures_on_their_side_of_the_wall() -> void:
+	var r := Rect2(-5.0, -12.0, 10.0, 8.0)   # the store, front wall at z -4, back wall at z -12
+	assert_eq(Zombie.slide_out(Vector2(0, -14), Vector2(0, -13), r), Vector2(0, -13), "outside: unchanged")
+	var back := Zombie.slide_out(Vector2(0.5, -12.1), Vector2(0.3, -11.8), r)
+	assert_almost(back.y, -12.1, 0.001, "into the back wall: stays behind it")
+	assert_almost(back.x, 0.3, 0.001, "slides along it")
+	var corner := Zombie.slide_out(Vector2(-5.1, -12.1), Vector2(-4.9, -11.9), r)
+	assert_true(not r.has_point(corner), "into a corner: held outside")
+	# A long step that would jump across the store never lands on the far side.
+	var jump := Zombie.slide_out(Vector2(0, -12.5), Vector2(0, -3.5), r)
+	assert_true(jump.y < -11.9, "no tunnelling to the front: %s" % jump)
+	assert_eq(Zombie.slide_out(Vector2(1, 1), Vector2(2, 2), Rect2()), Vector2(2, 2), "no store: no limit")
+
+
+func test_after_a_chase_creatures_rejoin_their_lane_ahead_never_behind() -> void:
+	var lane := LaneMap.path("north_w")
+	var cur := 3   # walking the west side, toward (-11.8, 0.5)
+	assert_eq(Zombie.rejoin_index(lane, Vector3(-12.0, 0, -6.0), cur), 3, "still by its leg: same waypoint")
+	var far := Zombie.rejoin_index(lane, Vector3(-8.0, 0, 8.0), cur)
+	assert_true(far > cur, "dragged down the lane: the leg there, not back up")
+	assert_true(Zombie.rejoin_index(lane, Vector3(-12.3, 0, -20.0), cur) >= cur, "never a leg behind")
+	assert_eq(Zombie.rejoin_index(lane, Vector3(5, 0, 5), 0), 0, "before the lane starts: unchanged")

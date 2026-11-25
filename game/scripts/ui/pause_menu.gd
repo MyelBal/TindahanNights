@@ -172,7 +172,7 @@ func _controls_page() -> void:
 	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
 			["R", "Reload"], ["1 - 4", "Switch gun"], ["1 - 5", "Pick a tower (build mode)"], ["T", "First person (night, forest)"],
 			["C", "Call your pets"], ["Z", "Throw a ball (pets fetch, outside)"], ["Right click", "Pet panel (store)"], ["K", "Hold up a pet treat"], ["P", "Pick up / put down a pet (store)"], ["V", "Walis sweep"], ["Shift", "Dash (tap), sprint (hold)"], ["Space", "Jump"], ["H", "Heal pulse"],
-			["B", "Build mode (night)"], ["N", "Start the night / call the next wave"], ["J", "Fight at 2x speed"], ["O", "Tower loadout: every tower, its upgrades, your five slots"], ["Q / E", "Rotate camera"],
+			["B", "Build mode (night)"], ["N", "Start the night / call the next wave"], ["J", "Fight at 2x speed"], ["O", "Armory: unlock towers, see every upgrade, pick your five"], ["Q / E", "Rotate camera"],
 			["Right drag", "Turn and tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Ctrl / Tab", "Lock on / next"], ["X", "Ride"], ["G", "Shutter"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
 		var key := PanelContainer.new()
 		var ks := StyleBoxFlat.new()
