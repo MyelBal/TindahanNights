@@ -107,6 +107,11 @@ var _win_trays := {}     # window k -> its tray node (grown stores)
 var _staff_tier := -1    # the tier the staff were dressed for (a new tier: new uniforms)
 var _win_w := StoreLayout.WINDOW_W   # this tier's window opening (narrower with many windows)
 var _marks := {}          # pid -> the order marker over its shelf (from Osev up: WindowLines.wanted)
+var _win_spots := {}      # window k -> where its window markers float (inside, over the opening)
+var _win_marks := {}      # "guide" or "red<k>" -> its marker (see _update_win_marks)
+var _red_mat: StandardMaterial3D
+## The window I last handed an order over at: the gold "your window" diamond shows until it equals my window.
+var _guided := -1
 var _mark_mat: StandardMaterial3D
 ## The stem under each diamond: the same see-through look but fainter, so the gem stays the strong part.
 var _stem_mat: StandardMaterial3D
@@ -151,8 +156,9 @@ func _ready() -> void:
 	_tray_node = Node3D.new()
 	_tray_node.position = Vector3(-0.35, 1.0, -4.5)
 	_cur.add_child(_tray_node)
-	_target(Vector3(-0.15, 1.05, -4.5), Vector3(1.6, 0.25, 0.45), "tray", "")
-	_target(Vector3(0.0, 1.6, -4.12), Vector3(2.8, 1.1, 0.25), "window", "")
+	_target(Vector3(-0.15, 1.05, -4.5), Vector3(1.6, 0.25, 0.45), "tray", "0")
+	_target(Vector3(0.0, 1.6, -4.12), Vector3(2.8, 1.1, 0.25), "window", "0")
+	_win_spots = {0: Vector3(0.0, 2.3, -4.45)}
 	_build_fridge()
 	_build_cabinet_glass()
 	_build_register()
@@ -337,6 +343,89 @@ func _process(delta: float) -> void:
 	_update_customers(delta)
 	_update_staff(delta)
 	_update_marks()
+	_update_win_marks()
+
+
+## I handed an order over at my window: the gold "your window" diamond has done its job.
+func note_served() -> void:
+	_guided = WindowLines.player_window(GameState.s, Net.my_id())
+
+
+## Window markers, drawn through walls like the order markers. Gold: a spinning diamond over the window I serve
+## (stores with two or more windows), until my first handover there; it comes back if I am given another window.
+## Red: a pulsing diamond over every window whose customer is left waiting and losing patience
+## (WindowLines.unattended), mine included, faster as their patience runs out.
+func _update_win_marks() -> void:
+	var gs: Dictionary = GameState.s
+	var want := {}   # marker key -> window k
+	var red := {}
+	if gs.get("phase", "day") == "day":
+		var mine := WindowLines.player_window(gs, Net.my_id())
+		if _win_spots.size() >= 2 and _guided != mine and _win_spots.has(mine):
+			want["guide"] = mine
+		red = WindowLines.unattended(gs)
+		for k in red:
+			if _win_spots.has(k):
+				want["red%d" % k] = k
+	for key in _win_marks.keys():
+		var m: Node3D = _win_marks[key]
+		if not want.has(key) or int(m.get_meta("win")) != int(want[key]) or m.position != _win_spots.get(int(want[key])):
+			m.queue_free()
+			_win_marks.erase(key)
+	if want.is_empty():
+		return
+	var cam := get_viewport().get_camera_3d()
+	for key in want:
+		var k := int(want[key])
+		var guide: bool = key == "guide"
+		if not _win_marks.has(key):
+			_win_marks[key] = _make_win_mark(k, guide)
+		var m: Node3D = _win_marks[key]
+		var d := cam.global_position.distance_to(m.global_position) if cam else 4.0
+		var gem := m.get_node("Gem") as Node3D
+		var size := clampf(d * 0.15, 1.0, 4.0)
+		var lift := 0.0
+		if guide:
+			gem.rotation.y = _t * 2.2
+			gem.position.y = sin(_t * 3.0) * 0.05
+		else:
+			var share := float(red[k])
+			gem.rotation.y = _t * 1.2
+			size *= 1.0 + 0.18 * absf(sin(_t * (4.0 + 8.0 * (1.0 - share))))   # beats faster as patience runs out
+			if want.has("guide") and int(want.guide) == k:
+				lift = 0.5   # over the gold one at my own window
+			gem.position.y = lift
+		gem.scale = Vector3.ONE * size
+		(m.get_node("Tag") as Label3D).position.y = lift + 0.2 + 0.11 * size
+
+
+func _make_win_mark(k: int, guide: bool) -> Node3D:
+	if _mark_mat == null:
+		_make_mark_mats()
+	if _red_mat == null:
+		_red_mat = _mark_mat.duplicate()
+		_red_mat.albedo_color = Color("ff4d4d")
+	var m := Node3D.new()
+	m.position = _win_spots[k]
+	m.set_meta("win", k)
+	m.add_child(_make_gem(_mark_mat if guide else _red_mat))
+	var l := Label3D.new()
+	l.name = "Tag"
+	l.text = "YOUR WINDOW" if guide else "! Waiting"   # the window's number sign sits right under it
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.no_depth_test = true
+	l.fixed_size = true
+	l.pixel_size = 0.0011
+	l.font_size = 30
+	l.outline_size = 10
+	l.modulate = Color("ffd166") if guide else Color("ff6b6b")
+	l.outline_modulate = Color("2a1a14")
+	l.render_priority = 11
+	l.outline_render_priority = 10
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	m.add_child(l)
+	add_child(m)
+	return m
 
 
 ## Order markers: a spinning gold diamond over the shelf spot of every product my customer still needs,
@@ -386,26 +475,25 @@ func _update_marks() -> void:
 		stem.visible = top > bottom
 
 
-func _make_mark(sl: Dictionary) -> Node3D:
-	if _mark_mat == null:
-		_mark_mat = StandardMaterial3D.new()
-		_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_mark_mat.no_depth_test = true
-		_mark_mat.albedo_color = Color("ffd166")
-		_mark_mat.render_priority = 10
-		_stem_mat = StandardMaterial3D.new()
-		_stem_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_stem_mat.no_depth_test = true
-		_stem_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_stem_mat.albedo_color = Color(1.0, 0.82, 0.4, 0.55)
-		_stem_mat.render_priority = 10
-	var tp: Vector3 = sl.tag_pos
-	var m := Node3D.new()
-	m.position = Vector3(tp.x, 2.0, tp.z)   # right over the price tag; the stem drops straight onto it (no depth test, so the shelf top cannot hide it)
+func _make_mark_mats() -> void:
+	_mark_mat = StandardMaterial3D.new()
+	_mark_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_mark_mat.no_depth_test = true
+	_mark_mat.albedo_color = Color("ffd166")
+	_mark_mat.render_priority = 10
+	_stem_mat = StandardMaterial3D.new()
+	_stem_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_stem_mat.no_depth_test = true
+	_stem_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_stem_mat.albedo_color = Color(1.0, 0.82, 0.4, 0.55)
+	_stem_mat.render_priority = 10
+
+
+## The marker's diamond: an octahedron (two four-sided cones base to base), unshaded, seen through walls.
+func _make_gem(mat: Material) -> Node3D:
 	var gem := Node3D.new()
 	gem.name = "Gem"
-	m.add_child(gem)
-	for up in [true, false]:   # an octahedron: two four-sided cones base to base
+	for up in [true, false]:
 		var mi := MeshInstance3D.new()
 		var cm := CylinderMesh.new()
 		cm.radial_segments = 4
@@ -413,11 +501,21 @@ func _make_mark(sl: Dictionary) -> Node3D:
 		cm.height = 0.13
 		cm.top_radius = 0.0 if up else 0.1
 		cm.bottom_radius = 0.1 if up else 0.0
-		cm.material = _mark_mat
+		cm.material = mat
 		mi.mesh = cm
 		mi.position.y = 0.065 if up else -0.065
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		gem.add_child(mi)
+	return gem
+
+
+func _make_mark(sl: Dictionary) -> Node3D:
+	if _mark_mat == null:
+		_make_mark_mats()
+	var tp: Vector3 = sl.tag_pos
+	var m := Node3D.new()
+	m.position = Vector3(tp.x, 2.0, tp.z)   # right over the price tag; the stem drops straight onto it (no depth test, so the shelf top cannot hide it)
+	m.add_child(_make_gem(_mark_mat))
 	var stem := MeshInstance3D.new()
 	stem.name = "Stem"
 	var sm := BoxMesh.new()
@@ -1538,14 +1636,17 @@ func _grown_counter(L: Dictionary) -> void:
 	_gsolid(Vector3((x0 + x1) * 0.5, 0.5, cz), Vector3(x1 - x0, 1.0, depth))
 	var wx := float(L.windows[0])
 	_win_trays.clear()
+	_win_spots.clear()
 	for k in (L.windows as Array).size():   # a tray and a window to click at every window (each player has one)
 		var kx := float(L.windows[k])
 		var tn := Node3D.new()
 		tn.position = Vector3(kx - 0.35, 1.02, cz)
 		_cur.add_child(tn)
 		_win_trays[k] = tn
-		_target(Vector3(kx - 0.15, 1.08, cz), Vector3(minf(1.4, _win_w), 0.25, 0.5), "tray", "")
-		_target(Vector3(kx, 1.65, fz - 0.1), Vector3(_win_w, 1.2, 0.3), "window", "")
+		# pid = the window number: a click on someone else's window is refused (WindowLines.owns).
+		_target(Vector3(kx - 0.15, 1.08, cz), Vector3(minf(1.4, _win_w), 0.25, 0.5), "tray", str(k))
+		_target(Vector3(kx, 1.65, fz - 0.1), Vector3(_win_w, 1.2, 0.3), "window", str(k))
+		_win_spots[k] = Vector3(kx, 2.55, fz - 0.35)
 	_tray_node = _win_trays[0]
 	var reg := CharacterBuilder.register_model()
 	reg.position = Vector3(wx + 1.15, 1.02, cz)

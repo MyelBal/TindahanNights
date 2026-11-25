@@ -19,6 +19,7 @@ extends Node3D
 ##   --recoil-log=S                  first person, trigger held 4 s from S; RECOIL lines (view kick, aim)
 ##   --fire-at=S                     trigger held 3 s from S in the current view
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
+##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
@@ -1260,6 +1261,9 @@ func store_interact(kind: String, pid: String) -> void:
 	if is_instance_valid(_me) and _me.fp_arms and kind in ["shelf", "crate", "tray", "window", "fridge"]:
 		_me.fp_arms.reach(_me.hover_point)
 	var carrying: String = s.carrying.get(str(Net.my_id()), "")
+	if kind in ["tray", "window"] and pid != "" and not WindowLines.owns(s, Net.my_id(), int(pid)):
+		_store_ui.toast(_store_ui.not_my_window(int(pid)), Color("fff4d6"))
+		return
 	match kind:
 		"shelf":
 			if carrying == pid:
@@ -2218,6 +2222,33 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(float(_args["fire-at"]) + 3.0).timeout.connect(func() -> void:
 				if is_instance_valid(_me):
 					_me.auto_fire = false)
+		if _args.has("move-test"):  # test flag: --move-test=S walk, sprint (Shift) and jump (Space) in third person, then first person (use --night-now for both views); MOVE lines
+			var t0 := float(_args["move-test"])
+			for k in 2:
+				var at := t0 + k * 5.0
+				get_tree().create_timer(at - 0.5).timeout.connect(func() -> void:
+					set_build_mode(false)
+					if (k == 1) != bool(_me.fps):   # third person exists at night and on expeditions (by day the store is first person)
+						toggle_view()
+					_me.teleport(Vector3(6.0, TerrainRules.height(6.0, 14.0) + 0.2, 14.0)))   # open grass south of the store
+				get_tree().create_timer(at).timeout.connect(func() -> void:
+					_me.set_meta("p0", _me.global_position)
+					Input.action_press("move_up"))
+				get_tree().create_timer(at + 0.8).timeout.connect(func() -> void:
+					var d: Vector3 = _me.global_position - _me.get_meta("p0")
+					print("MOVE view=%s walk_mps=%.2f" % ["first" if _me.fps else "third", Vector2(d.x, d.z).length() / 0.8])
+					_me.set_meta("p0", _me.global_position)
+					Input.action_press("dash"))
+				get_tree().create_timer(at + 1.6).timeout.connect(func() -> void:
+					var d: Vector3 = _me.global_position - _me.get_meta("p0")
+					print("MOVE view=%s sprint_mps=%.2f sprinting=%s" % ["first" if _me.fps else "third", Vector2(d.x, d.z).length() / 0.8, _me.sprinting])
+					Input.action_release("dash")
+					Input.action_release("move_up")
+					_me.set_meta("y0", _me.global_position.y)
+					Input.action_press("jump"))
+				get_tree().create_timer(at + 1.65).timeout.connect(func() -> void: Input.action_release("jump"))
+				get_tree().create_timer(at + 1.9).timeout.connect(func() -> void:
+					print("MOVE view=%s jump_height=%.2f" % ["first" if _me.fps else "third", _me.global_position.y - float(_me.get_meta("y0"))]))
 		if _args.has("open-loadout-at"):  # test flag: --open-loadout-at=S opens the loadout screen the way O does
 			get_tree().create_timer(float(_args["open-loadout-at"])).timeout.connect(func() -> void:
 				print("LOADOUT allowed=%s" % _store_ui.loadout_open())

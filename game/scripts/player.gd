@@ -336,10 +336,17 @@ func _fps_control(delta: float) -> void:
 		var look := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 		_look_yaw -= look.x * 2.6 * delta
 		_look_pitch = clampf(_look_pitch - look.y * 2.0 * delta, -1.35, 1.35)
+	# Hold Shift to sprint (not while aiming down the sights; a tap still dashes in a fight), Space to jump, small
+	# steps hopped automatically: the same moves as in third person.
+	sprinting = not bot and not locked and not ads and Input.is_action_pressed("dash") and input.length() > 0.1
 	var w := input.rotated(-_look_yaw) * (0.55 if ads else 1.0)   # slower while aiming down the sights
-	velocity.x = w.x * FPS_SPEED
-	velocity.z = w.y * FPS_SPEED
-	velocity.y = 0.0 if is_on_floor() else velocity.y - GRAVITY * delta
+	var speed := FPS_SPEED * (PlayerMotion.SPRINT_MULT if sprinting else 1.0)
+	velocity.x = w.x * speed
+	velocity.z = w.y * speed
+	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
+	if not jump and input.length() > 0.1 and is_on_floor():
+		jump = _step_ahead(Vector3(w.x, 0, w.y).normalized())
+	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
 	move_and_slide()
 	moving = input.length() > 0.1
 	aim_yaw = _look_yaw + PI

@@ -201,3 +201,51 @@ func test_shelf_markers_show_what_my_customer_still_needs_from_osev() -> void:
 	assert_true(WindowLines.wanted(s, 7).is_empty(), "player 2's window has nobody")
 	WindowLines.line(s, 1).append(_customer(4, {"pandesal": 1}))
 	assert_eq(WindowLines.wanted(s, 7), {"pandesal": 1}, "player 2 sees their own customer's items")
+
+
+func test_each_player_controls_only_their_own_window() -> void:
+	var s := _store(5)
+	s.peers = [1, 7]
+	StaffRules.hire(s, "tindera2")
+	assert_true(WindowLines.owns(s, 1, 0), "the host serves window 1 (k 0)")
+	assert_true(not WindowLines.owns(s, 1, 1), "not the second player's")
+	assert_true(WindowLines.owns(s, 7, 1), "the second player serves window 2")
+	assert_true(not WindowLines.owns(s, 7, 0))
+	assert_true(not WindowLines.owns(s, 7, 2), "window 3 is the cashier's")
+	assert_true(not WindowLines.owns(s, 1, 2))
+	var small := _store(1)
+	small.peers = [1, 7]
+	assert_true(WindowLines.owns(small, 7, 0), "one window: a player without their own shares the main one")
+
+
+func test_red_marker_on_windows_left_waiting_low_on_patience() -> void:
+	var s := _store(5)
+	s.peers = [1, 7]
+	StaffRules.hire(s, "tindera2")
+	assert_true(WindowLines.unattended(s).is_empty(), "nobody waiting")
+	var c := _customer(1, {"kape": 1})
+	s.queue = [c]
+	assert_true(WindowLines.unattended(s).is_empty(), "full patience: no marker yet")
+	c.patience = 30.0
+	assert_eq(WindowLines.unattended(s).keys(), [0], "half patience left at the host's window")
+	assert_almost(float(WindowLines.unattended(s)[0]), 0.5, 0.001)
+	c.walk = 1.0
+	assert_true(WindowLines.unattended(s).is_empty(), "still walking up")
+	c.walk = 0.0
+	c.state = "paying"
+	assert_true(WindowLines.unattended(s).is_empty(), "paying: someone is serving them")
+	c.state = "waiting"
+	c.claimed = true
+	assert_true(WindowLines.unattended(s).is_empty(), "the tindera is fetching their order")
+	c.erase("claimed")
+	var d := _customer(2, {"kape": 1})
+	d.patience = 10.0
+	WindowLines.line(s, 1).append(d)
+	assert_eq(WindowLines.unattended(s).keys().size(), 2, "the second player's window too")
+	var e := _customer(3, {"kape": 1})
+	e.patience = 5.0
+	e.job = {"plan": ["kape"], "got": {}, "t": 0.0, "wait": 0.0}
+	WindowLines.line(s, 2).append(e)
+	assert_true(not WindowLines.unattended(s).has(2), "the cashier is on it")
+	s.phase = "night"
+	assert_true(WindowLines.unattended(s).is_empty(), "only in the day")

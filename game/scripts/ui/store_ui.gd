@@ -207,6 +207,14 @@ func _process(_d: float) -> void:
 		_center.text = center
 
 
+## Said when I point at or click a window that someone else serves (WindowLines.owns).
+func not_my_window(k: int) -> String:
+	var s := GameState.s
+	var who := str(WindowLines.plan(s).get(k, ""))
+	var by: String = "it's shut" if who == "" else ("your partner serves it" if who.begins_with("p") else StaffRules.STAFF.get(who, {}).get("name", "a cashier") + " serves it")
+	return "Window %d: %s. Yours is window %d." % [k + 1, by, WindowLines.player_window(s, my_id) + 1]
+
+
 func show_store(on: bool) -> void:
 	visible = on
 	_refresh()
@@ -229,6 +237,8 @@ func set_hover(kind: String, pid: String) -> void:
 				_prompt.text = "%s — available on a later day" % Catalog.info(pid).name
 			else:
 				_prompt.text = "[Click] Pick up a box of %s (%d units)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))]
+		"tray", "window" when pid != "" and not WindowLines.owns(s, my_id, int(pid)):
+			_prompt.text = not_my_window(int(pid))
 		"tray":
 			_prompt.text = "[Click] Put back the last item" if not WindowLines.view(s, my_id).tray.is_empty() else "Picked items go here"
 		"window":
@@ -476,6 +486,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 					if data.result == "empty":
 						toast("Sold out! Grab a box from the bodega.", RED)
 				"handover":
+					if data.result in ["paying", "exact", "sorry", "sorry_suki"]:
+						var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
+						if store:
+							store.note_served()   # the gold "your window" diamond goes
+					# One branch: a second "handover" pattern in this match would never run.
 					if data.result == "wrong":
 						toast("\"That's not my order!\"", RED)
 					elif data.result == "no_customer":
@@ -484,8 +499,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("The shutter is down. Press G to open it.", CREAM)
 					elif data.result == "staff":
 						toast("Ate Lorna is already serving this customer.", CREAM)
-				"handover":
-					if data.result == "exact":
+					elif data.result == "exact":
 						toast("Exact amount, no change needed. Ka-ching!", GREEN)
 					elif data.result == "sorry_suki":
 						toast("You said sorry. Your suki understands.", GREEN)

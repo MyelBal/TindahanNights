@@ -338,3 +338,34 @@ static func wanted(s: Dictionary, peer: int) -> Dictionary:
 		if miss > 0:
 			out[pid] = miss
 	return out
+
+
+## True when window k is the one `peer` serves (WindowLines.plan; a player without a window of their own shares
+## the main one). The host routes every serving request to the sender's own window anyway; this check lets the
+## client refuse a click on someone else's window with a hint instead of acting on the wrong one.
+static func owns(s: Dictionary, peer: int, k: int) -> bool:
+	return k == player_window(s, peer)
+
+
+## Below this share of its patience, a customer waiting at a window nobody is serving gets the red marker.
+const UNATTENDED_FRAC := 0.6
+
+
+## The open windows whose front customer is left waiting and running out of patience: {k: patience share
+## 0..1}. A customer still walking up, being served (a cashier's job, the tindera's claim) or paying is not
+## left waiting, so a cashier's own window never shows here while she works it.
+static func unattended(s: Dictionary) -> Dictionary:
+	var out := {}
+	if s.get("phase", "day") != "day":
+		return out
+	for k in plan(s):
+		var ln: Array = s.get("queue", []) if int(k) == 0 else s.get("lines", {}).get(str(k), [])
+		if ln.is_empty():
+			continue
+		var c: Dictionary = ln[0]
+		if float(c.get("walk", 0.0)) > 0.0 or c.has("job") or c.get("claimed", false) or str(c.get("state", "")) != "waiting":
+			continue
+		var share := float(c.get("patience", 0.0)) / maxf(1.0, float(c.get("max_patience", 1.0)))
+		if share < UNATTENDED_FRAC:
+			out[int(k)] = share
+	return out
