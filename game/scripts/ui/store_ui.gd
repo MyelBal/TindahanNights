@@ -729,7 +729,9 @@ func _chapter_banner(index: int, title: String, reward: int, perk := "", perk_te
 	for l in [a, b, c, d]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-	var nxt := CampaignRules.current(GameState.s)
+	# `index` counts the chapters done, so it is also the next one's place. (Not CampaignRules.current: on a client
+	# this event can land before the snapshot that moves the campaign on, and the banner named the finished goal.)
+	var nxt := index
 	if nxt < CampaignRules.CHAPTERS.size():
 		var n := _label("Next: " + CampaignRules.goal_text(CampaignRules.CHAPTERS[nxt]), 16, CREAM.darkened(0.15))
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
