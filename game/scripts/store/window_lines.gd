@@ -1,13 +1,13 @@
 class_name WindowLines
 extends RefCounted
-## The extra serving windows of a grown store (StoreLayout: Osev 2, PureG 3, SN Save No 4). Window 0 is the
+## The extra serving windows of a grown store (StoreLayout: Dale 2, Osev 4, PureG 6, SN Save No 8). Window 0 is the
 ## main one (s.queue: you and Ate Lorna serve it). Window k >= 1 opens when its own tindera is hired
 ## (EXTRA[k - 1]) and has its own line, s.lines[str(k)]. She serves it alone: picks every unit from the
 ## shelves (StaffRules.PICK_SEC each), walks to her window (WALK_SEC), takes the payment (cash, e-wallet she
 ## checks like Ate Lorna, utang she writes on the listahan), and the customer may tip. New customers join the
 ## shortest line; a disguised aswang always goes to the main window.
 
-const EXTRA := ["tindera2", "tindera3", "tindera4"]   # window 1, 2, 3
+const EXTRA := ["tindera2", "tindera3", "tindera4", "tindera5", "tindera6", "tindera7", "tindera8"]   # window 1..7
 
 
 ## The extra windows open now (their tindera is hired and the store has that many windows).
@@ -15,7 +15,7 @@ static func open(s: Dictionary) -> Array[int]:
 	var out: Array[int] = []
 	var nw := StoreLayout.windows(int(s.get("store_tier", 1)))
 	for k in range(1, nw):
-		if k - 1 < EXTRA.size() and bool(s.get("staff", {}).get(EXTRA[k - 1], false)):
+		if k - 1 < EXTRA.size() and StaffRules.working(s, EXTRA[k - 1]):
 			out.append(k)
 	return out
 

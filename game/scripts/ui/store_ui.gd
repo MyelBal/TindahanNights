@@ -519,6 +519,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("That evolution needs its blueprint. Find it in expedition chests.", RED)
 				"sell":
 					toast("Sold for ₱%d" % data.refund, GOLD)
+				"staff_off":
+					var nm := str(StaffRules.STAFF.get(data.who, {}).get("name", ""))
+					toast(("%s has the day off." if data.off else "%s is back at work.") % nm, Color("ffd166"))
 				"hire":
 					if data.result == "ok":
 						toast("%s joined the store!" % StaffRules.STAFF[data.who].name, GREEN)

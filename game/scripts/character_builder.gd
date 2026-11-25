@@ -115,6 +115,19 @@ static func _torso(l: Dictionary) -> VoxelMesher:
 		_fill(m, Vector3i(-2, 7, 3), Vector3i(1, 8, 3), l.trim)  # collar
 		m.add(Vector3i(0, 5, 3), l.accent)  # heart button
 		m.add(Vector3i(-1, 5, 3), l.accent)
+	elif l.get("uniform", false):
+		# Store uniform: a polo in the brand color, collar and placket in the trim, a white name badge
+		# (position, with a brand-color stripe) on the left chest, and a belt.
+		_fill(m, Vector3i(-5, 0, -3), Vector3i(4, 0, 2), l.pants)
+		m.add(Vector3i(0, 0, 3), Color("c9a24a"))
+		_fill(m, Vector3i(-3, 8, 3), Vector3i(2, 8, 3), l.trim)       # collar
+		m.add(Vector3i(-3, 7, 3), l.trim)
+		m.add(Vector3i(2, 7, 3), l.trim)
+		_fill(m, Vector3i(0, 4, 3), Vector3i(0, 7, 3), Color(l.shirt).darkened(0.18))   # placket
+		_fill(m, Vector3i(-4, 5, 3), Vector3i(-2, 6, 3), Color("f4f4f4"))   # name badge
+		_fill(m, Vector3i(-4, 6, 3), Vector3i(-2, 6, 3), l.accent)
+		_fill(m, Vector3i(-5, 7, -3), Vector3i(-5, 8, 2), l.trim)       # sleeve seams
+		_fill(m, Vector3i(4, 7, -3), Vector3i(4, 8, 2), l.trim)
 	elif l.has("stripes"):
 		# Striped polo: thin colored stripes every other row, orange collar and button placket.
 		var st: Array = l.stripes

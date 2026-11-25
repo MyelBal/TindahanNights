@@ -21,7 +21,14 @@ func test_each_tier_is_bigger_with_more_shelves_and_windows() -> void:
 		last_area = area
 		last_faces = L.faces.size()
 		last_win = L.windows.size()
-	assert_eq(StoreLayout.windows(5), 4)
+	assert_eq([StoreLayout.windows(1), StoreLayout.windows(2), StoreLayout.windows(3), StoreLayout.windows(4), StoreLayout.windows(5)],
+		[1, 2, 4, 6, 8], "sari-sari 1, Dale 2, Osev 4, then 6 and 8")
+	for t in range(2, 6):   # the openings never touch: a post of at least 0.4 m between windows
+		var L := StoreLayout.build(t)
+		var xs: Array = (L.windows as Array).duplicate()
+		xs.sort()
+		for i in range(1, xs.size()):
+			assert_true(float(xs[i]) - float(xs[i - 1]) - StoreLayout.window_w(t) >= 0.39, "tier %d windows %d-%d" % [t, i - 1, i])
 	assert_true(StoreLayout.restockers(5) > StoreLayout.restockers(2))
 
 

@@ -31,7 +31,8 @@ const CLEAR := 0.25            # walkways keep this far from any solid
 const SIZE := {2: [-7.0, 5.5, 11.0], 3: [-8.0, 5.8, 13.0], 4: [-9.0, 6.0, 14.5], 5: [-9.3, 6.2, 16.0]}
 ## The biggest footprint any tier reaches (kept clear of trees and rocks from the start).
 const MAX_RECT := Rect2(-9.3, -20.5, 15.5, 16.0)
-const WINDOWS := {1: 1, 2: 1, 3: 2, 4: 3, 5: 4}
+## Serving windows per tier: the sari-sari store 1, Dale 2, Osev 4, PureG 6, SN Save No 8.
+const WINDOWS := {1: 1, 2: 2, 3: 4, 4: 6, 5: 8}
 const RESTOCKERS := {1: 1, 2: 1, 3: 1, 4: 2, 5: 2}
 ## Shelf categories, in the order they fill the shelf faces (wall shelves first, then gondola sides).
 const CATEGORIES := ["Canned goods", "Noodles", "Coffee and drinks", "Bakery", "Eggs and dairy", "Household",
@@ -40,6 +41,14 @@ const CATEGORIES := ["Canned goods", "Noodles", "Coffee and drinks", "Bakery", "
 
 static func windows(tier: int) -> int:
 	return int(WINDOWS.get(clampi(tier, 1, 5), 1))
+
+
+## A window's opening: WINDOW_W, narrower when many windows share the front (always a post between them).
+static func window_w(tier: int) -> float:
+	if not SIZE.has(tier):
+		return WINDOW_W
+	var w := float(SIZE[tier][1]) - float(SIZE[tier][0])
+	return minf(WINDOW_W, w / float(windows(tier)) - 0.4)
 
 
 static func restockers(tier: int) -> int:

@@ -316,18 +316,19 @@ func _store_cards(s: Dictionary) -> void:
 		var why := "" if int(s.rep) >= int(nt.rep) else "Needs reputation %d" % int(nt.rep)
 		_body.add_child(_card(GOLD, "flag", "Upgrade to " + str(nt.name), why if why != "" else "Faster customers, higher prices",
 			"Upgrade  ₱%d" % int(nt.cost), int(nt.cost) if why == "" else -1, func() -> void: GameState.request("tier_up")))
+	# The staff: one card, the staff screen does the rest (roster, profiles, hiring, days off).
+	var on := 0
+	var off := 0
+	var open := 0
 	for who in StaffRules.ORDER:
-		var info: Dictionary = StaffRules.STAFF[who]
-		var hired: bool = s.get("staff", {}).get(who, false)
-		if not hired and not StaffRules.available(s, who):
-			var need := StaffRules.needs_tier(who)
-			var tname: String = StoreTiers.TIERS[clampi(need - 1, 0, StoreTiers.TIERS.size() - 1)].name
-			_body.add_child(_card(CREAM, "heart", "%s, %s" % [info.name, info.role], "%s  Opens with %s" % [info.desc, tname],
-				"", -1, Callable()))
-			continue
-		_body.add_child(_card(CREAM, "heart", "%s, %s" % [info.name, info.role], "%s  Wage ₱%d/day" % [info.desc, info.wage],
-			"Hired" if hired else "Hire  ₱%d" % info.hire, -1 if hired else int(info.hire),
-			func() -> void: GameState.request("hire", [who])))
+		if StaffRules.working(s, who):
+			on += 1
+		elif bool(s.get("staff", {}).get(who, false)) and StaffRules.day_off(s, who):
+			off += 1
+		elif not bool(s.get("staff", {}).get(who, false)) and StaffRules.available(s, who):
+			open += 1
+	var line := "%d working" % on + (", %d on a day off" % off if off > 0 else "") + (", %d to hire" % open if open > 0 else "")
+	_body.add_child(_card(CREAM, "heart", "Staff", line + ". Profiles, uniforms, hiring and days off.", "Open staff", 0, open_staff))
 
 
 ## Towers: your loadout (the five you bring, keys 1-5 at night) and the lines you can unlock.
@@ -361,6 +362,12 @@ func _tower_cards(s: Dictionary) -> void:
 
 
 ## The full loadout screen: slots, every tower with a live preview, stats per level.
+func open_staff() -> void:
+	var sp := StaffPanel.new()
+	sp.closed.connect(refresh)
+	add_child(sp)
+
+
 func open_loadout() -> void:
 	var lp := LoadoutPanel.new()
 	lp.closed.connect(refresh)

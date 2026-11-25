@@ -306,6 +306,8 @@ func _request(action: String, args: Array) -> void:
 				_leave_dawn()
 		"hire":
 			r = {"result": StaffRules.hire(s, args[0]), "who": args[0]}
+		"staff_off":
+			r = {"result": "staff_off", "who": args[0], "off": StaffRules.set_day_off(s, str(args[0]), bool(args[1]))}
 		"tier_up":
 			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name}
 		"gun_buy":

@@ -22,8 +22,106 @@ const STAFF := {
 		"desc": "Opens the third window and serves its line on her own."},
 	"tindera4": {"name": "Ate Rose", "role": "Tindera, window 4", "hire": 550, "wage": 100, "window": 3,
 		"desc": "Opens the fourth window and serves its line on her own."},
+	"tindera5": {"name": "Ate Joy", "role": "Tindera, window 5", "hire": 600, "wage": 105, "window": 4,
+		"desc": "Opens the fifth window and serves its line on her own."},
+	"tindera6": {"name": "Ate Nena", "role": "Tindera, window 6", "hire": 650, "wage": 110, "window": 5,
+		"desc": "Opens the sixth window and serves its line on her own."},
+	"tindera7": {"name": "Ate Weng", "role": "Tindera, window 7", "hire": 700, "wage": 115, "window": 6,
+		"desc": "Opens the seventh window and serves its line on her own."},
+	"tindera8": {"name": "Ate Tess", "role": "Tindera, window 8", "hire": 750, "wage": 120, "window": 7,
+		"desc": "Opens the eighth window and serves its line on her own."},
 }
-const ORDER := ["tindera", "restocker", "manager", "tindera2", "restocker2", "tindera3", "tindera4"]
+const ORDER := ["tindera", "restocker", "manager", "tindera2", "restocker2", "tindera3", "tindera4", "tindera5",
+	"tindera6", "tindera7", "tindera8"]
+## Uniform per store tier (the sari-sari store has none: everyone in their own clothes). Parody brands:
+## Dale blue, Osev red, PureG green, SN Save No gold. [shirt, trim/collar, pants].
+const UNIFORM := {
+	2: [Color("2f6fd1"), Color("f4f4f4"), Color("1f2a44")],
+	3: [Color("d8352f"), Color("ffd166"), Color("2b2b30")],
+	4: [Color("2f9e5a"), Color("f4f4f4"), Color("24332a")],
+	5: [Color("f2b134"), Color("c7362f"), Color("2d3a55")],
+}
+## What each kind of worker does, for the staff screen: [icon, title, line]. The icons are line art
+## (UiKit.IconRect kinds "lift", "shelf", "serve", "cash", "eye", "clipboard", "speed", "window").
+const SKILLS := {
+	"cashier": [["serve", "Picks the orders", "Walks the shelves with a basket and picks every item."],
+		["cash", "Takes the payment", "Cash, e-wallet and utang. Catches most fake receipts."]],
+	"main": [["eye", "Watches for aswang", "Studies whoever reaches the window and rolls the shutter down. Better each time."]],
+	"window": [["window", "Runs her own window", "Opens a window with its own line and serves it alone."]],
+	"restocker": [["lift", "Carries the boxes", "Walks to the bodega and brings a box back."],
+		["shelf", "Refills the shelves", "Empty shelves first, then what the line has ordered."]],
+	"manager": [["clipboard", "Orders the stock", "Buys crates every morning and keeps ₱300 aside."],
+		["speed", "Keeps everyone moving", "Every worker goes 35% faster while she is in."]],
+}
+
+
+## The position on a worker's name tag and over their head (the store calls them by their job).
+static func position(who: String) -> String:
+	if who == "manager":
+		return "Store Manager"
+	if who.begins_with("restocker"):
+		return "Restocker"
+	var info: Dictionary = STAFF.get(who, {})
+	return "Cashier, window %d" % (int(info.window) + 1) if info.has("window") else "Cashier"
+
+
+## The skills shown for `who` on the staff screen.
+static func skills(who: String) -> Array:
+	if who == "manager":
+		return SKILLS.manager
+	if who.begins_with("restocker"):
+		return SKILLS.restocker
+	var out: Array = (SKILLS.cashier as Array).duplicate()
+	out.append_array(SKILLS.window if STAFF.get(who, {}).has("window") else SKILLS.main)
+	return out
+
+
+## The uniform colors at `tier`, or [] in the sari-sari store (own clothes).
+static func uniform(tier: int) -> Array:
+	return UNIFORM.get(clampi(tier, 1, 5), [])
+
+
+## How `who` is dressed at `tier`: their own clothes in the sari-sari store, the brand's uniform (polo with
+## a collar and a name badge) from Dale up. The manager's is a shade darker with a white collar.
+static func look(who: String, tier: int) -> Dictionary:
+	var lk := CharacterBuilder.random_look({"tindera": 777, "restocker": 4242, "manager": 909, "tindera2": 313,
+		"tindera3": 525, "tindera4": 646, "tindera5": 1717, "tindera6": 2626, "tindera7": 3535, "tindera8": 4848,
+		"restocker2": 8080}.get(who, 1))
+	lk.skirt = not who.begins_with("restocker")
+	lk.long_hair = not who.begins_with("restocker")
+	var u := StaffRules.uniform(tier)
+	if u.is_empty():
+		lk.skirt = false   # own clothes: a plain shirt and trousers
+		return lk
+	lk.shirt = (u[0] as Color).darkened(0.3) if who == "manager" else u[0]
+	lk.trim = Color("f4f4f4") if who == "manager" else u[1]
+	lk.accent = u[1]
+	lk.pants = u[2]
+	lk.skirt = false
+	lk.uniform = true
+	return lk
+
+
+## Hired, not on a day off, and the store has room for them (their window or second restocker spot).
+static func working(s: Dictionary, who: String) -> bool:
+	return bool(s.get("staff", {}).get(who, false)) and not day_off(s, who) and available(s, who)
+
+
+static func day_off(s: Dictionary, who: String) -> bool:
+	return bool(s.get("staff_off", {}).get(who, false))
+
+
+## Send a hired worker home for a day off (no work, no wage) or bring them back. Returns the new state.
+static func set_day_off(s: Dictionary, who: String, off: bool) -> bool:
+	if not bool(s.get("staff", {}).get(who, false)):
+		return false
+	if not s.has("staff_off"):
+		s["staff_off"] = {}
+	if off:
+		s.staff_off[who] = true
+	else:
+		s.staff_off.erase(who)
+	return day_off(s, who)
 
 
 ## Can `who` be hired in this store? Extra tinderas need their window, a second restocker a big store.
@@ -50,13 +148,13 @@ const MANAGER_RESERVE := 300
 
 
 static func speed(s: Dictionary) -> float:
-	return MANAGER_SPEED if bool(s.get("staff", {}).get("manager", false)) else 1.0
+	return MANAGER_SPEED if working(s, "manager") else 1.0
 
 
 ## The manager's morning order: crates for every product whose bodega and shelf together hold less than a
 ## full shelf at this tier, as long as the money stays above MANAGER_RESERVE. Returns what she spent.
 static func manager_order(s: Dictionary) -> int:
-	if not bool(s.get("staff", {}).get("manager", false)):
+	if not working(s, "manager"):
 		return 0
 	var spent := 0
 	for pid in Catalog.unlocked(int(s.day), int(s.get("store_tier", 1))):
@@ -185,8 +283,8 @@ static func hire(s: Dictionary, who: String) -> String:
 static func pay_wages(s: Dictionary) -> Array[String]:
 	var left: Array[String] = []
 	for who in s.get("staff", {}).keys():
-		if not s.staff[who]:
-			continue
+		if not s.staff[who] or day_off(s, who):
+			continue   # nobody is paid for a day off
 		var w := int(STAFF[who].wage)
 		if int(s.money) >= w:
 			s.money -= w
@@ -203,12 +301,12 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 	if s.phase != "day" or staff.is_empty():
 		return ev
 	dt *= speed(s)   # a manager keeps everyone moving
-	if staff.get("restocker", false):
+	if working(s, "restocker"):
 		ev.append_array(_restocker(s, dt, "restock_job", "restock_t", str(s.get("restock_job2", {}).get("pid", ""))))
-	if staff.get("restocker2", false) and available(s, "restocker2"):
+	if working(s, "restocker2"):
 		ev.append_array(_restocker(s, dt, "restock_job2", "restock_t2", str(s.get("restock_job", {}).get("pid", ""))))
 	ev.append_array(WindowLines.serve(s, dt, rng))
-	if staff.get("tindera", false):
+	if working(s, "tindera"):
 		ev.append_array(_watch_for_aswang(s, dt, rng))
 		ev.append_array(_tindera(s, dt, rng))
 	return ev

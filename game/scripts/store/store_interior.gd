@@ -51,8 +51,8 @@ static func staff_home(who: String) -> Vector3:
 	match who:
 		"tindera":
 			return StoreNav.spot("counter")
-		"tindera2", "tindera3", "tindera4":
-			return window_spot(WindowLines.EXTRA.find(who) + 1) + Vector3(0.9, 0, -0.3)
+		_ when WindowLines.EXTRA.has(who):
+			return window_spot(WindowLines.EXTRA.find(who) + 1) + Vector3(0.7, 0, -0.3)
 		"restocker", "restocker2", "manager":
 			return StoreNav.spot(who)
 	return StoreNav.spot("manager")
@@ -100,6 +100,8 @@ var _lot_grass: Node3D
 signal layout_changed
 var _tier_shown := 0
 var _staff := {}         # who -> Node3D
+var _staff_tier := -1    # the tier the staff were dressed for (a new tier: new uniforms)
+var _win_w := StoreLayout.WINDOW_W   # this tier's window opening (narrower with many windows)
 var _decor: Node3D
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
@@ -180,7 +182,7 @@ func _place_shutter() -> void:
 		return
 	if StoreNav.active():
 		_shutter.position = Vector3(window_x(), 2.35, -4.42)
-		_shutter.scale.x = (StoreLayout.WINDOW_W + 0.2) / 3.3
+		_shutter.scale.x = (_win_w + 0.2) / 3.3
 	else:
 		_shutter.position = Vector3(0.0, 2.35, -3.86)
 		_shutter.scale.x = 1.0
@@ -1082,11 +1084,12 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 	# until the store hires a tindera for each).
 	var wins: Array = (L.windows as Array).duplicate()
 	wins.sort()
+	_win_w = StoreLayout.window_w(int(L.tier))
 	var x := xl
 	for wxv in wins:
 		var wx := float(wxv)
-		var a := wx - StoreLayout.WINDOW_W * 0.5
-		var b := wx + StoreLayout.WINDOW_W * 0.5
+		var a := wx - _win_w * 0.5
+		var b := wx + _win_w * 0.5
 		if a - x > 0.01:
 			_panel(Vector3((x + a) * 0.5, h * 0.5, fz - wt * 0.5), Vector3(a - x, h, wt), wall)
 		_panel(Vector3(wx, 0.525, fz - wt * 0.5), Vector3(b - a, 1.05, wt), wall)
@@ -1161,9 +1164,9 @@ func _closed_window(wx: float, fz: float) -> Node3D:
 	_decor.add_child(box)
 	var keep := _decor
 	_decor = box   # _panel builds into _decor
-	_panel(Vector3(wx, 1.68, fz + 0.06), Vector3(StoreLayout.WINDOW_W + 0.1, 1.3, 0.05), Color("8d949c"))
+	_panel(Vector3(wx, 1.68, fz + 0.06), Vector3(_win_w + 0.1, 1.3, 0.05), Color("8d949c"))
 	for k in 5:
-		_panel(Vector3(wx, 1.15 + k * 0.26, fz + 0.09), Vector3(StoreLayout.WINDOW_W + 0.1, 0.03, 0.02), Color("6b7178"))
+		_panel(Vector3(wx, 1.15 + k * 0.26, fz + 0.09), Vector3(_win_w + 0.1, 0.03, 0.02), Color("6b7178"))
 	_decor = keep
 	for side in [1.0, -1.0]:
 		var l := Label3D.new()
@@ -1195,7 +1198,7 @@ func _grown_counter(L: Dictionary) -> void:
 	_tray_node.position = Vector3(wx - 0.35, 1.02, cz)
 	_cur.add_child(_tray_node)
 	_target(Vector3(wx - 0.15, 1.08, cz), Vector3(1.4, 0.25, 0.5), "tray", "")
-	_target(Vector3(wx, 1.65, fz - 0.1), Vector3(StoreLayout.WINDOW_W, 1.2, 0.3), "window", "")
+	_target(Vector3(wx, 1.65, fz - 0.1), Vector3(_win_w, 1.2, 0.3), "window", "")
 	var reg := CharacterBuilder.register_model()
 	reg.position = Vector3(wx + 1.15, 1.02, cz)
 	reg.rotation.y = PI
@@ -1467,16 +1470,12 @@ const MANAGER_SPOT := Vector3(-1.9, 0, -6.4)
 
 func _make_staff(who: String) -> Node3D:
 	var root := Node3D.new()
-	var look := CharacterBuilder.random_look({"tindera": 777, "restocker": 4242, "manager": 909, "tindera2": 313,
-		"tindera3": 525, "tindera4": 646, "restocker2": 8080}.get(who, 1))
-	look.shirt = Color("d8352f") if who.begins_with("tindera") else (Color("3a7bd5") if who.begins_with("restocker") else Color("2f5d43"))
-	look.skirt = not who.begins_with("restocker")
-	look.long_hair = not who.begins_with("restocker")
+	var look := StaffRules.look(who, int(GameState.s.get("store_tier", 1)))
 	var m := CharacterBuilder.build_look(look)
 	m.scale = Vector3.ONE * 1.2
 	root.add_child(m)
 	var tag := Label3D.new()
-	tag.text = "%s (%s)" % [StaffRules.STAFF[who].name, StaffRules.STAFF[who].role]
+	tag.text = StaffRules.position(who)   # the store calls them by their job
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.font_size = 22
 	tag.outline_size = 6
@@ -1890,8 +1889,13 @@ func _refresh() -> void:
 				_tray_node.add_child(m)
 				k += 1
 	_sync_customers(s)
+	if int(s.get("store_tier", 1)) != _staff_tier:   # a new tier: everyone comes back in its uniform
+		_staff_tier = int(s.get("store_tier", 1))
+		for who in _staff:
+			_staff[who].queue_free()
+		_staff.clear()
 	for who in s.get("staff", {}):
-		var on: bool = s.staff[who]
+		var on: bool = StaffRules.working(s, who)   # not on a day off, and the store has room for them
 		if on and not _staff.has(who):
 			_staff[who] = _make_staff(who)
 		elif not on and _staff.has(who):

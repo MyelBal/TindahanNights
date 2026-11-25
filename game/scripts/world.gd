@@ -2127,6 +2127,13 @@ func _run_test_flags() -> void:
 					_me.teleport(Vector3(float(v[0]), 0, float(v[1])))
 					_me._look_yaw = deg_to_rad(float(v[2]))
 					_me._look_pitch = -0.2)
+		if _args.has("stand"):  # test flag: --stand=X,Z,YAW_DEG: stand there (in the store) looking that way
+			get_tree().create_timer(2.5).timeout.connect(func() -> void:
+				var v: PackedStringArray = str(_args["stand"]).split(",")
+				if is_instance_valid(_me):
+					_me.teleport(Vector3(float(v[0]), 0.0, float(v[1])))
+					_me._look_yaw = deg_to_rad(float(v[2]))
+					_me._look_pitch = -0.12)
 		if _args.has("look-in"):  # test flag: in the store, turn round to look into the shop floor (pets)
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				if is_instance_valid(_me):
@@ -2225,6 +2232,9 @@ func _run_test_flags() -> void:
 				GameState.s.staff = {}
 			for who in str(_args["hire"]).split(","):
 				GameState.s.staff[who] = true
+			if _args.has("staff-off"):   # test flag: --staff-off=WHO,..: on a day off
+				for who in str(_args["staff-off"]).split(","):
+					StaffRules.set_day_off(GameState.s, who, true)
 			GameState.touch()
 		if _args.has("carry-pet") and _args.has("log"):  # test: where the pet ends up after the drop and its hop down
 			for at in [6.0, 9.0, 17.0]:
@@ -2251,6 +2261,15 @@ func _run_test_flags() -> void:
 				lp._pick = parts[0]
 				lp._step = int(parts[1]) if parts.size() > 1 else 0
 				lp._refresh()
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+		if _args.has("staff-panel"):  # test flag: --staff-panel=WHO opens the staff screen on WHO (--tier=N first)
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				var layer := CanvasLayer.new()
+				layer.layer = 60
+				add_child(layer)
+				var sp := StaffPanel.new()
+				sp.pick = str(_args["staff-panel"])
+				layer.add_child(sp)
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
 		if _args.has("pet-panel"):  # test flag: open a pet's panel (--pet-tab=acc|pose|talent|tricks|groom)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:

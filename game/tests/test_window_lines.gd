@@ -20,19 +20,22 @@ func _customer(id: int, order: Dictionary, pay := "cash") -> Dictionary:
 
 
 func test_extra_windows_open_with_their_tindera_and_the_tier() -> void:
-	var s := _store(3)
+	var s := _store(2)
 	assert_true(WindowLines.open(s).is_empty(), "no tindera for window 2 yet")
-	assert_eq(StaffRules.hire(s, "tindera3"), "tier", "Osev has only two windows")
+	assert_eq(StaffRules.hire(s, "tindera3"), "tier", "Dale has only two windows")
 	assert_eq(StaffRules.hire(s, "tindera2"), "ok")
 	assert_eq(WindowLines.open(s), [1] as Array[int])
 	s.store_tier = 5
 	StaffRules.hire(s, "tindera3")
 	StaffRules.hire(s, "tindera4")
 	assert_eq(WindowLines.open(s), [1, 2, 3] as Array[int])
-	assert_eq(StaffRules.needs_tier("tindera4"), 5)
+	assert_eq(StaffRules.needs_tier("tindera2"), 2, "Dale: 2 windows")
+	assert_eq(StaffRules.needs_tier("tindera4"), 3, "Osev: 4 windows")
+	assert_eq(StaffRules.needs_tier("tindera6"), 4, "PureG: 6 windows")
+	assert_eq(StaffRules.needs_tier("tindera8"), 5, "SN Save No: 8 windows")
 	assert_eq(StaffRules.needs_tier("restocker2"), 4)
-	var small := _store(2)
-	assert_eq(StaffRules.hire(small, "tindera2"), "tier", "Dale has one window")
+	var small := _store(1)
+	assert_eq(StaffRules.hire(small, "tindera2"), "tier", "the sari-sari store has one window")
 
 
 func test_new_customers_join_the_shortest_line_and_an_aswang_the_main_one() -> void:
@@ -118,3 +121,39 @@ func test_an_aswang_reveal_scares_off_every_line() -> void:
 	StoreRules.reveal(s)
 	assert_eq(WindowLines.total(s), 0)
 	assert_eq(s.gone[10], false)
+
+
+func test_a_day_off_closes_her_window_and_skips_her_wage() -> void:
+	var s := _store(3)
+	StaffRules.hire(s, "tindera2")
+	StaffRules.hire(s, "tindera3")
+	assert_eq(WindowLines.open(s), [1, 2] as Array[int])
+	assert_true(StaffRules.set_day_off(s, "tindera2", true))
+	assert_eq(WindowLines.open(s), [2] as Array[int], "her window closes for the day")
+	assert_true(not StaffRules.working(s, "tindera2"))
+	var before := int(s.money)
+	StaffRules.pay_wages(s)
+	assert_eq(before - int(s.money), int(StaffRules.STAFF.tindera3.wage), "only the one at work is paid")
+	assert_true(not StaffRules.set_day_off(s, "tindera2", false), "back at work")
+	assert_eq(WindowLines.open(s), [1, 2] as Array[int])
+	assert_true(not StaffRules.set_day_off(s, "tindera5", true), "nobody to send home: not hired")
+
+
+func test_positions_uniforms_and_skills() -> void:
+	assert_eq(StaffRules.position("tindera"), "Cashier")
+	assert_eq(StaffRules.position("tindera3"), "Cashier, window 3")
+	assert_eq(StaffRules.position("restocker2"), "Restocker")
+	assert_eq(StaffRules.position("manager"), "Store Manager")
+	assert_true(StaffRules.uniform(1).is_empty(), "the sari-sari store: own clothes")
+	assert_eq(StaffRules.uniform(2)[0], Color("2f6fd1"), "Dale blue")
+	assert_eq(StaffRules.uniform(3)[0], Color("d8352f"), "Osev red")
+	assert_true(not StaffRules.look("tindera", 1).get("uniform", false))
+	var dale := StaffRules.look("restocker", 2)
+	assert_true(dale.uniform)
+	assert_eq(dale.shirt, Color("2f6fd1"))
+	assert_eq(StaffRules.look("manager", 3).trim, Color("f4f4f4"), "the manager: white collar")
+	for who in StaffRules.ORDER:
+		assert_true(StaffRules.skills(who).size() >= 2, who + " has skills to show")
+		for sk in StaffRules.skills(who):
+			assert_true(SkillIcons.KINDS.has(sk[0]), "%s: icon %s exists" % [who, sk[0]])
+	assert_eq(StaffRules.skills("restocker")[0][0], "lift", "the restocker lifts boxes")
