@@ -210,6 +210,15 @@ func test_night_bounty_and_store_damage() -> void:
 	assert_eq(s.store_hp, 250)
 
 
+func test_the_damage_tally_never_counts_past_the_store_hp() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.night_start(s, 3)
+	s.store_hp = 10
+	assert_eq(StoreRules.night_store_hit(s, 40), true, "the last blow wrecks it")
+	assert_eq(int(s.night.damage), 10, "only the 10 HP it had (the dawn screen once said 256 damage on a 250 HP store)")
+	assert_eq(int(s.store_hp), 0)
+
+
 func test_the_barbed_wire_tally_for_the_dawn_screen() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.night_start(s, 3)

@@ -552,8 +552,8 @@ static func night_kill(s: Dictionary, type: String) -> int:
 static func night_store_hit(s: Dictionary, dmg: int) -> bool:
 	if s.night.get("destroyed", false):
 		return false
-	dmg = maxi(1, int(ceil(dmg * STORE_DAMAGE_MULT)))
-	s.store_hp = maxi(0, int(s.store_hp) - dmg)
+	dmg = mini(maxi(1, int(ceil(dmg * STORE_DAMAGE_MULT))), int(s.store_hp))   # the last blow takes only what is left
+	s.store_hp = int(s.store_hp) - dmg
 	s.night.damage += dmg
 	if s.store_hp == 0:
 		s.night.destroyed = true
