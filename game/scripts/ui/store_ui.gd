@@ -596,10 +596,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"tier_up":
 					if data.result == "ok":
 						toast("Welcome to %s! Higher prices, more customers." % data.name, Color("7df9ff"))
-						var back := int(GameState.s.get("tier_refund", 0))
+						var back := int(data.get("refund", 0))
 						if back > 0:
 							toast("The new building covers part of the lot: towers there were packed up, ₱%d back." % back, GOLD)
-							GameState.s.erase("tier_refund")
 					elif data.result == "rep":
 						toast("Your reputation is not high enough yet.", RED)
 				"pet_pick":
@@ -630,7 +629,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"store_up":
 					var un: String = StoreUpgrades.LINES.get(str(data.id), {}).get("name", "Upgrade")
 					match str(data.result):
-						"ok": toast("%s: level %d! %s." % [un, StoreUpgrades.level(GameState.s, str(data.id)), StoreUpgrades.describe(str(data.id), StoreUpgrades.level(GameState.s, str(data.id)))], GREEN)
+						"ok": toast("%s: level %d! %s." % [un, int(data.level), StoreUpgrades.describe(str(data.id), int(data.level))], GREEN)
 						"money": toast("Not enough money!", RED)
 						"tier": toast("%s: the next level needs a bigger store." % un, RED)
 				"tower_bp":
@@ -640,7 +639,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Not enough money!", RED)
 				"tower_equip":
 					if data.result == "ok":
-						toast("Loadout: %s" % ", ".join(TowerRules.loadout(GameState.s).map(func(t): return TowerRules.TOWERS[t].name)), GOLD)
+						toast("Loadout: %s" % ", ".join(data.get("loadout", []).map(func(t): return TowerRules.TOWERS[t].name)), GOLD)
 				"buy_treat":
 					if data.result == "ok":
 						toast("Bought %s. Hold one up with K in the store or outside." % str(PetRules.TREATS[data.kind].name).to_lower(), ROSE)

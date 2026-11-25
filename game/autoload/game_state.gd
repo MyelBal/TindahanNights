@@ -282,10 +282,12 @@ func _request(action: String, args: Array) -> void:
 			r = {"type": args[0], "result": TowerRules.unlock(s, args[0])}
 		"store_up":   # [line, the level the buyer saw]: a repeat of the same click is "stale" and charges nothing
 			r = {"id": str(args[0]), "result": StoreUpgrades.buy(s, str(args[0]), int(args[1]))}
+			r["level"] = StoreUpgrades.level(s, r.id)   # the toast reads it here (a client's snapshot can lag)
 		"tower_bp":
 			r = {"bp": args[0], "result": TowerRules.buy_bp(s, args[0])}
 		"tower_equip":
 			r = {"type": args[0], "result": TowerRules.equip(s, args[0], int(args[1]))}
+			r["loadout"] = TowerRules.loadout(s)
 		"pet_name":
 			r = {"pid": args[0], "name": PetRules.rename(s, args[0], str(args[1]))}
 		"pet_acc":
@@ -366,7 +368,8 @@ func _request(action: String, args: Array) -> void:
 		"staff_off":
 			r = {"result": "staff_off", "who": args[0], "off": StaffRules.set_day_off(s, str(args[0]), bool(args[1]))}
 		"tier_up":
-			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name}
+			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name, "refund": int(s.get("tier_refund", 0))}
+			s.erase("tier_refund")   # told once, in the result (a client used to read and erase its own stale copy)
 		"gun_buy":
 			if args[0] == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
 				r = {"result": "blueprint", "gun": args[0]}
