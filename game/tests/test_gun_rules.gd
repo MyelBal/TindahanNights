@@ -14,6 +14,9 @@ func test_lock_tag_says_the_price_or_the_gun_that_comes_first() -> void:
 	var s := {"money": 0, "guns": {"pistol": {"level": 1}}}
 	assert_eq(GunRules.lock_tag(s, "pistol"), "")
 	assert_eq(GunRules.lock_tag(s, "smg"), "₱350")
+	assert_eq(GunRules.lock_tag(s, "rifle"), "Blueprint")
+	s["blueprints"] = {"bp_rifle": true}
+	assert_eq(GunRules.lock_tag(s, "rifle"), "₱600")
 	assert_eq(GunRules.lock_tag(s, "autorifle"), "Needs Rifle")
 	s.guns["rifle"] = {"level": 1}
 	assert_eq(GunRules.lock_tag(s, "autorifle"), "₱1400")
@@ -58,6 +61,9 @@ func test_automatic_rifle_is_the_best_gun_after_the_rifle() -> void:
 			assert_true(int(GunRules.GUNS.autorifle.cost) > int(GunRules.GUNS[g].cost))
 	var s := {"money": 5000, "guns": GunRules.default_guns()}
 	assert_eq(GunRules.buy(s, "autorifle"), "locked")
+	assert_eq(GunRules.buy(s, "rifle"), "blueprint", "the Rifle needs its blueprint first")
+	assert_eq(int(s.money), 5000)
+	s["blueprints"] = {"bp_rifle": true}
 	assert_eq(GunRules.buy(s, "rifle"), "ok")
 	assert_eq(GunRules.buy(s, "autorifle"), "ok")
 	assert_eq(int(s.money), 5000 - 600 - 1400)

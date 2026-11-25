@@ -16,6 +16,8 @@ const GUNS := {
 }
 ## Guns sold only after another one is owned.
 const NEEDS := {"autorifle": "rifle"}
+## Guns sold only once their blueprint is found (expedition chests, LootRules).
+const BLUEPRINT := {"rifle": "bp_rifle"}
 
 
 ## The look of each gun's rounds: {"core", "tail" (tracer length m), "size"}; at max level each gun gets
@@ -220,13 +222,19 @@ static func upgrade_cost(gun: String, level: int) -> int:
 
 
 ## What stands between the player and a gun they do not own, for the hotbar slot: "" when owned,
-## "Needs Rifle" when another gun comes first, else its price ("₱350").
+## "Blueprint" (still to find), "Needs Rifle" when another gun comes first, else its price ("₱350").
 static func lock_tag(s: Dictionary, gun: String) -> String:
 	if s.get("guns", {}).has(gun):
 		return ""
+	if not has_blueprint(s, gun):
+		return "Blueprint"
 	if NEEDS.has(gun) and not s.get("guns", {}).has(NEEDS[gun]):
 		return "Needs %s" % GUNS[NEEDS[gun]].name
 	return "₱%d" % int(GUNS[gun].cost)
+
+
+static func has_blueprint(s: Dictionary, gun: String) -> bool:
+	return not BLUEPRINT.has(gun) or bool(s.get("blueprints", {}).get(BLUEPRINT[gun], false))
 
 
 static func buy(s: Dictionary, gun: String) -> String:
@@ -234,6 +242,8 @@ static func buy(s: Dictionary, gun: String) -> String:
 		return "bad"
 	if s.guns.has(gun):
 		return "owned"
+	if not has_blueprint(s, gun):
+		return "blueprint"
 	if NEEDS.has(gun) and not s.guns.has(NEEDS[gun]):
 		return "locked"
 	var cost := int(GUNS[gun].cost)

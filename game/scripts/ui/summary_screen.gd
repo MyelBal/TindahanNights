@@ -393,7 +393,7 @@ func _armory_cards(s: Dictionary) -> void:
 		var lv: int = int(s.guns[g].level) if owned else 0
 		var name: String = GunRules.GUNS[g].name + (("  Lv%d" % lv) if owned else "")
 		var sub := "DPS %d" % int(GunRules.dps(g, maxi(lv, 1)))
-		if not owned and g == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
+		if not owned and not GunRules.has_blueprint(s, g):
 			_body.add_child(_card(CREAM, g, name, "Needs its blueprint (expedition chests)", "", -1, Callable()))
 		elif not owned and GunRules.NEEDS.has(g) and not s.guns.has(GunRules.NEEDS[g]):
 			_body.add_child(_card(CREAM, g, name, "Full auto, the best gun. Own the %s first" % GunRules.GUNS[GunRules.NEEDS[g]].name, "", -1, Callable()))

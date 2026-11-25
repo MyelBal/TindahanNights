@@ -371,10 +371,7 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name, "refund": int(s.get("tier_refund", 0))}
 			s.erase("tier_refund")   # told once, in the result (a client used to read and erase its own stale copy)
 		"gun_buy":
-			if args[0] == "rifle" and not LootRules.has_bp(s, "bp_rifle"):
-				r = {"result": "blueprint", "gun": args[0]}
-			else:
-				r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
+			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
 		"armor_up":
 			r = {"result": GunRules.armor_up(s), "tier": int(s.get("armor", 0))}
 		"gun_up":

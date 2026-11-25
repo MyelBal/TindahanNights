@@ -606,9 +606,13 @@ func _hotbar_slot(i: int) -> void:
 		var g: String = GunRules.ORDER[i]
 		var tag := GunRules.lock_tag(GameState.s, g)
 		if tag != "":   # not owned yet: say where it is sold instead of a dead key
-			var need: String = GunRules.NEEDS.get(g, "")
-			_store_ui.toast("%s: %s (closing time, Guns & gear)." % [GunRules.GUNS[g].name,
-				("buy the %s first" % GunRules.GUNS[need].name) if tag.begins_with("Needs") else "sold for " + tag], Color("fff4d6"))
+			var nm: String = GunRules.GUNS[g].name
+			if tag == "Blueprint":
+				_store_ui.toast("%s: find its blueprint in an expedition chest first." % nm, Color("fff4d6"))
+			else:
+				var need: String = GunRules.NEEDS.get(g, "")
+				_store_ui.toast("%s: %s (closing time, Guns & gear)." % [nm,
+					("buy the %s first" % GunRules.GUNS[need].name) if tag.begins_with("Needs") else "sold for " + tag], Color("fff4d6"))
 			return
 		_me.switch_gun(g)
 
