@@ -431,7 +431,6 @@ func _host_step(delta: float) -> void:
 					target_node.set_meta("hp", int(target_node.get_meta("hp", 0)) - dmg)
 			else:
 				hit_store.emit(dmg)
-				_wire_back()
 	else:
 		state = State.WALK
 
@@ -658,14 +657,6 @@ func _show_status(kind: String) -> void:
 
 var _status_tint := Color.WHITE
 var _status_t := 0.0
-
-
-## Barbed wire on the store (StoreUpgrades "wire"): the creature that just hit it takes damage back (no one's kill).
-func _wire_back() -> void:
-	var gs := get_tree().root.get_node_or_null("GameState")   # (by path: tests load this script without autoloads)
-	var back := StoreUpgrades.wire_damage(gs.s) if gs else 0
-	if back > 0:
-		apply_hit(back, 0, global_position + Vector3(0, 0.6, 0))
 
 
 ## Host only (called by Bullet on the host). Bullets and towers slow the creature (stronger hits slow

@@ -561,6 +561,12 @@ static func night_store_hit(s: Dictionary, dmg: int) -> bool:
 	return false
 
 
+## The store's barbed wire dealt `dealt` damage to a creature that hit it (and finished it off if `killed`).
+static func night_wire(s: Dictionary, dealt: int, killed: bool) -> void:
+	s.night["wire"] = int(s.night.get("wire", 0)) + maxi(0, dealt)
+	s.night["wire_kills"] = int(s.night.get("wire_kills", 0)) + int(killed)
+
+
 ## Dawn: repair the store (cost scales with damage; a fallen store also costs reputation).
 static func night_end(s: Dictionary) -> void:
 	var missing := store_hp_max(s) - int(s.store_hp)

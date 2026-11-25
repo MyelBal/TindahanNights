@@ -162,7 +162,7 @@ func _spawn(type: String, lane: String) -> void:
 	if _raid > 0.0 and not (type in FolkloreModels.FLYING) and not type.begins_with("boss") and _rng.randf() < _raid:
 		raid = HouseRules.target_for_lane(GameState.s, lane)
 	if raid.is_empty():
-		z.hit_store.connect(_on_hit_store)
+		z.hit_store.connect(_on_hit_store.bind(z))
 	else:
 		# Breaks off the lane after waypoint `wp` and goes for the neighbor's house.
 		z.path = p.slice(0, int(raid.wp) + 1)
@@ -196,7 +196,7 @@ func _retarget_store(e: Node) -> void:
 	e.remove_meta("house")
 	for c in e.hit_store.get_connections():
 		e.hit_store.disconnect(c.callable)
-	e.hit_store.connect(_on_hit_store)
+	e.hit_store.connect(_on_hit_store.bind(e))
 	# Back to its own path where it left it, then on to the store's front like the rest.
 	var lp := LaneMap.path(str(e.get_meta("lane", "south_w")))
 	e.path = lp.slice(int(e.get_meta("raid_wp", 0)) + 1, lp.size() - 1)
@@ -229,15 +229,27 @@ func _on_killed(type: String, by: int) -> void:
 		_waves.enemy_died()
 
 
-func _on_hit_store(dmg: int) -> void:
+func _on_hit_store(dmg: int, z: Node) -> void:
 	if not _running:
 		return
 	var fell := StoreRules.night_store_hit(GameState.s, maxi(1, int(round(dmg * _store_mult))))
+	_wire_back(z)
 	GameState.touch(true)
 	GameState.host_event("store_hit", {"hp": GameState.s.store_hp}, true)
 	if fell:
 		GameState.host_event("store_fell", {})
 		_finish()
+
+
+## Barbed wire on the store (StoreUpgrades "wire"): the creature that just hit it takes damage back.
+## Nobody's kill (shooter 0); what it dealt is tallied for the dawn screen.
+func _wire_back(z: Node) -> void:
+	var back := StoreUpgrades.wire_damage(GameState.s)
+	if back <= 0 or not is_instance_valid(z) or z.health.is_dead():
+		return
+	var hp0: int = z.health.hp
+	z.apply_hit(back, 0, z.global_position + Vector3(0, 0.6, 0))
+	StoreRules.night_wire(GameState.s, hp0 - maxi(0, int(z.health.hp)), z.health.is_dead())
 
 
 func _finish() -> void:

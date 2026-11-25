@@ -210,6 +210,17 @@ func test_night_bounty_and_store_damage() -> void:
 	assert_eq(s.store_hp, 250)
 
 
+func test_the_barbed_wire_tally_for_the_dawn_screen() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.night_start(s, 3)
+	StoreRules.night_wire(s, 12, false)
+	StoreRules.night_wire(s, 7, true)   # the last 7 HP of a creature: only what it took counts
+	assert_eq(int(s.night.wire), 19)
+	assert_eq(int(s.night.wire_kills), 1)
+	StoreRules.night_start(s, 3)
+	assert_eq(int(s.night.get("wire", 0)), 0, "a new night starts the tally again")
+
+
 func test_store_falls_once() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.night_start(s, 3)

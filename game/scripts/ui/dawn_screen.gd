@@ -88,6 +88,10 @@ func _night_card(n: Dictionary) -> Control:
 		c.add_child(S.text_label("%s ×%d" % [FolkloreModels.display_name(k), int(by[k])], 15, DIM))
 		kills.add_child(c)
 	v.add_child(kills)
+	if int(n.get("wire", 0)) > 0:   # the barbed wire upgrade at work (StoreRules.night_wire)
+		var wk := int(n.get("wire_kills", 0))
+		v.add_child(S.text_label("Barbed wire hit back %d damage%s" % [int(n.wire),
+			(", finished off %d" % wk) if wk > 0 else ""], 16, DIM))
 	var bounty := int(n.get("bounty", 0))
 	var fines := int(n.get("fines", 0))
 	var repair := int(n.get("repair", 0))
