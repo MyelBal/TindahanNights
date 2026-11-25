@@ -17,6 +17,8 @@ const MAT := 22.0       # the cream mat around the picture
 const EDGE := 8.0       # the gold edge
 const CAPTION := 46.0   # the strip under the picture
 const BAR := 64.0       # the video control bar
+const VIDEO_MIN_W := 560.0   # a portrait video sits letterboxed in a wider screen, so its controls have room
+var _screen := Rect2()   # where the picture or video sits inside the mat
 
 var items: Array = []   # CapsuleRules.wall_items
 var index := 0
@@ -197,13 +199,17 @@ func _layout() -> void:
 	var k := minf(avail.x / maxf(1.0, _pic_size.x), avail.y / maxf(1.0, _pic_size.y))
 	var ps := (_pic_size * k).floor()
 	var inner := Vector2(EDGE + MAT, EDGE + MAT)
-	var fs := ps + inner * 2.0 + Vector2(0, CAPTION + (BAR if vid else 0.0))
+	var sw := maxf(ps.x, minf(VIDEO_MIN_W, avail.x)) if vid else ps.x
+	_screen = Rect2(inner, Vector2(sw, ps.y))
+	var fs := Vector2(sw, ps.y) + inner * 2.0 + Vector2(0, CAPTION + (BAR if vid else 0.0))
 	_frame.size = fs
 	_frame.position = ((size - fs) * 0.5).floor()
-	_pic.position = inner
+	var at := inner + Vector2(floorf((sw - ps.x) * 0.5), 0)
+	_pic.position = at
 	_pic.size = ps
-	_video.position = inner
+	_video.position = at
 	_video.size = ps
+	ps.x = sw   # the controls span the whole screen width
 	var below := inner.y + ps.y
 	if vid:
 		var cy := below + 12.0
@@ -294,7 +300,9 @@ func _draw_frame() -> void:
 	for c in [line.position, Vector2(line.end.x, line.position.y), Vector2(line.position.x, line.end.y), line.end]:
 		_frame.draw_texture_rect(_heart, Rect2(c - Vector2(9, 9), Vector2(18, 18)), false, GOLD_DARK)
 	# the picture sits on a thin dark inset
-	_frame.draw_rect(Rect2(_pic.position - Vector2(2, 2), _pic.size + Vector2(4, 4)), Color(INK, 0.6))
+	_frame.draw_rect(_screen.grow(2), Color(INK, 0.6))
+	if _video.visible:   # a dark screen behind a letterboxed video
+		_frame.draw_rect(_screen, Color(0.06, 0.04, 0.08))
 	# caption strip hearts
 	var cy := _frame.size.y - EDGE - MAT * 0.5 - CAPTION * 0.5 + 4.0
 	for j in 3:
