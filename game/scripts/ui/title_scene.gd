@@ -108,6 +108,7 @@ func _environment() -> void:
 	env.fog_light_color = Color("3a2a5a")
 	env.fog_density = 0.006
 	env.fog_sky_affect = 0.0
+	GraphicsQuality.apply_env(env, GraphicsQuality.current(), true)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

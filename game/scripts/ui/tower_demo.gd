@@ -43,6 +43,7 @@ func _ready() -> void:
 	sun.light_color = Color("ffe2c0")
 	sun.shadow_enabled = true
 	add_child(sun)
+	StaffDemo.tune_light(e, sun)
 	_box(self, Vector3(0, -0.15, 0.4), Vector3(11, 0.3, 6.5), Color("3e6b34"))       # grass
 	_box(self, Vector3(0, 0.005, LANE_Z), Vector3(11, 0.02, 1.4), Color("8a6a46"))    # the lane
 	for i in 9:   # lane arrows

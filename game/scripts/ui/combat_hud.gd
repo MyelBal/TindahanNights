@@ -28,6 +28,20 @@ var _shake := 0.0
 var _last_store := -1
 var _floats: Array = []   # {text, pos, vel, t, color}
 var _last_money := -99999
+## Redraw pacing: the HUD repaints at most REDRAW_HZ times a second, at once when a number it shows changes.
+const REDRAW_HZ := 30.0
+var _since_draw := 1.0
+var _draw_sig := []
+## Style boxes by (color, radius, antialiasing): _round_rect used to build a new one per call, dozens a frame.
+var _boxes := {}
+## The hotbar's slots, rebuilt only when what they show changes (see _slots_key).
+var _slots_cache: Array = []
+var _slots_sig := []
+## Overtime arrows: the straggler list is refreshed 5 times a second, not every frame, and capped.
+const STRAGGLER_MAX := 20
+const STRAGGLER_REFRESH_MSEC := 200
+var _stragglers: Array = []
+var _stragglers_stamp := -STRAGGLER_REFRESH_MSEC
 
 
 ## Money that changed: a "+₱" floats up from the money widget, a "-₱" falls down from it.
@@ -79,8 +93,17 @@ func _process(delta: float) -> void:
 	var w := SLOT * n + GAP * (n - 1)
 	_bar.position = Vector2((size.x - w) * 0.5, size.y - SLOT - 22)
 	_bar.size = Vector2(w, SLOT)
-	queue_redraw()
-	_bar.queue_redraw()
+	# Repaint at 30 Hz, or at once when a shown number changes (the animated bits are smooth enough at 30).
+	_since_draw += delta
+	var sig := [money, shp, n, selected_tower, build, expedition, size]
+	if is_instance_valid(player):
+		sig.append_array([int(player.hp), int(player.ammo), player.gun, int(float(player.reload_t) * 30.0) if player.reload_t > 0.0 else -1,
+			ceili(float(player.melee_cd)), ceili(float(player.dash_cd)), ceili(float(player.heal_cd))])
+	if HudPacing.redraw_due(_draw_sig, sig, _since_draw, REDRAW_HZ):
+		_draw_sig = sig
+		_since_draw = 0.0
+		queue_redraw()
+		_bar.queue_redraw()
 
 
 ## True when the screen point is on the hotbar (world clicks there are ignored).
@@ -89,6 +112,18 @@ func hotbar_has_point(p: Vector2) -> bool:
 
 
 func _slots() -> Array:
+	# Cached: this ran twice a frame. It is rebuilt only when what the slots show changes.
+	var s: Dictionary = GameState.s
+	var sig := [build, selected_tower, int(s.get("money", 0)), s.get("guns", {}).hash(),
+		(player.gun if is_instance_valid(player) else ""), (TowerRules.loadout(s) if build else [])]
+	if sig == _slots_sig and not _slots_cache.is_empty():
+		return _slots_cache
+	_slots_sig = sig
+	_slots_cache = _build_slots()
+	return _slots_cache
+
+
+func _build_slots() -> Array:
 	var out := []
 	if build:
 		for t in TowerRules.loadout(GameState.s):
@@ -190,14 +225,20 @@ func _draw_stragglers() -> void:
 		return
 	var f := get_theme_default_font()
 	var me: Node3D = player
-	var list := []
-	for e in enemies.get_children():
-		if e.visible and e.get("health") and not e.health.is_dead():
-			list.append(e)
-	list.sort_custom(func(a, b): return a.global_position.distance_to(me.global_position) < b.global_position.distance_to(me.global_position))
+	var now := Time.get_ticks_msec()
+	if now - _stragglers_stamp >= STRAGGLER_REFRESH_MSEC:   # the list changes slowly: 5 times a second, no sort, capped
+		_stragglers_stamp = now
+		_stragglers.clear()
+		for e in enemies.get_children():
+			if e.visible and e.get("health") and not e.health.is_dead():
+				_stragglers.append(e)
+				if _stragglers.size() >= STRAGGLER_MAX:
+					break
 	var pulse := 0.7 + 0.3 * sin(Time.get_ticks_msec() * 0.01)
-	for e: Node3D in list:   # a bobbing red arrow over each straggler's head (only where it is on screen)
-		var p3 := e.global_position + Vector3(0, 2.4 + (1.5 if e.get("flyer") else 0.0), 0)
+	for e in _stragglers:   # a bobbing red arrow over each straggler's head (only where it is on screen)
+		if not is_instance_valid(e) or not e.visible:
+			continue
+		var p3: Vector3 = e.global_position + Vector3(0, 2.4 + (1.5 if e.get("flyer") else 0.0), 0)
 		if cam.is_position_behind(p3):
 			continue
 		var sp := cam.unproject_position(p3)
@@ -246,11 +287,24 @@ func _key_badge(center_top: Vector2, key: String) -> void:
 
 
 func _round_rect(r: Rect2, c: Color, radius: int) -> void:
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = c
-	sb.set_corner_radius_all(radius)
-	sb.anti_aliasing = true
-	draw_style_box(sb, r)
+	draw_style_box(_box(c, radius, true), r)
+
+
+## A flat rounded style box, made once per (color, radius, antialiasing) and reused. Every caller passes a fixed
+## color today; the cap is a safety net so an animated color (a fading alpha, a lerped bar) added later cannot
+## grow this cache for the whole session: past 256 boxes it starts over.
+func _box(c: Color, radius: int, aa: bool) -> StyleBoxFlat:
+	if _boxes.size() > 256:
+		_boxes.clear()
+	var key := [c, radius, aa]
+	var sb: StyleBoxFlat = _boxes.get(key)
+	if sb == null:
+		sb = StyleBoxFlat.new()
+		sb.bg_color = c
+		sb.set_corner_radius_all(radius)
+		sb.anti_aliasing = aa
+		_boxes[key] = sb
+	return sb
 
 
 ## The hotbar is drawn by the bar control (so it gets its own mouse input).
@@ -282,10 +336,7 @@ func _draw_bar() -> void:
 		_bar.draw_string(f, r.position + Vector2(0, SLOT - 7), sl.label, HORIZONTAL_ALIGNMENT_CENTER, SLOT, 12,
 			GOLD if sl.on else (CREAM if sl.ok else Color(RED_LIGHT, 0.9) if build else MUTED))
 		var kb := Rect2(r.position + Vector2(-6, -6), Vector2(18, 18))
-		var ksb := StyleBoxFlat.new()
-		ksb.bg_color = GOLD if sl.on else CREAM
-		ksb.set_corner_radius_all(9)
-		_bar.draw_style_box(ksb, kb)
+		_bar.draw_style_box(_box(GOLD if sl.on else CREAM, 9, false), kb)
 		_bar.draw_string(f, kb.position + Vector2(0, 14), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, PLUM)
 	var title := "BUILD  pick a tower, then click a glowing pad" if build else ""
 	if title != "":
@@ -351,7 +402,7 @@ func _draw_forest_top() -> void:
 	var near := 0
 	if en and is_instance_valid(player):
 		for z in en.get_children():
-			if z is Node3D and z.visible and z.global_position.distance_to(player.global_position) < 22.0:
+			if z is Node3D and z.visible and z.global_position.distance_squared_to(player.global_position) < 484.0:
 				near += 1
 	if near > 0:
 		var pulse := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.006))

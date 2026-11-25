@@ -262,28 +262,60 @@ func _apply_type() -> void:
 		_model.add_child(aura)
 
 
+static var _cand_frame := -1
+static var _cand_scene := 0   # the scene the candidate lists were built for (a new scene in the same frame, as in tests, rebuilds)
+static var _cand_players: Array[Node3D] = []
+static var _cand_troops: Array[Node3D] = []
+const FAR_ANIM_SQ := 45.0 * 45.0   # beyond this camera distance (m) limbs animate at a quarter rate
+static var _pace_frame := -1
+static var _pace_all := 1.0
+var _anim_dt := 0.0
+var _far_t := 0.0
+var _far := false
 var _pace := 1.0   # 2 at 2x speed (lane creatures move, attack and animate twice as fast; statuses stay real-time)
 
 
 func _physics_process(delta: float) -> void:
-	_pace = 1.0 if hunter else WaveDirector.pace(get_tree().root.get_node_or_null("GameState"))
+	if _pace_frame != Engine.get_physics_frames():   # the same for every creature: look it up once a frame
+		_pace_frame = Engine.get_physics_frames()
+		_pace_all = WaveDirector.pace(get_tree().root.get_node_or_null("GameState"))
+	_pace = 1.0 if hunter else _pace_all
 	delta *= _pace
 	_t += delta
 	if state != State.DEAD and multiplayer.is_server():
 		_host_step(delta)
-	_animate(delta)
+	# Far from the camera nobody sees the limbs: pose them every 4th frame with the time they missed.
+	# Movement, attacks and damage above always run every frame.
+	_anim_dt += delta
+	_far_t -= delta
+	if _far_t <= 0.0:
+		_far_t = 0.25
+		var cam := get_viewport().get_camera_3d()
+		_far = cam != null and cam.global_position.distance_squared_to(global_position) > FAR_ANIM_SQ
+	if _far and _flash <= 0.0 and _status_t <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 4 != 0:
+		return
+	_animate(_anim_dt)
+	_anim_dt = 0.0
 
 
 # --- Host logic --------------------------------------------------------------------
 
 func _host_step(delta: float) -> void:
-	var players: Array[Node3D] = []
-	var positions: Array[Vector3] = []
-	for p in _player_nodes():
-		if keep_out.has_area() and not hunter and keep_out.has_point(Vector2(p.global_position.x, p.global_position.z)):
-			continue   # inside the store: not theirs to chase
-		players.append(p)
-		positions.append(p.global_position)
+	_refresh_targets()
+	var players: Array[Node3D] = _tgt_air_nodes if flyer else _tgt_gnd_nodes
+	var positions: Array[Vector3] = _tgt_air_pos if flyer else _tgt_gnd_pos
+	if keep_out.has_area() and not hunter:
+		for q in positions:
+			if keep_out.has_point(Vector2(q.x, q.z)):
+				# Someone is inside the store (not theirs to chase): this creature uses filtered copies (rare).
+				players = []
+				var kept: Array[Vector3] = []
+				for i in positions.size():
+					if not keep_out.has_point(Vector2(positions[i].x, positions[i].z)):
+						players.append((_tgt_air_nodes if flyer else _tgt_gnd_nodes)[i])
+						kept.append(positions[i])
+				positions = kept
+				break
 	_tick_status(delta / _pace)
 	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
@@ -337,10 +369,13 @@ func _host_step(delta: float) -> void:
 		if _attack_cd <= 0.0:
 			_attack_cd = ATTACK_COOLDOWN
 			var dmg: int = _s["dmg"]
-			if target_node:
-				if target_node.has_method("apply_damage"):
+			if target_node != null:
+				# The target may have died or been freed earlier this frame (a tanod another creature just killed).
+				if not is_instance_valid(target_node):
+					pass
+				elif target_node.has_method("apply_damage"):
 					target_node.apply_damage(dmg)
-				elif target_node.is_in_group("troops"):
+				elif target_node.is_in_group("troops") and int(target_node.get_meta("hp", 0)) > 0:
 					target_node.set_meta("hp", int(target_node.get_meta("hp", 0)) - dmg)
 			else:
 				hit_store.emit(dmg)
@@ -351,11 +386,23 @@ func _host_step(delta: float) -> void:
 var _nav_path := PackedVector3Array()
 var _nav_i := 0
 var _nav_goal := Vector3.INF
-var _repath_t := 0.0
+## Navmesh re-plans: every REPATH_EVERY seconds, or sooner when the goal moved, but never within REPATH_MIN of
+## the last one. Each creature starts at a random point of the cycle so a wave's re-plans spread over time
+## instead of all landing in one physics frame.
+const REPATH_EVERY := 0.5
+const REPATH_MIN := 0.4
+var _repath_t := randf() * REPATH_EVERY
+var _since_repath := 1.0
 var _stuck_t := 0.0
 var _unstick_t := 0.0
 var _unstick_side := 1.0
 var _last_host_pos := Vector3.ZERO
+
+
+## Whether to ask the navmesh for a new path: the timer ran out, or the goal moved and the last plan is at
+## least REPATH_MIN old.
+static func should_repath(timer_left: float, since_last: float, goal_moved: bool) -> bool:
+	return timer_left <= 0.0 or (goal_moved and since_last >= REPATH_MIN)
 
 
 ## Where to walk next toward `target`: the next corner of a navmesh path around obstacles (re-planned
@@ -380,8 +427,10 @@ func _steer_point(target: Vector3, delta: float) -> Vector3:
 	if flyer:
 		return target
 	_repath_t -= delta
-	if _repath_t <= 0.0 or _nav_goal.distance_to(target) > 1.0:
-		_repath_t = 0.5
+	_since_repath += delta
+	if should_repath(_repath_t, _since_repath, _nav_goal.distance_to(target) > 1.0):
+		_repath_t = REPATH_EVERY * randf_range(0.8, 1.2)   # spread: a wave spawned together must not re-plan in lockstep
+		_since_repath = 0.0
 		_nav_goal = target
 		var map := get_world_3d().navigation_map
 		_nav_path = NavigationServer3D.map_get_path(map, global_position, target, true)
@@ -396,18 +445,74 @@ func _steer_point(target: Vector3, delta: float) -> Vector3:
 	return _nav_path[mini(_nav_i, _nav_path.size() - 1)]
 
 
+## Once per physics frame: the nodes and positions every creature chases, ground creatures (players and tanods)
+## and flyers (players only). Shared by all creatures, so steering allocates nothing per creature.
+static var _tgt_frame := -1
+static var _tgt_scene := 0
+static var _tgt_gnd_nodes: Array[Node3D] = []
+static var _tgt_gnd_pos: Array[Vector3] = []
+static var _tgt_air_nodes: Array[Node3D] = []
+static var _tgt_air_pos: Array[Vector3] = []
+
+
+func _refresh_targets() -> void:
+	var frame := Engine.get_physics_frames()
+	var scene_id := _scene_id()
+	if frame == _tgt_frame and scene_id == _tgt_scene:
+		return
+	_tgt_frame = frame
+	_tgt_scene = scene_id
+	_refresh_cands()
+	_tgt_gnd_nodes.clear()
+	_tgt_gnd_pos.clear()
+	_tgt_air_nodes.clear()
+	_tgt_air_pos.clear()
+	var scene := get_tree().current_scene
+	if _cand_players.is_empty() and scene and scene.get_node_or_null("Players") == null:
+		return
+	for p in _cand_players:
+		_tgt_air_nodes.append(p)
+		_tgt_air_pos.append(p.global_position)
+		_tgt_gnd_nodes.append(p)
+		_tgt_gnd_pos.append(p.global_position)
+	for t in _cand_troops:   # the Tanod Outpost's tanods block the lane (ground creatures only)
+		if is_instance_valid(t) and t.visible and int(t.get_meta("hp", 0)) > 0:
+			_tgt_gnd_nodes.append(t)
+			_tgt_gnd_pos.append(t.global_position)
+
+
+func _scene_id() -> int:
+	var scene := get_tree().current_scene
+	return scene.get_instance_id() if scene else 0
+
+
+func _refresh_cands() -> void:
+	var frame := Engine.get_physics_frames()
+	var scene_id := _scene_id()
+	if frame != _cand_frame or scene_id != _cand_scene:   # the players and tanod nodes are the same for every creature this frame
+		_cand_frame = frame
+		_cand_scene = scene_id
+		_cand_players.clear()
+		_cand_troops.clear()
+		var scene := get_tree().current_scene
+		var root := scene.get_node_or_null("Players") if scene else null
+		if root:
+			for c in root.get_children():
+				if c is Node3D and c.visible and not c.get("downed"):
+					_cand_players.append(c)
+		for t in get_tree().get_nodes_in_group("troops"):
+			_cand_troops.append(t as Node3D)
+
+
 func _player_nodes() -> Array[Node3D]:
 	var out: Array[Node3D] = []
-	var scene := get_tree().current_scene
-	var root := scene.get_node_or_null("Players") if scene else null
-	if root == null:
+	_refresh_cands()
+	if _cand_players.is_empty() and get_tree().current_scene and get_tree().current_scene.get_node_or_null("Players") == null:
 		return out
-	for c in root.get_children():
-		if c is Node3D and c.visible and not c.get("downed"):
-			out.append(c)
+	out.append_array(_cand_players)
 	if not flyer:   # the Tanod Outpost's tanods block the lane
-		for t in get_tree().get_nodes_in_group("troops"):
-			if (t as Node3D).visible and int(t.get_meta("hp", 0)) > 0:
+		for t in _cand_troops:
+			if is_instance_valid(t) and t.visible and int(t.get_meta("hp", 0)) > 0:
 				out.append(t)
 	return out
 
@@ -536,6 +641,11 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0, zone := "") -
 		_flash = FLASH_SEC
 		_recoil = minf(1.0, _recoil + 0.6)
 		Snd.play(self, "hit", at, -8.0)
+		if hp <= 0 and shooter != 0 and shooter == multiplayer.get_unique_id():   # your kill: the red crosshair marker (clients learn it only here)
+			var scene := get_tree().current_scene
+			var killer := scene.get_node_or_null("Players/%d" % shooter) if scene else null
+			if killer and killer.has_method("mark_hit"):
+				killer.mark_hit(zone, true)
 		# Damage numbers only for your own hits or the tower you have selected.
 		if shooter == multiplayer.get_unique_id() or (shooter != 0 and shooter == TowerRules.focus_shooter):
 			_popup(("HEAD %d" % amount) if zone == "head" else str(amount), at)
@@ -740,6 +850,7 @@ func _build_model() -> void:
 	_leg_l = r.leg_l
 	_leg_r = r.leg_r
 	_mats = r.meshes
+	FxShadows.trim(_model)   # Smooth graphics: creatures cast no shadow
 	if not flyer:
 		_arm_l.rotation.x = -1.35
 		_arm_r.rotation.x = -1.25

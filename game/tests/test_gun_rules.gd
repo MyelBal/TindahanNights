@@ -159,3 +159,23 @@ func test_hit_zones_head_body_legs() -> void:
 	assert_eq(GunRules.zone(1.0, 0.0, 1.8), "body")
 	assert_eq(GunRules.zone(0.3, 0.0, 1.8), "legs")
 	assert_true(float(GunRules.ZONES.head) > float(GunRules.ZONES.body) and float(GunRules.ZONES.body) > float(GunRules.ZONES.legs))
+
+
+func test_view_recoil_is_capped_and_recovers() -> void:
+	for gun in GunRules.RECOIL.keys():
+		var off := Vector2.ZERO
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 11
+		for i in 60:   # a long burst at 12 shots a second
+			off = GunRules.add_kick(off, GunRules.recoil(gun, 1, false), rng.randf_range(-1.0, 1.0))
+			assert_true(absf(off.x) <= GunRules.RECOIL_CAP.x + 0.00001 and absf(off.y) <= GunRules.RECOIL_CAP.y + 0.00001, "%s stays capped" % gun)
+			off = GunRules.recover(off, 1.0 / 12.0)
+		for i in 30:   # half a second without shooting
+			off = GunRules.recover(off, 1.0 / 60.0)
+		assert_true(absf(off.x) < 0.002 and absf(off.y) < 0.002, "%s settles back" % gun)
+
+
+func test_every_gun_is_gentle() -> void:
+	for gun in GunRules.RECOIL.keys():
+		assert_true(GunRules.recoil(gun, 1, false).x <= 0.02 + 0.00001, "%s kicks lightly" % gun)
+		assert_true(GunRules.HIP[gun] <= 2.5, "%s hip cone is tight" % gun)

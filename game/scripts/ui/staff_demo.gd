@@ -19,6 +19,29 @@ var _wall_mat := StandardMaterial3D.new()
 var _band_mat := StandardMaterial3D.new()
 
 
+## Sets up a preview SubViewport (staff, tower and pet screens) for the player's graphics level. It renders only
+## while its container is visible (a closed panel is freed, a hidden one stops drawing); the level's render
+## scale, edge smoothing and mesh detail apply to it too, and at Smooth the preview also draws at half
+## resolution (it is a small picture on a busy screen). MSAA stays as the screen asked for it from High up.
+static func tune_preview(svc: SubViewportContainer, vp: SubViewport) -> void:
+	var q := GraphicsQuality.current()
+	var msaa := vp.msaa_3d
+	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	GraphicsQuality.apply_viewport(vp, q)
+	if q >= GraphicsQuality.HIGH:
+		vp.msaa_3d = msaa
+	if q == GraphicsQuality.SMOOTH and svc != null:
+		svc.stretch_shrink = 2
+
+
+## The graphics level's say on a preview's environment (glow stays: it is half of the look) and its lamp.
+static func tune_light(e: Environment, light: Light3D) -> void:
+	var q := GraphicsQuality.current()
+	GraphicsQuality.apply_env(e, q, true)
+	if q == GraphicsQuality.SMOOTH and light != null:
+		light.shadow_enabled = false
+
+
 func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
@@ -37,6 +60,7 @@ func _ready() -> void:
 	key.light_color = Color("ffe8cc")
 	key.shadow_enabled = true
 	add_child(key)
+	tune_light(e, key)
 	var rim := OmniLight3D.new()   # a warm rim from behind, so the silhouette reads
 	rim.position = Vector3(-1.2, 2.2, -1.4)
 	rim.light_color = Color("ffb36b")

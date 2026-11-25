@@ -99,3 +99,11 @@ func test_lane_end_is_outside_the_store() -> void:
 	var big := StoreLayout.footprint(4).grow(0.45)
 	var e := LaneMap.TRUNK[2] as Vector3
 	assert_true(not big.has_point(Vector2(e.x, e.z)))
+
+
+func test_repath_waits_at_least_the_minimum_even_when_the_goal_moves() -> void:
+	var z = load("res://scripts/zombie.gd")
+	assert_true(z.should_repath(0.0, 5.0, false), "the timer ran out")
+	assert_true(z.should_repath(0.3, 0.5, true), "goal moved and the plan is old enough")
+	assert_true(not z.should_repath(0.3, 0.2, true), "goal moved but the last plan is too fresh")
+	assert_true(not z.should_repath(0.3, 5.0, false), "nothing changed")

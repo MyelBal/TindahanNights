@@ -14,6 +14,7 @@ var _towers := {}      # pad -> Tower
 var _markers: Array[MeshInstance3D] = []
 var _ring: Node3D
 var _t := 0.0
+var _marker_a: Array[float] = []   # the alpha last written to each pad marker's material
 
 
 var _lot_marks := {}   # lot pad index -> its drawn disc (the town's pads are voxels)
@@ -77,8 +78,15 @@ func _process(delta: float) -> void:
 			a = 0.15
 		if i == selected_pad:
 			a = 0.9
-		(_markers[i].mesh.material as StandardMaterial3D).albedo_color.a = a
-		(_markers[i].mesh.material as StandardMaterial3D).emission_energy_multiplier = a * 3.0
+		# Most markers sit at a constant alpha (hidden, or the dim night hint): only touch the material when it changed.
+		if i < _marker_a.size() and is_equal_approx(_marker_a[i], a):
+			continue
+		while _marker_a.size() <= i:
+			_marker_a.append(-1.0)
+		_marker_a[i] = a
+		var mat := _markers[i].mesh.material as StandardMaterial3D
+		mat.albedo_color.a = a
+		mat.emission_energy_multiplier = a * 3.0
 
 
 ## What is under the screen point: {"kind": "pad"|"tower"|"", "pad": int}.

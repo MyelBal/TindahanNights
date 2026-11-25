@@ -171,33 +171,26 @@ func _process(_d: float) -> void:
 	_night_sub.visible = night and _night_sub.visible
 	_hp_label.visible = false  # replaced by the graphic CombatHud
 	_shut.visible = GameState.s.phase == "day"
-	var down := bool(GameState.s.get("shutter", false))
-	_shut.text = "Open shutter  [G]" if down else "Shutter  [G]"
+	var shut_text := "Open shutter  [G]" if bool(GameState.s.get("shutter", false)) else "Shutter  [G]"
+	if _shut.text != shut_text:
+		_shut.text = shut_text
 	combat.visible = (night or exped) and is_instance_valid(player)
 	combat.expedition = exped
 	combat.player = player if is_instance_valid(player) else null
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
 	_prompt.visible = not night
-	_center.text = ""
+	# (The old text block of the hidden HP label, its gun list and its per-frame color override, is gone: the
+	# graphic CombatHud replaced it and it was never shown, but it was rebuilt every frame of every night.)
+	var center := ""
 	if night and is_instance_valid(player):
-		var hpv: int = player.hp
-		var bars := clampi(int(round(hpv / 10.0)), 0, 10)
-		var st := player._gun_stats()
-		var ammo_txt := ("RELOADING..." if player.reload_t > 0.0 else "%d / %d" % [maxi(player.ammo, 0), int(st.mag)])
-		var guns := ""
-		for i in GunRules.ORDER.size():
-			var g: String = GunRules.ORDER[i]
-			if GameState.s.guns.has(g):
-				guns += ("[%d] %s   " % [i + 1, GunRules.GUNS[g].name]) if g != player.gun else ("[%d] >%s<   " % [i + 1, GunRules.GUNS[g].name])
-		var skills := "[V] whirl %s   [Shift] dash %s   [H] heal %s" % [_cd(player.melee_cd), _cd(player.dash_cd), _cd(player.heal_cd)]
-		_hp_label.text = "HP  %s  %d\n%s   %s   [R] reload\n%s\n%s" % ["■".repeat(bars) + "□".repeat(10 - bars), hpv, GunRules.GUNS[player.gun].name, ammo_txt, guns, skills]
-		_hp_label.add_theme_color_override("font_color", GREEN.lerp(RED, 1.0 - hpv / 100.0))
 		if player.downed:
-			_center.text = "You're down! Wait for your partner (or a few seconds)..."
+			center = "You're down! Wait for your partner (or a few seconds)..."
 		elif player.revive_progress > 0.0:
-			_center.text = "Reviving partner... %d%%" % int(player.revive_progress * 100)
+			center = "Reviving partner... %d%%" % int(player.revive_progress * 100)
 		elif player._partner_downed_near():
-			_center.text = "Hold F to revive your partner!"
+			center = "Hold F to revive your partner!"
+	if _center.text != center:
+		_center.text = center
 
 
 func show_store(on: bool) -> void:
@@ -313,7 +306,8 @@ func _refresh() -> void:
 				for pid in short:
 					names.append(Catalog.info(pid).name)
 				t += "\n[color=#ff6b6b]Sold out: %s. Click the window to say sorry.[/color]" % ", ".join(names)
-		_order_text.text = t
+		if _order_text.text != t:   # a RichTextLabel re-parses its markup on every assignment
+			_order_text.text = t
 	# Payment modal for whoever handed the order over.
 	if s.phase == "day" and not c.is_empty() and c.state == "paying" and int(ws.cashier) == my_id:
 		if _modal_kind != c.pay + str(c.id):

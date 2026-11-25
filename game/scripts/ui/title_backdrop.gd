@@ -38,6 +38,7 @@ func _ready() -> void:
 	_view.own_world_3d = true
 	_view.msaa_3d = Viewport.MSAA_DISABLED
 	_view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+	GraphicsQuality.apply_viewport(_view, GraphicsQuality.current())   # render scale and AA follow the graphics level
 	_view.audio_listener_enable_3d = false
 	box.add_child(_view)
 	scene = TitleScene.new()

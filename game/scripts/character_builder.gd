@@ -80,11 +80,45 @@ static func _pivot(parent: Node3D, n: String, pos: Vector3) -> Node3D:
 
 
 static func _mesh(parent: Node3D, m: VoxelMesher) -> void:
-	# Parts straddle the origin, so the mesher returns up to 4 chunks; attach them all.
-	for mesh in m.build_chunks(V, 4096):
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		parent.add_child(mi)
+	# Parts straddle the origin, so the mesher returns up to 4 chunks. They all share one material and one
+	# pivot, so they go into ONE mesh and ONE MeshInstance3D: a person is then a handful of draw calls instead
+	# of dozens (many people in a store day were choking integrated graphics).
+	var mi := MeshInstance3D.new()
+	mi.mesh = merge_chunks(m.build_chunks(V, 4096))
+	parent.add_child(mi)
+
+
+## Joins the mesher's chunks (all one surface with the same material) into a single one-surface ArrayMesh,
+## keeping vertices, normals and the baked vertex colors exactly, so the look does not change at all.
+static func merge_chunks(chunks: Array) -> ArrayMesh:
+	if chunks.is_empty():
+		return ArrayMesh.new()
+	if chunks.size() == 1:
+		return chunks[0]
+	var vs := PackedVector3Array()
+	var ns := PackedVector3Array()
+	var cs := PackedColorArray()
+	var ix := PackedInt32Array()
+	var mat: Material = null
+	for ch in chunks:
+		var a: Array = (ch as ArrayMesh).surface_get_arrays(0)
+		var base := vs.size()
+		vs.append_array(a[Mesh.ARRAY_VERTEX])
+		ns.append_array(a[Mesh.ARRAY_NORMAL])
+		cs.append_array(a[Mesh.ARRAY_COLOR])
+		for i in (a[Mesh.ARRAY_INDEX] as PackedInt32Array):
+			ix.append(i + base)
+		mat = (ch as ArrayMesh).surface_get_material(0)
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vs
+	arrays[Mesh.ARRAY_NORMAL] = ns
+	arrays[Mesh.ARRAY_COLOR] = cs
+	arrays[Mesh.ARRAY_INDEX] = ix
+	var out := ArrayMesh.new()
+	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	out.surface_set_material(0, mat)
+	return out
 
 
 static func _fill(m: VoxelMesher, from: Vector3i, to: Vector3i, c: Color) -> void:

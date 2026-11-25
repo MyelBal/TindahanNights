@@ -17,11 +17,37 @@ const DENSITY := 0.6           # share of 0.25 m spots with blades
 const BLADES := 2
 const GREEN := ["hills", "bamboo", "palms"]
 
+## Live settings, set from the graphics level (set_quality). They start at the consts above.
+var _radius := RADIUS
+var _near_m := NEAR
+var _keep := KEEP
+var _density := 1.0            # multiplies DENSITY for every patch built from now on
+var _gen := 0                  # bumped by set_quality; a patch finished from an older generation is discarded
+var _task_gen := 0
+
 var _cells := {}               # Vector2i -> {"node": MultiMeshInstance3D or null (no grass there), "full": bool}
 var _task := -1
 var _task_key := Vector2i.ZERO
 var _task_full := true
 var _task_out := PackedFloat32Array()
+
+
+## Graphics level: `density` scales DENSITY (1.0 = full) and `radius` replaces RADIUS (NEAR can't exceed it,
+## KEEP is 8 m beyond it). A change frees every built patch and the nearest ones rebuild first at the new
+## settings, as usual; the same values again do nothing.
+func set_quality(density: float, radius: float) -> void:
+	if is_equal_approx(density, _density) and is_equal_approx(radius, _radius):
+		return
+	_density = density
+	_radius = radius
+	_near_m = minf(NEAR, radius)
+	_keep = radius + 8.0
+	_gen += 1
+	for key: Vector2i in _cells.keys():
+		var n = _cells[key].get("node")
+		if n != null and is_instance_valid(n):
+			(n as Node).queue_free()
+	_cells.clear()
 
 
 func _ready() -> void:
@@ -44,6 +70,8 @@ func update(focus: PackedVector3Array) -> void:
 			return
 		WorkerThreadPool.wait_for_task_completion(_task)
 		_task = -1
+		if _task_gen != _gen:
+			return   # built at settings that have since changed: drop it, the patch is rebuilt next
 		var old: Dictionary = _cells.get(_task_key, {})
 		if old.get("node") != null and is_instance_valid(old.node):
 			(old.node as Node).queue_free()   # a light patch replaced by the full one
@@ -58,7 +86,7 @@ func update(focus: PackedVector3Array) -> void:
 	if focus.is_empty():
 		return
 	for key: Vector2i in _cells.keys():
-		if not _near(key, focus, KEEP):
+		if not _near(key, focus, _keep):
 			var n = _cells[key].get("node")
 			if n != null and is_instance_valid(n):
 				(n as Node).queue_free()
@@ -67,16 +95,16 @@ func update(focus: PackedVector3Array) -> void:
 	var best := Vector2i.ZERO
 	var bd := INF
 	var best_full := true
-	var r := int(ceil(RADIUS / CELL))
+	var r := int(ceil(_radius / CELL))
 	for f in focus:
 		var fc := Vector2i(floori(f.x / CELL), floori(f.z / CELL))
 		for dx in range(-r, r + 1):
 			for dz in range(-r, r + 1):
 				var key := fc + Vector2i(dx, dz)
 				var d := _center(key).distance_to(Vector2(f.x, f.z))
-				if d >= RADIUS or d >= bd:
+				if d >= _radius or d >= bd:
 					continue
-				var want_full := d < NEAR
+				var want_full := d < _near_m
 				if _cells.has(key) and (bool(_cells[key].full) or not want_full):
 					continue
 				bd = d
@@ -85,11 +113,12 @@ func update(focus: PackedVector3Array) -> void:
 	if bd < INF:
 		_task_key = best
 		_task_full = best_full
+		_task_gen = _gen
 		_task = WorkerThreadPool.add_task(_job.bind(best, best_full), false, "grass cell")
 
 
 func _job(key: Vector2i, full: bool) -> void:
-	var d := cell_points(key, DENSITY if full else DENSITY * FAR_DENSITY)
+	var d := cell_points(key, DENSITY * _density if full else DENSITY * _density * FAR_DENSITY)
 	_task_out = GrassField.buffer(d.points, d.colors, BLADES, hash(key)) if not (d.points as PackedVector3Array).is_empty() else PackedFloat32Array()
 
 

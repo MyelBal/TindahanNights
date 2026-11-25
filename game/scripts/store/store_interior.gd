@@ -111,6 +111,14 @@ var _mark_mat: StandardMaterial3D
 ## The stem under each diamond: the same see-through look but fainter, so the gem stays the strong part.
 var _stem_mat: StandardMaterial3D
 var _decor: Node3D
+## Boxes queued by _panel() until _flush_panels() batches them (see there), and the shared mesh and materials.
+var _panel_batches: Array = []
+## While true, _panel() boxes are small clutter (price strips, ceiling fixtures, AC units, number signs): they get
+## their own batches so Smooth and Medium can drop their shadow pass (see _clutter_shadow).
+var _clutter := false
+var _panel_mesh: BoxMesh
+var _panel_mat: StandardMaterial3D
+var _panel_glow_mat: StandardMaterial3D
 var _slot_nodes := {}    # pid -> Node3D holding product models
 var _slot_counts := {}
 var _crate_labels := {}
@@ -119,6 +127,8 @@ var _tray_sig := ""
 var _customers := {}     # id -> Node3D
 var _leaving: Array[Node3D] = []
 var _bulb: OmniLight3D
+## Optional lights built so far in this tier pass (the cooler glow, the wing lamp): graphics levels cap them.
+var _extra_lights := 0
 var _fridge_hinge: Node3D
 var _fridge_target: StaticBody3D
 var _fridge_open := false
@@ -333,11 +343,16 @@ func _process(delta: float) -> void:
 ## with its name, how many and how far, drawn through walls and shelves (no depth test). The diamond
 ## grows with distance so it stays readable across the store; it goes once that item is on my tray.
 func _update_marks() -> void:
-	var want := WindowLines.wanted(GameState.s, Net.my_id())
-	# Same gate as the HUD's order card: no markers while the customer is still walking up or greeting.
-	var front := StoreRules.front(WindowLines.view(GameState.s, Net.my_id()))
-	if front.is_empty() or (str(front.get("state", "")) == "waiting" and not front_ready(int(front.id))):
-		want = {}
+	var want := {}
+	var gs: Dictionary = GameState.s
+	# Markers only exist from Osev up and in the day (WindowLines.wanted says the same): skip the work below
+	# that. WindowLines.view() copies the whole state, so it runs once per frame here, and wanted() (which
+	# builds its own view) only when a marker could really show.
+	if int(gs.get("store_tier", 1)) >= 3 and gs.get("phase", "day") == "day":
+		var front := StoreRules.front(WindowLines.view(gs, Net.my_id()))
+		# Same gate as the HUD's order card: no markers while the customer is still walking up or greeting.
+		if not front.is_empty() and str(front.get("state", "")) == "waiting" and front_ready(int(front.id)):
+			want = WindowLines.wanted(gs, Net.my_id())
 	for pid in _marks.keys():
 		if not want.has(pid) or not _slots.has(pid):
 			(_marks[pid] as Node3D).queue_free()
@@ -356,7 +371,9 @@ func _update_marks() -> void:
 		gem.rotation.y = _t * 2.2
 		gem.position.y = sin(_t * 3.0) * 0.05
 		var l := m.get_node("Tag") as Label3D
-		l.text = "%d× %s\n%.0f m" % [int(want[pid]), Catalog.info(pid).name, d] if d >= 1.5 else "%d× %s" % [int(want[pid]), Catalog.info(pid).name]
+		var mark_text: String = "%d× %s\n%.0f m" % [int(want[pid]), Catalog.info(pid).name, d] if d >= 1.5 else "%d× %s" % [int(want[pid]), Catalog.info(pid).name]
+		if l.text != mark_text:   # a Label3D re-lays out its text on every assignment, even an equal one
+			l.text = mark_text
 		l.position.y = 0.2 + 0.11 * gem.scale.y
 		# The stem runs from under the diamond down to the shelf spot; it is a child of the marker and not of
 		# the gem, so it keeps its thin width however far the camera is.
@@ -444,20 +461,33 @@ func _target(pos: Vector3, size: Vector3, kind: String, pid: String) -> StaticBo
 	return b
 
 
+## True when one more optional lamp fits the budget (three always burn: the two bulbs and the fridge).
+func _spare_light() -> bool:
+	if 3 + _extra_lights >= LightBudget.budget(GraphicsQuality.current()):
+		return false
+	_extra_lights += 1
+	return true
+
+
+## Lamp shadows only on High and Ultra (Smooth has no lamp shadow atlas, and Medium does not afford them).
+func _lamp_shadows() -> bool:
+	return GraphicsQuality.current() >= GraphicsQuality.HIGH
+
+
 func _build_light() -> void:
 	var bulb2 := OmniLight3D.new()
 	bulb2.position = Vector3(-2.4, 3.0, -9.2)
 	bulb2.light_color = Color("ffcf8a")
 	bulb2.omni_range = 6.0
 	bulb2.light_energy = 1.0
-	bulb2.shadow_enabled = true
+	bulb2.shadow_enabled = _lamp_shadows()
 	_cur.add_child(bulb2)
 	_bulb = OmniLight3D.new()
 	_bulb.position = Vector3(1.4, 3.0, -6.4)
 	_bulb.light_color = Color("ffcf8a")
 	_bulb.omni_range = 7.0
 	_bulb.light_energy = 1.25
-	_bulb.shadow_enabled = true
+	_bulb.shadow_enabled = _lamp_shadows()
 	_cur.add_child(_bulb)
 	var cord := MeshInstance3D.new()
 	var cm := BoxMesh.new()
@@ -524,6 +554,7 @@ func _build_decor() -> void:
 			m.position = d[0] + d[1] * (0.08 + i * 0.17) + Vector3(0, 0, 0)
 			m.rotation.y = d[2]
 			_cur.add_child(m)
+			_clutter_model(m)
 
 
 const RACK_X := [2.62, 3.15, 3.68, 4.21]
@@ -602,6 +633,7 @@ func _fill_boxes(pid: String, boxes: int) -> void:
 			b.position.y = 0.0
 			b.position.x = 0.02
 		slot.add_child(b)
+		_clutter_model(b)
 
 
 func _build_register() -> void:
@@ -677,6 +709,12 @@ func set_fridge(open: bool) -> void:
 
 ## Storefront and interior touches per tier (sign board, color band, extras). Replaces the old ones.
 func _build_tier_decor(t: int) -> void:
+	_build_tier_parts(t)
+	_flush_panels()   # every box of this pass becomes a few draw calls
+
+
+func _build_tier_parts(t: int) -> void:
+	_extra_lights = 0
 	var celebrate := _tier_shown > 0 and t > _tier_shown
 	_tier_shown = t
 	if _decor:
@@ -839,12 +877,13 @@ func _coolers() -> void:
 		g.position = Vector3(x + 0.32 * sg, 1.1, z)
 		_decor.add_child(g)
 		_panel(Vector3(x + 0.34 * sg, 1.1, z + 0.36), Vector3(0.03, 0.5, 0.03), Color("9aa3b5"))  # handle
-	var cold := OmniLight3D.new()
-	cold.position = Vector3(-6.2, 1.6, -7.2)
-	cold.light_color = Color("cfe8ff")
-	cold.omni_range = 2.2
-	cold.light_energy = 0.7
-	_decor.add_child(cold)
+	if _spare_light():
+		var cold := OmniLight3D.new()
+		cold.position = Vector3(-6.2, 1.6, -7.2)
+		cold.light_color = Color("cfe8ff")
+		cold.omni_range = 2.2
+		cold.light_energy = 0.7
+		_decor.add_child(cold)
 	var body := StaticBody3D.new()  # you cannot walk through the coolers
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()
@@ -889,12 +928,13 @@ func _build_wing(open: bool, info: Dictionary) -> void:
 	for p in [[Vector3(-9.3, 1.75, -8.25), Vector3(0.2, 3.5, 7.5)], [Vector3(-7.15, 1.75, -12.0), Vector3(4.5, 3.5, 0.2)],
 			[Vector3(-7.15, 1.75, -4.5), Vector3(4.5, 3.5, 0.2)]]:
 		_solid(p[0], p[1])
-	var lamp := OmniLight3D.new()
-	lamp.light_color = Color("fff4e0")
-	lamp.light_energy = 1.3
-	lamp.omni_range = 6.0
-	lamp.position = Vector3(-7.15, 3.1, -8.25)
-	_decor.add_child(lamp)
+	if _spare_light():
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("fff4e0")
+		lamp.light_energy = 1.3
+		lamp.omni_range = 6.0
+		lamp.position = Vector3(-7.15, 3.1, -8.25)
+		_decor.add_child(lamp)
 	_panel(Vector3(-7.15, 3.44, -8.25), Vector3(0.12, 0.06, 2.4), Color("f4fbff"), true)            # tube light
 	# Long racks: one along the west wall, one down the middle; four product rows each.
 	var wood := Color("9a6a43")
@@ -1221,6 +1261,7 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 		var wk := (L.windows as Array).find(wxv)
 		if wk > 0:
 			_closed_nodes[wk] = _closed_window(wx, fz)
+		_window_number(wx, fz, wk + 1, info, t)
 		x = b
 	if xr - x > 0.01:
 		_panel(Vector3((x + xr) * 0.5, h * 0.5, fz - wt * 0.5), Vector3(xr - x, h, wt), wall)
@@ -1278,6 +1319,26 @@ func _fit_label(l: Label3D, max_w: float) -> void:
 	var px := f.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, l.font_size).x
 	if px > 0.0:
 		l.pixel_size = minf(l.pixel_size, max_w * 0.86 / px)
+
+
+## The numbered sign of a checkout window, as in the real discount stores: a square in the brand's strong color
+## with a big white number, on the wall just above the canopy over that window (it stays when the window is shut,
+## so a closed window still has its number). A white border keeps it readable on a wall of the same color (PureG).
+func _window_number(wx: float, fz: float, n: int, info: Dictionary, t: int) -> void:
+	var brand: Color = info.board if t < 4 else info.band
+	_clutter = true
+	_panel(Vector3(wx, 3.12, fz + 0.045), Vector3(0.84, 0.84, 0.05), Color("ffffff"))
+	_panel(Vector3(wx, 3.12, fz + 0.075), Vector3(0.72, 0.72, 0.03), brand)
+	_clutter = false
+	var l := Label3D.new()
+	l.text = str(n)
+	l.font_size = 160
+	l.outline_size = 10
+	l.pixel_size = 0.0045
+	_fit_label(l, 0.5)
+	l.modulate = Color("ffffff")
+	l.position = Vector3(wx, 3.12, fz + 0.1)
+	_decor.add_child(l)
 
 
 ## Each grown store's own wall color: Dale and Osev clean white (the brand on the fascia), PureG painted green,
@@ -1449,7 +1510,7 @@ func _closed_window(wx: float, fz: float) -> Node3D:
 	_panel(Vector3(wx, 1.68, fz + 0.06), Vector3(_win_w + 0.1, 1.3, 0.05), Color("8d949c"))
 	for k in 5:
 		_panel(Vector3(wx, 1.15 + k * 0.26, fz + 0.09), Vector3(_win_w + 0.1, 0.03, 0.02), Color("6b7178"))
-	_decor = keep
+	_decor = keep   # (the shutter's boxes batch on `box`, which toggles as one node)
 	for side in [1.0, -1.0]:
 		var l := Label3D.new()
 		l.text = "SARADO\nclosed"
@@ -1497,7 +1558,12 @@ func _grown_counter(L: Dictionary) -> void:
 func _grown_slots(L: Dictionary) -> Dictionary:
 	return StoreLayout.product_slots(L, PRODUCT_CAT, Catalog.for_tier(int(L.tier)))
 
-## Gondolas and wall shelves (boards at 0.75, 1.5 and 2.23 m, a price strip in the brand color), display
+## The price strip along every shelf edge: the discount stores' yellow tags (Dale, Osev, PureG), and navy for
+## SN Save No, whose shelves are near white so yellow would wash out.
+const PRICE_STRIP := {2: Color("ffd23b"), 3: Color("ffd23b"), 4: Color("ffd23b"), 5: Color("26348f")}
+
+
+## Gondolas and wall shelves (boards at 0.75, 1.5 and 2.23 m, a price strip per tier), display
 ## goods, and a sign over every aisle naming the categories on each side.
 func _grown_shelves(L: Dictionary, info: Dictionary) -> void:
 	var faces: Array = L.faces
@@ -1508,7 +1574,7 @@ func _grown_shelves(L: Dictionary, info: Dictionary) -> void:
 		var two := i != 0 and i != last
 		if two and (f.normal as Vector3).x > 0.0:
 			continue   # each gondola once (its -x face comes first)
-		_shelf_block(f.rect, two, f.normal, col, info.band)
+		_shelf_block(f.rect, two, f.normal, col, PRICE_STRIP.get(int(L.tier), Color("ffd23b")))
 	_shelf_goods(L)
 	var cats := StoreLayout.CATEGORIES.size()
 	var g_front := float(L.counter_back) - StoreLayout.FRONT_AISLE
@@ -1545,7 +1611,9 @@ func _shelf_block(rr: Rect2, two_sided: bool, normal: Vector3, col: Color, edge:
 	for y in [0.725, 1.475, 2.205]:
 		_panel(c + Vector3(0, y, 0), Vector3(w, 0.05, ln), col)
 		for sgn in ([-1.0, 1.0] if two_sided else [normal.x]):
+			_clutter = true   # the price strip
 			_panel(Vector3(c.x + float(sgn) * (w * 0.5 + 0.006), y - 0.03, c.z), Vector3(0.012, 0.07, ln), edge)
+			_clutter = false
 	for zz in [rr.position.y + 0.025, rr.end.y - 0.025]:
 		_panel(Vector3(c.x, 1.16, zz), Vector3(w, 2.32, 0.05), col.darkened(0.25))
 	_gsolid(c + Vector3(0, 1.16, 0), Vector3(w, 2.32, ln))
@@ -1607,6 +1675,7 @@ func _boxes_mm(xf: Array[Transform3D], cols: Array[Color]) -> void:
 		mm.set_instance_color(i, cols[i])
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
+	mi.cast_shadow = _clutter_shadow()
 	_decor.add_child(mi)
 
 
@@ -1694,19 +1763,42 @@ func _grown_lights(L: Dictionary) -> void:
 	var fz_aisle := float(L.counter_back) - StoreLayout.FRONT_AISLE * 0.5
 	var mid := float(L.counter_back) - StoreLayout.FRONT_AISLE - float(L.gondola_len) * 0.5
 	var first := true
-	for p in [Vector3(cx, 3.2, fz_aisle), Vector3(cx, 3.2, mid), Vector3(cx, 3.0, float(L.partition_z) - 1.3)]:
+	var spots := [Vector3(cx, 3.2, fz_aisle), Vector3(cx, 3.2, mid), Vector3(cx, 3.0, float(L.partition_z) - 1.3)]
+	# On Smooth and Medium only the budget's share of the lamps is built, spread over the floor, and each
+	# kept lamp reaches a little further and shines a little brighter to cover for the missing ones.
+	var keep := LightBudget.pick_spread(spots.size(), LightBudget.budget(GraphicsQuality.current()))
+	var boost := float(spots.size()) / maxf(float(keep.size()), 1.0)
+	for k in keep:
+		var p: Vector3 = spots[k]
 		var l := OmniLight3D.new()
 		l.position = p
 		l.light_color = Color("fff1dc")
-		l.omni_range = maxf(r.size.x, 8.0) * 0.75
-		l.light_energy = 1.25
+		l.omni_range = maxf(r.size.x, 8.0) * 0.75 * (1.0 + (boost - 1.0) * 0.3)
+		l.light_energy = 1.25 * (1.0 + (boost - 1.0) * 0.4)
 		_decor.add_child(l)
 		if first:
 			_bulb = l
 			first = false
+	# Flush fluorescent fixtures in rows over every aisle: a pale frame with two glowing tubes, one every 2 m.
+	_clutter = true
+	var gl := float(L.gondola_len)
+	var rows := maxi(int(floor(gl / 2.0)), 1)
 	for ax in L.aisles_x:
-		_panel(Vector3(float(ax), GROWN_H - 0.08, mid), Vector3(0.12, 0.05, float(L.gondola_len)), Color("f4fbff"), true)
+		var fw := minf(float(L.aisle) - 0.5, 0.7)
+		for i in rows:
+			var fzz := mid - gl * 0.5 + (i + 0.5) * gl / rows
+			_panel(Vector3(float(ax), GROWN_H - 0.05, fzz), Vector3(fw, 0.03, 1.1), Color("dfe3e8"))
+			for dx in [-fw * 0.22, fw * 0.22]:
+				_panel(Vector3(float(ax) + dx, GROWN_H - 0.075, fzz), Vector3(0.09, 0.025, 1.0), Color("f4fbff"), true)
 	_panel(Vector3(cx, GROWN_H - 0.08, fz_aisle), Vector3(r.size.x - 1.0, 0.05, 0.12), Color("f4fbff"), true)
+	# Wall-mounted split air conditioners high on the left wall: a white case, a dark vent slit, a small lamp.
+	var cz := r.get_center().y
+	var acx := r.position.x + StoreLayout.WALL + 0.12
+	for acz in ([cz] if int(L.tier) <= 2 else [cz - r.size.y * 0.22, cz + r.size.y * 0.22]):
+		_panel(Vector3(acx, 3.05, acz), Vector3(0.24, 0.34, 1.0), Color("f5f6f7"))
+		_panel(Vector3(acx + 0.121, 2.96, acz), Vector3(0.01, 0.05, 0.8), Color("30343a"))
+		_panel(Vector3(acx + 0.121, 3.14, acz + 0.38), Vector3(0.01, 0.03, 0.03), Color("5bd36b"), true)
+	_clutter = false
 
 
 ## A collider so players cannot walk through the annex.
@@ -1741,7 +1833,46 @@ func _update_doors(delta: float) -> void:
 		d.position.x = lerpf(d.position.x, goal, 1.0 - exp(-8.0 * delta))
 
 
+## Adds a colored box to the current parent (_decor, or a closed window's own node). It is not a node of its own:
+## a grown store has hundreds of these, and as separate meshes with their own materials they cost hundreds of draw
+## calls and material switches, which integrated graphics cannot take. The box is queued in a batch keyed by its
+## parent and by glow, and _flush_panels() turns each batch into ONE MultiMeshInstance3D (one draw call, one
+## shared material, the color per instance). Nothing looks the panels up by node, so none of them is needed alone;
+## use _panel_node() for one that must move or toggle by itself.
 func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:
+	var found := false
+	for b in _panel_batches:
+		if b.parent == _decor and b.glow == glow and b.clutter == _clutter:
+			b.xf.append(Transform3D(Basis.from_scale(size), pos))
+			b.cols.append(c)
+			found = true
+			break
+	if not found:
+		_panel_batches.append({"parent": _decor, "clutter": _clutter, "glow": glow, "xf": [Transform3D(Basis.from_scale(size), pos)], "cols": [c]})
+
+
+## The shadow setting for small clutter inside the store (goods, cartons, price strips, ceiling fixtures, AC units,
+## number signs): on Smooth and Medium they cast none (a shadow pass per small object is what integrated graphics
+## cannot afford, and nothing so small shows its shadow); High and Ultra keep every shadow as before. Read once per
+## build, since a quality change rebuilds the store with the next tier build.
+func _clutter_shadow() -> GeometryInstance3D.ShadowCastingSetting:
+	if GraphicsQuality.current() <= GraphicsQuality.MEDIUM:
+		return GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+
+
+## Turns the shadow off (on Smooth and Medium) for a model's meshes: the goods on shelves, boxes and trays.
+func _clutter_model(n: Node) -> void:
+	if GraphicsQuality.current() > GraphicsQuality.MEDIUM:
+		return
+	for g in n.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if n is GeometryInstance3D:
+		(n as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## One box that stays its own node (to move, toggle or free alone), built like the old _panel.
+func _panel_node(pos: Vector3, size: Vector3, c: Color, glow := false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = size
@@ -1755,6 +1886,43 @@ func _panel(pos: Vector3, size: Vector3, c: Color, glow := false) -> void:
 	mi.mesh = bm
 	mi.position = pos
 	_decor.add_child(mi)
+	return mi
+
+
+## Turns every queued _panel() box into one MultiMeshInstance3D per (parent, glow). The batch is a child of the
+## same parent, so freeing the parent on a rebuild frees it too. Glow batches multiply their emission by the
+## instance color (white emission times the vertex color), so each tube glows in its own color like before.
+func _flush_panels() -> void:
+	if _panel_mesh == null:
+		_panel_mesh = BoxMesh.new()   # a unit box: each instance scales it to its size
+		_panel_mat = StandardMaterial3D.new()
+		_panel_mat.vertex_color_use_as_albedo = true
+		_panel_mat.vertex_color_is_srgb = true
+		_panel_glow_mat = _panel_mat.duplicate() as StandardMaterial3D
+		_panel_glow_mat.emission_enabled = true
+		_panel_glow_mat.emission = Color.WHITE
+		_panel_glow_mat.emission_operator = BaseMaterial3D.EMISSION_OP_MULTIPLY
+		_panel_glow_mat.emission_energy_multiplier = 2.5
+	for b in _panel_batches:
+		var parent: Node = b.parent
+		if not is_instance_valid(parent):
+			continue
+		var xf: Array = b.xf
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		mm.mesh = _panel_mesh
+		mm.instance_count = xf.size()
+		for i in xf.size():
+			mm.set_instance_transform(i, xf[i])
+			mm.set_instance_color(i, b.cols[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = _panel_glow_mat if b.glow else _panel_mat
+		if b.clutter:
+			mmi.cast_shadow = _clutter_shadow()
+		parent.add_child(mmi)
+	_panel_batches.clear()
 
 
 ## Where the manager stands: by the shelves, watching the floor.
@@ -1975,9 +2143,12 @@ func _manager_walk(mg: Node3D, day: bool, delta: float) -> void:
 
 ## Arm poses (radians on the shoulder's x axis; negative = forward). Eased so they never snap.
 func _staff_arms(n: Node3D, right: float, left: float, delta: float) -> void:
-	var model := n.get_child(0) as Node3D
-	var ar := model.get_node_or_null("Torso/ArmR") as Node3D
-	var al := model.get_node_or_null("Torso/ArmL") as Node3D
+	if not n.has_meta("arms"):   # looked up once per person, not every frame
+		var m0 := n.get_child(0) as Node3D
+		n.set_meta("arms", [m0.get_node_or_null("Torso/ArmR"), m0.get_node_or_null("Torso/ArmL")])
+	var arms: Array = n.get_meta("arms")
+	var ar := arms[0] as Node3D
+	var al := arms[1] as Node3D
 	var k := 1.0 - exp(-10.0 * delta)
 	if ar:
 		ar.rotation.x = lerpf(ar.rotation.x, right, k)
@@ -1988,6 +2159,9 @@ func _staff_arms(n: Node3D, right: float, left: float, delta: float) -> void:
 ## Walk `n` toward `goal` along the walkways; faces `face` once there.
 func _staff_walk(n: Node3D, goal: Vector3, face: float, delta: float, speed: float) -> void:
 	var model := n.get_child(0) as Node3D
+	if not n.has_meta("legs"):   # the legs, looked up once per person
+		n.set_meta("legs", [model.get_node("LegL"), model.get_node("LegR")])
+	var legs: Array = n.get_meta("legs")
 	if not n.has_meta("route_goal") or (n.get_meta("route_goal") as Vector3).distance_to(goal) > 0.05:
 		n.set_meta("route_goal", goal)
 		n.set_meta("route", StoreNav.path(n.position, goal))
@@ -2005,20 +2179,22 @@ func _staff_walk(n: Node3D, goal: Vector3, face: float, delta: float, speed: flo
 		n.rotation.y = lerp_angle(n.rotation.y, atan2(to.x, to.z), 1.0 - exp(-10.0 * delta))
 		model.position.y = absf(sin(_t * 11.0)) * 0.05
 		var ph := _t * 10.0
-		(model.get_node("LegL") as Node3D).rotation.x = sin(ph) * 0.55
-		(model.get_node("LegR") as Node3D).rotation.x = -sin(ph) * 0.55
+		(legs[0] as Node3D).rotation.x = sin(ph) * 0.55
+		(legs[1] as Node3D).rotation.x = -sin(ph) * 0.55
 	else:
 		n.rotation.y = lerp_angle(n.rotation.y, face, 1.0 - exp(-8.0 * delta))
 		model.position.y = lerp(model.position.y, 0.0, 0.2)
-		(model.get_node("LegL") as Node3D).rotation.x = 0.0
-		(model.get_node("LegR") as Node3D).rotation.x = 0.0
+		(legs[0] as Node3D).rotation.x = 0.0
+		(legs[1] as Node3D).rotation.x = 0.0
 
 
 ## The tindera's basket (items she has picked) and her checklist of the order.
 func _tindera_props(t: Node3D, job: Dictionary, c: Dictionary) -> void:
 	var s: Dictionary = GameState.s
-	var basket := t.get_node_or_null("Basket") as Node3D
-	var list := t.get_node_or_null("Checklist") as Label3D
+	if not t.has_meta("props"):   # the basket and checklist, looked up once per tindera
+		t.set_meta("props", [t.get_node_or_null("Basket"), t.get_node_or_null("Checklist")])
+	var basket := (t.get_meta("props") as Array)[0] as Node3D
+	var list := (t.get_meta("props") as Array)[1] as Label3D
 	if basket == null or list == null:
 		return
 	var busy: bool = not job.is_empty() and s.get("phase", "") == "day"
@@ -2053,7 +2229,9 @@ func _tindera_props(t: Node3D, job: Dictionary, c: Dictionary) -> void:
 			var want := int(c.order[pid])
 			var have := int(got.get(pid, 0))
 			lines.append(("✓ %d× %s" if have >= want else "· %d× %s  (%d/%d)") % ([want, Catalog.info(pid).name] if have >= want else [want, Catalog.info(pid).name, have, want]))
-	list.text = "\n".join(lines)
+	var list_text := "\n".join(lines)
+	if list.text != list_text:   # only on a real change (a Label3D re-lays out on every assignment)
+		list.text = list_text
 
 
 ## Day: pets wander the store. Night/dawn/expedition: they follow the given player outside.
@@ -2166,11 +2344,15 @@ func _refresh() -> void:
 		if _box_counts.get(pid, -1) != shown:
 			_box_counts[pid] = shown
 			_fill_boxes(pid, shown)
-		_crate_labels[pid].text = ("%s\n%d %s" % [Catalog.info(pid).name, boxes, "box" if boxes == 1 else "boxes"]) if unlocked else Catalog.info(pid).name
+		var crate_text: String = ("%s\n%d %s" % [Catalog.info(pid).name, boxes, "box" if boxes == 1 else "boxes"]) if unlocked else Catalog.info(pid).name
+		if _crate_labels[pid].text != crate_text:
+			_crate_labels[pid].text = crate_text
 		_crate_labels[pid].modulate = Color("fff4d6") if unlocked else Color(1, 1, 1, 0.35)
 		var tag := _tag_nodes.get(pid) as Label3D
 		if tag and is_instance_valid(tag):
-			tag.text = ("%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]) if unlocked else ("%s — unlocks Day %d" % [Catalog.info(pid).name, Catalog.info(pid).unlock_day])
+			var tag_text: String = ("%s  ₱%d" % [Catalog.info(pid).name, Catalog.info(pid).price]) if unlocked else ("%s — unlocks Day %d" % [Catalog.info(pid).name, Catalog.info(pid).unlock_day])
+			if tag.text != tag_text:
+				tag.text = tag_text
 			tag.modulate = Color("fff4d6") if unlocked else Color("ffd166", 0.7)
 	_sync_wing(s)
 	var sig := str(s.tray) + str(s.get("trays", {}))
@@ -2191,6 +2373,7 @@ func _refresh() -> void:
 					var m := Catalog.build_model(pid)
 					m.position = Vector3((k % 6) * 0.13, 0, (k / 6) * 0.13)
 					node.add_child(m)
+					_clutter_model(m)
 					k += 1
 	_sync_customers(s)
 	if int(s.get("store_tier", 1)) != _staff_tier:   # a new tier: everyone comes back in its uniform
@@ -2238,6 +2421,7 @@ func _fill_slot(pid: String, n: int) -> void:
 			m.position = slot.dir * (0.1 + (i % 4) * 0.34) + Vector3(0, 0, 0) + (Vector3(0, 0, 0.1) if slot.dir.x != 0.0 else Vector3(0.1, 0, 0)) * (i / 4) * -1.0
 		m.rotation.y = slot.face
 		holder.add_child(m)
+		_clutter_model(m)
 		if old >= 0 and i >= old:
 			m.scale = Vector3.ONE * 0.2
 			m.create_tween().tween_property(m, "scale", Vector3.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -2272,7 +2456,8 @@ func _sync_customers(s: Dictionary) -> void:
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
 		var suki: bool = c.get("suki", false)
-		bubble.text = ""  # speech shows as a subtitle with a babble voice (Subtitles, Sfx.babble)
+		if bubble.text != "":
+			bubble.text = ""  # speech shows as a subtitle with a babble voice (Subtitles, Sfx.babble)
 		if i == 0 and win == 0:   # only the main window talks (four windows at once would drown each other)
 			var aswang: bool = c.get("disguised", false)
 			var line := CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
@@ -2283,7 +2468,9 @@ func _sync_customers(s: Dictionary) -> void:
 				_speak(node, str(c.name), line, int(c.seed), aswang, "")
 		var bar := node.get_node("Patience") as Label3D
 		var filled := clampi(int(round(mood * 6.0)), 0, 6)
-		bar.text = "■".repeat(filled) + "□".repeat(6 - filled)
+		var bar_text := "■".repeat(filled) + "□".repeat(6 - filled)
+		if bar.text != bar_text:
+			bar.text = bar_text
 		bar.modulate = Color("7ee081").lerp(Color("ff5a5a"), 1.0 - mood)
 	for id in _customers.keys():
 		if not alive.has(id):
@@ -2322,8 +2509,10 @@ func _speak(node: Node3D, who: String, line: String, seed_value: int, aswang: bo
 
 ## The mouth opens on each babble syllable while a customer talks.
 func _animate_mouth(n: Node3D) -> void:
+	if not n.has_meta("talk_plan"):
+		return
 	var mouth := n.get_node_or_null("Model/Torso/Head/Mouth") as Node3D
-	if mouth == null or not n.has_meta("talk_plan"):
+	if mouth == null:
 		return
 	var tt := _t - float(n.get_meta("talk_start", -99.0))
 	var open := 0.0
@@ -2464,7 +2653,8 @@ func _walk(n: Node3D, delta: float) -> bool:
 	elif absf(n.position.x - goal.x) > 0.6 and n.position.z < 2.0:
 		waypoint = Vector3(n.position.x, 0, 3.0)
 	to = waypoint - n.position
-	var model := n.get_node("Model") as Node3D
+	var parts := _walk_parts(n)
+	var model: Node3D = parts[0]
 	var dist := to.length()
 	var moving := dist > 0.05
 	if moving:
@@ -2474,15 +2664,27 @@ func _walk(n: Node3D, delta: float) -> bool:
 		model.rotation.y = lerp_angle(model.rotation.y, PI, 1.0 - exp(-6.0 * delta))
 	var ph := _t * 10.0 + float(n.get_instance_id() % 7)
 	var w := 1.0 if moving else 0.0
-	(model.get_node("LegL") as Node3D).rotation.x = sin(ph) * 0.6 * w
-	(model.get_node("LegR") as Node3D).rotation.x = -sin(ph) * 0.6 * w
-	(model.get_node("Torso/ArmL") as Node3D).rotation.x = -sin(ph) * 0.5 * w
-	(model.get_node("Torso/ArmR") as Node3D).rotation.x = sin(ph) * 0.5 * w
+	(parts[1] as Node3D).rotation.x = sin(ph) * 0.6 * w
+	(parts[2] as Node3D).rotation.x = -sin(ph) * 0.6 * w
+	(parts[3] as Node3D).rotation.x = -sin(ph) * 0.5 * w
+	(parts[4] as Node3D).rotation.x = sin(ph) * 0.5 * w
 	model.position.y = absf(sin(ph)) * 0.04 * w
 	if n.get_meta("disguised", false):
-		var head := model.get_node("Torso/Head") as Node3D
+		var head := parts[5] as Node3D
 		var jerk := 1.0 if fmod(_t * 1.7 + float(n.get_instance_id() % 5), 2.3) < 0.12 else 0.0
 		head.rotation.z = 0.35 + jerk * 0.5
 		head.rotation.x = 0.15
-		(model.get_node("Torso") as Node3D).rotation.x = 0.22
+		(parts[6] as Node3D).rotation.x = 0.22
 	return n.position.distance_to(goal) < 0.08
+
+
+## The joints _walk drives every frame, found once per person and kept in a meta: [Model, LegL, LegR, ArmL,
+## ArmR, Head, Torso] (a path lookup per joint per frame, for every customer, added up).
+func _walk_parts(n: Node3D) -> Array:
+	if n.has_meta("walk_parts"):
+		return n.get_meta("walk_parts")
+	var model := n.get_node("Model") as Node3D
+	var parts := [model, model.get_node("LegL"), model.get_node("LegR"), model.get_node("Torso/ArmL"),
+		model.get_node("Torso/ArmR"), model.get_node("Torso/Head"), model.get_node("Torso")]
+	n.set_meta("walk_parts", parts)
+	return parts

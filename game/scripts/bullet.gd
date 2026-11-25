@@ -7,6 +7,10 @@ const SPEED := 40.0
 const LIFETIME := 1.5
 const DAMAGE := 10
 const HIT_MASK := 1 | 4
+## Gap (m) between the round's back face and the start of its tracer tail.
+const BACK_GAP := 0.05
+## Seconds over which the visuals shifted to the shooter's model gun slide back onto the true path.
+const VIS_BLEND := 0.12
 
 var dir := Vector3.FORWARD
 var shooter := 1
@@ -14,6 +18,10 @@ var damage := DAMAGE
 var pierce := 0
 var _exclude: Array[RID] = []
 var _age := 0.0
+var _tail: MeshInstance3D
+var _round: MeshInstance3D
+var _vis_off := Vector3.ZERO   # local-space shift of the visuals, from the shooter's eye-height origin to the gun in their model
+var _tail_full := 1.0
 
 
 static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := DAMAGE, pierce_count := 0, gun := "pistol", level := 1) -> Bullet:
@@ -40,6 +48,8 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := 
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	bm.material = mat
 	mi.mesh = bm
+	mi.position.z = -0.275   # the round's back face starts at the muzzle, not inside the gun
+	b._round = mi
 	b.add_child(mi)
 	# A glowing tracer tail behind the round.
 	var tail := MeshInstance3D.new()
@@ -55,9 +65,13 @@ static func create(origin: Vector3, direction: Vector3, shooter_id: int, dmg := 
 	tm.material = tmat
 	tail.mesh = tm
 	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tail.position = Vector3(0, 0, tm.size.z * 0.5 + 0.2)   # behind (the round looks down -Z)
+	tail.position = Vector3(0, 0, BACK_GAP)   # behind the round (it looks down -Z); _grow_tail() lengthens it out of the muzzle
+	tail.scale.z = 0.01
+	b._tail = tail
+	b._tail_full = tm.size.z
 	b.add_child(tail)
 	b.basis = Basis.looking_at(b.dir, Vector3.UP)
+	FxShadows.trim(b)   # Smooth graphics: the round and its tail cast no shadow
 	return b
 
 
@@ -134,12 +148,25 @@ static func impact(from: Node, hit: Dictionary) -> void:
 
 func _ready() -> void:
 	reset_physics_interpolation()
+	var flash_at := global_position
+	var owner_node := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
+	if shooter != multiplayer.get_unique_id() and owner_node and owner_node.has_method("model_muzzle"):
+		# Other peers see the shot leave the shooter's model gun, not their first-person eye-height muzzle.
+		var mm: Vector3 = owner_node.model_muzzle()
+		if mm != Vector3.INF and mm.distance_to(global_position) <= 2.5:
+			_vis_off = global_transform.basis.inverse() * (mm - global_position)
+			flash_at = mm
 	Snd.play(self, "shoot", global_position, -9.0)
 	# Muzzle flash in the round's color (bigger for max-level guns).
 	var tint: Color = get_meta("tint", Color("ffb347"))
 	var fl := MeshInstance3D.new()
 	var sm := SphereMesh.new()
-	sm.radius = 0.16 if not get_meta("max", false) else 0.26
+	# Your own first-person view: the flash sits half a meter from the camera, so keep it small and ease it in.
+	var own_fp: bool = owner_node != null and shooter == multiplayer.get_unique_id() and bool(owner_node.get("fps")) and bool(owner_node.get("fps_combat"))
+	if own_fp:
+		sm.radius = 0.05 if not get_meta("max", false) else 0.08
+	else:
+		sm.radius = 0.16 if not get_meta("max", false) else 0.26
 	sm.height = sm.radius * 2.0
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -151,17 +178,31 @@ func _ready() -> void:
 	fl.mesh = sm
 	fl.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	get_tree().current_scene.add_child(fl)
-	fl.global_position = global_position
+	fl.global_position = flash_at
 	var ft := fl.create_tween()
+	if own_fp:
+		fl.scale = Vector3.ONE * 0.1
+		ft.tween_property(fl, "scale", Vector3.ONE, 0.05)
 	ft.tween_property(fl, "scale", Vector3.ONE * 0.1, 0.08)
 	ft.tween_callback(fl.queue_free)
 	var shooter_node := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
 	if shooter_node and shooter_node.has_method("recoil"):
 		shooter_node.recoil()
+	_grow_tail()   # place the round and tail (and any shift to the model gun) before the first frame
+
+
+## Flash the hit marker on the shooter's own screen (no-op for everyone else's bullets).
+func _mark(zone: String, killed: bool) -> void:
+	if shooter != multiplayer.get_unique_id():
+		return
+	var me := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
+	if me and me.has_method("mark_hit"):
+		me.mark_hit(zone, killed)
 
 
 func _physics_process(delta: float) -> void:
 	_age += delta
+	_grow_tail()
 	var step := dir * SPEED * delta
 	if multiplayer.is_server():
 		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + step, HIT_MASK)
@@ -179,6 +220,7 @@ func _physics_process(delta: float) -> void:
 					z = GunRules.zone(float(hit.position.y), col.global_position.y - hgt * 0.5, hgt)
 				var dmg := int(round(damage * float(GunRules.ZONES.get(z, 1.0))))
 				c.apply_hit(dmg, shooter, hit.position, false, z)
+				_mark(z, c.get("health") != null and c.health.is_dead())
 				if pierce > 0:
 					pierce -= 1
 					_exclude.append(hit.rid)
@@ -196,5 +238,37 @@ func _physics_process(delta: float) -> void:
 		var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
 		if not h2.is_empty():
 			visible = false
+			if h2.collider.has_method("apply_hit"):   # a client's own shot: the host decides damage, we only flash the marker
+				var cc := (h2.collider as Node).get_node_or_null("Collision") as CollisionShape3D
+				var zz := ""
+				if cc and cc.shape is CapsuleShape3D:
+					var ch: float = (cc.shape as CapsuleShape3D).height
+					zz = GunRules.zone(float(h2.position.y), cc.global_position.y - ch * 0.5, ch)
+				_mark(zz, false)
 			impact(self, h2)
 	global_position += step
+
+
+## Visible length of the tracer tail `age` seconds after the shot: it grows out of the muzzle as the round
+## flies, so it never reaches back through the gun and the shooter (at most `full`, and never longer than the
+## distance flown minus the gap).
+static func tail_len(age: float, full: float) -> float:
+	return clampf(age * SPEED - BACK_GAP, 0.0, full)
+
+
+func _grow_tail() -> void:
+	if _tail == null:
+		return
+	var tail_n := tail_len(_age, _tail_full)
+	_tail.visible = tail_n > 0.0   # nothing to show until the round has flown past the gap
+	_tail.scale.z = maxf(tail_n / _tail_full, 0.01)
+	var k := vis_blend(_age)
+	_tail.position = Vector3(0, 0, BACK_GAP + tail_n * 0.5) + _vis_off * k
+	if _round:
+		_round.position = Vector3(0, 0, -0.275) + _vis_off * k
+
+
+## How much of the visual shift toward the model gun is left `age` seconds after the shot: 1 at once, 0 from
+## VIS_BLEND on (linear), so the tracer starts at the visible gun and joins the true path.
+static func vis_blend(age: float) -> float:
+	return clampf(1.0 - age / VIS_BLEND, 0.0, 1.0)

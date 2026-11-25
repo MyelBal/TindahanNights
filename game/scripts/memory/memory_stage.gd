@@ -134,6 +134,7 @@ func _memory_env() -> Environment:
 	e.adjustment_brightness = 1.04
 	e.adjustment_contrast = 1.06
 	e.adjustment_saturation = 0.82
+	GraphicsQuality.apply_env(e, GraphicsQuality.current(), true)
 	return e
 
 

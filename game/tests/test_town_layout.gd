@@ -95,3 +95,55 @@ func test_laundry_line_clear_of_lanes_and_lot() -> void:
 	var r := Rect2(o.x * s, o.z * s, (TownBuilder.LAUNDRY_LENGTH + 1) * s, s)
 	assert_true(_lanes_to_rect(r) >= 2.0, "laundry keeps 2 m from every lane")
 	assert_true(not r.intersects(StoreLayout.MAX_RECT), "laundry off the lot")
+
+
+## Smallest distance from any approach trail (hill start to lane entry, sampled every 0.25 m) to the rectangle.
+func _trails_to_rect(r: Rect2) -> float:
+	var best := INF
+	for lane in LaneMap.LANES:
+		var a := LaneMap.approach_point(lane)
+		var b: Vector3 = LaneMap.path(lane)[0]
+		var n := ceili(a.distance_to(b) / 0.25)
+		for k in n + 1:
+			var q := a.lerp(b, float(k) / n)
+			best = minf(best, _dist_to_rect(Vector2(q.x, q.z), r))
+	return best
+
+
+func test_fence_runs_keep_clear_of_lanes_and_trails() -> void:
+	var runs := TownBuilder.fence_runs()
+	assert_true(runs.size() >= 8, "the fence has several runs")
+	for r in runs:
+		assert_true(_lanes_to_rect(r) >= 1.5, "fence run %s keeps 1.5 m from every lane" % r)
+		assert_true(_trails_to_rect(r) >= 1.5, "fence run %s keeps 1.5 m from every trail" % r)
+		assert_true(absf(r.position.x) <= TerrainRules.TOWN_HALF and absf(r.end.x) <= TerrainRules.TOWN_HALF and absf(r.position.y) <= TerrainRules.TOWN_HALF and absf(r.end.y) <= TerrainRules.TOWN_HALF, "fence run %s inside the town" % r)
+
+
+func test_every_lane_entry_and_the_road_have_a_gate() -> void:
+	var runs := TownBuilder.fence_runs()
+	for lane in LaneMap.LANES:
+		var e: Vector3 = LaneMap.LANES[lane][0]
+		for r in runs:
+			assert_true(_dist_to_rect(Vector2(e.x, e.z), r) >= 2.0, "%s entry has an opening in the fence %s" % [lane, r])
+	for sx in [-1.0, 1.0]:
+		var edge: float = sx * (TerrainRules.TOWN_HALF - 0.5)
+		var c := Vector2(edge, TownBuilder.road_z(edge))
+		for r in runs:
+			assert_true(_dist_to_rect(c, r) >= 2.0, "the road leaves the town through a gate at %s" % c)
+
+
+func test_waiting_shed_passes_the_placement_checks() -> void:
+	var r := TownBuilder.shed_rect()
+	assert_true(_lanes_to_rect(r) >= 2.5, "shed 2.5 m from every lane")
+	assert_true(_trails_to_rect(r) >= 2.5, "shed 2.5 m from every trail")
+	for lane in LaneMap.LANES:
+		var e: Vector3 = LaneMap.LANES[lane][0]
+		assert_true(_dist_to_rect(Vector2(e.x, e.z), r) >= 2.5, "shed 2.5 m from the %s entry" % lane)
+	assert_true(not r.intersects(StoreLayout.PLAZA.grow(1.0)), "shed off the plaza")
+	assert_true(not r.intersects(StoreLayout.MAX_RECT.grow(1.0)), "shed off the lot")
+	for h in TownBuilder.HOUSES:
+		assert_true(not r.intersects(_house_rect(h, 0.5)), "shed clear of the houses")
+	for t in TownBuilder.TREES:
+		assert_true(_dist_to_rect(Vector2(t.x, t.y) * TownBuilder.S, r) >= 1.0, "shed clear of tree %s" % t)
+	for k in TownBuilder.ROCKS:
+		assert_true(_dist_to_rect(Vector2(k.x, k.y) * TownBuilder.S, r) >= 2.0, "shed clear of rock %s" % k)

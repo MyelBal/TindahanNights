@@ -1012,7 +1012,7 @@ func _ensure_built() -> void:
 	add_child(_umbrella)
 	_phone = _box(self, Vector3.ZERO, Vector3(0.08, 0.14, 0.015), Color("cfe6ff"), 1.5)
 	_rain = GPUParticles3D.new()
-	_rain.amount = 1400
+	_rain.amount = 700 if GraphicsQuality.current() == GraphicsQuality.SMOOTH else 1400   # half the drops on the lowest setting
 	_rain.lifetime = 0.9
 	_rain.local_coords = false
 	_rain.visibility_aabb = AABB(Vector3(-14, -12, -14), Vector3(28, 16, 28))
@@ -1107,6 +1107,7 @@ func _ensure_built() -> void:
 	_env.adjustment_enabled = true
 	_env.adjustment_saturation = 0.88
 	_env.adjustment_contrast = 1.05
+	GraphicsQuality.apply_env(_env, GraphicsQuality.current(), true)
 	cam.environment = _env
 	add_child(cam)
 	_sun = DirectionalLight3D.new()

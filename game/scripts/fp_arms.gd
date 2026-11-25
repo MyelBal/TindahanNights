@@ -164,11 +164,10 @@ func set_combat(on: bool, gun_id: String, look: Dictionary) -> void:
 		_gun.add_child(body)
 		_body = body
 		var r := CharacterBuilder.gun_mesh(gun_id, look)
-		for mesh in (r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096):
-			var mi := MeshInstance3D.new()
-			mi.mesh = mesh
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			body.add_child(mi)
+		var gmi := MeshInstance3D.new()   # one mesh for all chunks, like the third-person model
+		gmi.mesh = CharacterBuilder.merge_chunks((r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096))
+		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		body.add_child(gmi)
 		_muzzle = Node3D.new()
 		_muzzle.position = Vector3(0, float(r[1]) * CharacterBuilder.V, 0)
 		body.add_child(_muzzle)
@@ -191,8 +190,8 @@ func muzzle_global() -> Vector3:
 
 
 ## A shot: the gun kicks back and up.
-func kick() -> void:
-	_kick = 1.0
+func kick(strength := 1.0) -> void:
+	_kick = maxf(_kick, strength)
 
 
 func set_reload(frac: float) -> void:
@@ -212,10 +211,11 @@ func _combat_frame(delta: float) -> void:
 	# The sweep: wound back to the right, then flung right-to-left across the whole view and back to hold.
 	var wk := 1.0 - _swipe if _swipe > 0.0 else 1.0
 	var across := (lerpf(0.28, -0.62, ease(clampf(wk * 1.4, 0.0, 1.0), 0.5)) if wk < 0.72 else lerpf(-0.62, 0.0, (wk - 0.72) / 0.28)) * minf(1.0, sw * 3.0)
-	var at := hold + Vector3(0.12 * h + across, -0.08 * dip - 0.55 * h + 0.09 * sw, 0.07 * _kick + 0.05 * h - 0.16 * sw)
+	var kick_k := 1.0 - 0.5 * ads   # half the gun kick in the sights, so they stay readable
+	var at := hold + Vector3(0.12 * h + across, -0.08 * dip - 0.55 * h + 0.09 * sw, 0.07 * _kick * kick_k + 0.05 * h - 0.16 * sw)
 	at.y += sin(t * 1.7) * 0.004 * (1.0 - 0.7 * ads)   # breathing (steadier in the sights)
 	_gun.position = at
-	_gun.rotation = Vector3(0.22 * _kick + 0.35 * dip - 0.9 * h, 0.04 + 1.5 * sw - across * 0.8, -0.7 * dip + 0.5 * h - 0.9 * sw)
+	_gun.rotation = Vector3(0.22 * _kick * kick_k + 0.35 * dip - 0.9 * h, 0.04 + 1.5 * sw - across * 0.8, -0.7 * dip + 0.5 * h - 0.9 * sw)
 	# Each hand on its grip point of this gun; each forearm runs from an elbow below the view to its hand.
 	var g: Array = GRIPS.get(_gun_id, GRIPS.pistol)
 	var to_view := _gun.transform * _body.transform

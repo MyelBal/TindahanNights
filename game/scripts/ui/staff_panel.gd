@@ -101,6 +101,7 @@ func _ready() -> void:
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_2X
 	svc.add_child(vp)
+	StaffDemo.tune_preview(svc, vp)
 	_demo = StaffDemo.new()
 	vp.add_child(_demo)
 	# The profile text.

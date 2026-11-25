@@ -18,11 +18,10 @@ const GRASS := Color("5f9a3e")
 ## Darker and lighter grass patches and trees at fixed world spots (so they scroll with the map).
 const PATCHES := [[-12, -18, 4.0, 0], [8, -20, 5.0, 1], [-18, 2, 6.0, 0], [16, 4, 5.0, 1], [-6, 14, 5.5, 1],
 	[12, 16, 4.5, 0], [-20, -10, 3.5, 1], [20, -12, 4.0, 0], [0, 20, 4.0, 0], [-14, 18, 3.0, 1]]
-const TREES := [[-15, -15], [12, -17], [-19, 8], [18, 10], [-3, 17], [14, 18], [-21, -4], [21, -3], [6, 21], [-10, 21]]
 const LANE_MINI := Color("9c7a4e")
 const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"), "railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a")}
-const HOUSES := [Rect2(-17, -12, 5, 4), Rect2(10, -13, 6, 4.5), Rect2(-18, 7, 4.5, 4.5), Rect2(12, 8, 5, 4)]
-const STORE := Rect2(-5, -12, 10, 8)
+## Light paving of the store's front plaza (shown from tier 2).
+const PAVING := Color("cfc8b8")
 const WORLD_HALF := 26.0
 ## The full map shows this many meters from the town center (town plus the nearby biomes).
 const FULL_HALF := 70.0
@@ -33,6 +32,23 @@ const BIOME_COLORS := {"town": Color("5f9a3e"), "hills": Color("5a8f3b"), "lake"
 const BIOME_PX := 2.0  # meters per texel
 
 static var _biome_tex: ImageTexture
+
+
+## The store's footprint on the map at `tier` (meters, XZ): the same rect the 3D building stands on.
+static func store_rect(tier: int) -> Rect2:
+	return StoreLayout.footprint(tier)
+
+
+## The paved plaza in front of the store at `tier`: none for the sari-sari store, StoreLayout.PLAZA after.
+static func plaza_rect(tier: int) -> Rect2:
+	return StoreLayout.PLAZA if tier >= 2 else Rect2()
+
+
+## The store's brand color at `tier`: its sign board, or its band when the board is too pale to read on grass.
+static func store_color(tier: int) -> Color:
+	var t: Dictionary = StoreTiers.tier({"store_tier": tier})
+	var c: Color = t.board
+	return t.band if c.get_luminance() > 0.9 else c
 
 
 ## The mainland biome picture, built once (1 texel = BIOME_PX meters, covering +-OUTER).
@@ -73,9 +89,35 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-func _process(_d: float) -> void:
-	if visible:
+## The minimap redraws this often (it is small and a creature moves a few pixels a second); the full map redraws
+## every frame while open. A redraw rebuilds every lane, tree and creature, so 15 Hz saves most of it.
+const MINI_REDRAW_SEC := 1.0 / 15.0
+var _since_draw := 0.0
+var _drawn_origin := Vector3.ZERO   # where the minimap was last drawn around, and its rotation then
+var _drawn_turn := 0.0
+
+
+func _process(d: float) -> void:
+	if not visible:
+		return
+	_since_draw += d
+	if mode != "mini" or _since_draw >= MINI_REDRAW_SEC or _view_moved():
+		_since_draw = 0.0
 		queue_redraw()
+
+
+## The view (your dot and the rotation) changed since the last draw: redraw at once so they never trail the camera.
+func _view_moved() -> bool:
+	if world == null:
+		return false
+	var me := _me()
+	if me and me.global_position.distance_squared_to(_drawn_origin) > 0.05 * 0.05:
+		return true
+	return _rotating() and absf(angle_difference(_heading_turn(), _drawn_turn)) > 0.01
+
+
+func _rotating() -> bool:
+	return bool(get_tree().root.get_node("Game").get("minimap_rotate")) or world.get_meta("map_rotate", false)
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -123,8 +165,10 @@ func _draw() -> void:
 		var me := _me()
 		if me:
 			origin = me.global_position
-		if bool(get_tree().root.get_node("Game").get("minimap_rotate")) or world.get_meta("map_rotate", false):
+		if _rotating():
 			_turn = _heading_turn()
+		_drawn_origin = origin
+		_drawn_turn = _turn
 		scale = radius_px / meters
 		# Grass map in a thin double ring: green ground with mottled patches, like the town from above.
 		draw_circle(_center(), radius_px + 7.0, Color(Ornate.INK, 0.9))
@@ -167,16 +211,21 @@ func _draw() -> void:
 					b = _clip(b, lim)
 				draw_line(a, b, LANE, maxf(2.0, LaneMap.WIDTH * scale * 0.8))
 	# Houses and the store
-	for h in HOUSES:
-		_rect(h, origin, scale, Color("6b6f78"), mini, lim)
-	var sc := _to_px(Vector3(0, 0, -8), origin, scale)
+	var tier := int(GameState.s.get("store_tier", 1))
+	var plaza := plaza_rect(tier)
+	if plaza.has_area():
+		_rect(plaza, origin, scale, PAVING, mini, lim)
+	for h in HouseRules.HOUSES:
+		_rect(h.rect, origin, scale, Color("6b6f78"), mini, lim)
+	var foot := store_rect(tier)
+	_rect(foot, origin, scale, store_color(tier), mini, lim)   # grows with the tier, in its brand color
+	var sc := _to_px(Vector3(foot.get_center().x, 0, foot.get_center().y), origin, scale)
 	if mini:
 		# Badge, clamped to the rim when the store is off the minimap.
 		var bp := _clip(sc, lim - 10.0)
 		draw_circle(bp, 10.0, GOLD)
 		draw_string(get_theme_default_font(), bp + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
 	else:
-		_rect(StoreNav.layout.rect if StoreNav.active() else STORE, origin, scale, GOLD, mini, lim)   # grows with the tier
 		draw_string(get_theme_default_font(), sc + Vector2(-5, 5), "S", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, PLUM)
 	# Pads and towers
 	var towers: Dictionary = GameState.s.get("towers", {})
@@ -194,12 +243,13 @@ func _draw() -> void:
 				draw_arc(pt, 3.5, 0, TAU, 12, Color(CREAM, 0.35), 1.5)
 	# Enemies
 	var enemies := world.get_node_or_null("Enemies")
+	var rim_center := _center()
 	if enemies:
 		for e: Node3D in enemies.get_children():
 			if not e.visible:
 				continue
 			var pt := _to_px(e.global_position, origin, scale)
-			if inside.call(pt):
+			if not mini or pt.distance_squared_to(rim_center) <= lim * lim:   # inline: no Callable per creature
 				var boss: bool = e.get("type") == "boss"
 				draw_circle(pt, 6.5 if boss else 3.2, ENEMY)
 				if boss:
@@ -310,7 +360,7 @@ func _legend() -> void:
 	var f := get_theme_default_font()
 	var y := 40.0
 	draw_string(f, Vector2(24, y), "MAP", HORIZONTAL_ALIGNMENT_LEFT, -1, 28, GOLD)
-	var rows := [["Your store", GOLD, "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
+	var rows := [["Your store", store_color(int(GameState.s.get("store_tier", 1))), "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
 		["Tower", TOWER_COLORS.turret, "dot"], ["Empty pad", Color(CREAM, 0.5), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
 	if GameState.s.get("phase", "") != "expedition":
 		rows += [["River and lake", BIOME_COLORS.river, "rect"], ["Rice paddies", BIOME_COLORS.rice, "rect"],
@@ -337,8 +387,8 @@ func _grass_patches(origin: Vector3, scale: float, clip: float) -> void:
 		if clip < 0.0 and not _in_square(c, float(pt[2]) * scale):
 			continue
 		draw_circle(c, float(pt[2]) * scale, Color("4e8a33") if int(pt[3]) == 0 else Color("74ad4a"))
-	for t in TREES:
-		var c2 := _to_px(Vector3(t[0], 0, t[1]), origin, scale)
+	for t in TownBuilder.TREES:   # the real tree spots (voxels), so the map matches the town
+		var c2 := _to_px(Vector3(t.x, 0, t.y) * TownBuilder.S, origin, scale)
 		if clip > 0.0 and c2.distance_to(_center()) > clip - 6.0:
 			continue
 		if clip < 0.0 and not _in_square(c2, 1.5 * scale):

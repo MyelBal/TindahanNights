@@ -32,10 +32,24 @@ const TREES := [Vector2i(-60, -50), Vector2i(-59, -13), Vector2i(48, -10), Vecto
 		Vector2i(-48, 92), Vector2i(56, 94), Vector2i(-96, -6), Vector2i(-94, 76), Vector2i(94, -36),
 		Vector2i(96, 36), Vector2i(-30, -98), Vector2i(60, -98), Vector2i(-86, -96)]
 const ROCKS := [Vector2i(-22, 24), Vector2i(49, 4), Vector2i(-12, -88), Vector2i(76, 44), Vector2i(-78, 50),
-		Vector2i(2, 98), Vector2i(-98, 32), Vector2i(98, -88)]
+		Vector2i(2, 92), Vector2i(-88, 48), Vector2i(92, -88)]
 ## The clothesline beside the NW house (it moved with the house), running along +x from this voxel.
 const LAUNDRY_ORIGIN := Vector3i(-92, 0, -26)
 const LAUNDRY_LENGTH := 18
+## The barangay boundary: a low bamboo fence this far (meters) inside the town edge, on all four sides, with a
+## gap of GATE_GAP meters (centered) wherever a lane enters and where the road leaves the town, so those read as gates.
+const FENCE_INSET := 0.5
+const FENCE_THICK := 0.25
+const GATE_GAP := 4.2
+## Fence post spacing in voxels (1.5 m) and post height in voxels (1 m; the two rails sit at voxels 1 and 3).
+const FENCE_POST_STEP := 6
+const FENCE_HEIGHT := 4
+const BAMBOO := [Color("c9b26b"), Color("b99e55"), Color("d6c27e"), Color("a88c4a")]
+const BAMBOO_POST := Color("8d7440")
+## The waiting shed (bus stop style) beside the road at the west end: voxel origin and size of its footprint
+## (roof included), front open toward the road to the north. It sits clear of lanes, entries, trails and the SW house.
+const SHED_ORIGIN := Vector3i(-92, 0, 26)
+const SHED_SIZE := Vector3i(10, 12, 6)
 ## Trees and rocks must stay this far (meters) from every lane's entry point, so creatures' entrances stay open.
 const ENTRY_CLEAR := 3.0
 ## ... and this far from the approach trails that lead to those entry points.
@@ -53,6 +67,10 @@ var _m := VoxelMesher.new()
 ## store (StoreLayout, Dale and up) can hide it; its collision shapes are in store_shapes to switch off.
 var _shell_m := VoxelMesher.new()
 var _in_shell := false
+## Small props (fence, flower beds, laundry, road pebbles) go in their own mesh that casts no shadow: their
+## shadows are tiny and never worth a draw in the sun's shadow pass.
+var _props_m := VoxelMesher.new()
+var _in_props := false
 var store_shell: Node3D
 var store_shapes: Array[CollisionShape3D] = []
 var _store_blockers := Vector2i.ZERO   # [first, end) index range in _blockers
@@ -97,6 +115,8 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	for r in ROCKS:
 		if LaneMap.dist_to_lanes(Vector3(r.x, 0, r.y) * S) > 2.4 and not _on_lot(Vector2(r.x, r.y) * S, 1.0) and _entrance_clear(r) and not _on_plaza(r):
 			_rock(r)
+	_fence()
+	_shed()
 	# The ring around the store stays clear so players can circle it (no fences, crates or pots there).
 	_tag = "wood"
 	_crates(Vector3i(58, 0, 40))
@@ -105,21 +125,36 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_tag = "clay"
 	_pot(Vector3i(-70, 0, 30))
 	_tag = "cloth"
+	_in_props = true
 	_laundry(LAUNDRY_ORIGIN, LAUNDRY_LENGTH)
 	_tag = "plants"
 	_flower_bed(Vector3i(46, 0, 50), 14, 3)
 	_flower_bed(Vector3i(-70, 0, 48), 12, 3)
+	_in_props = false
 	_carve_lanes()
 	_build_pads()
 	_ground()
 	var t1 := Time.get_ticks_msec()
 	var i := 0
+	var flat := 0
 	for mesh in _m.build_chunks(S, 32):
 		var mi := MeshInstance3D.new()
 		mi.name = "TownChunk_%d" % i
 		mi.mesh = mesh
+		# A chunk that is only flat ground (nothing standing on it) casts no shadow worth drawing.
+		if mesh.get_aabb().end.y <= 0.3:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			flat += 1
 		root.add_child(mi)
 		i += 1
+	var pi := 0
+	for mesh in _props_m.build_chunks(S, 32):
+		var pm := MeshInstance3D.new()
+		pm.name = "TownProps_%d" % pi
+		pm.mesh = mesh
+		pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(pm)
+		pi += 1
 	store_shell = Node3D.new()
 	store_shell.name = "StoreShell"
 	root.add_child(store_shell)
@@ -132,19 +167,20 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 		k += 1
 	_sign(store_shell)
 	_colliders(root)
-	print("Town: %d voxels, %d chunks, voxels %d ms, mesh %d ms" % [_m.count(), i, t1 - t0, Time.get_ticks_msec() - t1])
+	print("Town: %d voxels, %d chunks (%d without shadow) + %d prop chunks, voxels %d ms, mesh %d ms" % [_m.count(), i, flat, pi, t1 - t0, Time.get_ticks_msec() - t1])
 
 
 func _put(c: Vector3i, color: Color, jitter := 0.05) -> void:
-	if _m.has(c) or _shell_m.has(c):
+	if _m.has(c) or _shell_m.has(c) or _props_m.has(c):
 		return
 	var k := 1.0 + _rng.randf_range(-jitter, jitter)
-	(_shell_m if _in_shell else _m).add(c, Color(color.r * k, color.g * k, color.b * k))
+	(_props_m if _in_props else _shell_m if _in_shell else _m).add(c, Color(color.r * k, color.g * k, color.b * k))
 
 
 func _replace(c: Vector3i, color: Color, jitter := 0.04) -> void:
 	_m.remove(c)
 	_shell_m.remove(c)
+	_props_m.remove(c)
 	_put(c, color, jitter)
 
 
@@ -163,6 +199,98 @@ func _near_lot_pad(p: Vector3) -> bool:
 ## On the lot the store grows into (StoreLayout.MAX_RECT grown by `pad` meters).
 static func _on_lot(p: Vector2, pad: float) -> bool:
 	return StoreLayout.MAX_RECT.grow(pad).has_point(p)
+
+
+## Road center z (meters) at world x (meters): the same curve _path_dist carves, so fence gaps line up with it.
+static func road_z(x: float) -> float:
+	return (12.0 + 6.0 * sin(x / S * 0.04)) * S
+
+
+## The fence as thin rectangles in meters. Each side runs along the whole town edge, minus an opening of
+## GATE_GAP centered on every lane entry point on that side and on the road where it crosses the east and west edges.
+static func fence_runs() -> Array[Rect2]:
+	var edge := HALF * S - FENCE_INSET   # 25.5
+	var runs: Array[Rect2] = []
+	for side in 4:
+		var horizontal := side < 2   # north and south run along x
+		var sign_ := -1.0 if side % 2 == 0 else 1.0
+		var gaps: Array[float] = []
+		for lane in LaneMap.LANES:
+			var e: Vector3 = LaneMap.LANES[lane][0]
+			if horizontal and absf(e.z) > edge and signf(e.z) == sign_:
+				gaps.append(e.x)
+			elif not horizontal and absf(e.x) > edge and signf(e.x) == sign_:
+				gaps.append(e.z)
+		if not horizontal:
+			gaps.append(road_z(sign_ * edge))
+		gaps.sort()
+		var line := edge - FENCE_THICK if sign_ > 0.0 else -edge
+		var a := -edge
+		gaps.append(edge + GATE_GAP)   # sentinel so the last stretch is closed
+		for g in gaps:
+			var b := minf(g - GATE_GAP * 0.5, edge)
+			if b - a > 0.4:
+				runs.append(Rect2(a, line, b - a, FENCE_THICK) if horizontal else Rect2(line, a, FENCE_THICK, b - a))
+			a = maxf(a, g + GATE_GAP * 0.5)
+	return runs
+
+
+## Builds the fence voxels from fence_runs(): posts every FENCE_POST_STEP voxels (and one closing each run) with
+## two rails. Visual only: no colliders, so nothing about the fence can block a lane or trap a player.
+func _fence() -> void:
+	_in_props = true
+	for r in fence_runs():
+		var x0 := roundi(r.position.x / S)
+		var z0 := roundi(r.position.y / S)
+		var x1 := roundi(r.end.x / S)
+		var z1 := roundi(r.end.y / S)
+		var along_x := x1 - x0 > z1 - z0
+		var count := (x1 - x0) if along_x else (z1 - z0)
+		for i in count:
+			var post := i % FENCE_POST_STEP == 0 or i == count - 1
+			for x in range(x0, x1) if not along_x else [x0 + i]:
+				for z in range(z0, z1) if along_x else [z0 + i]:
+					for y in FENCE_HEIGHT:
+						if post:
+							_put(Vector3i(x, y, z), BAMBOO_POST, 0.08)
+						elif y == 1 or y == 3:
+							_put(Vector3i(x, y, z), _pick(BAMBOO), 0.06)
+	_in_props = false
+
+
+## The waiting shed: concrete bench against a back plank wall, four wooden posts and a faded corrugated roof that
+## slopes down toward the road (north, -z), so people wait out the rain beside the road.
+func _shed() -> void:
+	var o := SHED_ORIGIN
+	for x in SHED_SIZE.x:
+		for z in SHED_SIZE.z:
+			_no_grass[Vector2i(o.x + x, o.z + z)] = true
+	_tag = "wood"
+	for post in [Vector2i(1, 1), Vector2i(8, 1), Vector2i(1, 4), Vector2i(8, 4)]:
+		var h := 10 if post.y == 1 else 11
+		for y in h:
+			_put(o + Vector3i(post.x, y, post.y), DARK_WOOD.lightened(0.12), 0.05)
+		_block(o + Vector3i(post.x, 0, post.y), Vector3i(1, h, 1))
+	for x in range(2, 8):
+		for y in range(2, 6):
+			_put(o + Vector3i(x, y, 5), WOOD, 0.05)
+	_tag = "rock"
+	for x in range(2, 8):
+		for z in range(3, 5):
+			for y in 2:
+				_put(o + Vector3i(x, y, z), Color("b4b0a6"), 0.05)
+	_block(o + Vector3i(2, 0, 3), Vector3i(6, 2, 2))
+	for x in 10:
+		for z in 6:
+			var y := 10 if z < 3 else 11
+			_put(o + Vector3i(x, y, z), Color("8fa59f") if z % 2 == 0 else Color("7d948e"), 0.04)
+			if x % 2 == 0:
+				_put(o + Vector3i(x, y + 1, z), Color("a0b4ae"), 0.04)
+
+
+## The shed footprint in meters.
+static func shed_rect() -> Rect2:
+	return Rect2(SHED_ORIGIN.x * S, SHED_ORIGIN.z * S, SHED_SIZE.x * S, SHED_SIZE.z * S)
 
 
 ## True when voxel `p` is on or within 1 m of the paved plaza in front of a grown store.
@@ -234,7 +362,7 @@ func _ground() -> void:
 				c = TerrainRules.grass_color(x * S, z * S)   # the one mainland palette (same noise as before)
 				is_grass = true
 			_put(Vector3i(x, -1, z), c, 0.04)
-			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)):
+			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)) and not _props_m.has(Vector3i(x, 0, z)):
 				if _rng.randf() < 0.75:
 					var gp := Vector3((x + 0.5) * S, 0.0, (z + 0.5) * S)
 					if _on_lot(Vector2(gp.x, gp.z), LOT_PAD) or StoreLayout.PLAZA.has_point(Vector2(gp.x, gp.z)):
@@ -245,7 +373,9 @@ func _ground() -> void:
 						grass_points.append(gp)
 						grass_colors.append(c)
 			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05 and not StoreLayout.PLAZA.has_point(Vector2((x + 0.5) * S, (z + 0.5) * S)):
+				_in_props = true
 				_put(Vector3i(x, 0, z), COBBLE[_rng.randi() % 4].darkened(0.1), 0.06)  # pebbles at the road edge
+				_in_props = false
 			# Diorama cliff: layered soil under the edge of the map.
 			var edge := mini(mini(x + HALF, HALF - 1 - x), mini(z + HALF, HALF - 1 - z))
 			if edge == 0:

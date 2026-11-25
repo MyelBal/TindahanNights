@@ -251,13 +251,14 @@ static func upgrade(s: Dictionary, gun: String) -> String:
 ## Aim model. Hip fire sprays in a cone (degrees, per gun); aiming (first person: right mouse; third person:
 ## a Ctrl lock) narrows it to ADS_MULT, never to zero; each upgrade level steadies it by LEVEL_STEADY;
 ## moving widens it by MOVE_MULT. The shotgun's cone is where its whole pellet fan points.
-const HIP := {"pistol": 2.6, "smg": 4.5, "shotgun": 3.0, "rifle": 3.4, "autorifle": 2.4}
-const ADS_MULT := 0.3
+const HIP := {"pistol": 1.2, "smg": 2.0, "shotgun": 2.5, "rifle": 1.4, "autorifle": 1.3}
+const ADS_MULT := 0.25
 const LEVEL_STEADY := 0.15
-const MOVE_MULT := 1.4
-const MIN_CONE := 0.2
-## Recoil per shot: [vertical kick, max sideways] in radians, on the first-person aim.
-const RECOIL := {"pistol": [0.022, 0.006], "smg": [0.012, 0.005], "shotgun": [0.065, 0.012], "rifle": [0.05, 0.007], "autorifle": [0.014, 0.006]}
+const MOVE_MULT := 1.2
+const MIN_CONE := 0.1
+## Recoil per shot: [vertical kick, max sideways] in radians. It moves only the view (a separate offset the
+## camera adds on top of where you aim), never the aim itself, so it cannot walk upward during sustained fire.
+const RECOIL := {"pistol": [0.008, 0.003], "smg": [0.004, 0.002], "shotgun": [0.020, 0.005], "rifle": [0.016, 0.003], "autorifle": [0.005, 0.002]}
 ## Damage by where a bullet lands on a creature (fraction of its body height from the feet).
 const ZONES := {"head": 2.0, "body": 1.0, "legs": 0.65}
 
@@ -321,3 +322,22 @@ static func spread_dirs(dir: Vector3, pellets: int, spread_deg: float, rng: Rand
 			a += rng.randf_range(-0.35, 0.35)
 		out.append((aim + (side * cos(a) + up * sin(a)) * k * r_max).normalized())
 	return out
+
+
+## The view offset recoil may build up to (radians): about 2 degrees up and 0.7 degrees to the side, however
+## long you hold the trigger.
+const RECOIL_CAP := Vector2(0.035, 0.012)
+## How fast the view settles back to the aim (per second, exponential): back in about 0.3 s after you stop.
+const RECOIL_RECOVER := 9.0
+
+
+## The view offset (pitch, yaw) after one more shot: `kick` is GunRules.recoil(), `side` in -1..1 picks the
+## sideways direction. Clamped to RECOIL_CAP so a long burst never climbs past it.
+static func add_kick(off: Vector2, kick: Vector2, side: float) -> Vector2:
+	var n := off + Vector2(kick.x, kick.y * side)
+	return Vector2(clampf(n.x, -RECOIL_CAP.x, RECOIL_CAP.x), clampf(n.y, -RECOIL_CAP.y, RECOIL_CAP.y))
+
+
+## The view offset after `delta` seconds without a shot: it eases back toward zero.
+static func recover(off: Vector2, delta: float) -> Vector2:
+	return off * exp(-RECOIL_RECOVER * delta)

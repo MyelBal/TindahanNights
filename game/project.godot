@@ -40,6 +40,13 @@ lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
 environment/ssao/quality=2
 environment/ssil/quality=1
 
+[shader_globals]
+
+gfx_level={
+"type": "int",
+"value": 2
+}
+
 [gui]
 
 theme/custom_font="res://fonts/ui_font.tres"

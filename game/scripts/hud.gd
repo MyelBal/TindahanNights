@@ -282,8 +282,9 @@ class Reticle:
 			aimed = me.is_aimed()
 			# A compact crosshair: a tight gap that grows a little with the spread, blooms out on each shot
 			# and settles back; aiming pulls it in.
-			var bloom := float(me.get("_recoil")) if me.get("_recoil") != null else 0.0
-			_gap_shown = lerpf(_gap_shown, 3.0 + me.spread_cone() * 1.3 + bloom * 9.0, 0.35)
+			var kick = me.get("_kick")   # the view kick: blooms a little and settles
+			var bloom := absf(float(kick.x)) / GunRules.RECOIL_CAP.x if kick != null else 0.0
+			_gap_shown = lerpf(_gap_shown, 3.0 + me.spread_cone() * 1.3 + bloom * 3.0, 0.35)
 			gap = _gap_shown
 		var c := Color(1, 1, 1, 0.9)
 		# Lines only, no rings: aiming pulls them in; the shotgun's lines sit out at the edge of its pellet
@@ -294,6 +295,16 @@ class Reticle:
 		if gun == "shotgun":
 			gap = 12.0 + gap * 1.5
 			length = 10.0
+		if me and is_instance_valid(me) and me.get("marker_kind") != null and str(me.marker_kind) != "":
+			me.marker_age = float(me.marker_age) + get_process_delta_time()
+			var ma := HitMarker.alpha(me.marker_age)
+			if ma > 0.0:   # four short diagonal ticks just outside the crosshair gap
+				var mk := HitMarker.scale_of(str(me.marker_kind))
+				var mc := HitMarker.color_of(str(me.marker_kind))
+				mc.a = ma
+				for q in [PI * 0.25, PI * 0.75, PI * 1.25, PI * 1.75]:
+					var md := Vector2.from_angle(q)
+					draw_line(p + md * (gap + length + 3.0), p + md * (gap + length + 3.0 + 6.0 * mk), mc, 2.0 * mk)
 		for a in [0.0, PI * 0.5, PI, PI * 1.5]:
 			var d := Vector2.from_angle(a)
 			draw_line(p + d * gap + Vector2(1, 1), p + d * (gap + length) + Vector2(1, 1), Color(0, 0, 0, 0.45), 2.0)

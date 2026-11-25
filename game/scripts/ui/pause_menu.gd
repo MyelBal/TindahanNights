@@ -143,11 +143,7 @@ func _settings_page() -> void:
 	_page.add_child(_slider("Music", 0.0, 1.0, game.music_volume, func(v: float) -> void: game.music_volume = v, "note"))
 	_page.add_child(_slider("Sound effects", 0.0, 1.0, game.sfx_volume, func(v: float) -> void: game.sfx_volume = v, "speaker"))
 	_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v, "mouse"))
-	_page.add_child(_toggle("High quality graphics (F3)", game.high_quality, func(on: bool) -> void:
-		game.high_quality = on
-		var w := get_tree().current_scene
-		if w and w.has_method("set_quality"):
-			w.set_quality(on), "screen"))
+	_page.add_child(_quality_picker(game))
 	_page.add_child(_toggle("Minimap turns with you", game.minimap_rotate, func(on: bool) -> void: game.minimap_rotate = on, "map"))
 	_page.add_child(_toggle("Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
 		func(on: bool) -> void: game.fullscreen = on, "screen"))
@@ -235,6 +231,43 @@ func _slider(label: String, lo: float, hi: float, value: float, on_change: Calla
 	s.custom_minimum_size = Vector2(380, 24)
 	s.value_changed.connect(on_change)
 	box.add_child(s)
+	return box
+
+
+## Graphics: four levels side by side (the chosen one gold), with a line saying what it trades. Applies
+## at once to the running scene and is saved.
+func _quality_picker(game: Node) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	var ic := UiKit.IconRect.new()
+	ic.kind = "screen"
+	ic.color = GOLD
+	ic.custom_minimum_size = Vector2(20, 20)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(ic)
+	var l := Label.new()
+	l.text = "Graphics (F3 to try)"
+	l.add_theme_font_size_override("font_size", 17)
+	l.add_theme_color_override("font_color", CREAM)
+	row.add_child(l)
+	box.add_child(row)
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 6)
+	box.add_child(btns)
+	var hint := UiKit.label(GraphicsQuality.HINTS[int(game.quality)], 14, CREAM.darkened(0.3), false)
+	for i in GraphicsQuality.NAMES.size():
+		var b := UiKit.button(GraphicsQuality.NAMES[i], GOLD if i == int(game.quality) else UiKit.MUTED, "sm")
+		b.custom_minimum_size.x = 92
+		b.pressed.connect(func() -> void:
+			game.quality = i
+			var w := get_tree().current_scene
+			if w and w.has_method("set_quality"):
+				w.set_quality(i)
+			_settings_page())   # redraw so the gold moves
+		btns.add_child(b)
+	box.add_child(hint)
 	return box
 
 

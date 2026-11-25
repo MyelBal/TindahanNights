@@ -17,6 +17,11 @@ var _mem_inputs := {}   # role -> {inputs, peer, at}
 var _rng := RandomNumberGenerator.new()
 var _since_sync := 0.0
 var _dirty := false
+## s.peers is recomputed only when this is set (a peer came or went, a new game replaced `s`) or the test peers
+## changed, not every frame.
+var _peers_dirty := true
+var _test_peers_seen := -1
+const _NO_PEERS: Array = []
 
 
 func _ready() -> void:
@@ -25,6 +30,8 @@ func _ready() -> void:
 	if f:
 		mem_data = JSON.parse_string(f.get_as_text())
 	chapters = ChapterRules.load_all()
+	multiplayer.peer_connected.connect(func(_id: int) -> void: _peers_dirty = true)
+	multiplayer.peer_disconnected.connect(func(_id: int) -> void: _peers_dirty = true)
 	Net.peer_joined.connect(_send_capsule)
 	Net.peer_joined.connect(func(id: int) -> void:
 		if multiplayer.is_server():
@@ -52,6 +59,7 @@ func begin(continue_save := false) -> void:
 	if not s.has("guns"):
 		s.guns = GunRules.default_guns()
 	StoreRules.start_day(s)
+	_peers_dirty = true
 	_dirty = true
 	save_game()
 	_emit("day_start", {"day": s.day})
@@ -91,21 +99,23 @@ func _process(delta: float) -> void:
 		return
 	if s.phase == "memory":
 		_memory_tick(delta)
-	var ps: Array = [1]   # the players in the game: each gets a window of their own (WindowLines.plan)
-	var others := Array(multiplayer.get_peers()) if multiplayer.multiplayer_peer else []
-	others.sort()
-	ps.append_array(others)
-	ps.append_array(s.get("test_peers", []))   # test flag --test-peers: pretend players
-	if ps != s.get("peers", []):
-		s.peers = ps
-		_dirty = true
-	for e in StaffRules.tick(s, delta * speed, _rng):
-		_emit(e, {})
-		_dirty = true
+	var test_peers: Array = s.test_peers if s.has("test_peers") else _NO_PEERS
+	if _peers_dirty or test_peers.size() != _test_peers_seen or not s.has("peers"):
+		_peers_dirty = false
+		_test_peers_seen = test_peers.size()
+		var real: Array = Array(multiplayer.get_peers()) if multiplayer.multiplayer_peer else []
+		var ps := PeerList.of(real, test_peers)
+		if ps != s.get("peers", []):
+			s.peers = ps
+			_dirty = true
 	var before := float(s.get("clock", 0.0))
-	for e in StoreRules.tick(s, delta * speed, _rng):
-		_emit(e, {})
-		_dirty = true
+	if s.phase == "day":   # staff and the store only work in the day (both return at once otherwise)
+		for e in StaffRules.tick(s, delta * speed, _rng):
+			_emit(e, {})
+			_dirty = true
+		for e in StoreRules.tick(s, delta * speed, _rng):
+			_emit(e, {})
+			_dirty = true
 	if s.phase == "day" and ForestMoments.eleven_eleven(before, float(s.get("clock", 0.0))):   # 11:11: make a wish
 		_emit("eleven", {"line": ForestMoments.ELEVEN_LINES[int(s.get("day", 1)) % ForestMoments.ELEVEN_LINES.size()]})
 	_since_sync += delta

@@ -10,6 +10,13 @@ const CHUNK := 16.0
 const PER_FRAME := 3
 const DRAW_DIST := 70.0
 
+## Graphics level: how far (m) the terrain is drawn, 0 = the full design range (DRAW_DIST). Set with set_view.
+static var far_m := 0.0
+## With a view limit on, terrain and bushes farther than this from the town center cast no sun shadow: the sun's
+## shadows only reach 28 to 80 m, so shadow passes over far hills are wasted work.
+const SHADOW_CUT := 40.0
+static var _live: Array[Outskirts] = []
+
 var material: Material
 var _water_mat: StandardMaterial3D
 var _paddy_mat: StandardMaterial3D
@@ -17,8 +24,61 @@ var _todo: Array[Vector2i] = []
 var done := false
 
 
+## Trim the cost of the outskirts for a graphics level: terrain, bushes, tufts, rice and water are hidden past
+## `far` meters (with a soft fade; never farther than their own design range) and, while a limit is on, far
+## chunks stop casting shadows. 0 = no limit. Also applies to chunks already built.
+static func set_view(far: float) -> void:
+	far_m = maxf(far, 0.0)
+	for o in _live:
+		o._restyle()
+
+
+func _restyle() -> void:
+	for h in get_children():
+		if h is Node3D and str(h.name).begins_with("Chunk_"):
+			_apply_view(h)
+
+
+## Visibility range, fade and shadow of one chunk's meshes, by node name (the cache keeps names, not settings):
+## G ground (and its trees, palms, bamboo), S bushes, T tufts, R rice, W river water, P paddy water.
+func _apply_view(holder: Node3D) -> void:
+	var parts := str(holder.name).split("_")
+	var center := Vector2((parts[1].to_int() + 0.5) * CHUNK, (parts[2].to_int() + 0.5) * CHUNK)
+	var near := far_m <= 0.0 or center.length() < SHADOW_CUT
+	for n in holder.get_children():
+		if not n is MeshInstance3D:
+			continue
+		var mi := n as MeshInstance3D
+		var tag := str(mi.name).left(1)
+		var base_end := DRAW_DIST
+		var margin := 12.0
+		match tag:
+			"S":
+				base_end = DRAW_DIST * 0.8
+				margin = 10.0
+			"T":
+				base_end = DRAW_DIST * 0.55
+				margin = 8.0
+			"R":
+				base_end = DRAW_DIST * 0.6
+				margin = 8.0
+			"W", "P":
+				margin = 8.0
+		mi.visibility_range_end = base_end if far_m <= 0.0 else minf(base_end, far_m)
+		mi.visibility_range_end_margin = margin
+		var fade := tag in ["G", "S", "T", "R"] or far_m > 0.0
+		mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF if fade else GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		if tag == "G" or tag == "S":
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if near else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _exit_tree() -> void:
+	_live.erase(self)
+
+
 func _ready() -> void:
 	name = "Outskirts"
+	_live.append(self)
 	var n := int(ceil(TerrainRules.OUTER / CHUNK))
 	for cx in range(-n, n):
 		for cz in range(-n, n):
@@ -187,6 +247,7 @@ func _build_chunk(c: Vector2i) -> void:
 
 ## Materials are shared and not saved with the cache; put them on by node name after loading.
 func _dress(holder: Node3D) -> void:
+	_apply_view(holder)
 	for n in holder.get_children():
 		if n is MeshInstance3D:
 			match str(n.name).left(1):

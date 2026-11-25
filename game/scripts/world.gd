@@ -14,6 +14,10 @@ extends Node3D
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
 ##   --quit-at=SEC                   quit after SEC seconds
 ##   --night-now                     (solo) skip the day, start the night
+##   --quality=N                     graphics level 0 Smooth .. 3 Ultra (test runs default to Medium)
+##   --bench=S [--bench-at=S]        measure S s of frames, print a BENCH line (Bench), append to --bench-out
+##   --recoil-log=S                  first person, trigger held 4 s from S; RECOIL lines (view kick, aim)
+##   --fire-at=S                     trigger held 3 s from S in the current view
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
@@ -28,7 +32,8 @@ var _dummy: TargetDummy
 var _args := {}
 var _in_game := false
 var _env: Environment
-var _high_quality := true
+var _quality := GraphicsQuality.HIGH
+var _dof_attrs: CameraAttributes   # the camera's depth of field, kept while a level has it off
 var _fps_label: Label
 var _grass: GrassField
 var _grass_stream: GrassStreamer
@@ -57,6 +62,11 @@ var _lamps: Array[OmniLight3D] = []
 var _night_amount := 0.0
 var _voxel_mat: ShaderMaterial
 var _hide_strength := [0.0, 0.0]
+var _see_ray: PhysicsRayQueryParameters3D   # one reusable x-ray query
+var _see_t := 0.0
+var _see_hidden := [false, false]   # the last x-ray result per player, kept between the 20 Hz tests
+var _see_last: Array[Vector4] = []
+var _see_exp_synced := false
 
 
 var _boot_t := 0
@@ -258,7 +268,12 @@ func _ready() -> void:
 	_fps_label.visible = _args.has("fps")
 	fps_layer.add_child(_fps_label)
 	add_child(fps_layer)
-	set_quality(not _args.has("low") and bool(get_tree().root.get_node("Game").high_quality))
+	var lvl := int(get_tree().root.get_node("Game").quality)
+	if _args.has("quality"):
+		lvl = int(_args["quality"])
+	elif _args.has("low"):
+		lvl = GraphicsQuality.SMOOTH
+	set_quality(lvl)
 	if _args.has("fullmap"):
 		get_tree().create_timer(float(_args.get("shot-at", "4")) - 0.5).timeout.connect(_toggle_full_map)
 	_hud.show_menu()
@@ -328,7 +343,7 @@ func _process(_delta: float) -> void:
 	if _args.has("storebot") and _in_game:
 		_storebot(_delta)
 	if _fps_label.visible:
-		_fps_label.text = "%d fps  [%s]" % [Engine.get_frames_per_second(), "High" if _high_quality else "Low"]
+		_fps_label.text = "%d fps  [%s]" % [Engine.get_frames_per_second(), GraphicsQuality.NAMES[_quality]]
 
 
 var _fps_on := false
@@ -803,6 +818,7 @@ func _build_lane_arrows() -> void:
 ## the store, then starts again at the entrance; all paths' arrows reach the store together (LaneFlow).
 ## A path opened for the first time tonight says NEW PATH.
 var _caves := {}  # lane -> Node3D (CaveMouth)
+var _cave_parts := {}  # lane -> [Plug Node3D, Glow OmniLight3D]
 
 
 ## A cave mouth at the start of every lane's trail: where the creatures come from.
@@ -811,6 +827,7 @@ func _build_caves() -> void:
 		var c := CaveMouth.build(lane)
 		add_child(c)
 		_caves[lane] = c
+		_cave_parts[lane] = [c.get_node("Plug"), c.get_node("Glow")]   # looked up once, not by name every frame
 
 
 ## Open lanes' caves stand open (the boulder sinks away, rumbling, the night a lane opens) and glow red
@@ -822,7 +839,8 @@ func _update_caves(delta: float) -> void:
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
 	for lane in _caves:
 		var c: Node3D = _caves[lane]
-		var plug := c.get_node("Plug") as Node3D
+		var plug := _cave_parts[lane][0] as Node3D
+		var glow := _cave_parts[lane][1] as OmniLight3D
 		var target := -3.4 if open.has(lane) else 0.0
 		if not c.has_meta("set"):   # first frame: start in place, no rumble
 			c.set_meta("set", true)
@@ -830,12 +848,16 @@ func _update_caves(delta: float) -> void:
 		var moving := absf(plug.position.y - target) > 0.01
 		if moving and not plug.get_meta("rumbling", false) and _in_game:
 			Snd.play(self, "thud", c.global_position, 2.0)
-		plug.set_meta("rumbling", moving)
-		plug.position.y = move_toward(plug.position.y, target, 0.9 * delta)
-		plug.position.x = sin(Time.get_ticks_msec() * 0.06) * 0.05 if moving else 0.0
-		plug.visible = plug.position.y > -3.3
-		var glow := c.get_node("Glow") as OmniLight3D
-		glow.light_energy = lerpf(glow.light_energy, (3.0 * pulse) if night_on and open.has(lane) else 0.0, 1.0 - exp(-3.0 * delta))
+		if moving or plug.position.y != target or plug.position.x != 0.0 or plug.get_meta("rumbling", false) or plug.visible != (plug.position.y > -3.3):   # settled caves are left alone
+			plug.set_meta("rumbling", moving)
+			plug.position.y = move_toward(plug.position.y, target, 0.9 * delta)
+			plug.position.x = sin(Time.get_ticks_msec() * 0.06) * 0.05 if moving else 0.0
+			plug.visible = plug.position.y > -3.3
+		var glow_goal := (3.0 * pulse) if night_on and open.has(lane) else 0.0
+		if glow_goal > 0.0 or glow.light_energy > 0.001:   # a dark, closed cave stays dark
+			glow.light_energy = lerpf(glow.light_energy, glow_goal, 1.0 - exp(-3.0 * delta))
+			if glow_goal == 0.0 and glow.light_energy <= 0.001:
+				glow.light_energy = 0.0   # settled: exactly dark, and skipped from now on
 
 
 func _update_lane_arrows() -> void:
@@ -1278,6 +1300,12 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 	var space := get_world_3d().direct_space_state
 	var dt := get_process_delta_time()
 	var t: Array[Vector4] = []
+	if _see_ray == null:
+		_see_ray = PhysicsRayQueryParameters3D.create(Vector3.ZERO, Vector3.ZERO, TownBuilder.OCCLUDER_LAYER)
+	_see_t -= dt
+	var ray_due := _see_t <= 0.0
+	if ray_due:
+		_see_t = 0.05
 	# First person (store hours or the optional night/forest view): no x-ray, you are the camera.
 	var first := _fps_on or _fps_combat
 	for k in 2:
@@ -1288,10 +1316,13 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 		var depth := 0.0
 		if k < positions.size():
 			var p := positions[k] + Vector3(0, 1.0, 0)
-			var q := PhysicsRayQueryParameters3D.create(cam.global_position, p, TownBuilder.OCCLUDER_LAYER)
 			# In the forest anything tall in front of a player fades (trees have no occluder boxes).
 			var in_forest: bool = GameState.s.get("phase", "") == "expedition"
-			var hidden := not first and (in_forest or not space.intersect_ray(q).is_empty())
+			if ray_due:   # the x-ray test runs 20 times a second; the fade easing below still runs every frame
+				_see_ray.from = cam.global_position
+				_see_ray.to = p
+				_see_hidden[k] = not space.intersect_ray(_see_ray).is_empty()
+			var hidden: bool = not first and (in_forest or _see_hidden[k])
 			_hide_strength[k] = move_toward(_hide_strength[k], 1.0 if hidden else 0.0, dt * 4.0)
 			w = _hide_strength[k]
 			uv = cam.unproject_position(p) / vp
@@ -1299,9 +1330,14 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 		else:
 			_hide_strength[k] = 0.0
 		t.append(Vector4(uv.x, uv.y, depth, w))
-	_voxel_mat.set_shader_parameter("targets", t)
-	if _exp and _exp.visible:
+	if t != _see_last:   # only push the shader parameter when something moved or faded
+		_see_last = t
+		_voxel_mat.set_shader_parameter("targets", t)
+		if _exp and _exp.visible:
+			_exp.mat.set_shader_parameter("targets", t)
+	elif _exp and _exp.visible and not _see_exp_synced:
 		_exp.mat.set_shader_parameter("targets", t)
+	_see_exp_synced = _exp != null and _exp.visible
 
 
 func _toggle_full_map() -> void:
@@ -1419,7 +1455,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode == KEY_G and _in_game and GameState.s.phase == "day":
 			GameState.request("shutter")
 		elif event.keycode == KEY_F3:
-			set_quality(not _high_quality)
+			set_quality((_quality + 1) % GraphicsQuality.NAMES.size())   # F3 cycles the levels (not saved)
 		elif event.keycode == KEY_F2:
 			_fps_label.visible = not _fps_label.visible
 
@@ -1516,18 +1552,27 @@ void fragment() {
 
 
 ## High = all Forward+ effects. Low = for weak laptops. Toggle in game with F3.
-func set_quality(high: bool) -> void:
-	_high_quality = high
-	_env.ssao_enabled = high
-	_env.ssil_enabled = high
-	_env.volumetric_fog_enabled = high
-	# MSAA with the screen-space effects (SSAO/SSIL) left black jagged streaks on silhouette edges ("dark
-	# blobs" on roofs and pads). FXAA smooths edges without that.
-	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
-	get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if high else Viewport.SCREEN_SPACE_AA_DISABLED
-	get_viewport().scaling_3d_scale = 1.0 if high else 0.77
-	var sun := get_node("Sun") as DirectionalLight3D
-	sun.shadow_blur = 1.4 if high else 0.6
+## Apply a graphics level (GraphicsQuality): effects, render scale, shadows, depth of field and grass.
+## MSAA stays off at every level: with SSAO/SSIL it left black jagged streaks on silhouettes; FXAA instead.
+func set_quality(level: int) -> void:
+	_quality = GraphicsQuality.clamp_level(level)
+	var q := GraphicsQuality.info(_quality)
+	GraphicsQuality.apply_all(_env, get_viewport(), get_node("Sun") as DirectionalLight3D, _quality)
+	if _rig and _rig.camera:
+		if q.dof and _rig.camera.attributes == null and _dof_attrs:
+			_rig.camera.attributes = _dof_attrs
+		elif not q.dof and _rig.camera.attributes:
+			_dof_attrs = _rig.camera.attributes
+			_rig.camera.attributes = null
+	GfxGlobals.set_level(_quality)   # shaders' cheap paths on Smooth (global uniform gfx_level)
+	GrassField.set_fade_end(float(q.grass_fade))   # before the rebuilds below, which read it
+	Outskirts.set_view(float(q.far))   # how far the hills are drawn, and which far chunks cast shadows
+	if _grass_stream and _grass_stream.has_method("set_quality"):
+		_grass_stream.set_quality(float(q.grass), float(q.grass_radius))
+	for n in ["Grass", "LotGrass"]:
+		var g := get_node_or_null(n)
+		if g and g.has_method("set_density"):
+			g.set_density(float(q.grass))
 
 
 ## Shake the local camera if `at` is within `radius` of the local player (amount scales with distance).
@@ -1982,11 +2027,12 @@ func _parse_args() -> void:
 			testing = true
 	if testing:
 		Engine.max_fps = 60
-		if not _args.has("hq"):
-			_args["low"] = ""
+		if not _args.has("hq") and not _args.has("quality"):
+			_args["quality"] = str(GraphicsQuality.MEDIUM)   # test runs: lighter, close to the old low mode
 
 
 var _house_labels: Array[Label3D] = []
+var _house_shown: Array[int] = []   # per label: the hp it last showed (-1 = hidden by day)
 
 
 ## Floating HP over each neighbor's house while it is damaged at night (WRECKED once it falls).
@@ -2008,6 +2054,12 @@ func _update_house_labels() -> void:
 			_house_labels.append(l)
 	for i in _house_labels.size():
 		var hp := int(s.houses[str(i)].hp) if night else HouseRules.HP
+		while _house_shown.size() <= i:
+			_house_shown.append(-99999)
+		var key := hp if night else -1   # what the label shows: only touch it when this changes
+		if _house_shown[i] == key:
+			continue
+		_house_shown[i] = key
 		var l := _house_labels[i]
 		l.visible = night and hp < HouseRules.HP
 		l.text = ("%s\nWRECKED" % HouseRules.name_of(i)) if hp <= 0 else ("%s\n%d / %d" % [HouseRules.name_of(i), hp, HouseRules.HP])
@@ -2121,6 +2173,32 @@ func _run_test_flags() -> void:
 				GameState.touch()
 				if is_instance_valid(_me):
 					_me.switch_gun(parts[0]))
+		if _args.has("recoil-log"):  # test flag: --recoil-log=S first person, trigger held from S s for 4 s; logs the view kick 4x a second
+			var at := float(_args["recoil-log"])
+			get_tree().create_timer(at).timeout.connect(func() -> void:
+				set_build_mode(false)
+				_set_fps_combat(true)
+				if is_instance_valid(_me):
+					_me.auto_fire = true)
+			get_tree().create_timer(at + 4.0).timeout.connect(func() -> void:
+				if is_instance_valid(_me):
+					_me.auto_fire = false)
+			for i in 26:
+				get_tree().create_timer(at + 0.25 + i * 0.25).timeout.connect(func() -> void:
+					if is_instance_valid(_me):
+						print("RECOIL gun=%s kick=%.4f,%.4f look=%.4f ammo=%d" % [_me.gun, _me._kick.x, _me._kick.y, _me._look_pitch, _me.ammo]))
+		if _args.has("fire-at"):  # test flag: --fire-at=S hold the trigger for 3 s from S in the current view (third person)
+			get_tree().create_timer(float(_args["fire-at"])).timeout.connect(func() -> void:
+				set_build_mode(false)
+				if is_instance_valid(_me):
+					_me.auto_fire = true)
+			get_tree().create_timer(float(_args["fire-at"]) + 3.0).timeout.connect(func() -> void:
+				if is_instance_valid(_me):
+					_me.auto_fire = false)
+		if _args.has("bench"):  # test flag: --bench=S measures S s after a 2 s warm-up (--bench-at, --bench-label, --bench-out)
+			get_tree().create_timer(float(_args.get("bench-at", "6"))).timeout.connect(func() -> void:
+				var label := "%s %s" % [str(_args.get("bench-label", "run")), GraphicsQuality.NAMES[_quality]]
+				add_child(Bench.new(float(_args["bench"]), label, str(_args.get("bench-out", "user://bench.txt")))))
 		if _args.has("whirl-at"):  # test flag: --whirl-at=S1,S2,.. the Ipo-ipo (V) at those seconds
 			for t in str(_args["whirl-at"]).split(","):
 				get_tree().create_timer(float(t)).timeout.connect(func() -> void:

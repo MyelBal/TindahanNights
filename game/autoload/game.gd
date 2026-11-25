@@ -54,10 +54,11 @@ var mouse_sens := 1.0:
 	set(v):
 		mouse_sens = v
 		_save("input", "mouse_sens", v)
-var high_quality := true:
+## Graphics level (GraphicsQuality: Smooth, Medium, High, Ultra). First run picks one from the graphics card.
+var quality := GraphicsQuality.HIGH:
 	set(v):
-		high_quality = v
-		_save("video", "high_quality", v)
+		quality = GraphicsQuality.clamp_level(v)
+		_save("video", "quality", quality)
 var fullscreen := false:
 	set(v):
 		fullscreen = v
@@ -95,17 +96,28 @@ func _ready() -> void:
 	var base := ThemeDB.get_project_theme() if ThemeDB.get_project_theme() else ThemeDB.get_default_theme()
 	base.merge_with(UiKit.theme())
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) == OK:
+	if cfg.load(SETTINGS_PATH) != OK:
+		quality = GraphicsQuality.default_level()   # first run: pick from the graphics card
+	else:
 		my_look = cfg.get_value("player", "look", "him")
 		volume = cfg.get_value("audio", "volume", 0.8)
 		music_volume = cfg.get_value("audio", "music", 0.7)
 		sfx_volume = cfg.get_value("audio", "sfx", 0.9)
 		mouse_sens = cfg.get_value("input", "mouse_sens", 1.0)
-		high_quality = cfg.get_value("video", "high_quality", true)
+		if cfg.has_section_key("video", "quality"):
+			quality = int(cfg.get_value("video", "quality", GraphicsQuality.HIGH))
+		elif cfg.has_section_key("video", "high_quality"):   # the old on/off switch
+			quality = GraphicsQuality.from_legacy(bool(cfg.get_value("video", "high_quality", true)))
+		else:
+			quality = GraphicsQuality.default_level()
 		tutorial_seen = cfg.get_value("player", "tutorial_seen", false)
 		minimap_rotate = cfg.get_value("video", "minimap_rotate", false)
 		if cfg.get_value("video", "fullscreen", false):
 			fullscreen = true
+	# Every scene, the title and memories included, starts at the saved level (the world re-applies it).
+	GraphicsQuality.apply_global(quality)
+	GraphicsQuality.apply_viewport(get_viewport(), quality)
+	GfxGlobals.set_level(quality)
 	for action in KEYS:
 		_ensure(action)
 		for k in KEYS[action]:

@@ -95,6 +95,7 @@ func set_level(lv: int, br := "a") -> void:
 
 var _aim_t := 0.0
 var _aim_at := Vector3.INF
+var _scan_t := 0.0   # seconds until a shooting tower with no target looks again
 
 
 ## Every peer: turn the head toward the creature this tower would shoot (cosmetic, smoothed), so towers
@@ -107,12 +108,11 @@ func _track(delta: float) -> void:
 		_aim_t = 0.2
 		_aim_at = Vector3.INF
 		var enemies := _enemies()
-		var list := []
-		for e in enemies:
-			list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
+		if enemies.is_empty():
+			return   # nobody to track: skip building the list and the mode lookup
 		var gs := get_tree().root.get_node_or_null("GameState")
 		var mode: String = gs.s.towers.get(str(pad), {}).get("mode", "first") if gs else "first"
-		var i := TowerRules.pick_target(_ground(), float(_st.range), list, mode, TowerRules.hits_air(type))
+		var i := _pick_snap(float(_st.range), mode, TowerRules.hits_air(type))
 		if i >= 0:
 			_aim_at = (enemies[i] as Node3D).global_position
 	if _aim_at == Vector3.INF:
@@ -189,13 +189,18 @@ func _physics_process(delta: float) -> void:
 		return
 	if _cd > 0.0:
 		return
+	# Nothing was in range a moment ago: look again every 0.1 s, not every physics frame (builds a list per creature).
+	_scan_t -= delta
+	if _scan_t > 0.0:
+		return
 	var enemies := _enemies()
-	var list: Array = []
-	for e in enemies:
-		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
+	if enemies.is_empty():
+		_scan_t = 0.1
+		return
 	var mode: String = GameState.s.towers.get(str(pad), {}).get("mode", "first") if get_tree().root.has_node("GameState") else "first"
-	var i := TowerRules.pick_target(_ground(), float(_st.range), list, mode, TowerRules.hits_air(type))
+	var i := _pick_snap(float(_st.range), mode, TowerRules.hits_air(type))
 	if i < 0:
+		_scan_t = 0.1
 		return
 	_cd = 1.0 / float(_st.rate)
 	var target: Node3D = enemies[i]
@@ -248,7 +253,8 @@ func _railgun(delta: float) -> void:
 	_beam_left -= delta
 	_beam_tick -= delta
 	_beam_send -= delta
-	var targets := _pick_beam_targets()
+	# The targets are only used when the beam hits (every BEAM_TICK) or is sent (every 0.05 s): pick then, not every frame.
+	var targets: Array = _pick_beam_targets() if (_beam_tick <= 0.0 or (_beam_send <= 0.0 and _beam_left > 0.0)) else []
 	if _beam_tick <= 0.0:
 		_beam_tick = BEAM_TICK
 		for e in targets:
@@ -267,19 +273,17 @@ func _railgun(delta: float) -> void:
 
 func _pick_beam_targets() -> Array:
 	var enemies := _enemies()
-	var list: Array = []
-	for e in enemies:
-		list.append({"pos": e.global_position, "progress": e.progress, "hp": e.health.hp, "air": e.flyer})
 	var gs := get_tree().root.get_node_or_null("GameState")
 	var mode: String = gs.s.towers.get(str(pad), {}).get("mode", "first") if gs else "first"
 	var out: Array = []
+	var taken := {}   # snapshot indices already used: a creature is not picked twice
 	var split := int(_st.get("split", 1))
 	for k in split:
-		var i := TowerRules.pick_target(_ground(), float(_st.range), list, mode, true)
+		var i := _pick_snap(float(_st.range), mode, true, taken)
 		if i < 0:
 			break
 		out.append(enemies[i])
-		list[i] = {"pos": Vector3(99999, 0, 99999), "progress": -1.0, "hp": 0, "air": false}   # not twice
+		taken[i] = true
 	return out
 
 
@@ -312,7 +316,7 @@ func _draw_beam(delta: float) -> void:
 	if _beam_vis == null:
 		_beam_vis = Node3D.new()
 		_beam_vis.name = "Beam_%d" % pad
-		_fx_root().add_child(_beam_vis)
+		_fx_add(_beam_vis)
 		for k in 2:
 			var l := OmniLight3D.new()
 			l.name = "L%d" % k
@@ -418,6 +422,7 @@ func _garage_host(delta: float) -> void:
 			continue
 		var at: Vector3 = (v.node as Node3D).global_position
 		for e in _enemies():
+			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 			if e.flyer or int(v.hp) <= 0:
 				continue
 			if (e as Node3D).global_position.distance_to(at) < 1.1:
@@ -431,6 +436,7 @@ func _garage_host(delta: float) -> void:
 			if float(v.shell) <= 0.0:
 				var fwd := (v.node as Node3D).global_transform.basis.z
 				for e in _enemies():
+					if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 					var to_e: Vector3 = (e as Node3D).global_position - at
 					if not e.flyer and to_e.length() < 7.0 and to_e.normalized().dot(fwd) > 0.6:
 						v.shell = 1.0
@@ -457,6 +463,7 @@ func _garage_host(delta: float) -> void:
 func _boom(id: int, at: Vector3) -> void:
 	var r := float(_st.radius)
 	for e in _enemies():
+		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if not e.flyer and (e as Node3D).global_position.distance_to(at) <= r:
 			dealt += int(_st.blast * _boost)
 			e.apply_hit(int(_st.blast * _boost), TowerRules.shooter_id(pad), at, true)
@@ -467,7 +474,7 @@ func _boom(id: int, at: Vector3) -> void:
 @rpc("authority", "call_local", "reliable")
 func send_vehicle(id: int, route: PackedVector3Array, lv: int) -> void:
 	var node := _vehicle_model(lv)
-	_fx_root().add_child(node)
+	_fx_add(node)
 	node.global_position = route[0] + Vector3(0, -EMERGE_DEPTH, 0)   # it rises out of the hatch
 	_vehicles[id] = {"node": node, "route": route, "seg": 1, "hp": int(_st.dmg), "shell": 0.5, "lv": lv}
 	_hatch().set_meta("open_until", Time.get_ticks_msec() + 3000)
@@ -684,7 +691,7 @@ func _troops_show(delta: float) -> void:
 		t.add_child(vest)
 		t.add_to_group("troops")
 		t.set_meta("hp", int(_st.hp))
-		_fx_root().add_child(t)
+		_fx_add(t)
 		t.global_position = global_position
 		_troops.append({"node": t, "hp": int(_st.hp), "cd": 0.0, "down": 0.0, "slot": _troops.size()})
 	while _troops.size() > n:
@@ -698,7 +705,7 @@ func _troops_show(delta: float) -> void:
 		_lamp.light_color = Color("ffe2a8")
 		_lamp.light_energy = 2.2
 		_lamp.omni_range = 5.5
-		_fx_root().add_child(_lamp)
+		_fx_add(_lamp)
 	_lamp.global_position = _rally + Vector3(0, 2.6, 0)
 	var across := Vector3(-_rally_dir.z, 0, _rally_dir.x)
 	for tr in _troops:
@@ -747,6 +754,7 @@ func _troops_host(delta: float) -> void:
 		var best: Node3D = null
 		var bd := 2.4
 		for e in enemies:
+			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 			var d := (e as Node3D).global_position.distance_to(node.global_position)
 			if d < bd and not e.flyer:
 				bd = d
@@ -776,7 +784,7 @@ func _fly(delta: float) -> void:
 	var n := int(_st.get("jets", 1))
 	while _jets.size() < n:
 		var j := _jet_model(_fx_lv())
-		_fx_root().add_child(j)
+		_fx_add(j)
 		_jets.append(j)
 	while _jets.size() > n:
 		(_jets.pop_back() as Node3D).queue_free()
@@ -804,6 +812,7 @@ func _air_host() -> void:
 		var best: Node3D = null
 		var bd := AirRules.STRAFE
 		for e in enemies:
+			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 			var d := Vector2((e as Node3D).global_position.x - under.x, (e as Node3D).global_position.z - under.z).length()
 			if d < bd:
 				bd = d
@@ -865,6 +874,7 @@ func _aura() -> void:
 	var hit_any := false
 	var pulse_freeze: bool = _st.has("freeze") and _freeze_cd <= 0.0
 	for e in _enemies():
+		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if e.global_position.distance_to(_ground()) <= float(_st.range):
 			hit_any = true
 			e.apply_status("slow", float(_st.slow), 1.2)
@@ -976,7 +986,7 @@ func _fence_show() -> void:
 				sp.rotation.x = PI * 0.5
 				sp.position = Vector3(i * 0.34, 0.7, 0.3)
 				_fence.add_child(sp)
-		_fx_root().add_child(_fence)
+		_fx_add(_fence)
 	_fence.global_position = _rally
 	_fence.rotation.y = atan2(_rally_dir.x, _rally_dir.z)   # spikes face down the lane, toward the entrance
 	_fence.visible = _fence_down <= 0.0
@@ -1002,6 +1012,7 @@ func _fence_host(delta: float) -> void:
 	if int(_st.dmg) > 0 and hp < _fence_hp_seen and _thorn_cd <= 0.0:
 		_thorn_cd = 1.0
 		for e in _enemies():
+			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 			if not e.flyer and (e as Node3D).global_position.distance_to(_fence.global_position) < 1.8:
 				_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
 	_fence_hp_seen = hp
@@ -1028,11 +1039,13 @@ func _pit_host() -> void:
 	var enemies := _enemies()
 	var lit: Array = []
 	for e in enemies:
+		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			lit.append(e)
 	if _st.has("spread"):
-		var burning: Array = enemies.filter(func(e): return not e.flyer and float(e.get("_burn_t")) > 0.0)
+		var burning: Array = enemies.filter(func(e): return _alive(e) and not e.flyer and float(e.get("_burn_t")) > 0.0)
 		for e in enemies:
+			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 			if e.flyer or e in lit:
 				continue
 			for b in burning:
@@ -1054,6 +1067,7 @@ func _bell_host() -> void:
 		return
 	var hit: Array = []
 	for e in _enemies():
+		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			hit.append(e)
 	if hit.is_empty():
@@ -1073,6 +1087,7 @@ func _parol_host() -> void:
 		return
 	_cd = 1.0
 	for e in _enemies():
+		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			e.apply_status("slow", float(_st.slow), 1.3)
 
@@ -1086,6 +1101,7 @@ func _hit(e: Node3D, dmg: int, at: Vector3) -> void:
 
 func _splash(at: Vector3, dmg: int, radius: float, burn: float) -> void:
 	for e in _enemies():
+		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if e.flyer and not TowerRules.hits_air(type):
 			continue
 		if e.global_position.distance_to(at - Vector3(0, 0.9, 0)) <= radius:
@@ -1101,6 +1117,7 @@ func _chain_targets(first: Node3D, enemies: Array, count: int) -> Array:
 		var best: Node3D = null
 		var bd := 3.2
 		for e in enemies:
+			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 			if e in out:
 				continue
 			var d: float = e.global_position.distance_to(last.global_position)
@@ -1114,14 +1131,72 @@ func _chain_targets(first: Node3D, enemies: Array, count: int) -> Array:
 	return out
 
 
+## One shared list of live, visible creatures per (process, physics) frame: every tower used to scan the
+## Enemies node and allocate its own. Towers only read the list; a creature that dies during the frame
+## (a tower killed it) makes the next caller rebuild it, so nobody aims at a corpse.
+static var _snap: Array = []
+## The same creatures as plain arrays (positions, progress, hp, flyer flag), so picking a target reads
+## numbers instead of building a Dictionary per creature per tower.
+static var _snap_pos := PackedVector3Array()
+static var _snap_prog := PackedFloat64Array()
+static var _snap_hp := PackedFloat64Array()
+static var _snap_air := PackedByteArray()
+static var _snap_frame := Vector2i(-1, -1)
+
+
+## Built once per (render, physics) frame pair and shared by every tower. A creature that dies or is freed after that
+## is skipped when picking (see _pick_snap), so nobody aims at a corpse.
 func _enemies() -> Array:
+	var frame := Vector2i(Engine.get_process_frames(), Engine.get_physics_frames())   # a pair: render-frame callers must not see nodes freed since
+	if frame == _snap_frame:
+		return _snap
 	var root := get_tree().current_scene.get_node_or_null(ENEMIES_PATH)
 	var out := []
+	var pos := PackedVector3Array()
+	var prog := PackedFloat64Array()
+	var hp := PackedFloat64Array()
+	var air := PackedByteArray()
 	if root:
 		for e in root.get_children():
 			if e.visible and e.get("health") and not e.health.is_dead():
 				out.append(e)
+				pos.append(e.global_position)
+				prog.append(float(e.progress))
+				hp.append(float(e.health.hp))
+				air.append(1 if e.flyer else 0)
+	_snap = out
+	_snap_pos = pos
+	_snap_prog = prog
+	_snap_hp = hp
+	_snap_air = air
+	_snap_frame = frame
 	return out
+
+
+## Is this snapshot entry still a live creature? The snapshot is built once per frame, so anything that
+## iterates it must skip the ones killed (or freed) since: use this in every loop over _enemies().
+static func _alive(e: Object) -> bool:
+	return is_instance_valid(e) and not e.health.is_dead()
+
+
+const NO_TAKEN := {}   # shared empty default for _pick_snap (no allocation per call)
+
+
+## The target choice (TowerRules.pick_target_arrays) over the shared snapshot. `taken` holds snapshot indices
+## to leave out. A creature that died or was freed since the snapshot is never chosen: the next best is.
+func _pick_snap(range_m: float, mode: String, air_ok: bool, taken := NO_TAKEN) -> int:
+	_enemies()
+	var skip: Dictionary = taken
+	var own := false   # `skip` is a private copy once a dead winner has to be added to it
+	while true:
+		var i := TowerRules.pick_target_arrays(_snap_pos, _snap_prog, _snap_hp, _snap_air, _ground(), range_m, mode, air_ok, skip)
+		if i < 0 or _alive(_snap[i]):
+			return i
+		if not own:
+			skip = taken.duplicate()
+			own = true
+		skip[i] = true
+	return -1
 
 
 # ------------------------------------------------------------------ effects (every peer)
@@ -1192,6 +1267,12 @@ func _fx_root() -> Node:
 	return get_tree().current_scene
 
 
+## Adds an effect (projectile, flash, vehicle, beam) to the scene; on Smooth graphics it casts no shadow.
+func _fx_add(n: Node) -> void:
+	FxShadows.trim(n)
+	_fx_root().add_child(n)
+
+
 func _emissive(c: Color, energy := 5.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1209,7 +1290,7 @@ func _streak(a: Vector3, b: Vector3, c: Color, thick: float, life: float) -> voi
 	bm.material = _emissive(c)
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx_root().add_child(mi)
+	_fx_add(mi)
 	mi.global_position = (a + b) * 0.5
 	if a.distance_to(b) > 0.01:
 		mi.look_at(b, Vector3.UP, true)
@@ -1226,7 +1307,7 @@ func _flash(at: Vector3, c: Color, size: float) -> void:
 	sm.material = _emissive(c, 6.0)
 	mi.mesh = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx_root().add_child(mi)
+	_fx_add(mi)
 	mi.global_position = at
 	var tw := mi.create_tween()
 	tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.12)
@@ -1240,7 +1321,7 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 	sm.height = size * 2.0
 	sm.material = _emissive(c, 3.0)
 	mi.mesh = sm
-	_fx_root().add_child(mi)
+	_fx_add(mi)
 	mi.global_position = a
 	var tw := mi.create_tween()
 	var last := [0.0]
@@ -1269,7 +1350,7 @@ func _ember(at: Vector3, c: Color, size: float) -> void:
 	bm.material = _emissive(c, 3.0)
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx_root().add_child(mi)
+	_fx_add(mi)
 	mi.global_position = at
 	mi.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
 	var tw := mi.create_tween().set_parallel(true)
@@ -1284,7 +1365,7 @@ func _light(at: Vector3, c: Color, energy: float, life: float) -> void:
 	l.light_color = c
 	l.light_energy = energy
 	l.omni_range = 6.0
-	_fx_root().add_child(l)
+	_fx_add(l)
 	l.global_position = at + Vector3(0, 0.6, 0)
 	var tw := l.create_tween()
 	tw.tween_property(l, "light_energy", 0.0, life)
@@ -1307,7 +1388,7 @@ func _explosion(at: Vector3, c: Color, radius: float, scorch: bool) -> void:
 	sm.material = bm
 	ball.mesh = sm
 	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx_root().add_child(ball)
+	_fx_add(ball)
 	ball.global_position = at
 	ball.scale = Vector3.ONE * 0.3
 	var tw := ball.create_tween().set_parallel(true)
@@ -1334,7 +1415,7 @@ func _explosion(at: Vector3, c: Color, radius: float, scorch: bool) -> void:
 		cm.material = smat
 		burn.mesh = cm
 		burn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_fx_root().add_child(burn)
+		_fx_add(burn)
 		burn.global_position = Vector3(at.x, 0.03, at.z)
 		var t2 := burn.create_tween()
 		t2.tween_property(smat, "emission_energy_multiplier", 0.0, 1.5)
@@ -1351,7 +1432,7 @@ func _burst(at: Vector3, c: Color, n: int) -> void:
 		bm.material = _emissive(c, 2.5)
 		mi.mesh = bm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_fx_root().add_child(mi)
+		_fx_add(mi)
 		mi.global_position = at
 		var dir := Vector3(randf_range(-1, 1), randf_range(0.3, 1.4), randf_range(-1, 1)).normalized()
 		var tw := mi.create_tween().set_parallel(true)
@@ -1371,7 +1452,7 @@ func _pulse(at: Vector3, c: Color, radius: float) -> void:
 	tm.material = m
 	mi.mesh = tm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_fx_root().add_child(mi)
+	_fx_add(mi)
 	mi.global_position = at + Vector3(0, 0.15, 0)
 	mi.scale = Vector3(0.3, 1.0, 0.3)
 	var tw := mi.create_tween()

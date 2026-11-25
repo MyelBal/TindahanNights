@@ -19,7 +19,7 @@ var _pat_holster := 0.0  # seconds the gun stays put away (petting in combat)
 var ads := false         # first person: aiming down the sights (right mouse held)
 var test_ads := false    # test: hold the sights (--ads)
 var _ads_k := 0.0        # 0..1 into the sights (smoothed)
-var _recoil_debt := 0.0  # part of the last kicks the aim settles back down by
+var _kick := Vector2.ZERO   # the view offset recoil adds (pitch, yaw), separate from where you aim
 var _spray_rng := RandomNumberGenerator.new()
 
 
@@ -108,6 +108,18 @@ var _t := 0.0
 var _phase := 0.0
 var _walk := 0.0  # 0 idle .. 1 full walk, eased
 var _recoil := 0.0
+## The crosshair hit marker (HitMarker kinds): set when your own shot lands, drawn and faded by the HUD.
+var marker_kind := ""
+var marker_age := 99.0
+
+
+## Your own bullet landed on a creature (called by Bullet on the shooter's peer).
+func mark_hit(zone: String, killed: bool) -> void:
+	var kind := HitMarker.kind_for(zone, killed)
+	if marker_age < HitMarker.FADE and marker_kind == "kill" and kind != "kill":
+		return   # a kill flash is not overwritten by a pellet from the same volley
+	marker_kind = kind
+	marker_age = 0.0
 
 
 func _enter_tree() -> void:
@@ -331,7 +343,8 @@ func _fps_control(delta: float) -> void:
 	move_and_slide()
 	moving = input.length() > 0.1
 	aim_yaw = _look_yaw + PI
-	fps_cam.rotation = Vector3(_look_pitch, _look_yaw, 0)
+	_kick = GunRules.recover(_kick, delta)
+	fps_cam.rotation = Vector3(_look_pitch + _kick.x, _look_yaw + _kick.y, 0)   # the kick moves the view only, so shots follow it from the next frame
 	if fp_arms:
 		fp_arms.visible = true
 		var gs := get_tree().root.get_node_or_null("GameState")
@@ -551,10 +564,6 @@ func _local_control(delta: float) -> void:
 		ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or test_ads) and not build_mode and not locked and not downed
 		_ads_k = move_toward(_ads_k, 1.0 if ads else 0.0, delta * 6.0)
 		fps_cam.fov = lerpf(70.0, 40.0 if gun == "rifle" else (48.0 if gun == "autorifle" else 54.0), ease(_ads_k, 0.6))
-		if _recoil_debt > 0.0:
-			var back := minf(_recoil_debt, delta * 0.45)
-			_look_pitch -= back
-			_recoil_debt -= back
 		if fp_arms:
 			var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
 			fp_arms.set_combat(true, gun, lk)
@@ -572,6 +581,7 @@ func _local_control(delta: float) -> void:
 			fp_arms.set_combat(false, gun, {})
 		_fps_control(delta)
 		return
+	_kick = Vector2.ZERO   # not in first person: no stale view offset (or bloomed crosshair) when you come back
 	_since_hurt += delta
 	if downed:
 		velocity = Vector3.ZERO
@@ -688,12 +698,10 @@ func _weapons(delta: float) -> void:
 			world.request_shoot.rpc_id(1, origin, dir, gun)
 			var kick := GunRules.recoil(gun, lv, is_aimed())
 			if fp_arms and fps_combat:
-				fp_arms.kick()
-				_look_pitch = clampf(_look_pitch + kick.x, -1.35, 1.35)   # the aim climbs...
-				_look_yaw += _spray_rng.randf_range(-kick.y, kick.y)       # ...and drifts a little sideways
-				_recoil_debt += kick.x * 0.55                              # about half settles back
+				fp_arms.kick(clampf(kick.x / 0.020, 0.35, 1.0) * (0.6 if is_aimed() else 1.0))
+				_kick = GunRules.add_kick(_kick, kick, _spray_rng.randf_range(-1.0, 1.0))   # a capped nudge of the view that settles back
 			elif not fps:
-				_rig().shake(kick.x * 0.8)
+				_rig().shake(kick.x * 0.5)
 
 
 func _owned() -> Dictionary:
@@ -915,16 +923,25 @@ func _refresh_gun() -> void:
 		c.queue_free()
 	var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
 	var r := CharacterBuilder.gun_mesh(gun, lk)
-	for mesh in (r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096):
-		var mi := MeshInstance3D.new()
-		mi.mesh = mesh
-		holder.add_child(mi)
+	var gun_node := MeshInstance3D.new()   # one node for all chunks (one draw call per gun)
+	gun_node.mesh = CharacterBuilder.merge_chunks((r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096))
+	holder.add_child(gun_node)
 	_muzzle = Node3D.new()
 	_muzzle.position = Vector3(0, float(r[1]) * CharacterBuilder.V, 0)
 	holder.add_child(_muzzle)
 
 
 ## Where bullets leave: the gun's muzzle (falls back to chest height in front of the player).
+## The muzzle of the gun in the third-person model (where other peers should see shots leave), or INF.
+func model_muzzle() -> Vector3:
+	if not is_instance_valid(_muzzle) or not _muzzle.is_inside_tree():
+		return Vector3.INF
+	var p := _muzzle.global_position
+	if p.distance_to(global_position) < 2.5:
+		return p
+	return Vector3.INF
+
+
 func muzzle_point() -> Vector3:
 	if fps and fps_combat and fp_arms and fp_arms.muzzle_global() != Vector3.INF:
 		return fp_arms.muzzle_global()   # the first-person viewmodel's muzzle

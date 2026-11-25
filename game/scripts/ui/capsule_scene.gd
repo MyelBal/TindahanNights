@@ -115,7 +115,7 @@ func _process(delta: float) -> void:
 		_animate_wall(delta)
 	if not _queue.is_empty():
 		_load_next()
-	for i in _bulbs.size():
+	for i in (_bulbs.size() if Engine.get_process_frames() % 3 == 0 else 0):   # a slow twinkle: every 3rd frame is plenty
 		(_bulbs[i].material_override as StandardMaterial3D).emission_energy_multiplier = 2.6 + sin(Time.get_ticks_msec() * 0.002 + i * 1.7) * 1.1
 
 
@@ -460,7 +460,7 @@ func _heart_sparks() -> CPUParticles3D:
 	m.vertex_color_use_as_albedo = true
 	q.material = m
 	p.mesh = q
-	p.amount = 40
+	p.amount = 20 if GraphicsQuality.current() == GraphicsQuality.SMOOTH else 40   # CPU particles: half on the lowest setting
 	p.lifetime = 2.6
 	p.emitting = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
@@ -748,6 +748,7 @@ func _environment() -> void:
 	env.glow_intensity = 1.0
 	env.glow_bloom = 0.15
 	env.glow_hdr_threshold = 0.85
+	GraphicsQuality.apply_env(env, GraphicsQuality.current(), true)
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)

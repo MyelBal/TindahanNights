@@ -15,12 +15,17 @@ const SHADER := preload("res://shaders/grass.gdshader")
 const FLOWER_CHANCE := 0.012
 const FLOWERS := [Color("ff8fb1"), Color("ffd166"), Color("f4efe6"), Color("c9a4f5")]
 
+## Distance (m) past which chunks fade out; a lower graphics level shortens it (set_fade_end). It applies to
+## chunks built afterwards, so a field that changes level rebuilds through set_density / the streamer's set_quality.
+static var fade_end := FADE_END
+
 static var _shared: ShaderMaterial
 static var _mesh: ArrayMesh
 
 
 static func shared_material() -> ShaderMaterial:
 	if _shared == null:
+		GfxGlobals.ensure()   # the grass shader reads the gfx_level global, which must exist before it compiles
 		_shared = ShaderMaterial.new()
 		_shared.shader = SHADER
 	return _shared
@@ -34,22 +39,75 @@ static func shared_mesh() -> ArrayMesh:
 	return _mesh
 
 
+## Past this many meters, grass chunks built from now on fade out (default FADE_END).
+static func set_fade_end(m: float) -> void:
+	fade_end = m
+
+
+## Whether a spot is kept at density share `d` (0..1): a fixed hash of its position against `d`, so a higher
+## share only ADDS spots to a lower one (the same spots stay, nothing reshuffles) and d >= 1 keeps them all.
+static func keeps_spot(p: Vector3, d: float) -> bool:
+	if d >= 1.0:
+		return true
+	var h := absi(hash(Vector3i(roundi(p.x * 8.0), roundi(p.y * 8.0), roundi(p.z * 8.0)) + Vector3i(17, 31, 5)))
+	return float(h % 10000) / 10000.0 < d
+
+
+## Blades per spot at density share `d`: a thinner field also gets 2 blades instead of 3 (never more than asked).
+static func blades_for(blades_per_point: int, d: float) -> int:
+	return mini(blades_per_point, 2) if d < 0.6 else blades_per_point
+
+
+var _points := PackedVector3Array()
+var _colors := PackedColorArray()
+var _blades := 3
+var _seed := 7
+var _density := 1.0
+
+
 ## `points` are top-centers of ground voxels; `colors` the ground color under each (sRGB).
 func setup(points: PackedVector3Array, colors: PackedColorArray, blades_per_point := 3, rng_seed := 7) -> void:
-	var buckets := {}   # chunk -> [points, colors]
-	for i in points.size():
-		var p := points[i]
+	_points = points
+	_colors = colors
+	_blades = blades_per_point
+	_seed = rng_seed
+	_rebuild()
+	set_player_positions(PackedVector3Array())
+
+
+## Rebuild this field's chunks at density share `d` (0..1) from the same points and colors: only a stable subset
+## of the spots stays (see keeps_spot) and a thin field has 2 blades per spot. Call it when the graphics level changes.
+func set_density(d: float) -> void:
+	d = clampf(d, 0.0, 1.0)
+	if is_equal_approx(d, _density):
+		return
+	_density = d
+	_rebuild()
+
+
+func _rebuild() -> void:
+	for c in get_children():
+		remove_child(c)
+		c.queue_free()
+	var buckets := {}   # chunk -> [points, colors]; made from ALL spots so each chunk keeps its seed at any density
+	for i in _points.size():
+		var p := _points[i]
 		var key := Vector2i(floori(p.x / CHUNK), floori(p.z / CHUNK))
 		if not buckets.has(key):
 			buckets[key] = [PackedVector3Array(), PackedColorArray()]
 		buckets[key][0].append(p)
-		buckets[key][1].append(colors[i])
+		buckets[key][1].append(_colors[i])
 	var k := 0
 	for key in buckets:
-		var buf := buffer(buckets[key][0], buckets[key][1], blades_per_point, rng_seed + k)
-		add_child(make_instance(buf))
+		var pts := PackedVector3Array()
+		var cols := PackedColorArray()
+		for i in buckets[key][0].size():
+			if keeps_spot(buckets[key][0][i], _density):
+				pts.append(buckets[key][0][i])
+				cols.append(buckets[key][1][i])
+		if not pts.is_empty():
+			add_child(make_instance(buffer(pts, cols, blades_for(_blades, _density), _seed + k)))
 		k += 1
-	set_player_positions(PackedVector3Array())
 
 
 ## A multimesh buffer (MultiMesh.buffer: 12 floats of transform + 4 of color per blade) for `points`.
@@ -102,7 +160,7 @@ static func make_instance(buf: PackedFloat32Array) -> MultiMeshInstance3D:
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mi.visibility_range_end = FADE_END
+	mi.visibility_range_end = fade_end
 	mi.visibility_range_end_margin = FADE_MARGIN
 	mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	return mi

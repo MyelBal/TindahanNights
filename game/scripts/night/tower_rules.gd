@@ -438,18 +438,33 @@ const MODE_NAMES := {"first": "First", "strong": "Strongest", "near": "Nearest"}
 ## "strong" (most HP), "near" (closest to the tower).
 ## Cannons (`hits_air` false) skip flyers ("air": true).
 static func pick_target(tower_pos: Vector3, range_m: float, enemies: Array, mode := "first", hits_air := true) -> int:
+	var pos := PackedVector3Array()
+	var prog := PackedFloat64Array()
+	var hp := PackedFloat64Array()
+	var air := PackedByteArray()
+	for e in enemies:
+		pos.append(e.pos)
+		prog.append(float(e.progress))
+		hp.append(float(e.get("hp", 0)))
+		air.append(1 if e.get("air", false) else 0)
+	return pick_target_arrays(pos, prog, hp, air, tower_pos, range_m, mode, hits_air)
+
+
+## The one targeting rule, over parallel arrays (position, progress along the lane, hp, flyer flag; the shared
+## creature snapshot in Tower keeps them this way to avoid a Dictionary per creature). `taken` holds indices to
+## leave out. Returns the index, or -1 if none is in range; ties go to the lowest index.
+static func pick_target_arrays(pos: PackedVector3Array, prog: PackedFloat64Array, hp: PackedFloat64Array, air: PackedByteArray, from: Vector3, range_m: float, mode := "first", air_ok := true, taken := {}) -> int:
 	var best := -1
 	var best_score := -INF
-	for i in enemies.size():
-		var e: Dictionary = enemies[i]
-		if not hits_air and e.get("air", false):
+	for i in pos.size():
+		if (not air_ok and air[i] == 1) or taken.has(i):
 			continue
-		var d := Vector2(e.pos.x - tower_pos.x, e.pos.z - tower_pos.z).length()
+		var d := Vector2(pos[i].x - from.x, pos[i].z - from.z).length()
 		if d > range_m:
 			continue
-		var score := float(e.progress)
+		var score := prog[i]
 		if mode == "strong":
-			score = float(e.get("hp", 0))
+			score = hp[i]
 		elif mode == "near":
 			score = -d
 		if score > best_score:

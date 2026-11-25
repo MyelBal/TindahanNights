@@ -58,6 +58,7 @@ func _ready() -> void:
 	vp.own_world_3d = true
 	vp.msaa_3d = Viewport.MSAA_4X
 	svc.add_child(vp)
+	StaffDemo.tune_preview(svc, vp)
 	_build_stage(vp)
 	# Info and tabs.
 	var side := UiKit.panel(GOLD, PLUM, 24)
@@ -135,6 +136,7 @@ func _build_stage(vp: SubViewport) -> void:
 	sun.rotation = Vector3(-0.8, 0.6, 0)
 	sun.light_energy = 1.2
 	vp.add_child(sun)
+	StaffDemo.tune_light(env, sun)
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(-1.2, 1.4, 1.5)
 	fill.light_color = Color("ffd9e6")
