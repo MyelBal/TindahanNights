@@ -423,19 +423,19 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("A customer got tired of waiting and left... (-reputation)", RED)
 		"day_start":
 			_suki_shown = 0
-			toast("Day %d — The sari-sari store is open!" % data.day, GOLD)
-			for pid in GameState.s.log.get("unlocked", []):
+			var store_name := str(data.get("store", "Sari-sari Store"))
+			toast("Day %d — %s is open!" % [data.day, "The sari-sari store" if store_name == "Sari-sari Store" else store_name], GOLD)
+			for pid in data.get("unlocked", []):   # (from the event: see GameState._day_start_news)
 				toast("New product: %s! A free box from the supplier." % Catalog.info(pid).name, GREEN)
-			for who in GameState.s.log.get("staff_left", []):
+			for who in data.get("staff_left", []):
 				toast("%s left: you could not pay the wage." % StaffRules.STAFF[who].name, RED)
-			if int(GameState.s.log.get("branch_income", 0)) > 0:
-				toast("Your branches earned ₱%d overnight." % int(GameState.s.log.branch_income), Color("7df9ff"))
-			for pid in GameState.s.log.get("pets_new", []):
+			if int(data.get("branch_income", 0)) > 0:
+				toast("Your branches earned ₱%d overnight." % int(data.branch_income), Color("7df9ff"))
+			for pid in data.get("pets_new", []):
 				var pinfo: Dictionary = PetRules.PETS[pid]
 				toast("A new friend! %s the %s moved in. %s" % [pinfo.name, String(pinfo.kind).to_lower(), pinfo.perk], ROSE)
-			for pid in PetRules.lost(GameState.s):   # lost in the forest: a nudge to go find them
-				if int(PetRules.PETS[pid].unlock_day) == int(GameState.s.day):
-					toast("A little %s is lost in the forest! Find %s through the portal at dawn (♥ on the map)." % [String(PetRules.PETS[pid].kind).to_lower(), PetRules.PETS[pid].name], ROSE)
+			for pid in data.get("pets_lost", []):   # lost in the forest today: a nudge to go find them
+				toast("A little %s is lost in the forest! Find %s through the portal at dawn (♥ on the map)." % [String(PetRules.PETS[pid].kind).to_lower(), PetRules.PETS[pid].name], ROSE)
 		"closed":
 			toast("Closing time. Let's count the day!", GOLD)
 		"night_start":

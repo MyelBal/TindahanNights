@@ -74,7 +74,19 @@ func begin(continue_save := false) -> void:
 	_peers_dirty = true
 	_dirty_urgent = true
 	save_game()
-	_emit("day_start", {"day": s.day})
+	_emit("day_start", _day_start_news())
+
+
+## The morning's news, carried by the day_start event itself: on a client the event lands before the snapshot
+## with the new day's log, so a toast that read GameState.s.log there showed yesterday's (or nothing).
+func _day_start_news() -> Dictionary:
+	var lg: Dictionary = s.get("log", {})
+	var lost_today := []
+	for pid in PetRules.lost(s):
+		if int(PetRules.PETS[pid].unlock_day) == int(s.day):
+			lost_today.append(pid)
+	return {"day": s.day, "store": StoreTiers.tier(s).name, "unlocked": lg.get("unlocked", []), "staff_left": lg.get("staff_left", []),
+		"branch_income": int(lg.get("branch_income", 0)), "pets_new": lg.get("pets_new", []), "pets_lost": lost_today}
 
 
 func has_save() -> bool:
@@ -402,7 +414,7 @@ func _leave_dawn() -> void:
 			else:
 				StoreRules.next_day(s)
 				save_game()
-				_emit("day_start", {"day": s.day})
+				_emit("day_start", _day_start_news())
 
 
 ## Debug: jump straight into memory chapter 1 (host).
@@ -474,7 +486,7 @@ func _memory_tick(delta: float) -> void:
 		StoreRules.next_day(s)
 		save_game()
 		_emit("memory_end", {})
-		_emit("day_start", {"day": s.day})
+		_emit("day_start", _day_start_news())
 
 
 ## Is the other player within 3.5 m of `peer` (a moment shared by both)?
