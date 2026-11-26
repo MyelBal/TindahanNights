@@ -33,6 +33,8 @@ const STATS := {
 	"boss_jiangshi": {"hp": 1000, "speed": 1.7, "dmg": 28, "scale": 2.2, "knock": 0.05, "reach": 1.7},
 	"boss_penanggalan": {"hp": 750, "speed": 2.3, "dmg": 22, "scale": 2.0, "knock": 0.1, "reach": 1.5},
 	"boss_pontianak": {"hp": 1300, "speed": 1.9, "dmg": 30, "scale": 2.4, "knock": 0.05, "reach": 1.8},
+	# The finale's final boss (FinalBossRules): one slow giant; its HP is FinalBossRules.hp through hp_mult.
+	"boss_sitan": {"hp": 9000, "speed": 0.8, "dmg": 90, "scale": 3.6, "knock": 0.0, "reach": 3.2},
 }
 ## Flyers (Manananggal) hover this high and fly straight over houses to the store.
 const HOVER := 1.5
@@ -84,6 +86,10 @@ var health: Health
 var flyer := false
 ## Expedition ambusher (host only): hunts the nearest player at any distance, never attacks the store.
 var hunter := false
+## Host: the final boss during his entrance: towers skip him and hits do nothing (FinalBossRules "summon").
+var untargetable := false
+## Host: stands where it is (the final boss waits in the cave, then stops to speak).
+var hold := false
 var _ability_t := 0.0
 var _lunge := 0.0
 var _wp := 0
@@ -207,7 +213,7 @@ func _ready() -> void:
 	_apply_type()
 	_last_pos = position
 	_t = randf() * 10.0  # desync the shuffle between zombies (cosmetic)
-	if type.begins_with("boss"):
+	if type.begins_with("boss") and not FinalBossRules.NAMES.has(type):   # the final boss has his own cutscene
 		_entrance.call_deferred()   # after the spawner has placed it (every peer)
 
 
@@ -386,6 +392,9 @@ func _host_step(delta: float) -> void:
 				positions = kept
 				break
 	_tick_status(delta / _pace)
+	if hold:
+		velocity = Vector3.ZERO
+		return
 	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
 	var goal := store_pos if store_leg else path[_wp]
@@ -629,6 +638,8 @@ func _boss_ability(delta: float) -> void:
 			_ability_t = 5.0
 			_lunge = 1.0
 			_roar.rpc("lunge")
+		"boss_sitan":
+			_ability_t = 999.0   # his skills are the NightDirector's (they target towers, on a cycle)
 		"boss_kapre", "boss", "boss_jiangshi":   # the Jiangshi Elder's slam is a landing hop
 			_ability_t = 7.0 if type != "boss" else 9.0
 			for p in _player_nodes():
@@ -741,7 +752,7 @@ var _status_t := 0.0
 ## Host only (called by Bullet on the host). Bullets and towers slow the creature (stronger hits slow
 ## more); only `knock` hits (the walis sweep) push it back.
 func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "") -> void:
-	if not multiplayer.is_server() or health.is_dead():
+	if not multiplayer.is_server() or health.is_dead() or untargetable:
 		return
 	if type.begins_with("boss"):   # the Giant slayer perk (the autoload by path: tests load this script without it)
 		var gs := get_tree().root.get_node_or_null("GameState")

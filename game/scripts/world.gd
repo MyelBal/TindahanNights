@@ -177,6 +177,7 @@ func _ready() -> void:
 	add_child(_night)
 	_boot_mark("add_child(_night)")
 	_night.setup(self)
+	_night.towers = _towers
 	_build_lamps()
 	_boot_mark("_build_lamps()")
 	_exp = ExpeditionWorld.new()
@@ -348,6 +349,7 @@ func _process(_delta: float) -> void:
 		_rig.focus = _me.lock_target if is_instance_valid(_me.lock_target) else null
 	_update_holo()
 	_roof_test(_delta)
+	_final_test(_delta)
 	if _in_game and not is_instance_valid(_me):
 		_me = _players.get_node_or_null(str(Net.my_id())) as Player
 		_roof.me = _me
@@ -623,6 +625,30 @@ func _purify_test(lv: int) -> void:
 	add_child(timer)
 	timer.start()
 	get_tree().create_timer(2.0).timeout.connect(cast)
+
+
+var _final_test_t := 0.0
+
+
+## Test flag --final-boss (host): make tonight the finale, skip the build phase and the waves, and summon the
+## final boss 2.5 s into the night (every peer then plays his entrance).
+func _final_test(delta: float) -> void:
+	if not _args.has("final-boss") or _final_test_t < 0.0 or not multiplayer.is_server() or str(GameState.s.phase) != "night":
+		return
+	_final_test_t += delta
+	if _final_test_t >= 1.0 and CampaignRules.act(GameState.s) != CampaignRules.FINALE:
+		CampaignRules.data(GameState.s)["act"] = CampaignRules.FINALE
+		GameState.request("skip_prep")
+	if _final_test_t >= 2.5:
+		_final_test_t = -1.0
+		_night.debug_summon()
+		if _args.has("log"):
+			print("FINAL summoned: ", GameState.s.night.get("final", {}))
+		if _args.has("final-kill"):   # --final-kill=T: T s after the summon, a blow that fells him
+			get_tree().create_timer(float(_args["final-kill"])).timeout.connect(func() -> void:
+				var b: Node3D = _night._final
+				if is_instance_valid(b):
+					b.apply_hit(100000000, 0, b.global_position))
 
 
 ## Test flag --roof: 1.5 s into the night, climb the store's ladder and stand on the roof (bot off); --roof=foot

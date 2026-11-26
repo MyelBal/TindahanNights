@@ -5,7 +5,7 @@ extends RefCounted
 ## Returns {model, body, head, arm_l, arm_r, leg_l, leg_r, meshes}. Model faces +Z.
 
 const V := 0.0625
-const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "flyer": "Manananggal",
+const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "boss_sitan": "Sitan", "flyer": "Manananggal",
 	"duwende": "Duwende", "santelmo": "Santelmo", "sigbin": "Sigbin",
 	# Harbor town (TownRules): the harbor's own folklore.
 	"pontianak": "Pontianak", "toyol": "Toyol", "jiangshi": "Jiangshi", "penanggalan": "Penanggalan", "krasue": "Krasue",

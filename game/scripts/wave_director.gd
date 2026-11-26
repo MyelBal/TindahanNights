@@ -65,6 +65,8 @@ var night := 0
 ## set before the night is built.
 var must_bosses: Array = []
 var running := false
+## The finale with a final boss: the clock never brings sunrise; only clearing the night (then him) ends it.
+var no_sunrise := false
 var elapsed := 0.0
 var alive := 0
 var queue: Array[Dictionary] = []
@@ -400,7 +402,7 @@ func tick(delta: float) -> Array[Dictionary]:
 		due.append(e)
 		alive += 1
 		spawn_requested.emit(e["type"], e["spawn_point"])
-	if time_left() <= 0.0:   # sunrise
+	if time_left() <= 0.0 and not no_sunrise:   # sunrise
 		running = false
 		night_cleared.emit(night)
 		return due

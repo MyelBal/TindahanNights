@@ -670,7 +670,7 @@ const STORE_DAMAGE_MULT := 0.65  # harder default (was 0.5)
 const BOUNTY := {"walker": 10, "runner": 8, "brute": 35, "boss": 300, "boss_aswang": 180, "boss_kapre": 240, "flyer": 22,
 	"duwende": 5, "santelmo": 15, "sigbin": 30,
 	"pontianak": 11, "toyol": 5, "jiangshi": 38, "penanggalan": 22, "krasue": 16,
-	"boss_jiangshi": 260, "boss_penanggalan": 220, "boss_pontianak": 320}
+	"boss_jiangshi": 260, "boss_penanggalan": 220, "boss_pontianak": 320, "boss_sitan": 2000}
 const REPAIR_PER_HP := 2
 
 

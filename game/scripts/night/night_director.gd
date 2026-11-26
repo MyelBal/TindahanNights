@@ -12,6 +12,14 @@ var _rng := RandomNumberGenerator.new()
 var _running := false
 var _prep := 0.0
 var _pending := {}
+## The TowerManager (World sets it): the final boss's skills land on its towers.
+var towers: Node
+static var LOG := OS.get_cmdline_user_args().has("--log")
+var _last_boss_lane := ""   # the cave the last sub-boss came out of: the final boss breaks out of it
+var _final: Node3D          # the final boss (host), once summoned
+var _final_t := 0.0         # seconds since the summon (the cutscene's clock on the host)
+var _skill_cd := {}         # his skills: seconds to the next cast
+var _skill_warn := {}       # and those warned, landing when this reaches 0
 
 ## Build phase before the waves: 2 minutes 30 seconds (skip with the button or N).
 const PREP_SEC := 150.0
@@ -52,7 +60,14 @@ func start(night: int, players: int) -> void:
 		var wl: Array = _waves.waves_for_night(n)
 		var horde: bool = w - 1 < wl.size() and bool(wl[w - 1].get("horde", false))
 		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves, "horde": horde}))
-	_waves.night_cleared.connect(func(_n: int) -> void: _finish())
+	_waves.night_cleared.connect(func(_n: int) -> void: _on_cleared())
+	# A finale with a final boss has no sunrise: it ends when the night is cleared and he has fallen.
+	_waves.no_sunrise = FinalBossRules.boss_for(GameState.s) != "" and CampaignRules.night_kind(GameState.s) == "finale"
+	GameState.s.night.erase("final")
+	_last_boss_lane = ""
+	_final = null
+	_skill_cd.clear()
+	_skill_warn.clear()
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
 	var counts := {}
 	var lanes := {}
@@ -98,6 +113,8 @@ func _process(delta: float) -> void:
 			GameState.s.night["left"] = left
 			GameState.s.night["next_in"] = nxt   # to the next wave; -1 on the last wave
 			GameState.touch(true)
+	if _running and FinalBossRules.stage(GameState.s) in ["summon", "awake"]:
+		_final_tick(delta)
 	if _running and _prep <= 0.0:
 		_guard_t -= delta
 		var slow := PetRules.guard_slow(GameState.s)
@@ -139,6 +156,7 @@ func skip_prep() -> void:
 
 func stop() -> void:
 	_running = false
+	_final = null
 	if _waves:
 		_waves.queue_free()
 		_waves = null
@@ -168,6 +186,8 @@ func _spawn_one(type: String, lane: String) -> void:
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
 	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd)
+	if type.begins_with("boss"):   # before _on_killed: that one may clear the night and summon from this lane
+		z.killed.connect(func(_t: String, _by: int) -> void: _last_boss_lane = lane)
 	z.killed.connect(_on_killed)
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
@@ -281,10 +301,119 @@ func _wire_back(z: Node) -> void:
 	StoreRules.night_wire(GameState.s, hp0 - maxi(0, int(z.health.hp)), z.health.is_dead())
 
 
+## The night is cleared (every creature dead) or, on an ordinary night, the sun is up.
+func _on_cleared() -> void:
+	if FinalBossRules.should_summon(GameState.s):
+		_summon()
+	else:
+		_finish()
+
+
+## Host: the finale is cleared: summon the town's final boss (once: the stage machine refuses a second).
+## Every peer plays the cutscene from the event; he stands untargetable in his cave until it ends.
+func _summon() -> void:
+	if not FinalBossRules.advance(GameState.s, "", "summon"):
+		return
+	var boss := FinalBossRules.boss_for(GameState.s)
+	var lane := FinalBossRules.pick_lane(_last_boss_lane, GameState.s.night.get("lanes", []))
+	var f: Dictionary = GameState.s.night.final
+	f["boss"] = boss
+	f["lane"] = lane
+	_final_t = 0.0
+	_final = _spawn_final(boss, lane)
+	GameState.touch()
+	GameState.host_event("final_boss", {"boss": boss, "lane": lane})
+
+
+func _spawn_final(boss: String, lane: String) -> Node3D:
+	var p := LaneMap.path(lane)
+	var z := ZOMBIE_SCENE.instantiate()
+	z.type = boss
+	z.path = p.slice(0, p.size() - 1)
+	z.store_pos = p[p.size() - 1]
+	z.keep_out = StoreLayout.footprint(int(GameState.s.get("store_tier", 1))).grow(0.45)
+	z.position = CaveMouth.spawn_point(lane)
+	z.hp_mult = float(FinalBossRules.hp(_hp_mult, int(_pending.get("players", 1)))) / float(z.STATS[boss].hp)   # the zombie script has no class_name: its constants through the instance
+	z.untargetable = true
+	z.hold = true
+	z.killed.connect(_on_final_killed)
+	z.hit_store.connect(_on_hit_store.bind(z))
+	z.set_meta("lane", lane)
+	enemies.add_child(z, true)
+	return z
+
+
+## Host, while he is out: the cutscene's beats (he waits in the cave, walks out, stops to speak), then the
+## fight: his skills on a cycle, each warned WARN seconds before it lands on the towers around him.
+func _final_tick(delta: float) -> void:
+	var st := FinalBossRules.stage(GameState.s)
+	if st == "summon":
+		_final_t += delta
+		if is_instance_valid(_final):
+			_final.hold = FinalBossRules.beat_at(_final_t) != "emerge"
+		if _final_t >= float(FinalBossRules.BEATS.awake) and FinalBossRules.advance(GameState.s, "summon", "awake"):
+			if is_instance_valid(_final):
+				_final.untargetable = false
+				_final.hold = false
+			for k in FinalBossRules.SKILL_ORDER:
+				_skill_cd[k] = float(FinalBossRules.FIRST_CAST[k])
+			GameState.touch()
+			GameState.host_event("final_awake", {"boss": str(GameState.s.night.final.get("boss", ""))})
+			if LOG:
+				print("FINAL awake at ", _final.global_position if is_instance_valid(_final) else Vector3.INF)
+		return
+	if not is_instance_valid(_final) or towers == null:
+		return
+	for k in FinalBossRules.SKILL_ORDER:
+		if _skill_warn.has(k):
+			_skill_warn[k] = float(_skill_warn[k]) - delta
+			if float(_skill_warn[k]) <= 0.0:
+				_skill_warn.erase(k)
+				var hit: Array = towers.afflict_around(k, _final.global_position)
+				GameState.host_event("boss_skill_hit", {"skill": k, "pads": hit})
+				if LOG:
+					print("FINAL %s from %s hit %s" % [k, _final.global_position, hit])
+			continue
+		_skill_cd[k] = float(_skill_cd.get(k, 0.0)) - delta
+		if float(_skill_cd[k]) <= 0.0:
+			_skill_cd[k] = float(FinalBossRules.SKILLS[k].cd)
+			_skill_warn[k] = FinalBossRules.WARN
+			var at := _final.global_position
+			GameState.host_event("boss_skill", {"skill": k, "x": at.x, "z": at.z, "r": float(FinalBossRules.SKILLS[k].r)})
+
+
+## Host: the final boss fell. The rot heals back while his body breaks apart, then dawn.
+func _on_final_killed(type: String, by: int) -> void:
+	var coins := StoreRules.night_kill(GameState.s, type)
+	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
+	if FinalBossRules.advance(GameState.s, "awake", "down"):
+		if LOG:
+			print("FINAL down; dawn in %.0f s" % FinalBossRules.HEAL_SEC)
+		GameState.touch()
+		GameState.host_event("final_down", {"boss": type})
+		get_tree().create_timer(FinalBossRules.HEAL_SEC).timeout.connect(_finish)
+
+
+## Test flag --final-boss (host): end the waves now and summon the final boss (the act must be the finale).
+func debug_summon() -> void:
+	if not _running or _waves == null:
+		return
+	_prep = 0.0
+	_waves.queue.clear()
+	_waves.alive = 0
+	_waves.running = false
+	_waves.no_sunrise = true
+	for e in enemies.get_children():
+		e.queue_free()
+	_on_cleared()
+
+
 func _finish() -> void:
 	if not _running:
 		return
 	_running = false
+	if LOG:
+		print("NIGHT finished, stage ", FinalBossRules.stage(GameState.s))
 	if enemies:   # sunrise: whatever is left burns away
 		for e in enemies.get_children():
 			e.queue_free()

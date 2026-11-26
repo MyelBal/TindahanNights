@@ -1471,7 +1471,7 @@ func _enemies() -> Array:
 	var air := PackedByteArray()
 	if root:
 		for e in root.get_children():
-			if e.visible and e.get("health") and not e.health.is_dead():
+			if e.visible and e.get("health") and not e.health.is_dead() and not e.untargetable:
 				out.append(e)
 				pos.append(e.global_position)
 				prog.append(float(e.progress))
