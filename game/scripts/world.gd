@@ -2254,39 +2254,26 @@ func _parse_args() -> void:
 			_args["quality"] = str(GraphicsQuality.MEDIUM)   # test runs: lighter, close to the old low mode
 
 
-var _house_labels: Array[Label3D] = []
-var _house_shown: Array[int] = []   # per label: the hp it last showed (-1 = hidden by day)
+var _house_bars: Array[HpBar3D] = []
 
 
-## Floating HP over each neighbor's house while it is damaged at night (WRECKED once it falls).
+## A big HP bar with numbers over each neighbor's roof all night (HpBar3D: name, "120/150", WRECKED once it
+## falls), so it reads how long each house will last.
 func _update_house_labels() -> void:
 	var s: Dictionary = GameState.s
 	var night: bool = s.get("phase", "") == "night" and s.has("houses")
-	if _house_labels.is_empty():
+	if _house_bars.is_empty():
 		if not night:
 			return
 		for i in HouseRules.HOUSES.size():
-			var l := Label3D.new()
-			l.font_size = 40
-			l.outline_size = 10
-			l.pixel_size = 0.007
-			l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-			l.no_depth_test = true
-			l.position = HouseRules.center(i) + Vector3(0, 4.2, 0)
-			add_child(l)
-			_house_labels.append(l)
-	for i in _house_labels.size():
-		var hp := int(s.houses[str(i)].hp) if night else HouseRules.HP
-		while _house_shown.size() <= i:
-			_house_shown.append(-99999)
-		var key := hp if night else -1   # what the label shows: only touch it when this changes
-		if _house_shown[i] == key:
-			continue
-		_house_shown[i] = key
-		var l := _house_labels[i]
-		l.visible = night and hp < HouseRules.HP
-		l.text = ("%s\nWRECKED" % HouseRules.name_of(i)) if hp <= 0 else ("%s\n%d / %d" % [HouseRules.name_of(i), hp, HouseRules.HP])
-		l.modulate = Color("ff5a4d") if hp <= 0 else (Color("ffb36b") if hp < HouseRules.HP / 2 else Color("fff4d6"))
+			var bar := HpBar3D.new().setup(3.2, HouseRules.name_of(i), 0.009)
+			bar.position = HouseRules.center(i) + Vector3(0, 5.0, 0)
+			add_child(bar)
+			_house_bars.append(bar)
+	for i in _house_bars.size():
+		_house_bars[i].visible = night
+		if night:
+			_house_bars[i].set_hp(int(s.houses[str(i)].hp), HouseRules.HP)
 
 
 ## The title's loading bar follows the outskirts terrain build (the last part of startup).

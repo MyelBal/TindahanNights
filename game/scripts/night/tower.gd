@@ -552,6 +552,7 @@ func _garage_host(delta: float) -> void:
 			if (e as Node3D).global_position.distance_to(at) < 1.1:
 				var r := RamRules.ram(int(v.hp), int(e.health.hp))
 				v.hp = int(r.left)
+				_send(&"vehicle_hp", [id, maxi(0, int(v.hp))])
 				if is_instance_valid(e) and e.has_method("apply_hit"):
 					dealt += int(r.dealt)
 					e.apply_hit(int(r.dealt), TowerRules.shooter_id(pad), at + Vector3(0, 0.8, 0), true)
@@ -605,9 +606,21 @@ func send_vehicle(id: int, route: PackedVector3Array, lv: int) -> void:
 	var node := _vehicle_model(lv)
 	_fx_add(node)
 	node.global_position = route[0] + Vector3(0, -EMERGE_DEPTH, 0)   # it rises out of the hatch
-	_vehicles[id] = {"node": node, "route": route, "seg": 1, "hp": int(_st.dmg), "shell": 0.5, "lv": lv}
+	var bar := HpBar3D.new().setup(1.3, "", 0.0045)   # its ramming left: how far it will get
+	bar.position.y = 2.1
+	node.add_child(bar)
+	bar.set_hp(int(_st.dmg), int(_st.dmg))
+	_vehicles[id] = {"node": node, "route": route, "seg": 1, "hp": int(_st.dmg), "shell": 0.5, "lv": lv, "bar": bar}
 	_hatch().set_meta("open_until", Time.get_ticks_msec() + 3000)
 	_snd("build", route[0], -6.0)
+
+
+## Every peer: a vehicle's bar (the host keeps what it has left).
+@rpc("authority", "call_local", "reliable")
+func vehicle_hp(id: int, hp: int) -> void:
+	var v: Dictionary = _vehicles.get(id, {})
+	if is_instance_valid(v.get("bar")):
+		(v.bar as HpBar3D).set_hp(hp, int(_st.dmg))
 
 
 @rpc("authority", "call_local", "reliable")
@@ -825,9 +838,13 @@ func _troops_show(delta: float) -> void:
 		t.add_child(vest)
 		t.add_to_group(_blockers())
 		t.set_meta("hp", int(_st.hp))
+		var bar := HpBar3D.new().setup(0.8, "", 0.004)   # every peer: how long this tanod holds
+		bar.position.y = 2.05
+		t.add_child(bar)
+		bar.set_hp(int(_st.hp), int(_st.hp))
 		_fx_add(t)
 		t.global_position = global_position
-		_troops.append({"node": t, "hp": int(_st.hp), "cd": 0.0, "down": 0.0, "slot": _troops.size()})
+		_troops.append({"node": t, "hp": int(_st.hp), "cd": 0.0, "down": 0.0, "slot": _troops.size(), "bar": bar})
 	while _troops.size() > n:
 		var gone: Dictionary = _troops.pop_back()
 		if is_instance_valid(gone.node):
@@ -878,11 +895,13 @@ func _troops_host(delta: float) -> void:
 				node.set_meta("hp", tr.hp)
 				node.global_position = global_position
 				_send(&"troop_state", [int(tr.slot), true])
+				_send(&"troop_hp", [int(tr.slot), int(tr.hp)])
 			continue
 		var was := int(tr.hp)
 		tr.hp = int(node.get_meta("hp", tr.hp))
 		if int(tr.hp) < was:   # creatures do attack the tanods: show every blow (user: "the mobs they should attack bakod or tanods")
 			_send(&"fx", ["blockhit", node.global_position, node.global_position, 1])
+			_send(&"troop_hp", [int(tr.slot), maxi(0, int(tr.hp))])
 		if int(tr.hp) <= 0:
 			tr.down = TowerRules.RESPAWN
 			tr.erase("fight")
@@ -904,6 +923,14 @@ func _troops_host(delta: float) -> void:
 		if bd < 1.5 and float(tr.cd) <= 0.0:
 			tr.cd = 1.0 / float(_st.rate)
 			_hit(best, int(_st.dmg), best.global_position + Vector3(0, 1.0, 0))
+
+
+## Every peer: a tanod's health bar (the host keeps its health).
+@rpc("authority", "call_local", "reliable")
+func troop_hp(slot: int, hp: int) -> void:
+	for tr in _troops:
+		if int(tr.slot) == slot and is_instance_valid(tr.get("bar")):
+			(tr.bar as HpBar3D).set_hp(hp, int(_st.hp))
 
 
 ## Every peer: a tanod falls (poof) or comes back.
