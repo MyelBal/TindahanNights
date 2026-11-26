@@ -277,6 +277,8 @@ func pose(m: Dictionary, delta: float) -> void:
 		cam.global_transform = _cam_goal
 	else:
 		cam.global_transform = cam.global_transform.interpolate_with(_cam_goal, 1.0 - exp(-3.0 * delta))
+	if classroom:
+		_clear_view()
 	_animate_people(step, speaker, delta)
 	if step in ["talk", "bike_intro", "ending", "done"]:
 		Cine.converse(her, him, (him if speaker == "him" else her) if speaker != "" else null, _t)
@@ -462,6 +464,24 @@ func _focus(dist: float) -> void:
 
 
 # ------------------------------------------------------------------ classmates
+
+## A classmate between the lens and either of them steps out of the shot (hidden while in the way), so the
+## camera never sits behind someone's head (user: "the camera is being blocked by classmates ... on their
+## front multiple times before zooming through").
+func _clear_view() -> void:
+	var from := cam.global_position
+	var heads := [her.global_position + Vector3(0, 0.95, 0), him.global_position + Vector3(0, 0.95, 0)]
+	for c in _classmates:
+		var n := c.node as Node3D
+		var in_way := false
+		for y in [0.55, 1.0]:   # body and head of a seated kid
+			var p := n.global_position + Vector3(0, y, 0)
+			if p.distance_to(from) < 0.7:
+				in_way = true
+			for h in heads:
+				if Cine.blocks(p, from, h, 0.45):
+					in_way = true
+		n.visible = not in_way
 
 var _classmates: Array = []   # {node, kind: "write" | "chat" | "eat" | "sit", phase}
 
@@ -824,9 +844,11 @@ func _bike_model() -> Node3D:
 	# diamond frame, fork, saddle, handlebar with grips, a chainring and pedals.
 	var root := Node3D.new()
 	var m := VoxelMesher.new()
-	var red := Color("d8352f")
+	# Bright red, the frame two voxels thick and the fork, fenders and chain guard red too: with thin red
+	# lines between grey rims and spokes the bike read as grey (user: "the bike is color grey").
+	var red := Color("e8322a")
 	var tire := Color("1f1f24")
-	var rim := Color("b9bec8")
+	var rim := Color("d9dde4")
 	var r := 6
 	for wz in [-9, 9]:
 		for a in 64:
@@ -843,12 +865,20 @@ func _bike_model() -> Node3D:
 				m.add(Vector3i(0, int(round(r + sin(ang2) * t)), int(round(wz + cos(ang2) * t))), rim.darkened(0.15))
 		m.add(Vector3i(0, r, wz), Color("5a5f6b"))
 		m.add(Vector3i(1, r, wz), Color("5a5f6b"))
-	_line(m, Vector3i(0, r, -9), Vector3i(0, r + 1, 0), red)         # chain stay
-	_line(m, Vector3i(0, r + 1, 0), Vector3i(0, 14, -3), red)        # seat tube
-	_line(m, Vector3i(0, 14, -3), Vector3i(0, 15, 6), red)           # top tube
-	_line(m, Vector3i(0, r + 1, 0), Vector3i(0, 14, 6), red)         # down tube
-	_line(m, Vector3i(0, r, -9), Vector3i(0, 14, -3), red)           # seat stay
-	_line(m, Vector3i(0, r, 9), Vector3i(0, 17, 6), Color("9aa0aa"))  # fork and stem
+	for x in [0, 1]:
+		_line(m, Vector3i(x, r, -9), Vector3i(x, r + 1, 0), red)         # chain stay
+		_line(m, Vector3i(x, r + 1, 0), Vector3i(x, 14, -3), red)        # seat tube
+		_line(m, Vector3i(x, 14, -3), Vector3i(x, 15, 6), red)           # top tube
+		_line(m, Vector3i(x, 15, -3), Vector3i(x, 16, 6), red)           # (thick)
+		_line(m, Vector3i(x, r + 1, 0), Vector3i(x, 14, 6), red)         # down tube
+		_line(m, Vector3i(x, r, -9), Vector3i(x, 14, -3), red)           # seat stay
+		_line(m, Vector3i(x, r, 9), Vector3i(x, 17, 6), red)             # fork and stem
+	for wz in [-9, 9]:   # red fenders over the top of each wheel
+		for a in range(4, 13):
+			var ang := PI * a / 16.0
+			m.add(Vector3i(0, int(round(r + sin(ang) * (r + 1))), int(round(wz + cos(ang) * (r + 1)))), red)
+			m.add(Vector3i(1, int(round(r + sin(ang) * (r + 1))), int(round(wz + cos(ang) * (r + 1)))), red)
+	_fill(m, Vector3i(2, r, -4), Vector3i(2, r + 2, 2), red)   # chain guard
 	_fill(m, Vector3i(-1, 16, -5), Vector3i(1, 16, -2), Color("2b2b30"))  # saddle
 	_fill(m, Vector3i(0, 15, -4), Vector3i(0, 15, -3), Color("2b2b30"))
 	_fill(m, Vector3i(-4, 18, 6), Vector3i(4, 18, 6), Color("3a3f4b"))    # handlebar

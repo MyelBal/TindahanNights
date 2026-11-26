@@ -322,3 +322,16 @@ static func sky(env: Environment, bg: Color) -> void:
 	mat.sun_angle_max = 8.0 if not night else 0.0
 	mat.sky_energy_multiplier = 1.0
 	env.fog_sky_affect = 0.35
+
+
+## Whether a body at `p` stands in the way of a shot from `from` to `to`: within `radius` of the line
+## between them, and not at either end (the subject itself, or right behind the lens).
+static func blocks(p: Vector3, from: Vector3, to: Vector3, radius := 0.5) -> bool:
+	var d := to - from
+	var len2 := d.length_squared()
+	if len2 < 0.0001:
+		return false
+	var t := (p - from).dot(d) / len2
+	if t <= 0.0 or t >= 0.92:
+		return false
+	return p.distance_to(from + d * t) < radius

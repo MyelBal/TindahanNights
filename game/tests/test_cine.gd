@@ -59,3 +59,12 @@ func test_mouths_follow_the_babble_voice() -> void:
 	assert_true(not Cine.mouth_open_for("him", text, gap), "shut between syllables")
 	assert_true(not Cine.mouth_open_for("him", text, Babble.duration(text) + 0.5), "shut after the line")
 	assert_true(Babble.base_hz(int(Cine.VOICES.her[1]), false, str(Cine.VOICES.her[0])) > Babble.base_hz(int(Cine.VOICES.him[1]), false, str(Cine.VOICES.him[0])), "her voice is higher")
+
+
+func test_a_body_between_the_lens_and_the_couple_blocks_the_shot() -> void:
+	var cam := Vector3(0, 1.4, 0)
+	var her := Vector3(0, 1.0, -6.0)
+	assert_true(Cine.blocks(Vector3(0.2, 1.1, -3.0), cam, her), "a classmate right in the line")
+	assert_true(not Cine.blocks(Vector3(1.5, 1.1, -3.0), cam, her), "off to the side")
+	assert_true(not Cine.blocks(Vector3(0, 1.1, 2.0), cam, her), "behind the camera")
+	assert_true(not Cine.blocks(her + Vector3(0.1, 0, 0), cam, her), "the subject is not in its own way")
