@@ -95,9 +95,56 @@ func waves_for_night(n: int) -> Array:
 		return []
 	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
 	var out := ten_waves(base, newcomers(n))
+	var lanes := LaneMap.lanes_for_night(n)
+	var crowd := cap_crowd(out, CAP_PER_LANE * lanes.size())
 	for w in out:
-		w.spawn_points = LaneMap.lanes_for_night(n)
+		w.spawn_points = lanes
+		w["crowd"] = crowd
 	return out
+
+
+## Late nights stay readable and the frame rate holds: at most this many creatures (bosses aside) per
+## open lane in a night. A night past it gets fewer, tougher creatures instead (cap_crowd, crowd_mult).
+const CAP_PER_LANE := 30
+## Creature damage grows this much per night after the first (on top of the cap's share).
+const NIGHT_DMG_STEP := 0.02
+
+
+## Cut the non-boss creatures of `waves` (in place) so they total at most `cap`, every kind keeping at
+## least one where it appeared. Returns how many creatures each one left stands for (1.0 when under
+## the cap): their HP is multiplied by it, so the night's total HP, the work the towers have to do,
+## stays the same.
+static func cap_crowd(waves: Array, cap: int) -> float:
+	var before := 0
+	for w in waves:
+		for t in w.types:
+			if not str(t).begins_with("boss"):
+				before += int(w.types[t])
+	if cap <= 0 or before <= cap:
+		return 1.0
+	var f := float(cap) / float(before)
+	var after := 0
+	for w in waves:
+		var c := 0
+		for t in w.types:
+			if not str(t).begins_with("boss"):
+				w.types[t] = maxi(1, int(round(int(w.types[t]) * f)))
+				after += int(w.types[t])
+			c += int(w.types[t])
+		w.count = c
+	return float(before) / float(maxi(1, after))
+
+
+## How many creatures each one of night `n` stands for (cap_crowd; 1.0 under the cap).
+func crowd_mult(n: int) -> float:
+	var ws := waves_for_night(n)
+	return float(ws[0].get("crowd", 1.0)) if not ws.is_empty() else 1.0
+
+
+## Creature damage multiplier for night `n` whose creatures each stand for `crowd`: grows a little every
+## night, and a capped night's fewer creatures hit harder (half the cut, so a leak hurts but is not lethal).
+static func dmg_mult(n: int, crowd := 1.0) -> float:
+	return (1.0 + NIGHT_DMG_STEP * maxi(0, n - 1)) * (1.0 + 0.5 * maxf(0.0, crowd - 1.0))
 
 
 ## Spread a night's creatures (the authored or endless waves) over WAVES waves: each kind from its UNLOCK

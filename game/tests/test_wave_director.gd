@@ -321,3 +321,55 @@ func test_each_wave_has_its_own_countdown() -> void:
 		d.tick(0.5)
 	assert_almost(d.next_wave_in(), -1.0, 0.001)   # the final wave: no next
 	d.free()
+
+
+func _mobs(waves: Array) -> int:
+	var n := 0
+	for w in waves:
+		for t in w.types:
+			if not str(t).begins_with("boss"):
+				n += int(w.types[t])
+	return n
+
+
+func test_late_nights_are_capped_per_lane_and_keep_their_total_hp() -> void:
+	var d := _make()
+	for n in [10, 15, 24, 40]:
+		var ws: Array = d.waves_for_night(n)
+		var lanes: int = ws[0].spawn_points.size()
+		var mobs := _mobs(ws)
+		assert_true(mobs <= WaveDirector.CAP_PER_LANE * lanes + WaveDirector.WAVES * 8, "night %d: %d creatures for %d lanes" % [n, mobs, lanes])
+		for w in ws:
+			var sum := 0
+			for t in w.types:
+				sum += int(w.types[t])
+			assert_eq(sum, int(w.count), "counts stay consistent after the cap")
+	# Night 24 (Christmas Eve) had 724 creatures before the cap: the same total HP, in fewer, tougher ones.
+	var crowd: float = d.crowd_mult(24)
+	assert_true(crowd > 2.0, "crowd %f" % crowd)
+	var last: Dictionary = d.waves_for_night(24).back()
+	var bosses := 0
+	for t in last.types:
+		if str(t).begins_with("boss"):
+			bosses += int(last.types[t])
+	assert_eq(bosses, 2, "the cap never cuts a boss")
+	assert_eq(d.crowd_mult(1), 1.0, "early nights are under the cap")
+	d.free()
+
+
+func test_cap_crowd_keeps_every_kind_and_reports_the_ratio() -> void:
+	var waves := [{"types": {"walker": 90, "runner": 1, "boss": 1}, "count": 92}, {"types": {"brute": 9}, "count": 9}]
+	var crowd := WaveDirector.cap_crowd(waves, 25)
+	assert_true(waves[0].types.runner >= 1, "a kind is never cut to zero")
+	assert_eq(int(waves[0].types.boss), 1)
+	var after := int(waves[0].types.walker) + int(waves[0].types.runner) + int(waves[1].types.brute)
+	assert_almost(crowd, 100.0 / after, 0.0001)
+	assert_eq(int(waves[0].count), int(waves[0].types.walker) + int(waves[0].types.runner) + 1)
+	assert_eq(WaveDirector.cap_crowd(waves, 1000), 1.0)
+	assert_eq(WaveDirector.cap_crowd(waves, 0), 1.0, "no cap given cuts nothing")
+
+
+func test_creature_damage_grows_by_night_and_by_crowd() -> void:
+	assert_eq(WaveDirector.dmg_mult(1), 1.0)
+	assert_true(WaveDirector.dmg_mult(24) > WaveDirector.dmg_mult(10))
+	assert_almost(WaveDirector.dmg_mult(1, 3.0), 2.0)

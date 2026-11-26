@@ -38,8 +38,10 @@ func start(night: int, players: int) -> void:
 	add_child(_waves)
 	_waves.load_waves()
 	var n := maxi(1, night)
+	# A capped night (WaveDirector.cap_crowd) has fewer creatures, each standing for several.
+	_crowd = _waves.crowd_mult(n)
 	_hp_mult = _waves.hp_mult(n, _waves.night_count()) * StoreTiers.night_mult(GameState.s)
-	_store_mult = _waves.store_dmg_mult(n)
+	_store_mult = _waves.store_dmg_mult(n) * _waves.dmg_mult(n, _crowd)
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:
 		GameState.s.night.wave = w
@@ -74,6 +76,8 @@ func start(night: int, players: int) -> void:
 
 var _guard_t := 0.0
 var _hp_mult := 1.0
+## How many creatures each one tonight stands for (WaveDirector.cap_crowd): their HP. Never a boss's.
+var _crowd := 1.0
 var _store_mult := 1.0
 var _raid := 0.0
 
@@ -153,7 +157,7 @@ func _spawn(type: String, lane: String) -> void:
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
-	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0)
+	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd)
 	z.killed.connect(_on_killed)
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
