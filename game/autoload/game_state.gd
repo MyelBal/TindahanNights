@@ -563,6 +563,7 @@ func _snapshot(state: Dictionary) -> void:
 	snaps_urgent += 1
 	if not is_host():
 		s = state
+	Catalog.town = TownRules.id(s)
 	changed.emit()
 
 
@@ -572,6 +573,7 @@ func _snapshot_soft(state: Dictionary) -> void:
 	snaps_soft += 1
 	if not is_host():
 		s = state
+	Catalog.town = TownRules.id(s)
 	changed_soft.emit()
 
 

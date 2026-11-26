@@ -105,6 +105,7 @@ var _lot_grass: Node3D
 ## The store's floor plan changed (it grew): the creatures' navmesh must be rebaked.
 signal layout_changed
 var _tier_shown := 0
+var _town_shown := ""   # the town whose goods sit on the shelves (Catalog.town): a move redraws them
 var _staff := {}         # who -> Node3D
 var _win_trays := {}     # window k -> its tray node (grown stores)
 var _staff_tier := -1    # the tier the staff were dressed for (a new tier: new uniforms)
@@ -1150,6 +1151,7 @@ func _coolers() -> void:
 
 var _doors: Array[Node3D] = []
 var _wing_racks := {}   # pid -> Node3D holder of the overflow units on the wing racks
+var _wing_tags := {}    # pid -> its rack's name tag (renamed when the town's goods change)
 var _wing_shown := {}
 
 
@@ -1216,6 +1218,7 @@ func _build_wing(open: bool, info: Dictionary) -> void:
 		tag.visibility_range_end = 6.0
 		tag.position = holder.position + Vector3(0, 0.45, 0)
 		_decor.add_child(tag)
+		_wing_tags[pid] = tag
 		i += 1
 
 
@@ -2587,6 +2590,15 @@ func _refresh() -> void:
 	var s := GameState.s
 	if int(s.get("store_tier", 1)) != _tier_shown:
 		_build_tier_decor(int(s.get("store_tier", 1)))
+	if Catalog.town != _town_shown:
+		_town_shown = Catalog.town
+		for pid in _slot_counts:
+			_slot_counts[pid] = -1
+		_box_counts.clear()
+		_wing_shown.clear()
+		for pid in _wing_tags:
+			if is_instance_valid(_wing_tags[pid]):
+				(_wing_tags[pid] as Label3D).text = Catalog.info(pid).name
 	var open := WindowLines.open(s)
 	for k in _closed_nodes:
 		if is_instance_valid(_closed_nodes[k]):
@@ -2719,7 +2731,7 @@ func _sync_customers(s: Dictionary) -> void:
 			bubble.text = ""  # speech shows as a subtitle with a babble voice (Subtitles, Sfx.babble)
 		if i == 0 and win == 0:   # only the main window talks (four windows at once would drown each other)
 			var aswang: bool = c.get("disguised", false)
-			var line := CustomerTalk.line("order", int(c.seed), suki) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki)
+			var line := CustomerTalk.line("order", int(c.seed), suki, Catalog.town) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki, Catalog.town)
 			if aswang:
 				line = CustomerTalk.line("aswang", int(c.seed) + int(_t / 6.0))
 			# Only once they stand at the window (not while walking up).
@@ -2745,7 +2757,7 @@ func _sync_customers(s: Dictionary) -> void:
 				var last_sorry := str(s.get("last_sorry", ""))
 				if last_sorry != "" and int(s.get("last_sorry_id", -1)) == int(id):
 					kind = last_sorry
-				var bye := CustomerTalk.line(kind, int(node.get_meta("seed", 0)), node.get_meta("suki", false) and kind == "thanks")
+				var bye := CustomerTalk.line(kind, int(node.get_meta("seed", 0)), node.get_meta("suki", false) and kind == "thanks", Catalog.town)
 				if int(node.get_meta("win", 0)) == 0:
 					_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
 			(node.get_node("Patience") as Label3D).text = ""

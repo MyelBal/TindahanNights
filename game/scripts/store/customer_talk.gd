@@ -11,6 +11,18 @@ const PEOPLE := {
 	"Lola Pilar": ["f", "elder"], "Tita Baby": ["f", "adult"], "Totoy": ["m", "kid"], "Inday": ["f", "young"],
 	"Mang Isko": ["m", "adult"], "Aling Rosa": ["f", "adult"], "Bunso": ["m", "kid"], "Kuya Jun": ["m", "young"],
 	"Lolo Ambo": ["m", "elder"], "Neneng": ["f", "kid"],
+	# Harbor town: dock hands, stall keepers and their families
+	"Ah Ping": ["m", "adult"], "Auntie Mei": ["f", "adult"], "Uncle Tan": ["m", "elder"], "Ah Boy": ["m", "kid"],
+	"Kapitan Lim": ["m", "adult"], "Ate Lian": ["f", "young"], "Ama Siok": ["f", "elder"], "Kuya Dodong": ["m", "young"],
+	"Mei Mei": ["f", "kid"], "Aling Choy": ["f", "adult"], "Manong Pedring": ["m", "adult"], "Ah Hua": ["f", "young"],
+}
+
+## Each town's regulars (StoreRules picks the day's customers from the current town's list).
+const NAMES := {
+	"barangay": ["Aling Nena", "Mang Kanor", "Ate Joy", "Kuya Ben", "Lola Pilar", "Tita Baby",
+		"Totoy", "Inday", "Mang Isko", "Aling Rosa", "Bunso", "Kuya Jun", "Lolo Ambo", "Neneng"],
+	"harbor": ["Ah Ping", "Auntie Mei", "Uncle Tan", "Ah Boy", "Kapitan Lim", "Ate Lian",
+		"Ama Siok", "Kuya Dodong", "Mei Mei", "Aling Choy", "Manong Pedring", "Ah Hua"],
 }
 
 const SUKI_VISITS := 3
@@ -38,6 +50,28 @@ const LINES := {
 	"aswang": ["I'm sooo hungry...", "Do you sell... raw meat?", "Is anyone else home tonight?",
 		"Such warm hands you have...", "Hehe. Hehehe.", "Let me in... just for a moment..."],
 }
+## A town's own lines in place of the barangay's, kind for kind (a kind it does not list keeps the barangay's).
+const TOWN_LINES := {
+	"harbor": {
+		"order": [
+			"Just off the boat! I need supplies.", "Quick, the night market opens soon!", "Do you have this today?",
+			"For the stall, please.", "Is the hopia fresh today?", "Sorry, I only have a big bill.",
+			"The fish came in early, busy day!", "My grandmother sent me.", "Lanterns are up already, huh?",
+		],
+		"order_suki": [
+			"It's me again! The usual.", "Best store on the pier!", "Back again, hehe.",
+			"I told the whole dock about you!", "Saving my lucky money for your store!",
+		],
+		"thanks": ["Thank you!", "See you at the market!", "You're so fast!", "Fair winds!"],
+		"thanks_suki": ["See you, suki!", "Good fortune to your store!", "Same time tomorrow!"],
+		"sorry": ["Aiya, sold out...", "Stock up next time, ha?", "I'll try the stall by the pier."],
+	},
+}
+
+
+## The regulars of `town` (unknown towns: the barangay's).
+static func names(town: String) -> Array:
+	return NAMES.get(town, NAMES.barangay)
 
 
 ## [sex, age] for a name (unknown names: an adult, sex from the seed).
@@ -51,9 +85,9 @@ static func voice_of(name: String, seed_value := 0) -> String:
 	return "kid" if p[1] == "kid" else "%s_%s" % [p[0], p[1]]
 
 
-static func line(kind: String, seed_value: int, suki := false) -> String:
+static func line(kind: String, seed_value: int, suki := false, town := "barangay") -> String:
 	var key := kind + "_suki" if suki and LINES.has(kind + "_suki") else kind
-	var l: Array = LINES.get(key, [""])
+	var l: Array = TOWN_LINES.get(town, {}).get(key, LINES.get(key, [""]))
 	return l[absi(seed_value) % l.size()]
 
 

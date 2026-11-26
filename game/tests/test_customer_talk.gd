@@ -119,8 +119,9 @@ func test_names_have_fitting_sex_and_age() -> void:
 	assert_eq(CustomerTalk.person("Mang Kanor"), ["m", "adult"])
 	assert_eq(CustomerTalk.person("Lola Pilar"), ["f", "elder"])
 	assert_eq(CustomerTalk.voice_of("Bunso"), "kid")
-	for n in StoreRules.CUSTOMER_NAMES:
-		assert_true(CustomerTalk.PEOPLE.has(n), n + " has a profile")
+	for town in CustomerTalk.NAMES:
+		for n in CustomerTalk.names(town):
+			assert_true(CustomerTalk.PEOPLE.has(n), n + " has a profile")
 	assert_true(Babble.base_hz(3, false, "m_adult") < Babble.base_hz(3, false, "f_adult"), "men lower than women")
 	assert_true(Babble.base_hz(3, false, "kid") > Babble.base_hz(3, false, "f_young"), "kids highest")
 

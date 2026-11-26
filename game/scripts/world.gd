@@ -25,6 +25,7 @@ extends Node3D
 ##   --fit-check                      FIT lines for controls past the window edge (with --resolution WxH)
 ##   --hotbar=N (--night-now)         press hotbar key N in fight mode 4 s in
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
+##   --ending-move=S                  a finale dawn: press Continue then Move S s in, open the store 3 s later
 ##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
@@ -2758,6 +2759,13 @@ func _run_test_flags() -> void:
 				GameState._advance_phase())
 		if _args.has("dawn-at"):  # test flag: --dawn-at=S brings the sunrise S s in (the dawn screen; --store-hp for repairs)
 			get_tree().create_timer(float(_args["dawn-at"])).timeout.connect(func() -> void: _night._finish())
+		if _args.has("ending-move"):  # test flag: --ending-move=S (with a finale's --dawn-at) presses the ending's
+			# Continue then its Move button S s in (the real buttons), and opens the store 3 s later: a move end to end
+			get_tree().create_timer(float(_args["ending-move"])).timeout.connect(func() -> void:
+				for es in find_children("*", "EndingScreen", true, false):
+					es._skip.pressed.emit()
+					es._move_btn.pressed.emit()
+				get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("continue")))
 		if _args.has("waves-at"):  # test flag: --waves-at=S ends the build phase S s in (the waves start)
 			get_tree().create_timer(float(_args["waves-at"])).timeout.connect(func() -> void: GameState.request("skip_prep"))
 		if _args.has("watch-store"):  # test flag: STOREWATCH each second: creatures inside the store (must be 0), flyers, behind it

@@ -18,8 +18,6 @@ const DAY_SECONDS := 240.0       # 6:00 AM -> 6:00 PM
 const LAST_CALL := 0.92          # no new customers after ~5:00 PM
 const QUEUE_MAX := 3
 const START_MONEY := 500
-const CUSTOMER_NAMES := ["Aling Nena", "Mang Kanor", "Ate Joy", "Kuya Ben", "Lola Pilar", "Tita Baby",
-	"Totoy", "Inday", "Mang Isko", "Aling Rosa", "Bunso", "Kuya Jun", "Lolo Ambo", "Neneng"]
 ## Seconds a new customer spends walking up to the window: no patience is lost on the way.
 const WALK_IN_SEC := 6.5
 const BILLS := [20, 50, 100, 200, 500, 1000]
@@ -238,8 +236,9 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		pay = "ewallet"
 	elif roll > 0.9:
 		pay = "utang"
+	var regulars := CustomerTalk.names(TownRules.id(s))
 	var c := {
-		"id": s.next_id, "seed": rng.randi(), "name": CUSTOMER_NAMES[rng.randi() % CUSTOMER_NAMES.size()],
+		"id": s.next_id, "seed": rng.randi(), "name": regulars[rng.randi() % regulars.size()],
 		"order": order, "total": total, "pay": pay, "state": "waiting",
 		"patience": 40.0 + 10.0 * lines, "max_patience": 40.0 + 10.0 * lines, "served_at": 0.0,
 		"walk": WALK_IN_SEC,

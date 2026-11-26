@@ -34,12 +34,38 @@ const PRODUCTS := {
 	"patis": {"name": "Patis", "price": 30, "cost": 22, "unlock_day": 1, "tier": 5, "colors": [Color("b8741a"), Color("f2e6c8")]},
 }
 
+## Each town's own goods in place of some of the barangay's, shelf for shelf (like TownRules.ROSTER for the
+## creatures): the same product id, shelf, stock and model shape, with the town's name, price and colours.
+## Harbor goods sell a little dearer: the harbor's nights start harder too.
+const TOWN_GOODS := {
+	"harbor": {
+		"sardinas": {"name": "Canned Lychee", "price": 34, "cost": 26, "colors": [Color("f4e4e8"), Color("d8352f")]},
+		"canton": {"name": "Misua", "price": 16, "cost": 11, "colors": [Color("f4ecd8"), Color("c8102e")]},
+		"kape": {"name": "Milk Tea 3-in-1", "price": 12, "cost": 8, "colors": [Color("c89b6d"), Color("3a2418")]},
+		"pandesal": {"name": "Hopia", "price": 32, "cost": 23, "colors": [Color("d9a35b"), Color("f6e7c8")]},
+		"chicharon": {"name": "Dried Squid", "price": 26, "cost": 18, "colors": [Color("e8b07a"), Color("8a3a1c")]},
+		"mami": {"name": "Wonton Cup", "price": 32, "cost": 24, "colors": [Color("f4f1ea"), Color("c8102e")]},
+		"tinapay": {"name": "Tikoy", "price": 60, "cost": 44, "colors": [Color("f2e2b8"), Color("c8102e")]},
+		"juice": {"name": "Soy Milk", "price": 20, "cost": 14, "colors": [Color("f2ead2"), Color("3a8d4a")]},
+	},
+}
+
 const SHELF_MAX := 8
 const CRATE_UNITS := 8
 
+## The town the store is in now: GameState sets it from every state snapshot (host and client alike) before
+## anything reads a product, so names, prices and models follow a move without each caller passing the town.
+static var town := "barangay"
 
+
+## A product as sold in the current town (the barangay's entry with the town's swaps over it).
 static func info(pid: String) -> Dictionary:
-	return PRODUCTS[pid]
+	var swap: Dictionary = TOWN_GOODS.get(town, {}).get(pid, {})
+	if swap.is_empty():
+		return PRODUCTS[pid]
+	var out: Dictionary = PRODUCTS[pid].duplicate()
+	out.merge(swap, true)
+	return out
 
 
 ## Products on sale on `day` in a store of `tier` (the sari-sari store by default).
@@ -76,7 +102,7 @@ static func new_at(tier: int) -> Array[String]:
 ## Small voxel model of one unit (1/32 m voxels), standing on y = 0, facing +Z.
 static func build_model(pid: String) -> Node3D:
 	var m := VoxelMesher.new()
-	var c: Array = PRODUCTS[pid].colors
+	var c: Array = info(pid).colors
 	var a: Color = c[0]
 	var b: Color = c[1]
 	match pid:
@@ -185,7 +211,7 @@ static func _cyl_band(m: VoxelMesher, r: int, y: int, col: Color) -> void:
 ## picture, and its name.
 static func box_model(pid: String) -> Node3D:
 	var root := Node3D.new()
-	var c: Array = PRODUCTS[pid].colors
+	var c: Array = info(pid).colors
 	var a: Color = c[0]
 	var b: Color = c[1]
 	var parts := [
@@ -213,7 +239,7 @@ static func box_model(pid: String) -> Node3D:
 	pic.position = Vector3(0.0, 0.075, 0.2)
 	root.add_child(pic)
 	var name_l := Label3D.new()
-	name_l.text = String(PRODUCTS[pid].name).get_slice(" (", 0).to_upper()
+	name_l.text = String(info(pid).name).get_slice(" (", 0).to_upper()
 	name_l.font_size = 24
 	name_l.outline_size = 0
 	name_l.pixel_size = 0.0016
