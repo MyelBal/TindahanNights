@@ -238,8 +238,7 @@ func _ready() -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(open)
 		if _minimap:  # full-screen panels (summary, dawn, pet, armory) own the screen; payments leave the minimap be
-			var kind := str(_store_ui.get("_modal_kind"))
-			_minimap.visible = not (open and (kind.begins_with("summary") or kind in ["dawn", "pet", "loadout"]))
+			_minimap.visible = not (open and _store_ui.full_screen_open())
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()

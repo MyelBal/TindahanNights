@@ -47,6 +47,7 @@ var _summary_shown_for := -1
 
 func _ready() -> void:
 	layer = 3
+	modal_changed.connect(func(_open: bool) -> void: _refresh())   # the top lines hide under a full-screen panel
 	_top = _label("", 22)
 	_top.position = Vector2(24, 16)
 	add_child(_top)
@@ -297,7 +298,10 @@ func _refresh() -> void:
 	var stars := "★".repeat(lit) + "☆".repeat(5 - lit)
 	var carrying: String = s.carrying.get(str(my_id), "")
 	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
-	_top.visible = s.phase not in ["night", "expedition"]  # CombatHud shows those top bars
+	# A full-screen panel (closing time, dawn, pet, armory) owns the screen: the day's top lines drew through
+	# its title (user: "display the money ... on top dont overlay it"); the panel shows its own wallet.
+	var covered := full_screen_open()
+	_top.visible = s.phase not in ["night", "expedition"] and not covered  # CombatHud shows those top bars
 	_top.text = "Day %d · %s   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, CampaignRules.calendar_line(s), when, s.money, stars,
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	_goal.text = CampaignRules.hud_line(s)
@@ -306,7 +310,7 @@ func _refresh() -> void:
 	else:
 		# Above the vitals panel, a line higher when tonight's line is on top.
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214 - (24 if _goal.text.contains("\n") else 0)
-	_goal.visible = s.phase != "memory"
+	_goal.visible = s.phase != "memory" and not covered
 	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
 	var ws := WindowLines.view(s, my_id)   # my window's line and tray (each player serves their own)
 	var c := StoreRules.front(ws)
@@ -872,6 +876,11 @@ func loadout_open() -> bool:
 ## The toast when a player tries to serve the tindera's window.
 func _tindera_hint() -> String:
 	return "%s has the window. Click her to serve it yourself." % StaffRules.STAFF.tindera.name
+
+
+## A panel that covers the whole screen is open (not a payment, which leaves the store in view).
+func full_screen_open() -> bool:
+	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout"]
 
 
 func has_modal() -> bool:
