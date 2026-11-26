@@ -1,0 +1,94 @@
+class_name TowerThumb
+extends TextureRect
+## A tower form's picture (its real voxel model, rendered once): the evolution tree's node icons. Each
+## type/level/branch is rendered once in a small throwaway SubViewport, then kept as a plain texture for the
+## rest of the session, so reopening the armory or clicking around the tree renders nothing new.
+
+const PX := 160
+static var _cache := {}   # "type:level:branch" -> Texture2D
+
+var _key := ""
+var _type := ""
+var _level := 1
+var _branch := "a"
+
+
+func setup(type: String, level: int, branch := "a") -> void:
+	_type = type
+	_level = level
+	_branch = branch
+	_key = "%s:%d:%s" % [type, level, branch]
+	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	texture = _cache.get(_key)
+
+
+func _ready() -> void:
+	if texture == null and _key != "" and DisplayServer.get_name() != "headless":
+		_request(get_tree(), _type, _level, _branch, _key)
+		set_process(true)
+	else:
+		set_process(false)
+
+
+## Picks up its picture once the render lands (the render belongs to the tree's root, not to this node, so
+## closing the armory mid-render frees nothing that is still being drawn).
+func _process(_delta: float) -> void:
+	if _cache.has(_key):
+		texture = _cache[_key]
+		set_process(false)
+
+
+static var _pending := {}   # keys being rendered right now
+
+
+static func _request(tree: SceneTree, type: String, level: int, branch: String, key: String) -> void:
+	if _cache.has(key) or _pending.has(key):
+		return
+	_pending[key] = true
+	var vp := SubViewport.new()
+	vp.size = Vector2i(PX, PX)
+	vp.own_world_3d = true
+	vp.transparent_bg = true
+	vp.msaa_3d = Viewport.MSAA_4X
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_CLEAR_COLOR
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("b9b0e0")
+	e.ambient_light_energy = 0.9
+	env.environment = e
+	vp.add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-45, 35, 0)
+	sun.light_energy = 1.2
+	vp.add_child(sun)
+	var model: Node3D = TowerModels.build(type, level, branch).root
+	vp.add_child(model)
+	# Frame the whole model, seen from the front and a little above.
+	var box := FolkloreModels.mesh_box(model)
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	vp.add_child(cam)
+	var radius := maxf(0.5, box.size.length() * 0.5)
+	var dist := radius / sin(deg_to_rad(cam.fov * 0.5)) * 0.92
+	var center := box.get_center()
+	var eye := center + Vector3(0.55, 0.45, 1.0).normalized() * dist
+	cam.transform = Transform3D(Basis.looking_at(center - eye, Vector3.UP), eye)   # look_at needs the tree
+	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	tree.root.add_child.call_deferred(vp)   # the root may be busy adding the armory right now
+	# Read the picture back two frames on, when the one render has surely landed (the first frame may draw
+	# before the deferred add). The dictionary holds the callback so it can disconnect itself.
+	var st := {"frames": 0}
+	st.cb = func() -> void:
+		st.frames += 1
+		if st.frames < 2:
+			return
+		RenderingServer.frame_post_draw.disconnect(st.cb)
+		if is_instance_valid(vp) and vp.is_inside_tree():
+			var img := vp.get_texture().get_image()
+			if img != null and not img.is_empty():
+				_cache[key] = ImageTexture.create_from_image(img)
+			vp.queue_free()
+		_pending.erase(key)
+	RenderingServer.frame_post_draw.connect(st.cb)

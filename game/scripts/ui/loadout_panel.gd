@@ -2,9 +2,10 @@ class_name LoadoutPanel
 extends Control
 ## The armory: the only place towers are unlocked (O any time in the store's day, night and dawn, or the dawn
 ## summary's Towers card). Top: the five slots you bring to the night (keys 1-5); click one to pick it. Left:
-## every tower line, owned or locked. Right: the chosen tower in a live diorama (TowerDemo), its four steps
-## (Level 1, Level 2, Evolve A, Evolve B) with power, range, cost and effects, and the buttons to put it in the
-## picked slot, take it out, unlock it, or buy its blueprint.
+## every tower line, owned or locked. Right: the chosen tower in a live diorama (TowerDemo), its evolution tree
+## (EvoTree: Level 1, Level 2, then Evolve A or B; click a form to preview it) with the picked form's power,
+## range, cost and effects, and the buttons to put it in the picked slot, take it out, unlock it, or buy its
+## blueprint.
 
 signal closed
 
@@ -24,7 +25,8 @@ var _slots_row: HBoxContainer
 var _grid: GridContainer
 var _title: Label
 var _blurb: Label
-var _steps_box: VBoxContainer
+var _tree: EvoTree
+var _detail: Label        # the picked form's stats and effects, under the tree
 var _actions: HBoxContainer
 var _status: Label
 var _demo: TowerDemo
@@ -114,7 +116,7 @@ func _ready() -> void:
 	# The live diorama.
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
-	svc.custom_minimum_size = Vector2(420, 300)
+	svc.custom_minimum_size = Vector2(380, 300)
 	svc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(svc)
 	var vp := SubViewport.new()
@@ -124,10 +126,21 @@ func _ready() -> void:
 	StaffDemo.tune_preview(svc, vp)
 	_demo = TowerDemo.new()
 	vp.add_child(_demo)
-	_steps_box = VBoxContainer.new()
-	_steps_box.add_theme_constant_override("separation", 6)
-	_steps_box.custom_minimum_size.x = 330
-	split.add_child(_steps_box)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 8)
+	col.custom_minimum_size.x = 340
+	split.add_child(col)
+	col.add_child(UiKit.label("Evolution", 18, CREAM))
+	_tree = EvoTree.new()
+	_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_tree.custom_minimum_size = Vector2(340, 300)
+	_tree.picked.connect(func(i: int) -> void:
+		_step = i
+		_show_details())
+	col.add_child(_tree)
+	_detail = UiKit.label("", 14, DIM, false, true)
+	_detail.custom_minimum_size = Vector2(340, 0)
+	col.add_child(_detail)
 	var lo := TowerRules.loadout(GameState.s)
 	_pick = str(lo[0]) if not lo.is_empty() else "turret"
 	GameState.changed.connect(_on_state_changed)
@@ -283,11 +296,12 @@ func _show_details() -> void:
 	_title.text = str(row.name) if _step >= 2 else str(info.name)
 	_blurb.text = "%s  %s" % [str(info.desc), "" if _step < 2 else "\n%s: %s" % [row.name, row.blurb]]
 	_demo.show_tower(t, int(row.level), str(row.branch))
-	# The four steps; click one to see it in the diorama.
-	for c in _steps_box.get_children():
-		c.queue_free()
-	for i in rows.size():
-		_steps_box.add_child(_step_card(i, rows[i]))
+	# The evolution tree; click a form to see it in the diorama.
+	var b_bp: String = LootRules.BRANCH_BP.get(t, "")
+	_tree.show_line(t, rows, _step, b_bp != "" and not LootRules.has_bp(s, b_bp))
+	var cost_word := "Build" if _step == 0 else ("Upgrade" if _step == 1 else "Evolve")
+	_detail.text = "%s  ·  %s  ·  range %.1f m  ·  %s ₱%d%s" % [row.tag, row.power, float(row.range), cost_word,
+		int(row.cost), "" if str(row.effects) == "" else "\n" + str(row.effects)]
 	# Actions.
 	for c in _actions.get_children():
 		c.queue_free()
@@ -335,40 +349,6 @@ func _show_details() -> void:
 				GameState.request("tower_unlock", [t])
 				_status.text = "%s unlocked!" % str(info.name))
 			_actions.add_child(un)
-
-
-func _step_card(i: int, row: Dictionary) -> Control:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(0, 64)
-	var on := i == _step
-	UiKit.paint(b, GOLD if on else CARD, 8)
-	var v := VBoxContainer.new()
-	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	v.offset_left = 10
-	v.offset_right = -8
-	v.offset_top = 4
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.add_theme_constant_override("separation", 0)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(v)
-	var ink := PLUM if on else CREAM
-	var cost_word := "Build" if i == 0 else ("Upgrade" if i == 1 else "Evolve")
-	var top := UiKit.label("%s  ·  %s" % [row.tag, row.name] if i >= 2 else str(row.tag), 16, ink, false)
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(top)
-	var line := "%s  ·  range %.1f m  ·  %s ₱%d" % [row.power, float(row.range), cost_word, int(row.cost)]
-	var l2 := UiKit.label(line, 13, PLUM.lightened(0.15) if on else DIM, false)
-	l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(l2)
-	if str(row.effects) != "":
-		var l3 := UiKit.label(str(row.effects), 13, PLUM.lightened(0.15) if on else Color(GOLD, 0.85), false)
-		l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(l3)
-	b.pressed.connect(func() -> void:
-		_step = i
-		_show_details())
-	return b
 
 
 func _equip(t: String, slot: int) -> void:
