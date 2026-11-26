@@ -69,49 +69,13 @@ const WHIRL_SEC := 0.38   # how long the spin takes
 static func in_whirl(origin: Vector3, pos: Vector3, ms: Dictionary) -> bool:
 	var flat := Vector2(pos.x - origin.x, pos.z - origin.z)
 	return flat.length() <= float(ms.range) and pos.y - origin.y <= float(ms.lift) and pos.y - origin.y >= -1.5
-## The tsinelas throw (G): bought once; up to `charges` slippers that come back one every `recharge` s;
-## each flies straight up to `range` m and smacks the first creature on its line: `dmg` and a short stun.
-const TSINELAS := {"name": "Tsinelas", "cost": 250, "dmg": 26, "range": 14.0, "stun": 0.6, "charges": 3, "recharge": 6.0, "width": 0.9}
-
-
-## Kidlat (L): call down lightning on the nearest creature within `range` m (flyers too); it leaps to up
-## to `chain` more within `leap` m of the last. Each is hit for `dmg` and stunned `stun` s. Long cooldown.
-const KIDLAT := {"name": "Kidlat", "cost": 800, "dmg": 80, "range": 12.0, "chain": 3, "leap": 3.5, "stun": 1.0, "cd": 25.0}
+## The tsinelas throw (G) and Kidlat (L) are bought once here; their numbers per level are SkillRules.
+const TSINELAS := {"name": "Tsinelas", "cost": 250}
+const KIDLAT := {"name": "Kidlat", "cost": 800}
 
 
 static func has_kidlat(s: Dictionary) -> bool:
 	return (s.get("melee_owned", []) as Array).has("kidlat")
-
-
-## Indices of the creatures a bolt from `origin` strikes: the nearest within range, then each next nearest
-## within `leap` of the last (none twice). Empty when nothing is in range.
-static func kidlat_targets(origin: Vector3, targets: Array) -> Array:
-	var out: Array = []
-	var best := -1
-	var bd := float(KIDLAT.range)
-	for i in targets.size():
-		var d := Vector2((targets[i] as Vector3).x - origin.x, (targets[i] as Vector3).z - origin.z).length()
-		if d <= bd:
-			bd = d
-			best = i
-	if best < 0:
-		return out
-	out.append(best)
-	while out.size() < 1 + int(KIDLAT.chain):
-		var last: Vector3 = targets[out[out.size() - 1]]
-		var nx := -1
-		var nd := float(KIDLAT.leap)
-		for i in targets.size():
-			if out.has(i):
-				continue
-			var d2 := (targets[i] as Vector3).distance_to(last)
-			if d2 <= nd:
-				nd = d2
-				nx = i
-		if nx < 0:
-			break
-		out.append(nx)
-	return out
 
 
 ## The melee weapon the couple fights with (the best they own).
@@ -119,8 +83,9 @@ static func melee(s: Dictionary) -> String:
 	return "bolo" if (s.get("melee_owned", []) as Array).has("bolo") else "walis"
 
 
+## The melee weapon's numbers with the Ipo-ipo level on top.
 static func melee_stats(s: Dictionary) -> Dictionary:
-	return MELEES[melee(s)]
+	return SkillRules.whirl_stats(MELEES[melee(s)], s)
 
 
 ## Buy a melee weapon ("bolo") or the tsinelas: "ok", "owned", "money", "bad".
@@ -150,24 +115,21 @@ static func has_tsinelas(s: Dictionary) -> bool:
 
 
 ## Index of the first creature hit by a slipper thrown from `origin` along `dir` (ground plane): the
-## nearest one within `width` m of the line and `range` m ahead; -1 if none. `targets` are positions.
-static func throw_hit(origin: Vector3, dir: Vector3, targets: Array) -> int:
+## nearest one within `st.width` m of the line and `st.range` m ahead; -1 if none. `targets` are positions.
+static func throw_hit(origin: Vector3, dir: Vector3, targets: Array, st: Dictionary) -> int:
 	var d := Vector3(dir.x, 0, dir.z).normalized()
 	var best := -1
-	var bd := float(TSINELAS.range)
+	var bd := float(st.range)
 	for i in targets.size():
 		var to: Vector3 = targets[i] - origin
 		to.y = 0
 		var along := to.dot(d)
 		if along <= 0.0 or along > bd:
 			continue
-		if (to - d * along).length() <= float(TSINELAS.width):
+		if (to - d * along).length() <= float(st.width):
 			bd = along
 			best = i
 	return best
-const DASH_COOLDOWN := 3.0
-const HEAL_COOLDOWN := 20.0
-const HEAL_AMOUNT := 30
 
 
 ## Hits slow creatures instead of pushing them: the slow fraction grows with the share of max HP the hit

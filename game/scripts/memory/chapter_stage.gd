@@ -652,6 +652,7 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.billboard_keep_scale = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.albedo_color = Color(1, 1, 1, 0.16)
 	q.material = sm
@@ -710,8 +711,9 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	_box(n, tr + Vector3(0.5, 0.15, 0.4), Vector3(0.3, 0.3, 0.3), Color("c42a2a"))   # gifts
 	_box(n, tr + Vector3(-0.45, 0.12, 0.45), Vector3(0.25, 0.25, 0.25), Color("2a7ac4"))
 	_parol(n, tr + Vector3(0, 2.75, 0), 0.32, Color("ffe27a"))
-	# The big parol over the table: dark until they light it together.
-	_big_parol = _parol(n, tb + Vector3(0, 3.3, -0.2), 1.2, Color("ff4d5e"))
+	# The big parol over the spot in front of the table where they stand: dark until they light it together
+	# (high enough that its tails stay above their heads).
+	_big_parol = _parol(n, o + Vector3(0, 4.3, 0.4), 1.2, Color("ff4d5e"))
 	# Carolers: three kids with tansan tambourines and a drum.
 	for i in 3:
 		var kid_look := CharacterBuilder.random_look(1225 + i * 13)
@@ -735,7 +737,7 @@ func _firework(at: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 0.95
-	p.amount = 90
+	p.amount = 130
 	p.lifetime = 1.8
 	p.direction = Vector3.UP
 	p.spread = 180.0
@@ -744,12 +746,14 @@ func _firework(at: Vector3) -> void:
 	p.gravity = Vector3(0, -3.0, 0)
 	p.damping_min = 1.5
 	p.damping_max = 2.5
-	p.scale_amount_min = 0.08
-	p.scale_amount_max = 0.16
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 1.2
 	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.16)   # a spark; the material keeps the particle scale (billboards drop it otherwise)
 	q.material = _own_glow(c, 6.0)
 	(q.material as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	(q.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	(q.material as StandardMaterial3D).billboard_keep_scale = true
 	p.mesh = q
 	var ramp := Gradient.new()
 	ramp.set_color(0, Color(1, 1, 1, 1))
@@ -820,37 +824,40 @@ func _pose_noche(o: Vector3, kind: String, m: Dictionary, speaker: String, delta
 				_walk_cycle(him, 1.0, PI)
 			(her.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-0.25, 0, -0.35)
 			(him.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-0.25, 0, 0.35)
-			# High over the street, craning down to them as the parols pass overhead.
-			_shot(o + Vector3(lerpf(-2.0, -6.5, w), lerpf(9.0, 2.0, w), lerpf(9.0, 5.5, w)), her.position.lerp(him.position, 0.5) + Vector3(0, 1.0, 0))
-		1, 2:   # under the big parol, face to face
-			_stand_at(her, o + Vector3(-0.42, 0, 1.0), PI * 0.5)
-			_stand_at(him, o + Vector3(0.42, 0, 1.0), -PI * 0.5)
+			# High over the middle of the street (never over the roofs at |z| 6.4-8.8), craning down to them
+			# as the parols pass overhead.
+			_shot(o + Vector3(lerpf(-2.0, -6.5, w), lerpf(9.0, 2.2, w), 3.6), her.position.lerp(him.position, 0.5) + Vector3(0, 1.0, 0))
+		1, 2:   # under the big parol, face to face; seen from the church side, the table and tree behind them
+			_stand_at(her, o + Vector3(-0.42, 0, 0.4), PI * 0.5)
+			_stand_at(him, o + Vector3(0.42, 0, 0.4), -PI * 0.5)
 			if beat_i == 2:   # both reach up to light it
 				var r := float(m.get("meter", 0.0))
 				(her.get_node("Torso/ArmR") as Node3D).rotation.x = -1.6 - r * 1.0
 				(him.get_node("Torso/ArmL") as Node3D).rotation.x = -1.6 - r * 1.0
-				_shot(o + Vector3(0.3, 1.1, 4.6), o + Vector3(0, 2.4 + r * 0.6, 1.0))
+				_shot(o + Vector3(0.4, 1.6, -5.6), o + Vector3(0, 2.7 + r * 0.5, 0.4))   # both of them and the parol
 			elif kind == "dialogue" and speaker != "":
 				var who := her if speaker == "her" else him
-				var from := Vector3(1.8, 1.5, 3.2) if speaker == "her" else Vector3(-1.8, 1.5, 3.2)
+				var from := Vector3(1.8, 1.5, -2.2) if speaker == "her" else Vector3(-1.8, 1.5, -2.2)
 				_shot(o + from, who.position + Vector3(0, 0.95, 0))
 			else:
-				_shot(o + Vector3(0, 1.4, 4.2), o + Vector3(0, 1.1, 1.0))
+				_shot(o + Vector3(0, 1.4, -3.6), o + Vector3(0, 1.1, 0.4))
 		3:   # at the table, the fireworks behind them
 			_sit(her, o + Vector3(0, 0, 2.2 - 0.9), 0.0)
 			_sit(him, o + Vector3(0, 0, 2.2 + 0.9), PI)
 			(her.get_node("Torso/Head") as Node3D).rotation.y = -0.2
 			if kind == "dialogue" and speaker != "":
 				var who := her if speaker == "her" else him
-				var from := Vector3(1.4, 1.5, 4.8) if speaker == "her" else Vector3(1.4, 1.5, -0.6)
+				# From his side of the table onto her, from hers onto him: side on, nobody's head in the way.
+				var from := Vector3(1.8, 1.45, 1.0) if speaker == "her" else Vector3(1.8, 1.45, 3.4)
 				_shot(o + from, who.position + Vector3(0, 0.95, 0))
 			else:
 				_shot(o + Vector3(3.6, 1.6, 2.2), o + Vector3(0, 1.0, 2.2))
 		_:   # pulling up and back over the whole street, the sky full of fireworks
 			_sit(her, o + Vector3(-0.3, 0, 2.2 - 0.9), 0.0)
 			_sit(him, o + Vector3(0.3, 0, 2.2 + 0.9), PI)
+			# Up and back over the street (the houses start at z 6.4: below the roofs it stays nearer).
 			var up := minf(1.0, t / 10.0)
-			_shot(o + Vector3(0.5, 2.0 + up * 9.0, 7.0 + up * 9.0), o + Vector3(0, 2.5 + up * 6.0, -6.0))
+			_shot(o + Vector3(0.5, 5.8 + up * 9.0, 4.4 + up * 1.8), o + Vector3(0, 7.0 + up * 5.0, -12.0))   # above the big parol, the church and the fireworks over it
 
 
 # ---- chapter 5: Happy Monthsarry

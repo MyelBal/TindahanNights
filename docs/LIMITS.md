@@ -2,6 +2,13 @@
 
 Read this before running the game for tests. It records what has gone wrong and the rules that came from it.
 
+## CURRENT RULE (user, 2026-11-26 16:00): "you can do launches as long as no simultaneous"
+- Launches (game runs and exports) one at a time, never two at once (one game window, one export, never
+  overlapping). The per-hour count, the 2-minute gaps and the pause after 3 are lifted by the user.
+- Still in force: never launch or export while the user's TindahanNights.exe runs (the tasklist check in
+  every launch command), never kill the user's game, keep each run short with `timeout` and `--quit-at`.
+- The incidents below are why the old limits existed: if the machine shows heat trouble again, go back to them.
+
 ## Incident: GPU driver crash (2026-11-22, 8:15 PM)
 - **What happened:** the laptop blue-screened with `0x116 VIDEO_TDR_FAILURE` and rebooted by itself. All open apps closed. The crash dump is `C:\Windows\Minidump\112226-23484-01.dmp`.
 - **When:** in the middle of an autonomous test batch: several Godot runs in a row (memory scene, a night with towers), rendering Forward+ 3D on the RTX 5050 at an uncapped frame rate (often 160+ FPS), sometimes two game windows at once (online host + client).

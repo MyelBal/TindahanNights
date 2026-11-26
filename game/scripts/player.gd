@@ -42,6 +42,16 @@ var _whirl := 0.0   # Ipo-ipo (V): 1 -> 0 through the spin
 var slippers := 3          # tsinelas left to throw (G)
 var slipper_t := 0.0       # time to the next one coming back
 var kidlat_cd := 0.0       # Kidlat lightning (L) cooldown
+## Kidlat aim mode (L): a marker follows the middle of the screen and slides onto creatures; left click casts.
+var kidlat_aiming := false
+var kidlat_force := Vector3.INF   # tests: where the marker goes instead of the screen middle
+var _kidlat_point := Vector3.ZERO
+var _kidlat_snap := false
+var _kidlat_mark: Node3D
+var _mark_lv := 0
+var _rmb_was := false
+var _cast := 0.0           # the Kidlat cast, 1 -> 0: the left arm up to the sky, then thrown down
+var _dash_speed := 22.0
 var dash_cd := 0.0
 var sprinting := false
 var _last_carry := ""
@@ -208,6 +218,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_t += delta
+	_cast = move_toward(_cast, 0.0, delta / 0.6)   # here, not in _animate: shooting waits on it, model or not
 	if is_multiplayer_authority():
 		_local_control(delta)
 		net_pos = global_position
@@ -737,11 +748,12 @@ func _weapons(delta: float) -> void:
 			reload_t = 0.0
 	melee_cd -= delta
 	kidlat_cd -= delta
-	if slippers < int(GunRules.TSINELAS.charges):
+	var ts := SkillRules.stats(_state(), "tsinelas")
+	if slippers < int(ts.charges):
 		slipper_t -= delta
 		if slipper_t <= 0.0:
 			slippers += 1
-			slipper_t = float(GunRules.TSINELAS.recharge) if slippers < int(GunRules.TSINELAS.charges) else 0.0
+			slipper_t = float(ts.recharge) if slippers < int(ts.charges) else 0.0
 	dash_cd -= delta
 	heal_cd -= delta
 	if not locked and not build_mode:
@@ -752,28 +764,44 @@ func _weapons(delta: float) -> void:
 		if Input.is_action_just_pressed("throw") and slippers > 0 and GunRules.has_tsinelas(_state()):
 			slippers -= 1
 			if slipper_t <= 0.0:
-				slipper_t = float(GunRules.TSINELAS.recharge)
+				slipper_t = float(ts.recharge)
 			_recoil = 0.6
 			get_tree().current_scene.request_throw.rpc_id(1, global_position + Vector3(0, 1.1, 0), _aim)
 			if fp_arms and fps_combat:
 				fp_arms.toss()
-		if Input.is_action_just_pressed("kidlat") and kidlat_cd <= 0.0 and GunRules.has_kidlat(_state()):
-			kidlat_cd = float(GunRules.KIDLAT.cd)
-			get_tree().current_scene.request_kidlat.rpc_id(1, global_position)
+		if Input.is_action_just_pressed("kidlat") and GunRules.has_kidlat(_state()):
+			if kidlat_aiming:
+				kidlat_stop()
+			elif kidlat_cd <= 0.0:
+				kidlat_aiming = true
+		var rmb := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		if kidlat_aiming:
+			kidlat_track()
+			if Input.is_action_just_pressed("shoot"):
+				kidlat_cast()
+			elif rmb and not _rmb_was:   # right click: cancel
+				kidlat_stop()
+		_rmb_was = rmb
 		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
-			dash_cd = GunRules.DASH_COOLDOWN
-			_dash_t = 0.18
+			var ds := SkillRules.stats(_state(), "dash")
+			dash_cd = float(ds.cd)
+			_dash_t = float(ds.time)
+			_dash_speed = float(ds.speed)
+			_dash_fx(ds.color)
 			Snd.play(self, "zap", null, -10.0)
 		if Input.is_action_just_pressed("heal") and heal_cd <= 0.0:
-			heal_cd = GunRules.HEAL_COOLDOWN
+			heal_cd = float(SkillRules.stats(_state(), "heal").cd)
 			get_tree().current_scene.request_heal.rpc_id(1, global_position)
+	elif kidlat_aiming:
+		kidlat_stop()
 	if _dash_t > 0.0:
 		_dash_t -= delta
-		var dv := (Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 else _aim) * 22.0
+		var dv := (Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 else _aim) * _dash_speed
 		velocity.x = dv.x
 		velocity.z = dv.z
 		move_and_slide()
-	var wants_shoot := (Input.is_action_pressed("shoot") or bot or auto_fire) and not locked and not build_mode
+	var wants_shoot := (Input.is_action_pressed("shoot") or bot or auto_fire) and not locked and not build_mode \
+			and not kidlat_aiming and _cast <= 0.0
 	if wants_shoot and _cooldown <= 0.0 and reload_t <= 0.0:
 		if ammo <= 0:
 			reload_t = float(st.reload)
@@ -808,6 +836,144 @@ func _gun_stats() -> Dictionary:
 
 func _rig() -> CameraRig:
 	return get_tree().current_scene.rig()
+
+
+# ------------------------------------------------------------------ Kidlat, aimed (user: "when i press it
+# it should open that target function ... follow my center screen ... when i left click it will animate me
+# first person and third person casting it")
+
+## The point the middle of the screen looks at: the first thing the ray from the camera through the centre
+## hits, else where it meets the ground the player stands on.
+func screen_middle_hit(reach: float) -> Vector3:
+	var cam := fps_cam if fps and fps_cam else get_viewport().get_camera_3d()
+	if cam == null:
+		return global_position + _aim * 8.0
+	var mid := get_viewport().get_visible_rect().size * 0.5
+	var o := cam.project_ray_origin(mid)
+	var n := cam.project_ray_normal(mid)
+	var q := PhysicsRayQueryParameters3D.create(o, o + n * reach)
+	q.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		return hit.position
+	var ground: Variant = Plane(Vector3.UP, global_position.y).intersects_ray(o, n)
+	return ground if ground != null else o + n * reach
+
+
+func kidlat_track() -> void:
+	var st := SkillRules.stats(_state(), "kidlat")
+	var hit := kidlat_force if kidlat_force != Vector3.INF else screen_middle_hit(float(st.range) + 40.0)
+	var pos: Array = []
+	var en := get_tree().current_scene.get_node_or_null("Enemies")
+	if en:
+		for e: Node3D in en.get_children():
+			if e.visible and e.get("health") and not e.health.is_dead():
+				pos.append(e.global_position)
+	var aim := SkillRules.kidlat_aim(global_position, hit, pos, st)
+	_kidlat_point = aim.point
+	_kidlat_snap = int(aim.target) >= 0
+	_show_kidlat_mark(st)
+	if fp_arms:
+		fp_arms.charge(st.color)
+
+
+func kidlat_stop() -> void:
+	kidlat_aiming = false
+	if _kidlat_mark:
+		_kidlat_mark.visible = false
+	if fp_arms:
+		fp_arms.charge(Color.TRANSPARENT)
+
+
+## Left click in aim mode: the cooldown starts, the arm casts, and the host strikes the marked spot.
+func kidlat_cast() -> void:
+	kidlat_cd = float(SkillRules.stats(_state(), "kidlat").cd)
+	kidlat_stop()
+	cast_kidlat()
+	get_tree().current_scene.request_kidlat.rpc_id(1, _kidlat_point)
+
+
+## The cast on every peer: third person, the left arm goes up to the sky and is thrown down at the marker;
+## first person, the left hand does the same in view.
+func cast_kidlat() -> void:
+	_cast = 1.0
+	if fp_arms and fps_combat and is_multiplayer_authority():
+		fp_arms.cast()
+
+
+## The target marker: a ring as wide as the strike on the ground, a soft disc and a thin beam of the
+## skill's colour; brighter and turning when it has slid onto a creature.
+func _show_kidlat_mark(st: Dictionary) -> void:
+	var lv := SkillRules.level(_state(), "kidlat")
+	if _kidlat_mark == null or not is_instance_valid(_kidlat_mark) or _mark_lv != lv:
+		if _kidlat_mark and is_instance_valid(_kidlat_mark):
+			_kidlat_mark.queue_free()
+		_mark_lv = lv
+		_kidlat_mark = Node3D.new()
+		_kidlat_mark.top_level = true
+		get_tree().current_scene.add_child(_kidlat_mark)
+		var c: Color = st.color
+		var r := float(st.radius)
+		var ring := MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = r - 0.12
+		tm.outer_radius = r
+		tm.rings = 48
+		ring.mesh = tm
+		ring.name = "Ring"
+		var disc := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = r
+		cm.bottom_radius = r
+		cm.height = 0.02
+		disc.mesh = cm
+		var beam := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.05
+		bm.bottom_radius = 0.12
+		bm.height = 9.0
+		beam.mesh = bm
+		beam.position.y = 4.5
+		for k in [[ring, 0.95, 3.0], [disc, 0.16, 1.0], [beam, 0.35, 2.0]]:
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.no_depth_test = k[0] == ring   # the ring shows through the creature it is on
+			m.albedo_color = Color(c, float(k[1]))
+			(k[0] as MeshInstance3D).material_override = m
+			(k[0] as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_kidlat_mark.add_child(k[0])
+	_kidlat_mark.visible = true
+	_kidlat_mark.global_position = _kidlat_point + Vector3(0, 0.06, 0)
+	var pulse := 1.0 + sin(_t * 9.0) * (0.08 if _kidlat_snap else 0.03)
+	_kidlat_mark.scale = Vector3(pulse, 1.0, pulse)
+	var ring_n := _kidlat_mark.get_node("Ring") as Node3D
+	ring_n.rotation.y += 0.05 if _kidlat_snap else 0.01
+
+
+## The dash's streak: a stretched glow of the dash colour along where it goes, fading fast (local).
+func _dash_fx(c: Color) -> void:
+	var dir := Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 else _aim
+	for i in 3:
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.08, 0.08, 2.6)
+		mi.mesh = bm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(c, 0.7)
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.top_level = true
+		add_child(mi)
+		mi.global_position = global_position + Vector3(0, 0.5 + i * 0.45, 0) - dir * 1.2
+		if dir.length() > 0.01:
+			mi.look_at(mi.global_position + dir, Vector3.UP)
+		var tw := mi.create_tween()
+		tw.tween_property(m, "albedo_color:a", 0.0, 0.35)
+		tw.tween_callback(mi.queue_free)
 
 
 ## The Ipo-ipo spin (V) on every peer: the body turns a full circle; in first person the arms sweep wide.
@@ -1198,6 +1364,15 @@ func _animate(delta: float) -> void:
 		torso.rotation.x = 0.12 - 0.06 * _recoil
 		_model.position.y = -0.04
 	arm_r.position.z = -0.06 * _recoil
+	if _cast > 0.0:   # Kidlat: the left arm straight up to the sky, then thrown down at the marker
+		var ck := 1.0 - _cast
+		arm_l.rotation.x = lerpf(-0.3, -3.0, ease(clampf(ck / 0.4, 0.0, 1.0), 0.5)) if ck < 0.45 \
+				else lerpf(-3.0, -1.35, clampf((ck - 0.45) / 0.12, 0.0, 1.0))
+		arm_l.rotation.z = 0.15
+		torso.rotation.x += -0.12 if ck < 0.45 else 0.14
+	elif kidlat_aiming:   # gathering it: the left hand raised, palm out
+		arm_l.rotation.x = -2.0 + sin(_t * 14.0) * 0.05
+		arm_l.rotation.z = 0.3
 	if _pat_anim > 0.0:   # patting: turn to the partner, gun away, the right arm up to their head and stroking
 		_pat_anim -= delta
 		var other := get_parent().get_node_or_null(_pat_who) as Node3D

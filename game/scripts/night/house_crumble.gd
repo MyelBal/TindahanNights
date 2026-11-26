@@ -127,6 +127,8 @@ func _write() -> void:
 
 ## A puff of plaster dust at the foot of the house while it comes down.
 func _dust() -> void:
+	if not is_inside_tree():   # the rules test steps _process on a bare node: no tree, no timer to free the puff
+		return
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.emitting = true
@@ -144,6 +146,7 @@ func _dust() -> void:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.billboard_keep_scale = true   # else the particle scale is dropped and every puff is a full 1 m quad
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.albedo_color = Color(0.85, 0.8, 0.72, 0.35)
 	q.material = m

@@ -1725,17 +1725,52 @@ func request_melee(origin: Vector3, dir: Vector3) -> void:
 		for e in enemies.get_children():
 			if e.has_method("apply_hit") and GunRules.in_whirl(origin, e.global_position, ms):
 				e.apply_hit(int(ms.dmg), sender, origin, true)
-	_melee_fx.rpc(origin, dir, float(ms.range), sender)
+	_melee_fx.rpc(origin, dir, float(ms.range), sender, ms.color)
 
 
-## Kidlat (host): lightning on the nearest creature to `origin`, leaping on to the next ones.
+## Kidlat (host): the caster's marked spot `aim` is struck after the cast's wind-up, `bolts` times at the
+## skill's level. The host holds the cooldown per caster and the reach from the caster's own body, so a
+## repeated or forged request strikes nothing extra.
+var _kidlat_ready := {}   # peer -> msec when that caster may strike again
+
+
 @rpc("any_peer", "call_local", "reliable")
-func request_kidlat(origin: Vector3) -> void:
+func request_kidlat(aim: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
 	if sender == 0:
 		sender = 1
+	var caster := _players.get_node_or_null(str(sender)) as Node3D
+	if caster == null or not GunRules.has_kidlat(GameState.s):
+		return
+	var lv := SkillRules.level(GameState.s, "kidlat")
+	var st := SkillRules.stats_at("kidlat", lv)
+	var now := Time.get_ticks_msec()
+	if now < int(_kidlat_ready.get(sender, 0)):
+		return
+	_kidlat_ready[sender] = now + int((float(st.cd) - 0.5) * 1000.0)   # half a second of slack for frame timing
+	var from := caster.global_position
+	var flat := Vector3(aim.x - from.x, 0, aim.z - from.z)
+	if flat.length() > float(st.range) + 1.0:
+		aim = from + flat.normalized() * float(st.range)
+		aim.y = from.y
+	_kidlat_cast_fx.rpc(sender)
+	for b in int(st.bolts):
+		get_tree().create_timer(SkillRules.CAST_WINDUP + b * SkillRules.BOLT_GAP).timeout.connect(_kidlat_strike.bind(aim, sender, lv, b))
+
+
+## Every peer but the caster (who already moved): the caster's arm goes up and throws the bolt down.
+@rpc("authority", "call_local", "reliable")
+func _kidlat_cast_fx(who: int) -> void:
+	var p := _players.get_node_or_null(str(who))
+	if p and p.has_method("cast_kidlat") and not p.is_multiplayer_authority():
+		p.cast_kidlat()
+
+
+## Host: one strike on `aim`: every creature within the strike radius, then the leaps.
+func _kidlat_strike(aim: Vector3, sender: int, lv: int, bolt: int) -> void:
+	var st := SkillRules.stats_at("kidlat", lv)
 	var enemies := get_node_or_null("Enemies")
 	var list: Array = []
 	var pos: Array = []
@@ -1745,72 +1780,96 @@ func request_kidlat(origin: Vector3) -> void:
 				list.append(e)
 				pos.append(e.global_position)
 	var pts := PackedVector3Array()
-	for i in GunRules.kidlat_targets(origin, pos):
+	for i in SkillRules.kidlat_targets(aim, pos, st):
 		var e: Node3D = list[i]
 		pts.append(e.aim_point())
-		e.apply_status("freeze", 0.0, float(GunRules.KIDLAT.stun))
-		e.apply_hit(int(GunRules.KIDLAT.dmg), sender, e.global_position + Vector3(0, 1, 0), true)
+		e.apply_status("freeze", 0.0, float(st.stun))
+		e.apply_hit(int(st.dmg), sender, e.global_position + Vector3(0, 1, 0), true)
 	if _args.has("log"):
-		print("KIDLAT struck %d" % pts.size())
-	_kidlat_fx.rpc(pts)
+		print("KIDLAT lv%d bolt %d struck %d" % [lv, bolt, pts.size()])
+	_kidlat_fx.rpc(aim, pts, lv, bolt)
 
 
-## Every peer: a jagged bolt from the sky onto the first creature, then arcs to the others, a blue-white
-## flash lighting the ground, and thunder.
+## Every peer: a jagged bolt from the sky onto the marked spot (as thick as the level is wide), arcs from it
+## to every creature it hit, a ring of light across the strike radius, the flash and thunder; the colour
+## and how long it lingers come with the level.
 @rpc("authority", "call_local", "unreliable")
-func _kidlat_fx(pts: PackedVector3Array) -> void:
-	if pts.is_empty():
-		Snd.play(self, "click", null, -6.0)
-		return
-	var chain := PackedVector3Array([pts[0] + Vector3(randf_range(-1, 1), 14.0, randf_range(-1, 1))])
-	chain.append_array(pts)
+func _kidlat_fx(aim: Vector3, pts: PackedVector3Array, lv := 1, bolt := 0) -> void:
+	var st := SkillRules.stats_at("kidlat", lv)
+	var c: Color = st.color
+	var linger := float(st.linger)
+	var w := float(st.width)
+	var ground := pts[0] if not pts.is_empty() else aim + Vector3(0, 0.2, 0)
 	var root := Node3D.new()
 	add_child(root)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color("dff6ff")
-	mat.emission_enabled = true
-	mat.emission = Color("8fd3ff")
-	mat.emission_energy_multiplier = 6.0
-	for i in range(1, chain.size()):
-		var a := chain[i - 1]
-		var b := chain[i]
-		var prev := a
-		for k in range(1, 6):   # zig-zag segments
-			var p := a.lerp(b, k / 5.0)
-			if k < 5:
-				p += Vector3(randf_range(-0.4, 0.4), randf_range(-0.2, 0.2), randf_range(-0.4, 0.4))
-			var seg := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			var len := prev.distance_to(p)
-			bm.size = Vector3(0.09 if i == 1 else 0.06, 0.09 if i == 1 else 0.06, len)
-			bm.material = mat
-			seg.mesh = bm
-			seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			root.add_child(seg)
-			seg.global_position = (prev + p) * 0.5
-			if len > 0.001:
-				seg.look_at(p, Vector3.UP if absf((p - prev).normalized().y) < 0.99 else Vector3.RIGHT)
-			prev = p
-	var light := OmniLight3D.new()
-	light.light_color = Color("bfe8ff")
-	light.light_energy = 8.0
-	light.omni_range = 12.0
-	root.add_child(light)
-	light.global_position = pts[0] + Vector3(0, 2.0, 0)
-	var tw := root.create_tween()
-	tw.tween_property(light, "light_energy", 0.0, 0.45)
-	tw.parallel().tween_property(mat, "albedo_color:a", 0.0, 0.45)
-	tw.tween_callback(root.queue_free)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	Snd.play(self, "zap", pts[0], 4.0)
-	Snd.play(self, "boom", pts[0], -4.0)
-	if is_instance_valid(_me) and _me.global_position.distance_to(pts[0]) < 15.0:
-		_rig.shake(0.25)
+	mat.albedo_color = c.lightened(0.75)
+	var glow := StandardMaterial3D.new()   # the coloured sheath round the white core
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color = Color(c, 0.45)
+	var sky := ground + Vector3(randf_range(-1.5, 1.5), 16.0, randf_range(-1.5, 1.5))
+	_bolt(root, sky, ground, 0.1 * w, mat, glow, 9)
+	for p in pts:   # arcs out to each creature struck
+		if p.distance_to(ground) > 0.3:
+			_bolt(root, ground, p, 0.05 * w, mat, glow, 5)
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.9
+	tm.outer_radius = 1.0
+	tm.rings = 40
+	ring.mesh = tm
+	ring.material_override = glow
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(ring)
+	ring.global_position = aim + Vector3(0, 0.12, 0)
+	ring.scale = Vector3(0.3, 0.3, 0.3)
+	var light := OmniLight3D.new()
+	light.light_color = c
+	light.light_energy = 9.0
+	light.omni_range = 10.0 + float(st.radius) * 2.0
+	root.add_child(light)
+	light.global_position = ground + Vector3(0, 2.0, 0)
+	var r := float(st.radius)
+	var tw := root.create_tween().set_parallel(true)
+	tw.tween_property(ring, "scale", Vector3(r, 0.6, r), 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(light, "light_energy", 0.0, linger)
+	tw.tween_property(mat, "albedo_color:a", 0.0, linger).set_ease(Tween.EASE_IN)
+	tw.tween_property(glow, "albedo_color:a", 0.0, linger).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(root.queue_free)
+	Snd.play(self, "zap", ground, 4.0)
+	Snd.play(self, "boom", ground, -4.0 if bolt == 0 else -9.0)
+	if is_instance_valid(_me) and _me.global_position.distance_to(ground) < 18.0:
+		_rig.shake(0.22 + 0.06 * lv)
 
 
-## Test: call Kidlat as soon as a creature is within reach (retrying every 0.5 s); with --shot, burst-shoot
-## the strike and the coins popping (_k0.._k3).
+## A jagged line of `segs` pieces from `a` to `b`: a white core inside a coloured sheath.
+func _bolt(root: Node3D, a: Vector3, b: Vector3, thick: float, core: Material, sheath: Material, segs: int) -> void:
+	var prev := a
+	var wobble := a.distance_to(b) * 0.06
+	for k in range(1, segs + 1):
+		var p := a.lerp(b, float(k) / segs)
+		if k < segs:
+			p += Vector3(randf_range(-wobble, wobble), randf_range(-wobble, wobble) * 0.4, randf_range(-wobble, wobble))
+		var span := prev.distance_to(p)
+		if span > 0.001:
+			for layer in [[thick, core], [thick * 2.6, sheath]]:
+				var seg := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = Vector3(float(layer[0]), float(layer[0]), span)
+				seg.mesh = bm
+				seg.material_override = layer[1]
+				seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				root.add_child(seg)
+				seg.global_position = (prev + p) * 0.5
+				seg.look_at(p, Vector3.UP if absf((p - prev).normalized().y) < 0.99 else Vector3.RIGHT)
+		prev = p
+
+
+## Test: once a creature is within 9 m (retrying every 0.5 s), open the Kidlat aim mode with the marker on
+## it, hold 1.2 s (shot _aim), then cast; with --shot, burst-shoot the cast and strikes (_k0.._k3).
 func _kidlat_test(tries: int) -> void:
 	if tries <= 0 or not is_instance_valid(_me):
 		return
@@ -1820,14 +1879,24 @@ func _kidlat_test(tries: int) -> void:
 		for e in en.get_children():
 			if e.visible:
 				pos.append(e.global_position)
-	var near := pos.filter(func(q): return (q as Vector3).distance_to(_me.global_position) < 5.0)   # close: in frame
+	var near := pos.filter(func(q): return (q as Vector3).distance_to(_me.global_position) < 9.0)   # close: in frame
 	if near.is_empty():
 		get_tree().create_timer(0.5).timeout.connect(_kidlat_test.bind(tries - 1))
 		return
-	request_kidlat(_me.global_position)
+	set_build_mode(false)   # aim mode only runs in fight mode
+	_me.kidlat_force = near[0]
+	_me.kidlat_cd = 0.0
+	_me.kidlat_aiming = true
 	if _args.has("shot"):
-		for i in 4:
-			get_tree().create_timer(0.15 + i * 0.2).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_k%d.png" % i)))
+		get_tree().create_timer(1.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_aim.png")))
+	get_tree().create_timer(1.2).timeout.connect(func() -> void:
+		if is_instance_valid(_me):
+			_me.kidlat_track()
+			_me.kidlat_cast()
+			_me.kidlat_force = Vector3.INF
+		if _args.has("shot"):
+			for i in 4:
+				get_tree().create_timer(0.12 + i * 0.22).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_k%d.png" % i))))
 
 
 ## A thrown tsinelas (host): it smacks the first creature on its line (damage and a short stun).
@@ -1846,27 +1915,29 @@ func request_throw(origin: Vector3, dir: Vector3) -> void:
 			if e.visible and not e.get("flyer") and e.get("health") and not e.health.is_dead():
 				list.append(e)
 				pos.append(e.global_position)
-	var i := GunRules.throw_hit(origin, dir, pos)
-	var end := origin + Vector3(dir.x, 0, dir.z).normalized() * float(GunRules.TSINELAS.range)
+	var ts := SkillRules.stats(GameState.s, "tsinelas")
+	var i := GunRules.throw_hit(origin, dir, pos, ts)
+	var end := origin + Vector3(dir.x, 0, dir.z).normalized() * float(ts.range)
 	if i >= 0:
 		var e: Node3D = list[i]
 		end = e.global_position + Vector3(0, 1.0, 0)
-		e.apply_status("freeze", 0.0, float(GunRules.TSINELAS.stun))
-		e.apply_hit(int(GunRules.TSINELAS.dmg), sender, end, true)
+		e.apply_status("freeze", 0.0, float(ts.stun))
+		e.apply_hit(int(ts.dmg), sender, end, true)
 	if _args.has("log"):
 		print("THROW from %s hit=%s" % [origin.snapped(Vector3.ONE * 0.1), i >= 0])
-	_throw_fx.rpc(origin, end, i >= 0)
+	_throw_fx.rpc(origin, end, i >= 0, ts.color)
 
 
-## Every peer: a rubber slipper spins through the air to where it lands (a smack if it hit).
+## Every peer: a rubber slipper (of the level's colour) spins through the air to where it lands (a smack if
+## it hit).
 @rpc("authority", "call_local", "unreliable")
-func _throw_fx(from: Vector3, to: Vector3, hit: bool) -> void:
+func _throw_fx(from: Vector3, to: Vector3, hit: bool, tint := Color("3a7bd5")) -> void:
 	var s := Node3D.new()
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(0.12, 0.03, 0.3)
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("3a7bd5")
+	m.albedo_color = tint
 	bm.material = m
 	mi.mesh = bm
 	s.add_child(mi)
@@ -1894,7 +1965,7 @@ func _throw_fx(from: Vector3, to: Vector3, hit: bool) -> void:
 
 
 @rpc("authority", "call_local", "unreliable")
-func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0) -> void:
+func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0, tint := Color(1.0, 0.96, 0.78)) -> void:
 	Snd.play(self, "take", origin, 0.0)
 	Snd.play(self, "zap", origin, -8.0)
 	var p := _players.get_node_or_null(str(who))
@@ -1911,7 +1982,7 @@ func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0) -> void:
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(1.0, 0.96, 0.78, 0.75 - i * 0.3)
+		m.albedo_color = Color(tint, 0.75 - i * 0.3)
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		tm.material = m
 		ring.mesh = tm
@@ -1951,19 +2022,20 @@ func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0) -> void:
 		tw2.tween_callback(bit.queue_free)
 
 
-## Heal pulse: heals the caster and anyone within 4 m.
+## Heal pulse: heals the caster and anyone within the level's radius.
 @rpc("any_peer", "call_local", "reliable")
 func request_heal(origin: Vector3) -> void:
 	if not multiplayer.is_server():
 		return
+	var st := SkillRules.stats(GameState.s, "heal")
 	for p in _players.get_children():
-		if p.global_position.distance_to(origin) < 4.0:
-			p.heal_by.rpc_id(p.name.to_int(), GunRules.HEAL_AMOUNT)
-	_heal_fx.rpc(origin)
+		if p.global_position.distance_to(origin) < float(st.radius):
+			p.heal_by.rpc_id(p.name.to_int(), int(st.amount))
+	_heal_fx.rpc(origin, st.color, float(st.radius))
 
 
 @rpc("authority", "call_local", "unreliable")
-func _heal_fx(origin: Vector3) -> void:
+func _heal_fx(origin: Vector3, tint := Color("7ee081"), radius := 4.0) -> void:
 	Snd.play(self, "chime", origin, 0.0)
 	for i in 3:
 		var ring := MeshInstance3D.new()
@@ -1972,7 +2044,7 @@ func _heal_fx(origin: Vector3) -> void:
 		tm.outer_radius = 1.0
 		var m := StandardMaterial3D.new()
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = Color("7ee081")
+		m.albedo_color = tint
 		tm.material = m
 		ring.mesh = tm
 		add_child(ring)
@@ -1980,7 +2052,7 @@ func _heal_fx(origin: Vector3) -> void:
 		ring.scale = Vector3(0.3, 1, 0.3)
 		var tw := ring.create_tween()
 		tw.tween_interval(i * 0.1)
-		tw.tween_property(ring, "scale", Vector3(4, 1, 4), 0.5)
+		tw.tween_property(ring, "scale", Vector3(radius, 1, radius), 0.5)
 		tw.tween_callback(ring.queue_free)
 
 
@@ -2766,6 +2838,12 @@ func _run_test_flags() -> void:
 				GameState.request("hold_treat", ["dog_treat"]))
 		if _args.has("arms"):  # test flag: own the bolo, the tsinelas and Kidlat; --throw-at=S throws a slipper, --kidlat-at=S calls lightning
 			GameState.s["melee_owned"] = ["bolo", "tsinelas", "kidlat"]
+			if _args.has("skill-lv"):   # --skill-lv=kidlat:3,whirl:2 : skill levels for the test
+				GameState.s["skill_lv"] = {}
+				for pair in str(_args["skill-lv"]).split(","):
+					var kv := pair.split(":")
+					if kv.size() == 2 and SkillRules.SKILLS.has(kv[0]):
+						GameState.s.skill_lv[kv[0]] = clampi(kv[1].to_int(), 1, SkillRules.MAX_LEVEL)
 			if _args.has("kidlat-at"):
 				get_tree().create_timer(float(_args["kidlat-at"])).timeout.connect(_kidlat_test.bind(40))
 			if _args.has("throw-at"):

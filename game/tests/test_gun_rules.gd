@@ -138,19 +138,15 @@ func test_bolo_and_tsinelas_are_bought_once_and_hit_right() -> void:
 	assert_eq(GunRules.buy_extra(s, "laser"), "bad")
 	var o := Vector3.ZERO
 	var targets := [Vector3(0, 0, 9), Vector3(0.4, 0, 5), Vector3(0, 0, -3), Vector3(3, 0, 4), Vector3(0, 0, 20)]
-	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), targets), 1, "the first creature on the line")
-	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, -1), [Vector3(0, 0, 9)]), -1, "not behind")
-	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), [Vector3(0, 0, 20)]), -1, "out of range")
+	var ts := SkillRules.stats_at("tsinelas", 1)
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), targets, ts), 1, "the first creature on the line")
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, -1), [Vector3(0, 0, 9)], ts), -1, "not behind")
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), [Vector3(0, 0, 20)], ts), -1, "out of range")
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), [Vector3(1.5, 0, 6)], ts), -1, "level 1: too far off the line")
+	assert_eq(GunRules.throw_hit(o, Vector3(0, 0, 1), [Vector3(1.5, 0, 6)], SkillRules.stats_at("tsinelas", 3)), 0, "level 3: a wider throw")
 
 
-func test_kidlat_strikes_the_nearest_and_leaps_on() -> void:
-	var o := Vector3.ZERO
-	var t := [Vector3(10, 0, 0), Vector3(4, 0, 0), Vector3(6, 0, 1), Vector3(8.5, 0, 1), Vector3(30, 0, 0), Vector3(2, 0, 0)]
-	var hit := GunRules.kidlat_targets(o, t)
-	assert_eq(hit[0], 5, "the nearest first")
-	assert_eq(hit.size(), 1 + int(GunRules.KIDLAT.chain), "then leaps to as many as it may")
-	assert_true(not hit.has(4), "never out to the far one")
-	assert_eq(GunRules.kidlat_targets(o, [Vector3(20, 0, 0)]), [], "nothing in range: no strike")
+func test_kidlat_is_bought_once() -> void:
 	var s := {"money": 900}
 	assert_eq(GunRules.buy_extra(s, "kidlat"), "ok")
 	assert_true(GunRules.has_kidlat(s))

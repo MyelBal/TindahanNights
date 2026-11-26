@@ -65,7 +65,7 @@ const PAGES := [
 	["The Armory: more towers", "kidlat",
 		"You bring [b]five[/b] tower kinds into each night (keys {1} - {5} in build mode). In the closing summary's [b]Armory[/b] you unlock new kinds over the days and choose your loadout:\n\n"
 		+ "[b]Bakod[/b] (a bamboo fence across the path), [b]Tanod Outpost[/b] (tanods who block the path), [b]Parol Beacon[/b] (towers in its glow hit harder), [b]Lechon Pit[/b] (sets creatures on fire), [b]Kampanaryo[/b] (a bell that stuns), [b]Jeepney Garage[/b] (vehicles roll out of a hatch by the store and ram), [b]Air Base[/b] (jets loop overhead) and the [b]Railgun Laser[/b] (the hardest to get).\n\n"
-		+ "The Armory also sells the [b]bolo[/b] (a stronger {V}), [b]tsinelas[/b] to throw with {G}, and [b]Kidlat[/b]: lightning with {L}."],
+		+ "The Armory also sells the [b]bolo[/b] (a stronger {V}), [b]tsinelas[/b] to throw with {G}, and [b]Kidlat[/b]: {L} shows a target that follows the middle of the screen, left click strikes there. Every skill levels up to 3 there too (wider, longer, more, a new colour)."],
 	["Towers: upgrade and evolve", "tower",
 		"Click any tower to see its range circle, stats and its own damage numbers.\n\n"
 		+ "- [b]Upgrade[/b] to level 2.\n"
@@ -75,7 +75,7 @@ const PAGES := [
 		+ "Cannons cannot hit flying creatures, so mix your towers."],
 	["Fighting the creatures", "creatures",
 		"[b]Left click[/b] shoots.   {R} reloads.   {1} - {4} switch guns.\n"
-		+ "{Ctrl} locks on to the creature under your cursor ({Tab} for the next).   {V} Ipo-ipo: spin and hit everything around you, knocking it back.   {Shift} dash.   {H} heal pulse (heals your partner too).   {G} throws a tsinelas and {L} calls Kidlat, once you own them.\n\n"
+		+ "{Ctrl} locks on to the creature under your cursor ({Tab} for the next).   {V} Ipo-ipo: spin and hit everything around you, knocking it back.   {Shift} dash.   {H} heal pulse (heals your partner too).   {G} throws a tsinelas and {L} aims Kidlat (left click strikes, {L} again cancels), once you own them.\n\n"
 		+ "[b]Aswang[/b] walk, [b]Tiyanak[/b] run, [b]Kapre[/b] hit hard, the [b]Manananggal[/b] flies straight over the houses. Bosses wear crowns and have a health bar at the top.\n\n"
 		+ "If you go down, your partner holds {F} next to you to revive you. Keep the store's hearts above zero until dawn!"],
 	["Dawn and the expedition", "expedition",

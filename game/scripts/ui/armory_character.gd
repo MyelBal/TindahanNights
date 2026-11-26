@@ -14,7 +14,7 @@ const DIM := Color("c9bfa8")
 const GOLD := Color("ffd166")
 const ROSE := Color("ff7aa8")
 const GREEN := Color("7ee081")
-const GEAR := ["bolo", "tsinelas", "kidlat"]
+const GEAR := ["bolo"]
 
 var _pick := "pistol"         # a gun id, "armor", or a GEAR id
 var _first_person := false
@@ -93,7 +93,7 @@ func _ready() -> void:
 ## The host answered my purchase: the buttons work again.
 func _on_event(name: String, data: Dictionary) -> void:
 	if name != "result" or int(data.get("peer", 0)) != Net.my_id() \
-			or not str(data.get("action", "")) in ["gun_buy", "gun_up", "armor_up", "melee_buy"]:
+			or not str(data.get("action", "")) in ["gun_buy", "gun_up", "armor_up", "melee_buy", "skill_up"]:
 		return
 	_pending = false
 	_refresh()
@@ -128,11 +128,20 @@ func _refresh() -> void:
 	var at := int(s.get("armor", 0))
 	_list.add_child(_tile("armor", str(GunRules.ARMOR[at].name), "-%d%% damage taken" % int(float(GunRules.ARMOR[at].reduce) * 100),
 		at > 0, _icon("heal")))
-	_list.add_child(UiKit.label("Gear and skills", 15, DIM, false))
+	_list.add_child(UiKit.label("Gear", 15, DIM, false))
 	var mo: Array = s.get("melee_owned", [])
 	for id in GEAR:
 		var info := _gear(id)
 		_list.add_child(_tile(id, str(info.name), "Owned" if mo.has(id) else "₱%d" % int(info.cost), mo.has(id), _icon(id)))
+	_list.add_child(UiKit.label("Skills (levels 1-3: wider, longer, more, a new colour)", 15, DIM, false))
+	for id in SkillRules.ORDER:
+		var owned := SkillRules.owns(s, id)
+		var lv := SkillRules.level(s, id)
+		var sub := ("Level %d  ·  %s" % [lv, SkillRules.stats_at(id, lv).look]) if owned else "₱%d" % int(_gear(id).cost)
+		var ic := _icon(GunRules.melee(s) if id == "whirl" else id)
+		if owned:
+			(ic as UiKit.IconRect).color = SkillRules.stats_at(id, lv).color
+		_list.add_child(_tile("skill:" + id, "%s  [%s]" % [SkillRules.SKILLS[id].name, SkillRules.SKILLS[id].key], sub, owned, ic))
 	for i in _view_btns.size():
 		UiKit.paint(_view_btns[i], GOLD if (i == 1) == _first_person else Color("5a4a5f"), 12)
 		_view_btns[i].visible = GunRules.GUNS.has(_pick)
@@ -194,6 +203,25 @@ static func _gear(id: String) -> Dictionary:
 	return GunRules.MELEES.get(id, GunRules.KIDLAT if id == "kidlat" else GunRules.TSINELAS)
 
 
+## A skill picked: its level now, what the next one brings, and the button that buys it or levels it up.
+func _skill_details(s: Dictionary, id: String, money: int) -> void:
+	var lv := SkillRules.level(s, id)
+	var owned := SkillRules.owns(s, id)
+	_title.text = str(SkillRules.SKILLS[id].name) + (("  Lv%d" % lv) if owned else "")
+	var text := SkillRules.describe(id, lv)
+	if owned and lv < SkillRules.MAX_LEVEL:
+		text += "\n\nLevel %d: %s" % [lv + 1, SkillRules.describe(id, lv + 1)]
+	_info.text = text
+	if not owned:
+		var cost := int(_gear(id).cost)
+		_buy("Buy  ₱%d" % cost, cost, money, "melee_buy", [id])
+	elif lv < SkillRules.MAX_LEVEL:
+		var up := SkillRules.up_cost(id, lv)
+		_buy("Level %d: %s  ₱%d" % [lv + 1, SkillRules.stats_at(id, lv + 1).look, up], up, money, "skill_up", [id, lv])
+	else:
+		_action.add_child(UiKit.label("Max level", 16, GREEN, false))
+
+
 # ------------------------------------------------------------------ details and the buy button
 
 func _details(s: Dictionary) -> void:
@@ -230,12 +258,12 @@ func _details(s: Dictionary) -> void:
 			_buy("%s (-%d%%)  ₱%d" % [nx.name, int(float(nx.reduce) * 100), int(nx.cost)], int(nx.cost), money, "armor_up", [at])
 		else:
 			_action.add_child(UiKit.label("Best armor", 16, GREEN, false))
+	elif _pick.begins_with("skill:") and SkillRules.SKILLS.has(_pick.substr(6)):
+		_skill_details(s, _pick.substr(6), money)
 	else:
 		var info := _gear(_pick)
 		_title.text = str(info.name)
-		_info.text = {"bolo": "Ipo-ipo (V): %d damage to everything within %.1f m, knocks back." % [int(info.get("dmg", 0)), float(info.get("range", 0.0))],
-			"tsinelas": "Throw (G): %d damage and a stun; %d slippers that come back." % [int(info.get("dmg", 0)), int(info.get("charges", 0))],
-			"kidlat": "Skill (L): lightning strikes a creature for %d and leaps to %d more, every %d s." % [int(info.get("dmg", 0)), int(info.get("chain", 0)), int(info.get("cd", 0))]}.get(_pick, "")
+		_info.text = "Ipo-ipo (V): %d damage to everything within %.1f m, knocks back." % [int(info.get("dmg", 0)), float(info.get("range", 0.0))]
 		if (s.get("melee_owned", []) as Array).has(_pick):
 			_action.add_child(UiKit.label("Owned", 16, GREEN, false))
 		else:

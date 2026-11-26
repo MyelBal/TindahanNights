@@ -311,6 +311,11 @@ func _request(action: String, args: Array) -> void:
 				_emit("pet_rescued", {"pid": args[0]})
 		"melee_buy":
 			r = {"id": args[0], "result": GunRules.buy_extra(s, str(args[0]))}
+		"skill_up":
+			# [skill, level seen]: required, so a double click upgrades once (fail closed without it)
+			var ok_sk := args.size() == 2 and args[0] is String and args[1] is int
+			r = {"id": args[0] if ok_sk else "", "result": SkillRules.skill_up(s, args[0], int(args[1])) if ok_sk else "bad"}
+			r["level"] = SkillRules.level(s, r.id) if ok_sk and SkillRules.SKILLS.has(r.id) else 0
 		"pet_coat":
 			r = {"pid": args[0], "result": PetRules.set_coat(s, args[0], str(args[1]))}
 		"ending_choice":   # the couple's choice after the finale; the first one made stands (duplicate-safe)

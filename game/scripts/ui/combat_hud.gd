@@ -99,7 +99,8 @@ func _process(delta: float) -> void:
 	var sig := [money, shp, n, selected_tower, build, expedition, size]
 	if is_instance_valid(player):
 		sig.append_array([int(player.hp), int(player.ammo), player.gun, int(float(player.reload_t) * 30.0) if player.reload_t > 0.0 else -1,
-			ceili(float(player.melee_cd)), ceili(float(player.dash_cd)), ceili(float(player.heal_cd))])
+			ceili(float(player.melee_cd)), ceili(float(player.dash_cd)), ceili(float(player.heal_cd)), ceili(float(player.kidlat_cd)),
+			bool(player.kidlat_aiming)])
 	if HudPacing.redraw_due(_draw_sig, sig, _since_draw, REDRAW_HZ):
 		_draw_sig = sig
 		_since_draw = 0.0
@@ -154,6 +155,7 @@ func _draw() -> void:
 	_draw_stragglers()
 	_draw_lock()
 	_draw_floats()
+	_draw_kidlat_hint()
 	var f := get_theme_default_font()
 	var x := 24.0
 	var y := size.y - 168.0
@@ -193,12 +195,14 @@ func _draw() -> void:
 	# Skills
 	var sy := gy + 42
 	var ms := GunRules.melee_stats(GameState.s)
-	var skills := [[GunRules.melee(GameState.s), "V", player.melee_cd, float(ms.cd)], ["dash", "Shift", player.dash_cd, GunRules.DASH_COOLDOWN],
-		["heal", "H", player.heal_cd, GunRules.HEAL_COOLDOWN], ["reload", "R", player.reload_t, float(st.reload)]]
-	if GunRules.has_kidlat(GameState.s):
-		skills.append(["kidlat", "L", float(player.kidlat_cd), float(GunRules.KIDLAT.cd)])
-	if GunRules.has_tsinelas(GameState.s):   # slippers left (ready while any are left; the bar shows the next one coming back)
-		skills.append(["tsinelas", "G", 0.0 if int(player.slippers) > 0 else float(player.slipper_t), float(GunRules.TSINELAS.recharge)])
+	var gs: Dictionary = GameState.s
+	var skills := [[GunRules.melee(gs), "V", player.melee_cd, float(ms.cd), "whirl"],
+		["dash", "Shift", player.dash_cd, float(SkillRules.stats(gs, "dash").cd), "dash"],
+		["heal", "H", player.heal_cd, float(SkillRules.stats(gs, "heal").cd), "heal"], ["reload", "R", player.reload_t, float(st.reload), ""]]
+	if GunRules.has_kidlat(gs):
+		skills.append(["kidlat", "L", float(player.kidlat_cd), float(SkillRules.stats(gs, "kidlat").cd), "kidlat"])
+	if GunRules.has_tsinelas(gs):   # slippers left (ready while any are left; the bar shows the next one coming back)
+		skills.append(["tsinelas", "G", 0.0 if int(player.slippers) > 0 else float(player.slipper_t), float(SkillRules.stats(gs, "tsinelas").recharge), "tsinelas"])
 	for i in skills.size():
 		var sk: Array = skills[i]
 		var r := Rect2(x + i * 54, sy, 46, 46)
@@ -210,11 +214,30 @@ func _draw() -> void:
 			draw_rect(Rect2(r.position, Vector2(r.size.x, r.size.y * frac)), Color(0, 0, 0, 0.45))
 			draw_string(f, r.position + Vector2(0, 30), "%.0f" % ceilf(float(sk[2])), HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, CREAM)
 		_key_badge(Vector2(r.position.x + r.size.x * 0.5, r.end.y + 2), sk[1])
+		if str(sk[4]) != "" and SkillRules.level(gs, str(sk[4])) > 1:   # the skill's level, in its colour
+			var sid := str(sk[4])
+			draw_string(f, r.position + Vector2(3, 13), "Lv%d" % SkillRules.level(gs, sid), HORIZONTAL_ALIGNMENT_LEFT, -1, 11, SkillRules.stats(gs, sid).color)
+		if sk[0] == "kidlat" and bool(player.kidlat_aiming):
+			draw_rect(r.grow(2), SkillRules.stats(gs, "kidlat").color, false, 2.0)
 		if sk[0] == "tsinelas":
 			draw_string(f, r.position + Vector2(r.size.x - 14, 14), str(int(player.slippers)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 
 
 ## Overtime: red arrows at the screen edge (or over them, when on screen) pointing at the last creatures.
+## Kidlat aim mode: what the buttons do, over the hotbar.
+func _draw_kidlat_hint() -> void:
+	if not bool(player.kidlat_aiming):
+		return
+	var f := get_theme_default_font()
+	var c: Color = SkillRules.stats(GameState.s, "kidlat").color
+	var text := "KIDLAT   Left click: strike   L or right click: cancel"
+	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
+	var r := Rect2((size.x - w) * 0.5, size.y - SLOT - 76, w, 34)
+	_round_rect(r, Color(0.08, 0.06, 0.12, 0.8), 10)
+	draw_rect(r, Color(c, 0.9), false, 2.0)
+	draw_string(f, r.position + Vector2(18, 23), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, c.lightened(0.5))
+
+
 func _draw_stragglers() -> void:
 	var nn: Dictionary = GameState.s.get("night", {})
 	if int(nn.get("left", 999)) > 40 or int(nn.get("prep", 0)) > 0:   # the last 40 s before sunrise

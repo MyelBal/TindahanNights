@@ -644,9 +644,16 @@ func _on_event(name: String, data: Dictionary) -> void:
 					toast("%s: \"%s\"" % [StaffRules.STAFF.tindera.name, "Ako na sa bintana! I'll serve." if data.on else "Sige, ikaw muna. You serve, I'll wait."], Color("ffd166"))
 				"pet_name":
 					toast("Name: %s" % str(data.name), ROSE)
+				"skill_up":
+					match str(data.result):
+						"ok":
+							var sid := str(data.id)
+							toast("%s is now level %d: %s!" % [SkillRules.SKILLS[sid].name, int(data.level), SkillRules.stats_at(sid, int(data.level)).look], GREEN)
+						"money": toast("Not enough money!", RED)
+						"locked": toast("Buy it first.", RED)
 				"melee_buy":
 					match str(data.result):
-						"ok": toast("Bought! %s" % {"tsinelas": "Throw tsinelas with G at night.", "kidlat": "Call lightning with L at night.", "bolo": "The bolo replaces the walis (V)."}.get(str(data.id), ""), GREEN)
+						"ok": toast("Bought! %s" % {"tsinelas": "Throw tsinelas with G at night.", "kidlat": "At night, L aims the lightning and left click strikes.", "bolo": "The bolo replaces the walis (V)."}.get(str(data.id), ""), GREEN)
 						"money": toast("Not enough money!", RED)
 				"pet_coat":
 					if data.result == "bond":

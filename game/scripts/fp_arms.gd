@@ -52,6 +52,9 @@ const ARM_LEN := 0.21   # an arm's hand sits this far ahead of its root (the elb
 var _body: Node3D       # the gun mesh inside _gun (rotated so the barrel points along -Z)
 var _swipe := 0.0       # Ipo-ipo (V): the arms sweep the weapon wide across the whole view, 1 -> 0
 var _toss := 0.0        # tsinelas (G): the left arm throws, 1 -> 0
+var _cast := 0.0        # Kidlat (L): the left hand goes up to the sky, then throws the bolt down, 1 -> 0
+var _charge := Color.TRANSPARENT   # Kidlat aim mode: the left hand raised with sparks of the skill's colour
+var _spark: MeshInstance3D
 
 
 func swipe() -> void:
@@ -60,6 +63,30 @@ func swipe() -> void:
 
 func toss() -> void:
 	_toss = 1.0
+
+
+func cast() -> void:
+	_cast = 1.0
+
+
+## Aim mode on (the skill's colour) or off (transparent): the left hand comes up crackling.
+func charge(c: Color) -> void:
+	_charge = c
+	if c.a > 0.0 and _spark == null:
+		_spark = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.012   # a spark on the palm: at 0.4 m from the eye anything bigger reads as a ball
+		sm.height = 0.024
+		_spark.mesh = sm
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.no_depth_test = true
+		m.render_priority = 10
+		_spark.material_override = m
+		_spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_spark)
+	if _spark:
+		(_spark.material_override as StandardMaterial3D).albedo_color = c.lightened(0.2)
 
 
 func setup(skin: Color, sleeve: Color) -> void:
@@ -239,6 +266,7 @@ func _combat_frame(delta: float) -> void:
 	_kick = move_toward(_kick, 0.0, delta * 7.0)
 	_swipe = move_toward(_swipe, 0.0, delta / GunRules.WHIRL_SEC)
 	_toss = move_toward(_toss, 0.0, delta / 0.4)
+	_cast = move_toward(_cast, 0.0, delta / 0.55)
 	_holster = move_toward(_holster, 1.0 if holstered else 0.0, delta * 4.0)
 	var t := Time.get_ticks_msec() * 0.001
 	var dip := sin(_reload * PI)   # down and back up through a reload
@@ -260,7 +288,25 @@ func _combat_frame(delta: float) -> void:
 	var hand_l: Vector3 = to_view * ((g[1] as Vector3) * CharacterBuilder.V)
 	if _busy <= 0.0:   # (the right hand is free while it pets)
 		_place_arm(_r, hand_r, hand_r + Vector3(0.1, -0.16, 0.2))
-	if _toss > 0.0:   # the left arm winds back, then flings forward and up
+	var lit := _charge.a > 0.0 or _cast > 0.0
+	if _spark:
+		_spark.visible = lit
+	if _cast > 0.0:   # up to the sky, then thrown down and forward at the marker
+		var k := 1.0 - _cast
+		var up := Vector3(-0.15, 0.08, -0.36)
+		var down := Vector3(-0.07, -0.14, -0.58)
+		var reach := Vector3(-0.2, -0.26, -0.3).lerp(up, ease(k / 0.4, 0.5)) if k < 0.4 else up.lerp(down, clampf((k - 0.4) / 0.15, 0.0, 1.0))
+		_place_arm(_l, reach, reach + Vector3(-0.07, -0.15, 0.15))
+		if _spark:
+			_spark.position = reach + Vector3(0, 0.03, -0.03)
+			_spark.scale = Vector3.ONE * (1.0 + 1.2 * clampf(1.0 - absf(k - 0.45) * 6.0, 0.0, 1.0))
+	elif _charge.a > 0.0:   # aim mode: the hand held up and out, sparks crackling on the palm
+		var reach := Vector3(-0.17, -0.07 + sin(t * 14.0) * 0.005, -0.44)
+		_place_arm(_l, reach, reach + Vector3(-0.07, -0.15, 0.15))
+		if _spark:
+			_spark.position = reach + Vector3(0, 0.03, -0.03)
+			_spark.scale = Vector3.ONE * (0.8 + 0.5 * absf(sin(t * 23.0)))
+	elif _toss > 0.0:   # the left arm winds back, then flings forward and up
 		var k := 1.0 - _toss
 		var reach := Vector3(-0.2, -0.26, -0.3).lerp(Vector3(-0.1, -0.04, -0.5), clampf((k - 0.25) / 0.45, 0.0, 1.0))
 		_place_arm(_l, reach, reach + Vector3(-0.07, -0.13, 0.17))   # a natural forearm length, not stretched
