@@ -2814,7 +2814,13 @@ func _run_test_flags() -> void:
 				GameState.request("build", [pad, "barracks"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
 					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
-				GameState.request("skip_prep"))
+				if _args.has("near-pad") and is_instance_valid(_me):   # stand by it so the shots frame its tanods
+					_me.teleport(_towers.pads[pad] + Vector3(3.5, 0, -3.5))
+				if _args.has("build-sel"):   # test flag: build mode with the barracks picked (pointer, grey range square)
+					set_build_mode(true)
+					_towers.select(pad)
+				if not _args.has("keep-prep"):   # wave 1 ends build mode: keep the build phase to see it
+					GameState.request("skip_prep"))
 		if _args.has("airfield"):  # test flag: own the Air Base at level N (b = Bomber Wing) by the store front
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

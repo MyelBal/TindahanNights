@@ -311,6 +311,7 @@ func _refresh() -> void:
 		# Above the vitals panel, a line higher when tonight's line is on top.
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214 - (24 if _goal.text.contains("\n") else 0)
 	_goal.visible = s.phase != "memory" and not covered
+	_mode.visible = s.phase == "night" and not covered
 	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
 	var ws := WindowLines.view(s, my_id)   # my window's line and tray (each player serves their own)
 	var c := StoreRules.front(ws)
@@ -376,7 +377,8 @@ func _refresh() -> void:
 	var s_ph: String = GameState.s.phase
 	_loadout.visible = (s_ph == "day" or (s_ph == "night" and int(GameState.s.get("night", {}).get("prep", 0)) > 0)) and _modal_kind == ""
 	var cw := get_tree().current_scene
-	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person")
+	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person") \
+		and not full_screen_open()
 	if _view.visible:
 		_view.text = "Third person  [T]" if cw.is_first_person() else "First person  [T]"
 	if s.phase != "night":

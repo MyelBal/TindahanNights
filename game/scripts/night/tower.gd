@@ -816,6 +816,8 @@ func _vehicle_model(lv: int) -> Node3D:
 ## The tanods go home when the night ends (user: "tanods ... get stuck and bugged out even on morning, clean
 ## them up when night is over"): every peer drops them and their lamp; the next night musters them again.
 func _clear_troops() -> void:
+	if not _troops.is_empty():
+		print("TROOPS cleared %d at %s" % [_troops.size(), GameState.s.get("phase", "")])   # playtest log: none left at dawn
 	for tr in _troops:
 		if is_instance_valid(tr.node):
 			(tr.node as Node3D).queue_free()

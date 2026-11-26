@@ -977,26 +977,21 @@ static func _build(kind: String) -> Array:
 			_fill(t, Vector3i(-1, 3, 0), Vector3i(1, 4, 1), fur2)
 			tail.position = Vector3(0, 6, -4) * V
 		_:
-			# Sisiw, chibi: a round fluffy body, a round head with a tuft, big eyes with a glint, blush cheeks,
-			# little wings and orange feet.
-			var y := Color("ffd84a")
-			var y2 := Color("ffe680")
-			_ball(m, Vector3(-0.5, 3.2, 0.0), Vector3(3.0, 2.6, 2.6), y, y2)     # body
-			_ball(h, Vector3(-0.5, 7.4, 1.5), Vector3(2.6, 2.5, 2.5), y, y2)     # head
-			h.add(Vector3i(-1, 10, 1), y)                                          # tuft
-			h.add(Vector3i(0, 10, 1), y2)
-			h.add(Vector3i(-1, 11, 1), y2)
-			for ex in [-2, 1]:
-				h.add(Vector3i(ex, 7, 4), Color("1f1712"))                         # eyes, a glint on top
-				h.add(Vector3i(ex, 8, 4), Color.WHITE)
-			_fill(h, Vector3i(-1, 6, 4), Vector3i(0, 6, 5), Color("f29b20"))       # beak
-			h.add(Vector3i(-3, 6, 3), Color("ffa0a8"))                             # blush
-			h.add(Vector3i(2, 6, 3), Color("ffa0a8"))
-			neck = Vector3(0, 5, 1)
-			_fill(m, Vector3i(-2, 0, 0), Vector3i(-2, 0, 1), Color("f29b20"))      # feet
-			_fill(m, Vector3i(1, 0, 0), Vector3i(1, 0, 1), Color("f29b20"))
-			_fill(m, Vector3i(-4, 3, -1), Vector3i(-4, 4, 1), Color("f2c230"))     # wings
-			_fill(m, Vector3i(3, 3, -1), Vector3i(3, 4, 1), Color("f2c230"))
+			# Sisiw: tiny and plain on purpose (user: "make the chick cute less details the cuter the tinier"):
+			# one soft yellow, a round head on a round body, bead eyes, a beak, blush and two feet. No wings,
+			# no speckle. About 9 voxels tall (it was 12). Eyes and beak sit on the x = -0.5 middle line.
+			var y := Color("ffd94f")
+			_ball(m, Vector3(-0.5, 2.4, -0.2), Vector3(2.6, 2.3, 2.3), y, y)     # body
+			_ball(h, Vector3(-0.5, 5.5, 0.5), Vector3(2.2, 2.0, 2.0), y, y)      # head
+			h.add(Vector3i(-1, 8, 0), Color("ffe680"))                          # one tuft feather
+			for ex in [-2, 0]:
+				h.add(Vector3i(ex, 6, 2), Color("1f1712"))                       # bead eyes
+			h.add(Vector3i(-1, 5, 3), Color("f29b20"))                          # beak
+			h.add(Vector3i(-3, 5, 1), Color("ffa0a8"))                          # blush
+			h.add(Vector3i(1, 5, 1), Color("ffa0a8"))
+			neck = Vector3(-0.5, 4.5, 0.3)
+			m.add(Vector3i(-2, 0, 1), Color("f29b20"))                          # feet
+			m.add(Vector3i(0, 0, 1), Color("f29b20"))
 			tail = null
 	_mesh(body, m)
 	if tail:
@@ -1012,9 +1007,9 @@ static func _build(kind: String) -> Array:
 	body.add_child(head)
 	# Eyelids over each eye (hidden until a blink or sleep): [voxel center of the eye's front, lid color].
 	var lids: Array = []
-	# [left eye front centre, right, lid color, lid size]: the cat's eyes are 2x2, the chick's 1x2 (dark under a glint).
+	# [left eye front centre, right, lid color, lid size]: the cat's eyes are 2x2, the chick's are single beads.
 	var eyes: Array = [[Vector3(-2.0, 7.0, 9.0), Vector3(2.0, 7.0, 9.0), Color("e8954a"), Vector3(2.2, 2.2, 0.4)]] if kind == "cat" \
-		else [[Vector3(-1.5, 8.0, 5.0), Vector3(1.5, 8.0, 5.0), Color("ffd84a"), Vector3(1.2, 2.2, 0.4)]]
+		else [[Vector3(-1.5, 6.5, 3.0), Vector3(0.5, 6.5, 3.0), Color("ffd94f"), Vector3(1.2, 1.2, 0.4)]]
 	for e in eyes:
 		for k in 2:
 			lids.append(PetEyes.lid(hm, e[k], e[3], V, e[2]))
