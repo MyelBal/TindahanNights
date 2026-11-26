@@ -87,7 +87,9 @@ func _ready() -> void:
 	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_night_hud.position = Vector2(-380, 84)
 	_night_hud.custom_minimum_size = Vector2(760, 0)
-	_night_sub = _label("", 15, Color(CREAM, 0.6), false)
+	# Outlined: the world's red INCOMING labels and the store sign pass behind it, and the dim bare text
+	# got lost in them.
+	_night_sub = _label("", 15, Color(CREAM, 0.78))
 	_night_sub.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_night_sub.position = Vector2(-380, 112)
 	_night_sub.custom_minimum_size = Vector2(760, 0)
