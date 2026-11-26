@@ -12,7 +12,8 @@ const KEYS := {
 	"jump": [KEY_SPACE],
 	"reload": [KEY_R],
 	"melee": [KEY_V],
-	"dash": [KEY_SHIFT],
+	"sprint": [KEY_SHIFT],   # user: "shift is dedicated only on Run"
+	"dash": [KEY_C],        # user: "make the dash different key like C"
 	"heal": [KEY_H],
 	"throw": [KEY_G],
 	"kidlat": [KEY_L],

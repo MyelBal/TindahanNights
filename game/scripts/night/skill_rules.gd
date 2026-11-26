@@ -32,7 +32,7 @@ const SKILLS := {
 		{"dmg": 38, "range": 16.0, "stun": 1.0, "charges": 4, "recharge": 5.0, "width": 1.3, "color": Color("e8322a"), "look": "Red rubber"},
 		{"dmg": 55, "range": 18.0, "stun": 1.5, "charges": 5, "recharge": 4.0, "width": 1.8, "color": Color("ffd166"), "look": "Golden"},
 	]},
-	"dash": {"name": "Dash", "key": "Shift", "up": [200, 450], "levels": [
+	"dash": {"name": "Dash", "key": "C", "up": [200, 450], "levels": [
 		{"cd": 3.0, "time": 0.18, "speed": 22.0, "color": Color("dff6ff"), "look": "Wind"},
 		{"cd": 2.4, "time": 0.22, "speed": 24.0, "color": Color("9ff3ff"), "look": "Sea spray"},
 		{"cd": 1.8, "time": 0.26, "speed": 26.0, "color": Color("ffd166"), "look": "Gold streak"},
@@ -173,7 +173,7 @@ static func describe(id: String, lv: int) -> String:
 			return "Throw (G): %d damage and a %.1f s stun on a %.1f m wide line, %d slippers coming back every %d s. %s." % [
 				int(st.dmg), float(st.stun), float(st.width), int(st.charges), int(st.recharge), st.look]
 		"dash":
-			return "Dash (Shift): %.2f s burst, back every %.1f s. %s trail." % [float(st.time), float(st.cd), st.look]
+			return "Dash (C): %.2f s burst, back every %.1f s. %s trail." % [float(st.time), float(st.cd), st.look]
 		"heal":
 			return "Heal pulse (H): +%d health for you and anyone within %.1f m, every %d s. %s." % [
 				int(st.amount), float(st.radius), int(st.cd), st.look]

@@ -197,7 +197,7 @@ func _draw() -> void:
 	var ms := GunRules.melee_stats(GameState.s)
 	var gs: Dictionary = GameState.s
 	var skills := [[GunRules.melee(gs), "V", player.melee_cd, float(ms.cd), "whirl"],
-		["dash", "Shift", player.dash_cd, float(SkillRules.stats(gs, "dash").cd), "dash"],
+		["dash", "C", player.dash_cd, float(SkillRules.stats(gs, "dash").cd), "dash"],
 		["heal", "H", player.heal_cd, float(SkillRules.stats(gs, "heal").cd), "heal"], ["reload", "R", player.reload_t, float(st.reload), ""]]
 	if GunRules.has_kidlat(gs):
 		skills.append(["kidlat", "L", float(player.kidlat_cd), float(SkillRules.stats(gs, "kidlat").cd), "kidlat"])
@@ -282,8 +282,10 @@ func _draw_lock() -> void:
 	var t = player.get("lock_target")
 	var cam := get_viewport().get_camera_3d()
 	if t == null or not is_instance_valid(t) or cam == null:
-		var hint := "Lock on: waiting for the next one   [Ctrl] off" if bool(player.get("lock_chain")) else "[Ctrl] lock on   [Tab] next target"
-		draw_string(get_theme_default_font(), Vector2(size.x - 520, size.y - 30), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(CREAM, 0.6))
+		var fp := bool(player.get("fps"))
+		var hint := ("Lock on: waiting for the next one   " + ("[Ctrl] off" if fp else "release [Right mouse] to stop")) \
+			if bool(player.get("lock_chain")) else ("[Ctrl] lock on   [Tab] next target" if fp else "Hold [Right mouse] to lock on   [Tab] next target")
+		_lock_hint(hint, Color(CREAM, 0.6))
 		return
 	var p: Vector3 = (t as Node3D).global_position + Vector3(0, 1.1, 0)
 	if cam.is_position_behind(p):
@@ -300,7 +302,13 @@ func _draw_lock() -> void:
 	var nm := FolkloreModels.display_name(str(t.get("type")))
 	draw_string_outline(get_theme_default_font(), c + Vector2(-80, -r - 10), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 15, 5, Ornate.INK)
 	draw_string(get_theme_default_font(), c + Vector2(-80, -r - 10), nm, HORIZONTAL_ALIGNMENT_CENTER, 160, 15, CREAM)
-	draw_string(get_theme_default_font(), Vector2(size.x - 520, size.y - 30), "LOCKED  [Ctrl] release   [Tab] next target", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, col)
+	_lock_hint("LOCKED  %s   [Tab] next target" % ("[Ctrl] release" if bool(player.get("fps")) else "release [Right mouse] to stop"), col)
+
+
+## Right-aligned just above the minimap (world.gd puts it 230 px square, 20 px in from the bottom-right corner):
+## along the bottom edge the longer third-person hint ran under the minimap.
+func _lock_hint(text: String, col: Color) -> void:
+	draw_string(get_theme_default_font(), Vector2(size.x - 620, size.y - 262), text, HORIZONTAL_ALIGNMENT_RIGHT, 600, 14, col)
 
 
 func _key_badge(center_top: Vector2, key: String) -> void:

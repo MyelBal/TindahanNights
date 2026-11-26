@@ -170,16 +170,16 @@ func _credits_page() -> void:
 ## Every key, grouped by what you are doing so they never mix (user: "group them so they dont mix
 ## together"): [group title, icon, accent, [[key, action], ...]]. Each key is listed once.
 const CONTROL_GROUPS := [
-	["Move & interact", "map", Color("7ee081"), [["W A S D", "Move"], ["Shift", "Dash (tap), sprint (hold)"],
+	["Move & interact", "map", Color("7ee081"), [["W A S D", "Move"], ["Shift", "Run (hold)"], ["C", "Dash"],
 		["Space", "Jump"], ["F", "Interact, revive a partner (hold)"], ["X", "Ride"], ["T", "First person (night, forest)"]]],
 	["Fight", "pistol", Color("ff8a5b"), [["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["R", "Reload"],
-		["1 - 4", "Switch gun"], ["Ctrl / Tab", "Lock on / next target"], ["V", "Walis sweep"], ["H", "Heal pulse"]]],
+		["1 - 4", "Switch gun"], ["Right mouse (hold)", "Lock on (third person)"], ["Ctrl", "Lock on (first person)"], ["Tab", "Next target"], ["V", "Walis sweep"], ["H", "Heal pulse"]]],
 	["Night & towers", "build", GOLD, [["N", "Start the night / call the next wave"], ["B", "Build mode"],
 		["1 - 5", "Pick a tower (in build mode)"], ["J", "Fight at 2x speed"], ["O", "Armory: towers, guns, gear"], ["I", "Inventory: chest finds (the Armory button is in it)"]]],
-	["Store & pets", "heart", Color("ff9cc2"), [["G", "Shutter the window"], ["C", "Call your pets"],
+	["Store & pets", "heart", Color("ff9cc2"), [["G", "Shutter the window"], ["Y", "Call your pets"],
 		["Z", "Throw a ball (pets fetch, outside)"], ["K", "Hold up a pet treat"], ["P", "Pick up / put down a pet"],
 		["Right click", "Pet panel (in the store)"]]],
-	["Camera & screen", "screen", Color("8fd3ff"), [["Q / E", "Rotate camera"], ["Right drag", "Turn and tilt camera"],
+	["Camera & screen", "screen", Color("8fd3ff"), [["Q / E", "Rotate camera"], ["Middle drag", "Turn and tilt camera"],
 		["Wheel", "Zoom"], ["M", "Map"], ["Esc", "Pause"], ["F2 / F3", "FPS counter / graphics quality"]]],
 ]
 

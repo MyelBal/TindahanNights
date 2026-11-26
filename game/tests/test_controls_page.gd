@@ -11,5 +11,5 @@ func test_controls_are_grouped_and_every_key_listed_once() -> void:
 		for row in g[3]:
 			assert_true(not seen.has(row[0]), "%s listed once (again in %s)" % [row[0], g[0]])
 			seen[row[0]] = g[0]
-	for k in ["W A S D", "Left click", "B", "N", "C", "G", "Esc", "Ctrl / Tab", "O"]:
+	for k in ["W A S D", "Left click", "B", "N", "C", "Y", "G", "Esc", "Ctrl", "Tab", "Right mouse (hold)", "Shift", "O"]:
 		assert_true(seen.has(k), "%s is on the page" % k)

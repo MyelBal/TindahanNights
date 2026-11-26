@@ -349,8 +349,6 @@ func _process(_delta: float) -> void:
 		var p := _me.global_position
 		if TerrainRules.outside(p.x, p.z) > 0.0 and p.y < TerrainRules.height(p.x, p.z) - 1.0 or p.y < -6.0:
 			_me.teleport(Vector3(p.x, TerrainRules.height(p.x, p.z) + 0.5, p.z))
-	if is_instance_valid(_me) and _rig:
-		_rig.focus = _me.lock_target if is_instance_valid(_me.lock_target) else null
 	_update_holo()
 	_roof_test(_delta)
 	_final_test(_delta)
@@ -1630,8 +1628,8 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_X and not _fps_on and VehicleRules.best(GameState.s) != "":
 			GameState.request("ride")
-		elif event.keycode == KEY_CTRL and not _build_mode and not _fps_on and is_instance_valid(_me):
-			_me.toggle_lock()
+		elif event.keycode == KEY_CTRL and not _build_mode and _fps_combat and is_instance_valid(_me):
+			_me.toggle_lock()   # first person only: in third person the right mouse button locks (Player._rmb_lock)
 		elif event.keycode == KEY_TAB and is_instance_valid(_me) and _me.lock_chain:
 			_me.lock_next()
 			get_viewport().set_input_as_handled()
@@ -1655,7 +1653,7 @@ func _input(event: InputEvent) -> void:
 			GameState.request("hold_treat", [next if next != "" else held])
 		elif event.keycode == KEY_Z and is_instance_valid(_me) and GameState.s.phase != "day" and not _in_memory and not _build_mode:
 			_throw_ball()
-		elif event.keycode == KEY_C and is_instance_valid(_me) and GameState.s.phase != "day":
+		elif event.keycode == KEY_Y and is_instance_valid(_me) and GameState.s.phase != "day":   # C is the dash
 			if _store.call_pets(_me.global_position) > 0:
 				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
 		elif event.keycode == KEY_T:
@@ -2540,8 +2538,17 @@ func _run_test_flags() -> void:
 			if is_instance_valid(_me):
 				var en := get_node_or_null("Enemies")
 				if en and en.get_child_count() > 0:
-					_me.lock_target = en.get_child(0)
-					_me.auto_fire = _args.has("hold-fire"))
+					_me._lock_on(en.get_child(0))   # as Ctrl does: the chain is on
+					_me.auto_fire = _args.has("hold-fire")
+				var log := Timer.new()   # LOCKLOG 4 times a second: who is locked, the chain, the camera's distance
+				log.wait_time = 0.25
+				log.autostart = true
+				add_child(log)
+				log.timeout.connect(func() -> void:
+					if is_instance_valid(_me):
+						print("LOCKLOG t=%.2f target=%s chain=%s lost=%.2f cam_dist=%.2f aim=%.2f" % [Time.get_ticks_msec() / 1000.0,
+							str(_me.lock_target.get_instance_id() % 10000) if is_instance_valid(_me.lock_target) else "-", _me.lock_chain, _me._lock_lost_t,
+							_rig.distance, atan2(_me._aim.x, _me._aim.z)])))
 	get_tree().create_timer(1.5).timeout.connect(func() -> void:
 		if _args.has("all-bp"):
 			GameState.s.blueprints = {}
@@ -2686,11 +2693,11 @@ func _run_test_flags() -> void:
 					var d: Vector3 = _me.global_position - _me.get_meta("p0")
 					print("MOVE view=%s walk_mps=%.2f" % ["first" if _me.fps else "third", Vector2(d.x, d.z).length() / 0.8])
 					_me.set_meta("p0", _me.global_position)
-					Input.action_press("dash"))
+					Input.action_press("sprint"))
 				get_tree().create_timer(at + 1.6).timeout.connect(func() -> void:
 					var d: Vector3 = _me.global_position - _me.get_meta("p0")
 					print("MOVE view=%s sprint_mps=%.2f sprinting=%s" % ["first" if _me.fps else "third", Vector2(d.x, d.z).length() / 0.8, _me.sprinting])
-					Input.action_release("dash")
+					Input.action_release("sprint")
 					Input.action_release("move_up")
 					_me.set_meta("y0", _me.global_position.y)
 					Input.action_press("jump"))

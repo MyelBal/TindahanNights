@@ -140,6 +140,8 @@ var lock_target: Node3D
 ## The lock is on (Ctrl) and carries over: when the locked creature dies, it moves to the next (LockRules),
 ## until Ctrl again. Stays on with nothing to lock, and takes the next creature that comes into reach.
 var lock_chain := false
+var _lock_lost_t := 99.0   # seconds since the chained lock last had a live creature
+var _rmb_lock_was := false # third person: the right button was held last tick
 var _lock_lane := ""      # the lane the locked creature walked (host only: clients do not know lanes)
 var _lock_retry := 0.0
 var aiming := false
@@ -457,9 +459,9 @@ func _fps_control(delta: float) -> void:
 		var look := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 		_look_yaw -= look.x * 2.6 * delta
 		_look_pitch = clampf(_look_pitch - look.y * 2.0 * delta, -1.35, 1.35)
-	# Hold Shift to sprint (not while aiming down the sights; a tap still dashes in a fight), Space to jump, small
+	# Hold Shift to sprint (not while aiming down the sights; C dashes in a fight), Space to jump, small
 	# steps hopped automatically: the same moves as in third person.
-	sprinting = not bot and not locked and not ads and Input.is_action_pressed("dash") and input.length() > 0.1
+	sprinting = not bot and not locked and not ads and Input.is_action_pressed("sprint") and input.length() > 0.1
 	var w := input.rotated(-_look_yaw) * (0.55 if ads else 1.0)   # slower while aiming down the sights
 	_in_move = w.limit_length(1.0)
 	_in_sprint = sprinting
@@ -757,10 +759,11 @@ func _local_control(delta: float) -> void:
 		input = Vector2(cos(_t * 0.8), sin(_t * 0.8)) * 0.7
 	else:
 		input = _rig().to_world(input)
-	# Hold Shift to sprint (tapping it still dashes).
-	sprinting = not bot and not locked and Input.is_action_pressed("dash") and input.length() > 0.1
+	# Hold Shift to sprint (C dashes).
+	sprinting = not bot and not locked and Input.is_action_pressed("sprint") and input.length() > 0.1
 	var ride := _ride_id()
 	_show_vehicle(ride)
+	_rmb_lock(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not locked and not build_mode and not kidlat_aiming and not bot)
 	_in_move = input.limit_length(1.0)
 	_in_sprint = sprinting and ride == ""   # a ride goes at its own speed
 	_in_jump = not locked and not bot and Input.is_action_just_pressed("jump")
@@ -1482,17 +1485,48 @@ static func body_center(e: Node3D) -> Vector3:
 	return col.global_position if col else e.global_position + Vector3(0, 0.9, 0)
 
 
-## Ctrl: lock onto the creature nearest the cursor (within 22 m), or let go (the chain too).
+## While the chained lock looks for the next creature, the aim holds where the last one fell for this long
+## (user: "on auto lock mode ... the angle changes"). Past it, with nothing in reach, the mouse aims again while
+## the chain keeps waiting.
+const LOCK_GRACE := 1.0
+
+
+## First person, Ctrl (user: "when click control once it will toggle that lock on ... click the control again it
+## will not be the lock"): lock onto the creature nearest the crosshair, or let go (the chain too).
 func toggle_lock() -> void:
 	if is_instance_valid(lock_target) or lock_chain:
-		lock_target = null
-		lock_chain = false
+		_unlock()
 		return
+	_lock_on(_creature_near(get_viewport().get_visible_rect().size * 0.5))
+
+
+## Third person, the right mouse button held (user: "right click should be THAT Lock on target aim not
+## control"): pressed, it locks the creature nearest the cursor; while held the lock moves on to the next one
+## when it dies; released, it lets go.
+func _rmb_lock(held: bool) -> void:
+	if held and not _rmb_lock_was:
+		var e := _creature_near(get_viewport().get_mouse_position())
+		if e:
+			_lock_on(e)
+		else:
+			lock_chain = true   # nothing in reach yet: the first one to come in is locked
+	elif not held and _rmb_lock_was:
+		_unlock()
+	_rmb_lock_was = held
+
+
+func _unlock() -> void:
+	lock_target = null
+	lock_chain = false
+
+
+## The live creature drawn nearest the screen point `at` (within 22 m and 260 px), or null.
+func _creature_near(at: Vector2) -> Node3D:
 	var cam := get_viewport().get_camera_3d()
 	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
 	if cam == null or enemies == null:
-		return
-	var mp := get_viewport().get_mouse_position()
+		return null
+	var mp := at
 	var best: Node3D = null
 	var bd := 260.0
 	for e: Node3D in enemies.get_children():
@@ -1502,7 +1536,7 @@ func toggle_lock() -> void:
 		if d < bd:
 			bd = d
 			best = e
-	_lock_on(best)
+	return best
 
 
 ## Tab: the lock moves to the next creature (LockRules: same lane first, nearest the view's centre).
@@ -1639,6 +1673,7 @@ func _update_aim() -> void:
 			_aim = PlayerMotion.aim_direction(global_position, target.global_position, _aim)
 		return
 	if _lock_valid():
+		_lock_lost_t = 0.0
 		_aim = PlayerMotion.aim_direction(global_position, lock_target.global_position, _aim)
 		var to := body_center(lock_target) - muzzle_point()
 		aim_pitch = asin(clampf(to.normalized().y, -1.0, 1.0)) if to.length() > 0.1 else 0.0
@@ -1649,13 +1684,16 @@ func _update_aim() -> void:
 	if lock_chain and gs != null and gs.s.phase in ["day", "summary"]:   # day came: the lock is over
 		lock_chain = false
 	if lock_chain:   # the locked one died (or went out of reach): on to the next, a few times a second
-		_lock_retry -= get_process_delta_time()
+		_lock_lost_t += get_physics_process_delta_time()
+		_lock_retry -= get_physics_process_delta_time()
 		if _lock_retry <= 0.0:
 			_lock_retry = 0.15
 			var nxt := _pick_next(null)
 			if nxt:
 				_lock_on(nxt)
 				return
+		if _lock_lost_t < LOCK_GRACE:
+			return   # hold the aim (and its pitch) where the last one fell
 	aim_pitch = 0.0
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:

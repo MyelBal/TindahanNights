@@ -9,12 +9,7 @@ const PITCH_MIN := 30.0
 const PITCH_MAX := 75.0
 const DIST_MIN := 12.0
 const DIST_MAX := 46.0   # zoom far out to see the whole fight
-## Locked on (Ctrl), the camera closes in but never drops below this pitch, and it frames a point this high over
-## the player: low and close, the towers stood between the camera and the fight (user: "highten the character
-## view so it can see above the towers").
-const LOCK_PITCH := 62.0
-const LOOK_LIFT := 1.4
-const LOCK_ZOOM := 0.7   # share of the chosen distance kept while locked on
+const LOOK_LIFT := 1.4   # the camera frames a point this high over the player
 
 var target: Node3D
 var camera: Camera3D
@@ -28,9 +23,6 @@ var _pitch_goal := 56.0
 var _dist_goal := 23.0
 var _dragging := false
 var _shake := 0.0
-## Set by the world while the local player is locked on: zoom in and frame the target.
-var focus: Node3D
-var _zoom_k := 0.0
 
 
 func _ready() -> void:
@@ -75,8 +67,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not input_enabled or not is_instance_valid(target):
 		return
 	if event is InputEventMouseButton:
-		if event.button_index == MOUSE_BUTTON_MIDDLE or event.button_index == MOUSE_BUTTON_RIGHT:
-			_dragging = event.pressed  # hold right (or middle) and drag: rotate and tilt
+		if event.button_index == MOUSE_BUTTON_MIDDLE:
+			_dragging = event.pressed  # hold the middle button and drag: rotate and tilt (the right one locks on)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			_dist_goal = clampf(_dist_goal - 1.5, DIST_MIN, DIST_MAX)
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
@@ -93,12 +85,8 @@ func _process(delta: float) -> void:
 		var k := 1.0 - exp(-10.0 * delta)
 		yaw = lerpf(yaw, _yaw_goal, k)
 		pitch = lerpf(pitch, _pitch_goal, k)
-		var aim_on := is_instance_valid(focus)
-		_zoom_k = move_toward(_zoom_k, 1.0 if aim_on else 0.0, delta * 3.0)
-		distance = lerpf(distance, lerpf(_dist_goal, maxf(DIST_MIN * 0.85, _dist_goal * LOCK_ZOOM), _zoom_k), k)
+		distance = lerpf(distance, _dist_goal, k)
 		var goal := target.get_global_transform_interpolated().origin + Vector3(0, LOOK_LIFT, 0)
-		if aim_on:
-			goal = goal.lerp(focus.global_position, 0.18 * _zoom_k)
 		global_position = global_position.lerp(goal, 1.0 - exp(-FOLLOW_SPEED * delta))
 	else:
 		yaw += delta * 3.0
@@ -107,17 +95,10 @@ func _process(delta: float) -> void:
 	_apply()
 
 
-## The pitch the camera shows: the chosen one, raised toward LOCK_PITCH as the lock-on zoom (`zoom_k` 0..1)
-## comes in.
-static func view_pitch(chosen: float, zoom_k: float) -> float:
-	return lerpf(chosen, maxf(chosen, LOCK_PITCH), clampf(zoom_k, 0.0, 1.0))
-
-
 func _apply() -> void:
 	rotation_degrees.y = yaw
-	var shown := view_pitch(pitch, _zoom_k)
-	var p := deg_to_rad(shown)
-	camera.rotation_degrees = Vector3(-shown, 0, 0)
+	var p := deg_to_rad(pitch)
+	camera.rotation_degrees = Vector3(-pitch, 0, 0)
 	camera.position = Vector3(0, sin(p) * distance, cos(p) * distance)
 	var s := distance / 23.0
 	var attrs := camera.attributes as CameraAttributesPractical
