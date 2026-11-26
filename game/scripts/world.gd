@@ -1182,7 +1182,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 				_me.teleport(Vector3(float(xz[0]), 0, float(xz[1])))
 				_me.bot = false)
 		if multiplayer.is_server():
-			_night.start(int(GameState.s.day), _players.get_child_count())
+			_night.start(TownRules.night(GameState.s), _players.get_child_count())
 	elif name == "day_start" or name == "dawn":
 		_set_night(false)
 

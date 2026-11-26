@@ -125,10 +125,11 @@ func _campaign_page() -> void:
 	_page.add_child(_title("CAMPAIGN"))
 	var cur := CampaignRules.current(s)
 	var active := CampaignRules.perk_summary(s)
-	_page.add_child(UiKit.label("Perks earned %d/%d:  %s" % [mini(cur, CampaignRules.CHAPTERS.size()), CampaignRules.CHAPTERS.size(),
+	var chs := CampaignRules.chapters(s)
+	_page.add_child(UiKit.label("Perks earned %d/%d:  %s" % [mini(cur, chs.size()), chs.size(),
 		", ".join(active) if not active.is_empty() else "none yet (finish a chapter)"], 16, GOLD, false, true))
-	for i in CampaignRules.CHAPTERS.size():
-		var ch: Dictionary = CampaignRules.CHAPTERS[i]
+	for i in chs.size():
+		var ch: Dictionary = chs[i]
 		var done := i < cur
 		var perk: Dictionary = CampaignRules.PERKS[ch.perk]
 		var line := "%d. %s   %s" % [i + 1, ch.title, ("DONE   perk: %s, %s" % [perk.name, str(perk.text).left(1).to_lower() + str(perk.text).substr(1)]) if done else (

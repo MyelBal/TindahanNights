@@ -24,6 +24,20 @@ const CHAPTERS := [
 ]
 
 
+## Harbor town's chapters (town 2, TownRules): the same goal kinds, its own perks.
+const HARBOR_CHAPTERS := [
+	{"title": "A stall on the pier", "perk": "sea_breeze", "goal": "served", "target": 30, "reward": 300, "text": "Serve %d customers"},
+	{"title": "First tide", "perk": "harbor_watch", "goal": "nights", "target": 1, "reward": 300, "text": "Survive %d night"},
+	{"title": "Hold the docks", "perk": "lantern_eyes", "goal": "towers", "target": 5, "reward": 350, "text": "Have %d towers standing"},
+	{"title": "The hopping dead", "perk": "jade_charm", "goal": "bosses", "target": 1, "reward": 450, "text": "Defeat %d boss"},
+	{"title": "Night market", "perk": "haggler", "goal": "served", "target": 150, "reward": 450, "text": "Serve %d customers"},
+	{"title": "Regulars at sea", "perk": "fisher_friends", "goal": "suki", "target": 4, "reward": 400, "text": "Earn %d suki (regular customers)"},
+	{"title": "A second stall", "perk": "trade_route", "goal": "branches", "target": 1, "reward": 500, "text": "Open a branch"},
+	{"title": "Lantern festival", "perk": "lucky_lanterns", "goal": "simbang", "target": 7, "reward": 700, "text": "Survive %d lantern nights"},
+	{"title": "Year of the couple", "perk": "good_fortune", "goal": "finale", "target": 1, "reward": 1500, "text": "Survive the Lunar New Year siege"},
+]
+
+
 ## What each chapter's perk does: `kind` names the rule it changes (bonus() sums them), `value` how much.
 const PERKS := {
 	"word_of_mouth": {"name": "Word of mouth", "kind": "pace", "value": 0.05, "text": "Customers come 5% more often"},
@@ -41,6 +55,15 @@ const PERKS := {
 	"stronger_together": {"name": "Stronger together", "kind": "store_hp", "value": 60, "text": "+60 store HP"},
 	"night_market": {"name": "Night market", "kind": "bounty", "value": 0.15, "text": "+15% coins per creature"},
 	"forever": {"name": "Forever partners", "kind": "tip", "value": 3, "text": "+₱3 on every tip"},
+	"sea_breeze": {"name": "Sea breeze", "kind": "pace", "value": 0.05, "text": "Customers come 5% more often"},
+	"harbor_watch": {"name": "Harbor watch", "kind": "store_hp", "value": 60, "text": "+60 store HP"},
+	"lantern_eyes": {"name": "Lantern eyes", "kind": "bounty", "value": 0.1, "text": "+10% coins per creature"},
+	"jade_charm": {"name": "Jade charm", "kind": "boss_dmg", "value": 0.15, "text": "Bosses take 15% more damage"},
+	"haggler": {"name": "Haggler", "kind": "crate", "value": 0.1, "text": "Wholesale boxes cost 10% less"},
+	"fisher_friends": {"name": "Fisher friends", "kind": "tip", "value": 2, "text": "+₱2 on every tip"},
+	"trade_route": {"name": "Trade route", "kind": "branch", "value": 0.2, "text": "Branches earn 20% more"},
+	"lucky_lanterns": {"name": "Lucky lanterns", "kind": "repair", "value": 0.2, "text": "Dawn repairs cost 20% less"},
+	"good_fortune": {"name": "Good fortune", "kind": "tip", "value": 3, "text": "+₱3 on every tip"},
 }
 
 
@@ -49,35 +72,46 @@ const PERKS := {
 ## (gate_met), so a couple who is not ready plays "advent" nights at the same difficulty until they are and
 ## never loses progress. `chapters`: the CHAPTERS the act holds, for showing (chapters still finish in
 ## CHAPTERS order, so an old save's `done` count keeps its meaning).
+## `gate`: what opens the next act, as data: "kill" a boss type, a store "tier", "chapters" (every chapter
+## up to this act's last one done); several keys must all hold; empty never opens (the finale).
 const ACTS := [
-	{"name": "Sari-sari", "last": 6, "boss": "boss_kapre", "chapters": [0, 1, 2, 3, 4], "gate": "kapre"},
-	{"name": "Moving up", "last": 15, "boss": "boss_aswang", "chapters": [5, 6, 7, 8, 9, 11], "gate": "osev"},
-	{"name": "Simbang Gabi", "last": 23, "boss": "boss", "chapters": [10, 12, 13], "gate": "pureg"},
-	{"name": "Christmas Eve", "last": 24, "boss": "", "chapters": [14], "gate": ""},
+	{"name": "Sari-sari", "last": 6, "boss": "boss_kapre", "chapters": [0, 1, 2, 3, 4], "gate": {"kill": "boss_kapre"}, "gate_text": "the Kapre Lord defeated"},
+	{"name": "Moving up", "last": 15, "boss": "boss_aswang", "chapters": [5, 6, 7, 8, 9, 11], "gate": {"tier": 3}, "gate_text": "the store at Osev"},
+	{"name": "Simbang Gabi", "last": 23, "boss": "boss", "chapters": [10, 12, 13], "gate": {"tier": 4, "chapters": true}, "gate_text": "PureG and every Simbang Gabi chapter"},
+	{"name": "Christmas Eve", "last": 24, "boss": "", "chapters": [14], "gate": {}, "gate_text": ""},
 ]
+## Harbor town's acts (its own bosses: the harbor's folklore).
+const HARBOR_ACTS := [
+	{"name": "The pier", "last": 6, "boss": "boss_jiangshi", "chapters": [0, 1, 2, 3], "gate": {"kill": "boss_jiangshi"}, "gate_text": "the Jiangshi Elder defeated"},
+	{"name": "Night market", "last": 15, "boss": "boss_penanggalan", "chapters": [4, 5, 6], "gate": {"chapters": true}, "gate_text": "every Night market chapter"},
+	{"name": "Lanterns", "last": 23, "boss": "boss_pontianak", "chapters": [7], "gate": {"chapters": true}, "gate_text": "every Lanterns chapter"},
+	{"name": "Lunar New Year", "last": 24, "boss": "", "chapters": [8], "gate": {}, "gate_text": ""},
+]
+const HARBOR_BOSSES := ["boss_jiangshi", "boss_penanggalan", "boss_pontianak"]
 ## The index of the finale act: reached, the next night is the Noche Buena siege.
 const FINALE := 3
 ## After the siege is survived: the barangay's endless nights (the ending and the Stay / Move on choice).
 const AFTER := 4
 ## The finale's last wave brings every act's boss.
 const FINALE_BOSSES := ["boss_kapre", "boss_aswang", "boss"]
-## What an unmet gate is missing, as the HUD says it ("Christmas Eve needs PureG and ...").
-const GATE_TEXT := {"kapre": "the Kapre Lord defeated", "osev": "the store at Osev", "pureg": "PureG and every Simbang Gabi chapter"}
-const MONTHS := [["December", 31], ["January", 31], ["February", 28]]
 
 
-## The calendar date of day `day` (day 1 is December 1). Christmas Eve and Day by name.
+## The current town's chapters, acts and finale bosses (TownRules).
+static func chapters(s: Dictionary) -> Array:
+	return HARBOR_CHAPTERS if TownRules.id(s) == "harbor" else CHAPTERS
+
+
+static func acts(s: Dictionary) -> Array:
+	return HARBOR_ACTS if TownRules.id(s) == "harbor" else ACTS
+
+
+static func finale_bosses(s: Dictionary) -> Array:
+	return (HARBOR_BOSSES if TownRules.id(s) == "harbor" else FINALE_BOSSES).duplicate()
+
+
+## The barangay's calendar date of its night `day` (night 1 is December 1); Christmas Eve and Day by name.
 static func date_text(day: int) -> String:
-	var d := maxi(1, day)
-	if d == 24:
-		return "Christmas Eve"
-	if d == 25:
-		return "Christmas Day"
-	for m in MONTHS:
-		if d <= int(m[1]):
-			return "%s %d" % [m[0], d]
-		d -= int(m[1])
-	return "Night %d" % day
+	return TownRules.date_text({}, day)
 
 
 ## The act in progress (0-based; FINALE once the finale is next, AFTER once it is survived).
@@ -85,19 +119,29 @@ static func act(s: Dictionary) -> int:
 	return clampi(int(data(s).get("act", 0)), 0, AFTER)
 
 
-## Whether act `a`'s gate to the next act is met. An unknown gate is never met (fail closed).
+## Whether act `a`'s gate to the next act is met: every key of its gate holds. An empty gate (the finale)
+## or an unknown key is never met (fail closed).
 static func gate_met(s: Dictionary, a: int) -> bool:
-	if a < 0 or a >= ACTS.size():
+	var all := acts(s)
+	if a < 0 or a >= all.size():
 		return false
-	match str(ACTS[a].gate):
-		"kapre":
-			return stat(s, "k_boss_kapre") >= 1
-		"osev":
-			return int(s.get("store_tier", 1)) >= 3
-		"pureg":
-			var last_ch: int = ACTS[a].chapters.max()
-			return int(s.get("store_tier", 1)) >= 4 and current(s) > last_ch
-	return false
+	var g: Dictionary = all[a].gate
+	if g.is_empty():
+		return false
+	for k in g:
+		match str(k):
+			"kill":
+				if stat(s, "k_" + str(g.kill)) < 1:
+					return false
+			"tier":
+				if int(s.get("store_tier", 1)) < int(g.tier):
+					return false
+			"chapters":
+				if current(s) <= int(all[a].chapters.max()):
+					return false
+			_:
+				return false
+	return true
 
 
 ## What tonight is: "normal", "boss" (the act's boss night), "advent" (past the boss night, the gate not
@@ -108,8 +152,8 @@ static func night_kind(s: Dictionary) -> String:
 		return "normal"
 	if a == FINALE:
 		return "finale"
-	var day := int(s.get("day", 1))
-	var last := int(ACTS[a].last)
+	var day := TownRules.night(s)
+	var last := int(acts(s)[a].last)
 	return "normal" if day < last else ("boss" if day == last else "advent")
 
 
@@ -123,20 +167,21 @@ static func advance(s: Dictionary) -> bool:
 	if a == FINALE:
 		add_stat(s, "finale")
 		a = AFTER
-	while a < FINALE and int(s.get("day", 1)) >= int(ACTS[a].last) and gate_met(s, a):
+	while a < FINALE and TownRules.night(s) >= int(acts(s)[a].last) and gate_met(s, a):
 		a += 1
 	c.act = a
 	return a != start
 
 
-## The night number the waves are built for tonight (WaveDirector): the day, except that advent nights
-## hold their act's boss night difficulty (a couple who is not ready is not crushed while catching up) and
-## the siege is always Christmas Eve's.
-static func wave_night(s: Dictionary, day: int) -> int:
+## The night number the waves are built for (WaveDirector) on the town's night `n`: `n`, except that advent
+## nights hold their act's boss night difficulty (a couple who is not ready is not crushed while catching up)
+## and the siege is always the finale night's; plus the town's `harder` nights (TownRules).
+static func wave_night(s: Dictionary, n: int) -> int:
 	var a := act(s)
+	var extra := int(TownRules.info(s).harder)
 	if a >= AFTER:
-		return day
-	return mini(day, int(ACTS[a].last))
+		return n + extra
+	return mini(n, int(acts(s)[a].last)) + extra
 
 
 ## The bosses tonight must bring (the WaveDirector adds any missing to the last wave): the act's boss on
@@ -144,22 +189,28 @@ static func wave_night(s: Dictionary, day: int) -> int:
 static func night_bosses(s: Dictionary) -> Array:
 	match night_kind(s):
 		"boss", "advent":
-			return [str(ACTS[act(s)].boss)]
+			return [str(acts(s)[act(s)].boss)]
 		"finale":
-			return FINALE_BOSSES.duplicate()
+			return finale_bosses(s)
 	return []
 
 
 ## "December 9 · Act 2: Moving up" (the finale reads "Finale: Christmas Eve", after it "The barangay").
 static func calendar_line(s: Dictionary) -> String:
 	var a := act(s)
-	var where := "The barangay" if a >= AFTER else ("Finale: Christmas Eve" if a == FINALE else "Act %d: %s" % [a + 1, ACTS[a].name])
-	return "%s · %s" % [date_text(int(s.get("day", 1))), where]
+	var t := TownRules.info(s)
+	var where := str(t.name) if a >= AFTER else ("Finale: %s" % t.finale if a == FINALE else "Act %d: %s" % [a + 1, acts(s)[a].name])
+	return "%s · %s" % [TownRules.date_text(s, TownRules.night(s)), where]
 
 
-## The ways on after the finale: stay in the barangay (endless nights, nothing lost) or move to the next
-## town with your progress. A town not built yet is listed as closed (choose_ending refuses it).
-const ENDINGS := {"stay": true, "move": false}
+## The ways on after the finale: stay in this town (endless nights, nothing lost) or move to the next town
+## with your progress (TownRules.move).
+const ENDINGS := ["stay", "move"]
+
+
+## Whether `choice` can be taken now: staying always; moving only when the next town is built (TownRules).
+static func ending_open(s: Dictionary, choice: String) -> bool:
+	return choice == "stay" or (choice == "move" and TownRules.can_move(s))
 
 
 ## Whether the ending (Christmas morning, the credits, the choice) is waiting to be shown: the siege is
@@ -175,12 +226,18 @@ static func choose_ending(s: Dictionary, choice: String) -> String:
 	if not ENDINGS.has(choice):
 		return "bad"
 	if act(s) < AFTER:
-		return "early"
+		# Just after a move the new town is at act 0: the partner's second press is a duplicate, not early.
+		return "dup" if choice == "move" and TownRules.just_moved(s) else "early"
 	if str(data(s).get("ending", "")) != "":
 		return "dup"
-	if not bool(ENDINGS[choice]):
+	if not ending_open(s, choice):
 		return "closed"
 	data(s).ending = choice
+	if choice == "move":
+		var r := TownRules.move(s, TownRules.next_town(s))
+		if r != "ok":   # can_move held just above, so this is a rules bug: undo rather than leave a half choice
+			data(s).ending = ""
+			return r
 	return "ok"
 
 
@@ -189,19 +246,20 @@ static func tonight_text(s: Dictionary) -> String:
 	var a := act(s)
 	match night_kind(s):
 		"boss":
-			return "Tonight: the %s comes" % str(FolkloreModels.NAMES.get(str(ACTS[a].boss), "boss"))
+			return "Tonight: the %s comes" % str(FolkloreModels.NAMES.get(str(acts(s)[a].boss), "boss"))
 		"advent":
-			return "Advent night: %s needs %s" % [ACTS[a + 1].name, GATE_TEXT.get(str(ACTS[a].gate), "?")]
+			return "Advent night: %s needs %s" % [acts(s)[a + 1].name, str(acts(s)[a].gate_text)]
 		"finale":
-			return "Tonight: the Noche Buena siege"
+			return "Tonight: %s" % TownRules.info(s).siege
 	return ""
 
 
-## The perks of every finished chapter, in order.
+## The perks of every finished chapter, in order: those carried from earlier towns, then this town's.
 static func perks(s: Dictionary) -> Array:
-	var out := []
-	for i in mini(current(s), CHAPTERS.size()):
-		out.append(str(CHAPTERS[i].perk))
+	var out: Array = (data(s).get("carried", []) as Array).duplicate()
+	var chs := chapters(s)
+	for i in mini(current(s), chs.size()):
+		out.append(str(chs[i].perk))
 	return out
 
 
@@ -275,7 +333,7 @@ static func progress(s: Dictionary, goal: String) -> int:
 			return stat(s, goal)
 
 
-## Index of the chapter in progress, or CHAPTERS.size() when the campaign is complete.
+## Index of the chapter in progress, or chapters(s).size() when the town's campaign is complete.
 static func current(s: Dictionary) -> int:
 	return int(data(s).done)
 
@@ -290,8 +348,9 @@ static func goal_text(ch: Dictionary) -> String:
 static func hud_line(s: Dictionary) -> String:
 	var i := current(s)
 	var line := "Campaign complete. Thank you for playing together."
-	if i < CHAPTERS.size():
-		var ch: Dictionary = CHAPTERS[i]
+	var chs := chapters(s)
+	if i < chs.size():
+		var ch: Dictionary = chs[i]
 		line = "Chapter %d: %s   %s  %d/%d" % [i + 1, ch.title, goal_text(ch), mini(progress(s, ch.goal), int(ch.target)), ch.target]
 	var tonight := tonight_text(s)
 	return line if tonight == "" else tonight + "\n" + line
@@ -301,8 +360,9 @@ static func hud_line(s: Dictionary) -> String:
 static func check(s: Dictionary) -> Array:
 	var out := []
 	var c := data(s)
-	while int(c.done) < CHAPTERS.size():
-		var ch: Dictionary = CHAPTERS[int(c.done)]
+	var chs := chapters(s)
+	while int(c.done) < chs.size():
+		var ch: Dictionary = chs[int(c.done)]
 		if progress(s, ch.goal) < int(ch.target):
 			break
 		s.money = int(s.money) + int(ch.reward)

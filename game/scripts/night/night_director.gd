@@ -29,6 +29,7 @@ func setup(world: Node3D) -> void:
 	spawner.add_spawnable_scene(ZOMBIE_SCENE.resource_path)
 
 
+## `night`: the town's own night number (TownRules.night), not the running day.
 func start(night: int, players: int) -> void:
 	if not multiplayer.is_server():
 		return
