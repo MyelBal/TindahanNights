@@ -218,9 +218,10 @@ const WALK_SEC := 1.6      # from the last shelf to the window
 const PLAYER_IDLE := 5.0   # seconds a player must leave the store alone before she steps in
 const GIVE_UP := 12.0      # waiting on an empty shelf this long: she puts things back and lets go
 ## The tindera learns to spot a disguised aswang: she studies whoever reaches the window for NOTICE_SEC,
-## then catches it with a chance that grows with every aswang she has met (s.tindera_seen), and warns the
-## player. The main window is the host player's, so she never touches its shutter (user: "she shouldnt touch
-## my window even if theres aswang customer"); the call stays the player's.
+## then catches it with a chance that grows with every aswang she has met (s.tindera_seen). While the window
+## is the player's (she is switched off) she only warns: "she shouldnt touch my window even if theres aswang
+## customer". While it is hers (serves_main) she rolls the shutter down herself and back up once the aswang has
+## gone (user: "tindera should know how to shutter her own window"); s.tindera_shut marks a shutter she lowered.
 const NOTICE_SEC := 2.0
 const SPOT_BASE := 0.35
 const SPOT_PER_SEEN := 0.2
@@ -358,11 +359,15 @@ static func _restocker(s: Dictionary, dt: float, key: String, timer: String, ski
 	return ev
 
 
-## The tindera's eye on the main window: a warning for an aswang she spots; the shutter stays the player's.
+## The tindera's eye on the main window: an aswang she spots is shut out (her window) or reported (yours).
 static func _watch_for_aswang(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[String]:
 	var ev: Array[String] = []
 	var c := StoreRules.front(s)
-	if bool(s.get("tindera_shut", false)):   # a save from when she rolled it down herself: give it back up
+	var hers := serves_main(s)
+	if bool(s.get("tindera_shut", false)):
+		# She lowered it: up again once the aswang has gone, or as soon as the window is the player's again.
+		if hers and not c.is_empty() and c.get("disguised", false):
+			return ev
 		s.tindera_shut = false
 		if bool(s.get("shutter", false)):
 			StoreRules.toggle_shutter(s)
@@ -378,7 +383,12 @@ static func _watch_for_aswang(s: Dictionary, dt: float, rng: RandomNumberGenerat
 	var seen := int(s.get("tindera_seen", 0))
 	s.tindera_seen = seen + 1
 	if rng.randf() < spot_chance(seen):
-		ev.append("staff_spotted")
+		if hers:
+			StoreRules.toggle_shutter(s)
+			s.tindera_shut = true
+			ev.append("staff_shut")
+		else:
+			ev.append("staff_spotted")
 	else:
 		ev.append("staff_missed")
 	return ev

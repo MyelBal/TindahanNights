@@ -133,6 +133,7 @@ func test_tindera_warns_of_an_aswang_but_never_touches_my_shutter() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.start_day(s)
 	s.staff = {"tindera": true}
+	s.tindera_on = false   # I serve the window myself
 	s.spawn_timer = 999.0
 	s.tindera_seen = 5   # she knows the signs by now
 	_aswang_at_window(s)
@@ -144,9 +145,34 @@ func test_tindera_warns_of_an_aswang_but_never_touches_my_shutter() -> void:
 	assert_true(not bool(s.get("shutter", false)), "the window is mine: she leaves the shutter alone")
 	assert_true(not s.queue[0].get("claimed", false), "she never serves it")
 	s.shutter = true
-	s.tindera_shut = true   # an old save from when she shut it herself
+	s.tindera_shut = true   # a shutter she lowered before I took the window back
 	ev = StaffRules.tick(s, 0.1, r)
-	assert_true(ev.has("staff_open") and not bool(s.shutter), "an old save gets its window back")
+	assert_true(ev.has("staff_open") and not bool(s.shutter), "my window: she puts her shutter back up")
+
+
+func test_tindera_shutters_her_own_window_and_opens_it_after() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}   # on, no window of her own: the main window is hers
+	s.spawn_timer = 999.0
+	s.tindera_seen = 5
+	_aswang_at_window(s)
+	var r := _rng()
+	var ev: Array = []
+	for i in 30:
+		ev.append_array(StaffRules.tick(s, 0.1, r))
+	assert_true(ev.has("staff_shut") and bool(s.shutter), "her window: she rolled the shutter down herself")
+	assert_true(not ev.has("staff_spotted"), "no warning to me: she handled it")
+	ev = StaffRules.tick(s, 0.1, r)
+	assert_true(bool(s.shutter) and not ev.has("staff_open"), "down while the aswang is still there")
+	var left: Array = []
+	for i in 60:   # the aswang gives up behind the shutter (StoreRules.SHUTTER_LEAVE_SEC)
+		left.append_array(StoreRules.tick(s, 0.1, r))
+		ev.append_array(StaffRules.tick(s, 0.1, r))
+	assert_true(left.has("aswang_left"), "it gave up and left")
+	assert_true(ev.has("staff_open") and not bool(s.shutter), "and she opened the window again")
+	ev = StaffRules.tick(s, 0.1, r)
+	assert_true(not ev.has("staff_open"), "opened once, not every frame")
 
 
 func test_tindera_looks_once_per_aswang() -> void:
