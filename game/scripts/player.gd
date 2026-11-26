@@ -76,6 +76,8 @@ var _in_done_seq := 0          # host: the newest input run
 var _state_tick := 0
 var _host_dash_t := 0.0        # host: its own dash timer and cooldown for this player (SkillRules "dash")
 var _host_dash_cd := 0.0
+var _buf := SnapBuffer.new()   # others: the partner's path, drawn SnapBuffer.DELAY behind (step 4b)
+var _buf_last := Vector3.INF
 static var _auth_flag := -1
 
 
@@ -260,6 +262,8 @@ func _physics_process(delta: float) -> void:
 			_send_input()
 	elif net_auth() and multiplayer.is_server():
 		_host_sim(delta)
+	elif net_auth():
+		_follow_buffered()
 	elif global_position.distance_to(net_pos) > SNAP_DIST:
 		global_position = net_pos
 		reset_physics_interpolation()
@@ -804,6 +808,17 @@ func _apply_input(inp: Array, base_speed: float, delta: float) -> void:
 		velocity.x = dv.x
 		velocity.z = dv.z
 		move_and_slide()
+
+
+## A partner on my screen (not simulated here): drawn along the positions that arrived, a little behind.
+func _follow_buffered() -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if net_pos != _buf_last:
+		_buf_last = net_pos
+		_buf.push(now, net_pos)
+	var p := _buf.sample(now - SnapBuffer.DELAY)
+	if p.is_finite():
+		global_position = p
 
 
 func _net_connected() -> bool:
