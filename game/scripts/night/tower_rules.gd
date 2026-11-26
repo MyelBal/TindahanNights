@@ -17,7 +17,7 @@ const STARTERS_V2 := ["cannon", "wizard"]
 ## Save format: < 2 keeps the five classics owned, 2 keeps STARTERS_V2's cannon, 3 is today's.
 const TOWERS_V := 3
 ## Every tower line.
-const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "bakod", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun"]
+const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "bakod", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun", "paputok"]
 const LOADOUT_SIZE := 5
 ## How long a Lechon Pit's fire keeps burning a creature after it leaves the coals.
 const FIRE_SEC := 3.0
@@ -35,6 +35,8 @@ const UNLOCKS := {
 	"garage": {"cost": 900, "day": 5},
 	"airfield": {"cost": 1400, "day": 7},
 	"railgun": {"cost": 2500, "day": 8, "bp": "bp_railgun"},
+	# Harbor town's own tower (#35 step 5d): unlocked only while the store is in that town ("town"), then kept.
+	"paputok": {"cost": 1200, "day": 1, "town": "harbor"},
 }
 ## The railgun's blueprint can also be bought in the Armory, at a steep price (if no chest gives it).
 const BP_PRICE := {"bp_railgun": 6000}
@@ -47,6 +49,7 @@ const GRADE := {
 	"barracks": 3, "parol": 3, "lechon": 3,
 	"kampana": 4, "garage": 4, "airfield": 4,
 	"railgun": 5,
+	"paputok": 3,
 }
 const GRADE_NAMES := ["", "Common", "Uncommon", "Rare", "Epic", "Legendary"]
 const GRADE_COLORS := [Color("8a8290"), Color("c9c1b6"), Color("7ee081"), Color("6ab8ff"), Color("c58bff"), Color("ffd166")]
@@ -176,6 +179,17 @@ const TOWERS := {
 			{"dmg": 270, "rate": 1.0, "range": 20.0, "charge": 3.0, "beam": 3.8, "arcs": true, "pierce": true, "cost": 1300, "evolve": "Storm Lance"},
 		],
 	},
+	# Paputok Rack: Harbor town's Lunar New Year firecrackers. Each shot throws a lit string at the target that
+	# bursts into `pops` small blasts (each `dmg` within `splash` m) scattered `scatter` m around it
+	# (TowerRules.pop_spots), so one string covers a knot of creatures.
+	"paputok": {
+		"name": "Paputok Rack", "desc": "A rack of red firecracker strings: each one lands and pops all around the creature.", "cost": 320,
+		"levels": [
+			{"dmg": 8, "rate": 0.8, "range": 9.0, "splash": 1.3, "pops": 4, "scatter": 1.4},
+			{"dmg": 12, "rate": 0.85, "range": 10.0, "splash": 1.4, "pops": 5, "scatter": 1.6, "cost": 260},
+			{"dmg": 18, "rate": 0.9, "range": 11.0, "splash": 1.6, "pops": 6, "scatter": 1.8, "burn": 8, "cost": 600, "evolve": "Dragon Dance"},
+		],
+	},
 	"bomb": {
 		"name": "Big Bomb Tower", "desc": "Lobs one huge bomb. Slow, but the blast is enormous.", "cost": 260,
 		"levels": [
@@ -217,6 +231,8 @@ const BRANCH_B := {
 	# `missiles` tank shells fanned around the creature (TowerRules.barrage_spots), each splashing `splash` m.
 	"airfield": {"dmg": 34, "rate": 1.4, "range": 11.5, "speed": 5.0, "jets": 1, "splash": 1.8, "missiles": 3, "cost": 800, "evolve": "Bomber Wing",
 		"blurb": "A heavy gunship: barrages of fast missiles that blow up the lane below."},
+	"paputok": {"dmg": 10, "rate": 0.9, "range": 11.0, "splash": 1.3, "pops": 12, "scatter": 2.8, "cost": 600, "evolve": "Judas Belt",
+		"blurb": "A belt of twelve firecrackers: pops all over the lane."},
 	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 3.2, "beam": 3.6, "split": 3, "pierce": true, "cost": 1300, "evolve": "Prism Array",
 		"blurb": "Three piercing rays, each down its own line of creatures."},
 }
@@ -234,6 +250,7 @@ const BLURB_A := {
 	"parol": "The biggest boost, and flyers crawl through its light.",
 	"kampana": "The evening bell: creatures freeze for two whole seconds.",
 	"lechon": "The hottest coals: the fire leaps from creature to creature.",
+	"paputok": "A golden dragon of firecrackers: six blasts that set creatures burning.",
 }
 
 
@@ -315,7 +332,8 @@ static func dps(type: String, level: int, branch := "a") -> float:
 	if st.has("beam"):   # beam damage per second, averaged over the charge
 		return float(st.dmg) * float(st.beam) / (float(st.beam) + float(st.charge)) * float(st.get("split", 1))
 	# The Cluster Bomb's bomblets each deal the bomb's damage too.
-	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1)) * (1.0 + float(st.get("cluster", 0)))
+	# The Cluster Bomb's bomblets each deal the bomb's damage too; so does each firecracker pop.
+	return float(st.dmg) * float(st.rate) * float(st.get("chain", 1)) * (1.0 + float(st.get("cluster", 0))) * float(st.get("pops", 1))
 
 
 ## One line about what a tower does at this level: "DPS 40", or for a support tower "+30% damage nearby".
@@ -344,6 +362,16 @@ static func by_grade() -> Array:
 	var out: Array = ALL.duplicate()
 	out.sort_custom(func(a: String, b: String) -> bool:
 		return grade(a) < grade(b) if grade(a) != grade(b) else ALL.find(a) < ALL.find(b))
+	return out
+
+
+## Where a firecracker string's `n` pops land around `aim`: a sunflower spiral out to `scatter` m (no
+## randomness, so host and test agree), the first one closest to the creature.
+static func pop_spots(aim: Vector3, n: int, scatter: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for k in maxi(n, 0):
+		var a := k * 2.39996   # the golden angle
+		out.append(aim + Vector3(cos(a), 0.0, sin(a)) * scatter * sqrt((k + 0.5) / float(n)))
 	return out
 
 
@@ -378,6 +406,8 @@ static func effects_text(st: Dictionary) -> String:
 		out.append("chains to %d" % int(st.chain))
 	if st.has("cluster"):
 		out.append("%d bomblets" % int(st.cluster))
+	if st.has("pops"):
+		out.append("%d pops over %.1f m" % [int(st.pops), float(st.get("scatter", 1.0))])
 	if st.has("slow"):
 		out.append("slows %d%%" % int(round(float(st.slow) * 100.0)))
 	if st.has("freeze"):
@@ -450,6 +480,8 @@ static func lock_tag(s: Dictionary, type: String) -> String:
 	if owned(s, type) or not UNLOCKS.has(type):
 		return ""
 	var u: Dictionary = UNLOCKS[type]
+	if u.has("town") and TownRules.id(s) != str(u.town):
+		return str(TownRules.TOWNS[u.town].name)
 	if int(s.get("day", 1)) < int(u.get("day", 1)):
 		return "Day %d" % int(u.day)
 	if u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
@@ -457,13 +489,16 @@ static func lock_tag(s: Dictionary, type: String) -> String:
 	return "Unlock ₱%d" % int(u.cost)
 
 
-## What it takes to unlock a line: "ok" (now owned), "owned", "day" (too early), "blueprint", "money", "bad".
+## What it takes to unlock a line: "ok" (now owned), "owned", "town" (only in another town), "day" (too early),
+## "blueprint", "money", "bad".
 static func unlock(s: Dictionary, type: String) -> String:
 	if not ALL.has(type):
 		return "bad"
 	if owned(s, type):
 		return "owned"
 	var u: Dictionary = UNLOCKS[type]
+	if u.has("town") and TownRules.id(s) != str(u.town):
+		return "town"
 	if int(s.get("day", 1)) < int(u.get("day", 1)):
 		return "day"
 	if u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
@@ -599,6 +634,8 @@ static func hits_air(type: String) -> bool:
 	if type == "kampana":
 		return false
 	if type == "lechon":
+		return false
+	if type == "paputok":   # firecrackers pop on the ground
 		return false
 	return type != "cannon" and type != "bomb"
 

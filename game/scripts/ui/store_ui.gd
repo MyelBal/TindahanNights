@@ -625,6 +625,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					match str(data.result):
 						"ok": toast("%s unlocked! Put it in your loadout." % tn, GREEN)
 						"day": toast("%s unlocks from day %d." % [tn, int(TowerRules.UNLOCKS[data.type].day)], RED)
+						"town": toast("%s unlocks only in %s." % [tn, str(TownRules.TOWNS[TowerRules.UNLOCKS[data.type].town].name)], RED)
 						"blueprint": toast("%s needs its blueprint (expedition chests, or buy it)." % tn, RED)
 						"money": toast("Not enough money!", RED)
 				"store_up":

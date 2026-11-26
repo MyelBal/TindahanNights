@@ -328,6 +328,8 @@ func _physics_process(delta: float) -> void:
 				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 		"bomb":
 			_fire_bomb(from, to)
+		"paputok":
+			_fire_paputok(from, to)
 		"cannon":
 			if _fx_lv() == 3:
 				# Meteor Caller: the rock falls out of the sky onto the target.
@@ -1011,6 +1013,21 @@ func _fire_bomb(from: Vector3, to: Vector3) -> void:
 	get_tree().create_timer(0.95).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
 
+## Paputok Rack: a lit string flies to the target and bursts into st.pops blasts around it, a beat apart.
+func _fire_paputok(from: Vector3, to: Vector3) -> void:
+	_send(&"fx", ["string", from, to, _fx_lv()])
+	var spots := TowerRules.pop_spots(to, int(_st.pops), float(_st.get("scatter", 1.4)))
+	for k in spots.size():
+		get_tree().create_timer(0.45 + 0.07 * k).timeout.connect(_pop.bind(spots[k]))
+
+
+func _pop(at: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	_send(&"fx", ["pop", at, at, _fx_lv()])
+	_splash(at, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0)))
+
+
 func _aura() -> void:
 	if _cd > 0.0:
 		return
@@ -1392,6 +1409,13 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			_snd("thud", from, -2.0)
 		"bomblet":
 			_projectile(from, to, Color("ffd166"), 0.16, 0.3, true)
+		"string":   # the lit firecracker string, lobbed
+			_projectile(from, to, Color("e0302a"), 0.14, 0.45, true)
+			_snd("shoot", from, -14.0)
+		"pop":   # one firecracker: a small flash and red and gold sparks
+			_flash(to, Color("ffd166") if lv >= 3 else Color("ffb347"), 0.3)
+			_burst(to + Vector3(0, 0.3, 0), Color("ff3b2e") if (int(to.x * 10.0) % 2) == 0 else Color("ffd166"), 5)
+			_snd("shoot", to, -16.0)
 		"shell":   # the tank: a muzzle blast, a straight fast round with a hot trail, a bomb's explosion
 			_flash(from, Color("ffd27a"), 0.35)
 			_streak(from, to, Color("ffd27a"), 0.06, 0.12)

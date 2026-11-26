@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a")}
+	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a"), "paputok": Color("ff3b2e")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -64,6 +64,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"kampana": _kampana(r, 3, true)
 			"lechon": _lechon(r, 3, true)
 			"bakod": _bakod(r, 3, true)
+			"paputok": _paputok(r, 3, true)
 			_: _bawang(r)
 		return r
 	match type:
@@ -79,6 +80,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"kampana": _kampana(r, level, false)
 		"lechon": _lechon(r, level, false)
 		"bakod": _bakod(r, level, false)
+		"paputok": _paputok(r, level, false)
 		_: _salt(r, level)
 	return r
 
@@ -387,9 +389,9 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a"), "bakod": Color("ff5a5a")}.get(type, Color.WHITE)
+			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a"), "bakod": Color("ff5a5a"), "paputok": Color("ff5a3a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a"), "bakod": Color("d9c28a")}.get(type, Color.WHITE)
+		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a"), "bakod": Color("d9c28a"), "paputok": Color("ffd166")}.get(type, Color.WHITE)
 
 
 # ------------------------------------------------------------------ Bakod -> Sandbag Wall / Thorn Fence
@@ -507,6 +509,46 @@ static func _kampana(r: Dictionary, level: int, balangiga: bool) -> void:
 	_glow(bell, Vector3(0, -6.5, 0), Vector3(4, 0.6, 4), evolve_color("kampana", "b" if balangiga else "a") if level >= 3 else Color("ffd166"), 1.5 + level)
 	r.head = null
 	r.muzzle = bell
+
+
+# ------------------------------------------------------------------ Paputok Rack -> Dragon Dance / Judas Belt
+
+## A red lacquered rack (two posts, a crossbar with gold caps) hung with firecracker strings, one more per
+## level; the Dragon Dance has a gold-and-red dragon head on top, the Judas Belt one long belt looped over a
+## taller frame. The muzzle is the crossbar, where the lit string leaves.
+static func _paputok(r: Dictionary, level: int, belt: bool) -> void:
+	var m := VoxelMesher.new()
+	var lacquer := Color("9e1f1a")
+	var gold := Color("d9a441")
+	var h := 16 + level * 3 + (4 if belt else 0)
+	_box(m, Vector3i(-7, 0, -3), Vector3i(6, 1, 2), Color("6b3b23"), 0.1)   # wooden foot
+	for x in [-6, 5]:   # posts with gold caps
+		_box(m, Vector3i(x, 2, -1), Vector3i(x, h, 0), lacquer, 0.08)
+		_box(m, Vector3i(x - 1, h + 1, -2), Vector3i(x + 1, h + 1, 1), gold)
+	_box(m, Vector3i(-6, h - 1, -1), Vector3i(5, h, 0), lacquer.lightened(0.1))   # crossbar
+	var strings := 2 + level + (3 if belt else 0)
+	for i in strings:
+		var x := -4 + int(round(i * 8.0 / maxf(strings - 1, 1)))
+		var length := 8 + (i % 2) * 3 + (4 if belt else 0)
+		for y in range(h - 2 - length, h - 1):
+			var red := Color("e0302a") if (y + i) % 2 == 0 else Color("c22520")
+			m.add(Vector3i(x, y, 0), red)
+			if (y - h) % 3 == 0:
+				m.add(Vector3i(x, y, 1), gold)   # the paper bands
+	if level >= 3 and not belt:   # Dragon Dance: a dragon head on the crossbar
+		_box(m, Vector3i(-3, h + 1, -2), Vector3i(2, h + 5, 2), Color("d62b22"), 0.08)
+		_box(m, Vector3i(-2, h + 2, 3), Vector3i(1, h + 3, 4), gold)   # snout
+		_box(m, Vector3i(-4, h + 6, -1), Vector3i(-3, h + 8, 0), gold)   # horns
+		_box(m, Vector3i(2, h + 6, -1), Vector3i(3, h + 8, 0), gold)
+	_mesh(r.root, m)
+	var tip := _node(r.root, Vector3(0, h + 1, 0))
+	var accent := evolve_color("paputok", "b" if belt else "a") if level >= 3 else Color("ffb347")
+	_glow(tip, Vector3(0, 0, 1.2), Vector3(1.2, 0.6, 0.6), accent, 1.0 + level * 0.3)   # a lit fuse
+	if level >= 3 and not belt:
+		_glow(r.root, Vector3(-1.5, h + 4.5, 2.6), Vector3(0.6, 0.6, 0.4), Color("ffd166"), 1.6)   # eyes
+		_glow(r.root, Vector3(1.5, h + 4.5, 2.6), Vector3(0.6, 0.6, 0.4), Color("ffd166"), 1.6)
+	r.head = null
+	r.muzzle = tip
 
 
 # ------------------------------------------------------------------ Parol Beacon -> Grand Parol / Star of Bethlehem

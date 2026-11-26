@@ -117,6 +117,12 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_circle(o + Vector2(0, -2) * u, 4.0 * u, c.darkened(0.25))
 			for x in [-4.0, 0.0, 4.0]:
 				ci.draw_colored_polygon(PackedVector2Array([o + Vector2(x - 2, 7) * u, o + Vector2(x + 2, 7) * u, o + Vector2(x, 2) * u]), Color("ffb347"))
+		"paputok":   # a string of firecrackers on a fuse
+			ci.draw_line(o + Vector2(0, -8) * u, o + Vector2(0, -5) * u, Color("ffd166"), 1.2 * u)
+			for k in 4:
+				var y := -5.0 + k * 3.2
+				var x := -1.5 if k % 2 == 0 else 1.5
+				ci.draw_rect(Rect2(o + Vector2(x - 1.6, y) * u, Vector2(3.2, 2.6) * u), c)
 		"kampana":   # a bell
 			var pts := PackedVector2Array([o + Vector2(-2, -6) * u, o + Vector2(2, -6) * u, o + Vector2(4, 0) * u, o + Vector2(6, 4) * u,
 				o + Vector2(-6, 4) * u, o + Vector2(-4, 0) * u])

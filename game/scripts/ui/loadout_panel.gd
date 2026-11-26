@@ -379,7 +379,9 @@ func _show_details() -> void:
 	else:
 		var u: Dictionary = TowerRules.UNLOCKS[t]
 		var need := ""
-		if int(s.get("day", 1)) < int(u.day):
+		if u.has("town") and TownRules.id(s) != str(u.town):
+			need = "Unlocks in %s" % str(TownRules.TOWNS[u.town].name)
+		elif int(s.get("day", 1)) < int(u.day):
 			need = "From day %d" % int(u.day)
 		elif u.has("bp") and not LootRules.has_bp(s, str(u.bp)):
 			need = "Needs its blueprint"
