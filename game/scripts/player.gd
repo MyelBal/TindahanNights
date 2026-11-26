@@ -93,6 +93,11 @@ var _gun_shown := ""
 var _muzzle: Node3D
 ## Lock-on (Ctrl): the creature the aim and camera follow.
 var lock_target: Node3D
+## The lock is on (Ctrl) and carries over: when the locked creature dies, it moves to the next (LockRules),
+## until Ctrl again. Stays on with nothing to lock, and takes the next creature that comes into reach.
+var lock_chain := false
+var _lock_lane := ""      # the lane the locked creature walked (host only: clients do not know lanes)
+var _lock_retry := 0.0
 var aiming := false
 var _pat_target: StaticBody3D
 var _react: Label3D
@@ -1034,10 +1039,11 @@ static func body_center(e: Node3D) -> Vector3:
 	return col.global_position if col else e.global_position + Vector3(0, 0.9, 0)
 
 
-## Ctrl: lock onto the creature nearest the cursor (within 28 m), or let go.
+## Ctrl: lock onto the creature nearest the cursor (within 22 m), or let go (the chain too).
 func toggle_lock() -> void:
-	if is_instance_valid(lock_target):
+	if is_instance_valid(lock_target) or lock_chain:
 		lock_target = null
+		lock_chain = false
 		return
 	var cam := get_viewport().get_camera_3d()
 	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
@@ -1053,9 +1059,43 @@ func toggle_lock() -> void:
 		if d < bd:
 			bd = d
 			best = e
-	lock_target = best
-	if best:
+	_lock_on(best)
+
+
+## Tab: the lock moves to the next creature (LockRules: same lane first, nearest the view's centre).
+func lock_next() -> void:
+	var picked := _pick_next(lock_target)
+	if picked:
+		_lock_on(picked)
+
+
+func _lock_on(e: Node3D) -> void:
+	lock_target = e
+	if e:
+		lock_chain = true
+		_lock_lane = str(e.get_meta("lane", ""))
 		Snd.play(self, "click", null, -4.0)
+
+
+## The creature the lock should move to (not `skip`), or null.
+func _pick_next(skip: Node3D) -> Node3D:
+	var cam := get_viewport().get_camera_3d()
+	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+	if cam == null or enemies == null:
+		return null
+	var nodes: Array[Node3D] = []
+	var cands := []
+	for e: Node3D in enemies.get_children():
+		if e == skip:
+			continue
+		var h = e.get("health")
+		var alive: bool = e.visible and h != null and not h.is_dead()
+		var ok := alive and e.global_position.distance_to(global_position) <= LockRules.REACH 			and not cam.is_position_behind(e.global_position)
+		nodes.append(e)
+		cands.append({"screen": cam.unproject_position(e.global_position + Vector3(0, 1.0, 0)) if ok else Vector2.ZERO,
+			"lane": str(e.get_meta("lane", "")), "ok": ok})
+	var i := LockRules.next_target(cands, _lock_lane, get_viewport().get_visible_rect().size * 0.5)
+	return nodes[i] if i >= 0 else null
 
 
 func _lock_valid() -> bool:
@@ -1150,6 +1190,17 @@ func _update_aim() -> void:
 		return
 	elif lock_target != null:
 		lock_target = null
+	var gs := get_node_or_null("/root/GameState")
+	if lock_chain and gs != null and gs.s.phase in ["day", "summary"]:   # day came: the lock is over
+		lock_chain = false
+	if lock_chain:   # the locked one died (or went out of reach): on to the next, a few times a second
+		_lock_retry -= get_process_delta_time()
+		if _lock_retry <= 0.0:
+			_lock_retry = 0.15
+			var nxt := _pick_next(null)
+			if nxt:
+				_lock_on(nxt)
+				return
 	aim_pitch = 0.0
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:

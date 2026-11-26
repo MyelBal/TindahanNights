@@ -259,7 +259,8 @@ func _draw_lock() -> void:
 	var t = player.get("lock_target")
 	var cam := get_viewport().get_camera_3d()
 	if t == null or not is_instance_valid(t) or cam == null:
-		draw_string(get_theme_default_font(), Vector2(size.x - 520, size.y - 30), "[Ctrl] lock on   [Tab] next target", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(CREAM, 0.6))
+		var hint := "Lock on: waiting for the next one   [Ctrl] off" if bool(player.get("lock_chain")) else "[Ctrl] lock on   [Tab] next target"
+		draw_string(get_theme_default_font(), Vector2(size.x - 520, size.y - 30), hint, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color(CREAM, 0.6))
 		return
 	var p: Vector3 = (t as Node3D).global_position + Vector3(0, 1.1, 0)
 	if cam.is_position_behind(p):

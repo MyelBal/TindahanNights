@@ -1501,9 +1501,8 @@ func _input(event: InputEvent) -> void:
 			GameState.request("ride")
 		elif event.keycode == KEY_CTRL and not _build_mode and not _fps_on and is_instance_valid(_me):
 			_me.toggle_lock()
-		elif event.keycode == KEY_TAB and is_instance_valid(_me) and _me.lock_target != null:
-			_me.lock_target = null
-			_me.toggle_lock()
+		elif event.keycode == KEY_TAB and is_instance_valid(_me) and _me.lock_chain:
+			_me.lock_next()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
