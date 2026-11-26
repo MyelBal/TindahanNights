@@ -322,7 +322,7 @@ func _refresh() -> void:
 	var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
 	var ready: bool = not c.is_empty() and (store == null or store.front_ready(int(c.id)) or c.state != "waiting")
 	# (The register shows the name and the total, and its calculator would cover a long order's last lines.)
-	_order.visible = s.phase == "day" and ready and not _paying()
+	_order.visible = s.phase == "day" and ready and not _paying() and not covered   # under the armory it showed through
 	var hers := WindowLines.player_window(s, my_id) == 0 and StaffRules.serves_main(s)
 	if not c.is_empty() and hers:
 		# Her window: what she is doing, not an order for me.
@@ -871,13 +871,15 @@ func open_pet_panel(pid: String) -> void:
 
 
 ## The tower loadout screen (LoadoutPanel) as a modal over the game: browse every tower and its steps, put
-## lines in the five slots. Open by day and in the night's build phase (loadout_open()).
-func open_loadout() -> void:
+## lines in the five slots. Open by day and in the night's build phase (loadout_open()). `page`: "towers" or
+## "character".
+func open_loadout(page := "towers") -> void:
 	if not loadout_open():
 		return
 	_close_modal()
 	_modal_kind = "loadout"
 	var lp := LoadoutPanel.new()
+	lp.page = page
 	lp.closed.connect(_close_modal)
 	_modal = lp
 	add_child(_modal)

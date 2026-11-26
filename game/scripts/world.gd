@@ -2964,12 +2964,13 @@ func _run_test_flags() -> void:
 			# several: each gets 6 s, and with --shot a picture of each 5 s in (<shot>_<type><step>.png)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
 				var items: PackedStringArray = str(_args["loadout"]).split(",")
-				var layer := CanvasLayer.new()
-				layer.layer = 60
-				add_child(layer)
-				var lp := LoadoutPanel.new()
-				lp.page = str(_args.get("armory-page", "towers"))   # test flag: --armory-page=character
-				layer.add_child(lp)
+				# Through the real door (a StoreUI modal: the day's top lines hide behind it, as when O opens it),
+				# so the pictures show what the player sees.
+				_store_ui.open_loadout(str(_args.get("armory-page", "towers")))   # test flag: --armory-page=character
+				var lp := _store_ui._modal as LoadoutPanel
+				if lp == null:
+					print("LOADOUT flag: the armory is shut now (StoreUI.loadout_open)")
+					return
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 				if lp.page == "character":   # --loadout=GUN[@LV][:fp][,armor,kidlat] picks on the Character page, 6 s each
 					for k in items.size():
