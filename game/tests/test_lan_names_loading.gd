@@ -56,13 +56,52 @@ func test_the_loading_screen_turns_only_when_ready_and_after_the_calm_part() -> 
 	assert_eq(LoadingScreen.phase(1.0, 0.5), "calm", "ready at once: the calm part still runs")
 	var r := LoadingScreen.CALM_MIN
 	assert_eq(LoadingScreen.phase(r + 0.1, 0.5), "reveal")
-	assert_eq(LoadingScreen.phase(r + LoadingScreen.REVEAL_SEC + 0.1, 0.5), "fade")
-	assert_eq(LoadingScreen.phase(r + LoadingScreen.REVEAL_SEC + LoadingScreen.FADE_SEC + 0.1, 0.5), "done")
-	assert_eq(LoadingScreen.phase(10.9, 11.0), "calm", "ready late: the turn starts then")
-	assert_eq(LoadingScreen.phase(11.5, 11.0), "reveal")
-	assert_almost(LoadingScreen.reveal_at(11.0), 11.0)
+	var lunge := r + LoadingScreen.REVEAL_SEC
+	assert_eq(LoadingScreen.phase(lunge + 0.1, 0.5), "lunge")
+	assert_eq(LoadingScreen.phase(lunge + LoadingScreen.LUNGE_SEC + 0.1, 0.5), "black")
+	assert_eq(LoadingScreen.phase(lunge + LoadingScreen.LUNGE_SEC + LoadingScreen.BLACK_SEC + 0.1, 0.5), "done")
+	var late := r + 4.0
+	assert_eq(LoadingScreen.phase(late - 0.1, late), "calm", "ready late: the turn starts then")
+	assert_eq(LoadingScreen.phase(late + 0.5, late), "reveal")
+	assert_almost(LoadingScreen.reveal_at(late), late)
 	assert_almost(LoadingScreen.reveal_at(1.0), LoadingScreen.CALM_MIN)
 	assert_almost(LoadingScreen.reveal_at(-1.0), -1.0)
+
+
+func test_the_story_runs_its_whole_length_unless_skipped() -> void:
+	assert_almost(LoadingScreen.CALM_MIN, LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * LoadingScreen.STORY.size())
+	assert_eq(LoadingScreen.story_at(0.1).index, -1, "the sunset alone first")
+	var first := LoadingScreen.story_at(LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * 0.5)
+	assert_eq(first.index, 0)
+	assert_almost(first.alpha, 1.0)
+	assert_eq(LoadingScreen.story_at(LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * 1.5).index, 1)
+	var last := LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * (LoadingScreen.STORY.size() - 0.5)
+	assert_eq(LoadingScreen.story_at(last).index, LoadingScreen.STORY.size() - 1, "the last line is shown")
+	assert_eq(LoadingScreen.story_at(LoadingScreen.CALM_MIN + 0.1).index, -1, "and then no more")
+	# Skipping: the story's time becomes "now", but the turn still plays in full.
+	assert_eq(LoadingScreen.phase(5.0, 0.5, 4.9), "reveal", "skipped at 4.9 s: the turn starts")
+	assert_eq(LoadingScreen.phase(5.0, 6.0, 4.9), "calm", "skipped before the game is ready: still waits for it")
+
+
+func test_the_iris_opens_softly_from_closed_to_full() -> void:
+	assert_almost(LoadingScreen.iris(0.0), 0.0)
+	assert_almost(LoadingScreen.iris(1.0), 1.0)
+	assert_almost(LoadingScreen.iris(0.5), 0.5)
+	assert_true(LoadingScreen.iris(0.1) < 0.1, "starts slow")
+	assert_true(LoadingScreen.iris(0.9) > 0.9, "settles slow")
+	assert_almost(LoadingScreen.iris(2.0), 1.0)
+
+
+func test_skipping_mid_turn_changes_nothing() -> void:
+	var s := LoadingScreen.new()
+	s.set("_t", 3.0)
+	s.skip()
+	assert_almost(float(s.get("_calm_min")), 3.0)   # skip during the story: the turn comes when ready
+	s.set("_ready_at", 0.5)
+	s.set("_t", 3.5)   # now mid-reveal
+	s.skip()
+	assert_almost(float(s.get("_calm_min")), 3.0)   # a second skip mid-turn does not move it
+	s.free()
 
 
 func test_tips_rise_in_hold_and_drift_out_one_after_another() -> void:

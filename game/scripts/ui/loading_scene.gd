@@ -5,7 +5,9 @@ extends Node3D
 ## sky lanterns rising over the water, birds crossing the sun. Then scare(): the sky bleeds red, lightning,
 ## the camera whips round, and the creatures are standing on the hill behind them (user: "by the end of the
 ## loading 3d scene it will show the other side which is the negative or the MOBS ... look scarier than ever
-## ... that will caught off guard users while they were mesmerized by wholesome 3d view").
+## ... that will caught off guard users while they were mesmerized by wholesome 3d view"). Last, lunge(): one
+## Aswang, alone in the red, laughs and rushes its face into the lens (user: "a monster that will be pushing
+## its scary face while laughing ... through the camera").
 
 const V := 0.25
 const GRASS := Color("5f8f3a")
@@ -21,8 +23,20 @@ const MOBS := [
 	["boss_aswang", Vector3(-4.6, 0.0, 13.0), 0.2],
 ]
 
+## Where the one that lunges stands (off to the side, out of every other shot) until lunge().
+const LUNGE_AT := Vector3(30.0, 0.0, 10.0)
+## How far from the lens its face starts, and how close it gets before the cut (metres).
+const LUNGE_FROM := 3.4
+const LUNGE_TO := 0.62
+
 var cam: Camera3D
 var scared := false
+var _lunger := {}          # FolkloreModels rig of the one that lunges
+var _lunge_t := -1.0       # seconds into lunge(), -1 before
+var _lunge_head := Vector3.ZERO   # its head's centre where it stands (world)
+var _jaw: Node3D
+var _teeth_top: Node3D
+var _teeth_bot: Node3D
 var _t := 0.0
 var _scare_t := 0.0
 var _env: Environment
@@ -45,12 +59,13 @@ func _ready() -> void:
 	_environment()
 	_cliff()
 	_sea()
-	_tree(Vector3(-4.2, 0, 1.6))
+	_tree(Vector3(-6.8, 0, -0.3))
 	_couple()
 	_sky_lanterns(16)
 	_birds_make(6)
 	_hill_behind()
 	_creatures()
+	_lunger_make()
 	cam = Camera3D.new()
 	cam.fov = 46.0
 	cam.near = 0.1
@@ -64,6 +79,8 @@ func _process(delta: float) -> void:
 	_t += delta
 	if scared:
 		_scare_t += delta
+	if _lunge_t >= 0.0:
+		_lunge_t += delta
 	_place_camera()
 	_animate(delta)
 
@@ -92,7 +109,17 @@ func scare() -> void:
 		(m.node as Node3D).visible = true
 	for l in _mob_lights:
 		l.visible = true
-	_flash.light_energy = 7.0
+	_flash.light_energy = 3.0
+
+
+## The end: the camera cuts to the lone Aswang, which laughs and rushes the lens (LoadingScreen cuts to black).
+func lunge() -> void:
+	if _lunge_t >= 0.0:
+		return
+	_lunge_t = 0.0
+	(_lunger.model as Node3D).visible = true
+	cam.fov = 58.0
+	cam.near = 0.02
 
 
 # ------------------------------------------------------------------ camera
@@ -100,12 +127,20 @@ func scare() -> void:
 func _place_camera() -> void:
 	if cam == null:
 		return
+	if _lunge_t >= 0.0:
+		# Square on to its face, the frame shaking harder as it comes.
+		var p := clampf(_lunge_t / LoadingScreen.LUNGE_SEC, 0.0, 1.0)
+		var shake := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), 0) * (0.006 + p * p * 0.03)
+		cam.position = _lunge_head + Vector3(0, 0, -LUNGE_FROM) + shake
+		cam.look_at(_lunge_head + shake * 0.3)
+		return
 	if not scared:
-		# A slow dolly toward the couple and the sun, drifting a little side to side.
-		var k := minf(_t / 9.0, 1.0)
-		var pos := Vector3(sin(_t * 0.12) * 0.9 + 0.6, 2.0 - k * 0.3, 6.2 - ease(k, 0.6) * 2.6)
+		# From up the hill behind them: grass, the two small on the edge, the sea far below, the sun at the upper
+		# third; a slow dolly toward them, drifting a little side to side.
+		var k := minf(_t / 16.0, 1.0)
+		var pos := Vector3(sin(_t * 0.12) * 0.7 + 0.6, 2.8 - k * 0.4, 7.5 - ease(k, 0.6) * 2.0)
 		cam.position = pos
-		cam.look_at(Vector3(-0.2, 0.9 - k * 0.2, -14.0))
+		cam.look_at(Vector3(-0.2, 0.0, -12.0))
 		return
 	# Whip round (0.22 s) to the hill, then a slow push toward the Kapre, the frame shaking.
 	var w := ease(clampf(_scare_t / 0.22, 0.0, 1.0), 0.4)
@@ -173,10 +208,12 @@ func _cliff() -> void:
 	var m := VoxelMesher.new()
 	for x in range(-40, 41):
 		for z in range(-4, 72):
-			var edge := -4 + int(round(sin(x * 0.37) * 1.2 + sin(x * 0.11) * 1.8))
+			# A ragged edge, straight and level where the two of them sit (|x| <= 10).
+			var seat := absi(x) <= 10
+			var edge := -4 if seat else -4 + int(round(sin(x * 0.37) * 1.2 + sin(x * 0.11) * 1.8))
 			if z < edge:
 				continue
-			var top := 0 if z > edge + 1 else -1
+			var top := 0 if (z > edge + 1 or seat) else -1
 			var c := GRASS if (x * 7 + z * 3) % 5 != 0 else GRASS_DARK
 			m.add(Vector3i(x, top - 1, z), c)
 			if z <= edge + 1:   # the cliff face below the edge
@@ -186,7 +223,7 @@ func _cliff() -> void:
 	# Tufts that sway in the evening wind.
 	for i in 70:
 		var p := Vector3(_rng.randf_range(-8.0, 8.0), 0.0, _rng.randf_range(-0.4, 9.0))
-		var tuft := _box(p + Vector3(0, 0.08, 0), Vector3(0.06, 0.16 + _rng.randf() * 0.14, 0.06), GRASS.lightened(0.15))
+		var tuft := _box(p + Vector3(0, 0.05, 0), Vector3(0.14, 0.08 + _rng.randf() * 0.08, 0.14), GRASS.lightened(0.1))
 		_leaves.append(tuft)
 
 
@@ -198,8 +235,10 @@ func _sea() -> void:
 	mi.mesh = pm
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color("1c2f58")
-	mat.metallic = 0.7
-	mat.roughness = 0.07
+	# Low specular: the low sun's highlight on shiny water bloomed into a white pillar over the couple.
+	mat.metallic = 0.0
+	mat.metallic_specular = 0.12
+	mat.roughness = 0.4
 	mi.material_override = mat
 	mi.position = Vector3(0, -7.0, -300)
 	add_child(mi)
@@ -224,10 +263,10 @@ func _tree(at: Vector3) -> void:
 	for i in 5:
 		var p := at + Vector3(0.6 + i * 0.5, 2.6 - absf(i - 2.0) * 0.12, 0.1)
 		var c := [Color("ff6b5a"), Color("ffd166"), Color("ff9ad5")][i % 3] as Color
-		_sphere(p, 0.13, c, 2.2)
+		_sphere(p, 0.11, c, 1.1)
 		var l := OmniLight3D.new()
 		l.light_color = c
-		l.light_energy = 0.5
+		l.light_energy = 0.35
 		l.omni_range = 1.6
 		l.position = p
 		add_child(l)
@@ -236,8 +275,8 @@ func _tree(at: Vector3) -> void:
 
 ## The two of them on the edge, legs over the drop, her head on his shoulder; Queenchie beside her.
 func _couple() -> void:
-	var him := _person("him", Vector3(-0.45, 0.0, -0.55))
-	_her = _person("her", Vector3(0.35, 0.0, -0.55))
+	var him := _person("him", Vector3(-0.45, 0.0, -0.9))
+	_her = _person("her", Vector3(0.35, 0.0, -0.9))
 	_her.set_meta("long_hair", true)
 	(_her.get_node("Torso") as Node3D).rotation.z = -0.12   # toward him (they face away from the camera)
 	(him.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-0.3, 0, -1.1)   # his arm round her
@@ -257,6 +296,14 @@ func _couple() -> void:
 	rim.position = Vector3(0, 1.4, -2.0)
 	add_child(rim)
 	_warm.append(rim)
+	# A soft fill on their backs from the hill, so they read as two people, not black shapes.
+	var fill := OmniLight3D.new()
+	fill.light_color = Color("ffc9a0")
+	fill.light_energy = 0.9
+	fill.omni_range = 4.0
+	fill.position = Vector3(0.4, 1.8, 1.4)
+	add_child(fill)
+	_warm.append(fill)
 
 
 func _person(look: String, at: Vector3) -> Node3D:
@@ -264,10 +311,11 @@ func _person(look: String, at: Vector3) -> Node3D:
 	var gun := p.get_node_or_null("Torso/ArmR/Gun")
 	if gun:
 		gun.visible = false
-	p.position = at + Vector3(0, -0.06, 0)
+	# Sitting on the edge: the hips (7 voxels up the model) on the grass, the legs hanging over the drop.
+	p.position = at + Vector3(0, -7.0 * CharacterBuilder.V, 0)
 	p.rotation.y = PI   # facing the sea, backs to the camera
-	(p.get_node("LegL") as Node3D).rotation.x = -1.35
-	(p.get_node("LegR") as Node3D).rotation.x = -1.25
+	(p.get_node("LegL") as Node3D).rotation.x = -0.65
+	(p.get_node("LegR") as Node3D).rotation.x = -0.45
 	add_child(p)
 	Cine.add_face(p, CharacterBuilder.LOOKS[look].skin)
 	return p
@@ -340,6 +388,63 @@ func _creatures() -> void:
 		_mob_lights.append(under)
 
 
+## The one that lunges: an Aswang, bigger, with a face made to be seen up close (burning eyes, a mouth that
+## gapes on every laugh, teeth), lit red from under the chin and cold from above. Hidden until lunge().
+func _lunger_make() -> void:
+	var r := FolkloreModels.build("walker")
+	var n: Node3D = r.model
+	n.position = LUNGE_AT
+	n.rotation.y = PI   # its face toward -Z, where the camera will be
+	n.scale = Vector3.ONE * 1.2
+	n.visible = false
+	add_child(n)
+	r.arm_l.rotation.x = -1.55
+	r.arm_r.rotation.x = -1.45
+	var head: Node3D = r.head
+	var z := 5.7 * FolkloreModels.V   # just in front of its face
+	for x in [-0.11, 0.11]:
+		_part(head, Vector3(x, 0.335, z - 0.006), Vector3(0.17, 0.1, 0.02), Color("050003"))   # sunken sockets
+		_part(head, Vector3(x, 0.34, z), Vector3(0.09, 0.04, 0.02), Color("ff2a1a"), 6.0)
+	# The mouth is a hole: unlit black, so no light makes it a red box.
+	_jaw = _part(head, Vector3(0, 0.13, z), Vector3(0.36, 1.0, 0.02), Color.BLACK)
+	var hole := StandardMaterial3D.new()
+	hole.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	hole.albedo_color = Color("070002")
+	(_jaw as MeshInstance3D).material_override = hole
+	_teeth_top = Node3D.new()
+	_teeth_bot = Node3D.new()
+	head.add_child(_teeth_top)
+	head.add_child(_teeth_bot)
+	for i in 5:
+		var x := -0.14 + i * 0.07
+		_part(_teeth_top, Vector3(x, 0, z + 0.012), Vector3(0.035, 0.05 + 0.02 * float(i % 2), 0.015), Color("efe6d2"), 0.35)
+		if i < 4:
+			_part(_teeth_bot, Vector3(x + 0.035, 0, z + 0.012), Vector3(0.035, 0.04, 0.015), Color("e2d6bd"), 0.3)
+	var under := OmniLight3D.new()
+	under.light_color = Color("ff1a12")
+	under.light_energy = 1.5
+	under.omni_range = 1.4
+	under.position = Vector3(0, -0.55, 0.45)   # from under the chin: the brow and sockets fall into shadow
+	head.add_child(under)
+	var cold := OmniLight3D.new()
+	cold.light_color = Color("8fa8ff")
+	cold.light_energy = 1.0
+	cold.omni_range = 2.4
+	cold.position = Vector3(0, 0.9, -0.3)
+	head.add_child(cold)
+	_lunger = r
+	_lunge_head = head.global_position + Vector3(0, 4.5 * FolkloreModels.V * 1.2, 0)
+
+
+## A box on `parent` (a part of a rig) at `pos` in its space.
+func _part(parent: Node3D, pos: Vector3, size: Vector3, c: Color, glow := 0.0) -> MeshInstance3D:
+	var mi := _box(pos, size, c, glow)
+	remove_child(mi)
+	parent.add_child(mi)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
 # ------------------------------------------------------------------ motion
 
 func _animate(delta: float) -> void:
@@ -365,7 +470,7 @@ func _animate(delta: float) -> void:
 		_dog_tail.rotation.y = sin(_t * 9.0) * 0.6
 	if not scared:
 		return
-	_flash.light_energy = maxf(0.0, _flash.light_energy - delta * 40.0) if _scare_t < 0.2 else (6.0 if absf(_scare_t - 0.55) < 0.04 else 0.0)
+	_flash.light_energy = maxf(0.0, _flash.light_energy - delta * 20.0) if _scare_t < 0.2 else (3.5 if absf(_scare_t - 0.55) < 0.04 else 0.0)
 	for i in _mobs.size():
 		var m: Dictionary = _mobs[i]
 		var n: Node3D = m.node
@@ -379,6 +484,26 @@ func _animate(delta: float) -> void:
 		(m.r.head as Node3D).rotation.z = sin(_t * 23.0 + float(m.ph)) * 0.12 * float(int(_t * 3.0 + i) % 2)
 	for l in _mob_lights:
 		l.light_energy = 2.6 + sin(_t * 31.0) * 0.6
+	if _lunge_t >= 0.0:
+		_animate_lunge()
+
+
+## It laughs (head thrown back in jerks, the mouth gaping, shoulders bobbing), creeps a step, then rushes:
+## slow, then faster and faster into the lens.
+func _animate_lunge() -> void:
+	var p := clampf(_lunge_t / LoadingScreen.LUNGE_SEC, 0.0, 1.0)
+	var n: Node3D = _lunger.model
+	var ha := absf(sin(_lunge_t * 15.0))   # one "ha" per half cycle
+	n.position = LUNGE_AT + Vector3(0, ha * 0.05, -(LUNGE_FROM - LUNGE_TO) * pow(p, 2.4))
+	(_lunger.head as Node3D).rotation.x = -0.28 * ha * (1.0 - p * 0.6)
+	(_lunger.head as Node3D).rotation.z = sin(_lunge_t * 9.0) * 0.08
+	(_lunger.body as Node3D).rotation.x = 0.08 + sin(_lunge_t * 15.0) * 0.03   # hunched, shaking with it
+	_lunger.arm_l.rotation.x = -1.55 + sin(_lunge_t * 15.0) * 0.12
+	_lunger.arm_r.rotation.x = -1.45 - sin(_lunge_t * 15.0) * 0.12
+	var open := 0.07 + 0.15 * ha
+	_jaw.scale.y = open
+	_teeth_top.position.y = 0.13 + open * 0.5 - 0.022
+	_teeth_bot.position.y = 0.13 - open * 0.5 + 0.018
 
 
 # ------------------------------------------------------------------ helpers

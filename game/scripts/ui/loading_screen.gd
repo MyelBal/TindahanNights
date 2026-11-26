@@ -2,22 +2,39 @@ class_name LoadingScreen
 extends Control
 ## Between the menu and the game (Host, Join, Play solo; user: "add proper loading UI screen ... a built 3d
 ## scene of sunset ... advice tips ... changing like spinner words animating in and out ... by the end ... show
-## the other side ... the MOBS ... for a brief moment"). A golden-hour diorama (LoadingScene) under a cinema
-## frame, a spinner with the status, tips that rise in and drift out. Once the game is ready (finish()) and the
-## calm part has run at least CALM_MIN seconds, the scene turns: the creatures, a red line, then black, and
-## `done` (the world opens the game; dismiss() fades the black away).
+## the other side ... the MOBS ... for a brief moment"; then "make the wholesome a little longer and tells some
+## story about this game" and "it will end with a monster that will be pushing its scary face while laughing
+## ... through the camera then blackscreen then smoothly animated transition to the game").
+##
+## A golden-hour diorama (LoadingScene) under a cinema frame: the story in lines that rise in and drift out,
+## tips turning over in the bottom bar beside a spinner. Once the game is ready (finish()) and the story has
+## had its time (CALM_MIN, or less if the player skips), the scene turns: the creatures on the hill, then one
+## lunges laughing into the lens, a hard cut to black, `done` (the world opens the game) and dismiss() opens
+## the black as an iris over the store.
 
 signal done
 
-const CALM_MIN := 6.5      # seconds of the wholesome scene, at least
-const REVEAL_SEC := 1.9    # the glimpse of the creatures
-const FADE_SEC := 0.55     # to black before the game shows
-const TIP_SEC := 3.6       # each tip, in and out
-const TIP_EASE := 0.45     # its rise in and drift out
+const STORY_LEAD := 0.7    # seconds of the plain sunset before the first story line
+const STORY_SEC := 3.4     # each story line, in and out
+const STORY_EASE := 0.6    # its rise in and drift out
+const REVEAL_SEC := 1.7    # the glimpse of the creatures on the hill
+const LUNGE_SEC := 1.35    # one of them, laughing, pushing its face into the camera
+const BLACK_SEC := 0.5     # the cut to black before the game
+const IRIS_SEC := 1.15     # dismiss(): the black opens as a circle over the game
+const TIP_SEC := 4.2       # each tip in the bottom bar, in and out
+const TIP_EASE := 0.4
 const GOLD := Color("ffd166")
 const CREAM := Color("fff4d6")
 const BLOOD := Color("ff2a2a")
 const INK := Color("0d0a14")
+## The story under the sunset, one line at a time (the game's premise: the store by day, the couple, the pet).
+const STORY := [
+	"On a hill above the sea, in a small barangay, there is a little sari-sari store.",
+	"Two keep it together: one at the window, one at the shelves, and Queenchie by the door.",
+	"All day the neighbors come by for bread, a cold drink and a little chismis. Every suki is known by name.",
+	"And when the shutter comes down, the two of them climb up here to watch the sun set.",
+	"It is a small life. A good one. One worth keeping.",
+]
 const TIPS := [
 	"Count the change right and customers come back as suki.",
 	"Salt and garlic slow the aswang down. Build them by the lanes.",
@@ -31,6 +48,8 @@ const TIPS := [
 	"The memories open as the nights go by.",
 ]
 const TURN_LINE := "...but when the sun goes down, they come."
+## The story's full length: the turn never comes sooner unless the player skips.
+const CALM_MIN := STORY_LEAD + STORY_SEC * 5   # STORY.size() lines (a const cannot call size())
 
 var status := ""
 var scene: LoadingScene
@@ -38,45 +57,72 @@ var _view: SubViewport
 var _overlay: Control
 var _t := 0.0
 var _ready_at := -1.0
+var _calm_min := CALM_MIN   # skip() shortens it to "now"
 var _done := false
-var _leaving := -1.0       # dismiss(): seconds into the fade back to the game
+var _lunged := false
+var _leaving := -1.0       # dismiss(): seconds into the iris opening on the game
 var _tip0 := 0
 
 
 ## Which part of the loading screen is on at `t` seconds, when the game was ready at `ready_at` (< 0: not
-## yet): "calm" (the sunset and tips) until both are true, then "reveal", "fade" and "done".
-static func phase(t: float, ready_at: float) -> String:
+## yet) and the story lasts `calm_min`: "calm" (the sunset, story and tips) until both are over, then
+## "reveal" (the creatures), "lunge" (the face in the lens), "black" and "done".
+static func phase(t: float, ready_at: float, calm_min := CALM_MIN) -> String:
 	if ready_at < 0.0:
 		return "calm"
-	var r := maxf(CALM_MIN, ready_at)
+	var r := maxf(calm_min, ready_at)
 	if t < r:
 		return "calm"
 	if t < r + REVEAL_SEC:
 		return "reveal"
-	if t < r + REVEAL_SEC + FADE_SEC:
-		return "fade"
+	if t < r + REVEAL_SEC + LUNGE_SEC:
+		return "lunge"
+	if t < r + REVEAL_SEC + LUNGE_SEC + BLACK_SEC:
+		return "black"
 	return "done"
 
 
-## When the reveal starts (the calm part never shorter than CALM_MIN), or -1 while not ready.
-static func reveal_at(ready_at: float) -> float:
-	return maxf(CALM_MIN, ready_at) if ready_at >= 0.0 else -1.0
+## When the reveal starts (the calm part never shorter than `calm_min`), or -1 while not ready.
+static func reveal_at(ready_at: float, calm_min := CALM_MIN) -> float:
+	return maxf(calm_min, ready_at) if ready_at >= 0.0 else -1.0
 
 
-## The tip on screen at `t`: {index into TIPS (after `first`), alpha 0..1, rise in px (+ below its line
-## rising in, - above it drifting out)}.
-static func tip_at(t: float, first := 0) -> Dictionary:
-	var n := int(floor(t / TIP_SEC))
-	var local := t - n * TIP_SEC
+## A line that rises in, holds and drifts out over `span` seconds, `ease_sec` each way: {n (which one),
+## alpha 0..1, rise in px (+ below its place rising in, - above it drifting out)}.
+static func _cycle(t: float, span: float, ease_sec: float) -> Dictionary:
+	var n := int(floor(t / span))
+	var local := t - n * span
 	var a := 1.0
 	var rise := 0.0
-	if local < TIP_EASE:
-		a = local / TIP_EASE
+	if local < ease_sec:
+		a = local / ease_sec
 		rise = (1.0 - a) * 18.0
-	elif local > TIP_SEC - TIP_EASE:
-		a = (TIP_SEC - local) / TIP_EASE
+	elif local > span - ease_sec:
+		a = (span - local) / ease_sec
 		rise = -(1.0 - a) * 14.0
-	return {"index": (first + n) % TIPS.size(), "alpha": clampf(a, 0.0, 1.0), "rise": rise}
+	return {"n": n, "alpha": clampf(a, 0.0, 1.0), "rise": rise}
+
+
+## The tip on screen at `t`: {index into TIPS (after `first`), alpha, rise}.
+static func tip_at(t: float, first := 0) -> Dictionary:
+	var c := _cycle(t, TIP_SEC, TIP_EASE)
+	return {"index": (first + int(c.n)) % TIPS.size(), "alpha": c.alpha, "rise": c.rise}
+
+
+## The story line on screen at `t`: {index into STORY (-1 before the first and after the last), alpha, rise}.
+static func story_at(t: float) -> Dictionary:
+	var local := t - STORY_LEAD
+	if local < 0.0 or local >= STORY_SEC * STORY.size():
+		return {"index": -1, "alpha": 0.0, "rise": 0.0}
+	var c := _cycle(local, STORY_SEC, STORY_EASE)
+	return {"index": int(c.n), "alpha": c.alpha, "rise": c.rise}
+
+
+## The iris opening on the game, `k` 0..1 through it: the hole's radius as a share of the half diagonal
+## (eased, so it starts and settles softly).
+static func iris(k: float) -> float:
+	var x := clampf(k, 0.0, 1.0)
+	return x * x * (3.0 - 2.0 * x)
 
 
 func _ready() -> void:
@@ -104,7 +150,7 @@ func _ready() -> void:
 	add_child(_overlay)
 
 
-## The game is ready: the turn plays once the calm part has had its time. `final_status` replaces the status.
+## The game is ready: the turn plays once the story has had its time. `final_status` replaces the status.
 func finish(final_status := "") -> void:
 	if _ready_at < 0.0:
 		_ready_at = _t
@@ -112,7 +158,26 @@ func finish(final_status := "") -> void:
 		status = final_status
 
 
-## After `done`: the black fades away over the game, then this frees itself.
+## Space, Enter or a click during the story: the turn comes as soon as the game is ready (never mid-turn).
+func skip() -> void:
+	if phase(_t, _ready_at, _calm_min) == "calm":
+		_calm_min = minf(_calm_min, _t)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		skip()
+		accept_event()
+
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if _leaving < 0.0 and event.is_pressed() and not event.is_echo() \
+			and (event as InputEventKey).keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+		skip()
+		get_viewport().set_input_as_handled()
+
+
+## After `done`: the black opens as an iris over the game, then this frees itself.
 func dismiss() -> void:
 	if _leaving < 0.0:
 		_leaving = 0.0
@@ -126,18 +191,29 @@ func _process(delta: float) -> void:
 	if _leaving >= 0.0:
 		_leaving += delta
 		_overlay.queue_redraw()
-		if _leaving >= 0.5:
+		if _leaving >= IRIS_SEC:
 			queue_free()
 		return
 	_t += delta
-	var ph := phase(_t, _ready_at)
+	var ph := phase(_t, _ready_at, _calm_min)
+	var sfx := get_node_or_null("/root/Sfx")
 	if ph == "reveal" and not scene.scared:
 		scene.scare()
-		var sfx := get_node_or_null("/root/Sfx")
 		if sfx:
 			sfx.music("")
 			sfx.play("boss_sting", null, 0.0, 0.0)
-			sfx.play("scream", null, -10.0, 0.0)
+			sfx.play("scream", null, -12.0, 0.0)
+	if ph == "lunge" and not _lunged:
+		_lunged = true
+		scene.lunge()
+		if sfx:
+			sfx.play("laugh", null, 2.0, 0.0)
+	if ph == "black" and _view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
+		# The cut: the face hits the lens, a hit, and nothing.
+		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		scene.process_mode = Node.PROCESS_MODE_DISABLED
+		if sfx:
+			sfx.play("stab", null, -2.0, 0.0)
 	if ph == "done" and not _done:
 		_done = true
 		done.emit()
@@ -147,14 +223,18 @@ func _process(delta: float) -> void:
 func _draw_overlay() -> void:
 	var w := size.x
 	var h := size.y
-	var font := get_theme_default_font()
 	if _leaving >= 0.0:
-		_overlay.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, clampf(1.0 - _leaving / 0.5, 0.0, 1.0)))
+		_draw_iris(w, h, iris(_leaving / IRIS_SEC))
 		return
-	var ph := phase(_t, _ready_at)
-	var since := _t - reveal_at(_ready_at) if _ready_at >= 0.0 else -1.0
-	# Fade in from black at the start.
-	var open := clampf(_t / 0.8, 0.0, 1.0)
+	var font := get_theme_default_font()
+	var ph := phase(_t, _ready_at, _calm_min)
+	if ph == "black" or ph == "done":
+		_overlay.draw_rect(Rect2(0, 0, w, h), Color.BLACK)
+		return
+	var since := _t - reveal_at(_ready_at, _calm_min) if _ready_at >= 0.0 else -1.0
+	# The lightning's white flash sits under the bars, so the frame stays black around it.
+	if ph != "calm" and since < 0.12:
+		_overlay.draw_rect(Rect2(0, 0, w, h), Color(1, 0.92, 0.92, 0.5 * (1.0 - since / 0.12)))
 	# The cinema frame: black bars that close in a little at the turn.
 	var bar := h * (0.085 + (0.03 * clampf(since / 0.3, 0.0, 1.0) if since >= 0.0 else 0.0))
 	_overlay.draw_rect(Rect2(0, 0, w, bar), INK)
@@ -163,49 +243,76 @@ func _draw_overlay() -> void:
 		_draw_calm(font, w, h, bar)
 	else:
 		_draw_turn(font, w, h, bar, since)
+	# Fade in from black at the start.
+	var open := clampf(_t / 0.8, 0.0, 1.0)
 	if open < 1.0:
 		_overlay.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, 1.0 - open))
 
 
 func _draw_calm(font: Font, w: float, h: float, bar: float) -> void:
-	# A warm glow along the bottom, the title in the top bar.
+	# A warm glow along the bottom, the title in the top bar, the skip hint across from it.
 	for i in 8:
 		var k := float(i) / 8.0
-		_overlay.draw_rect(Rect2(0, h - bar - h * 0.12 * (1.0 - k), w, h * 0.015), Color(1.0, 0.55, 0.3, 0.025))
+		_overlay.draw_rect(Rect2(0, h - bar - h * 0.16 * (1.0 - k), w, h * 0.02), Color(0.08, 0.03, 0.06, 0.045))
 	_text(font, Vector2(40, bar * 0.62), "TINDAHAN NIGHTS", 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT, w)
+	_text(font, Vector2(w * 0.5 - 40, bar * 0.62), "Space  Skip", 16, Color(CREAM, 0.55), HORIZONTAL_ALIGNMENT_RIGHT, w * 0.5)
 	# The spinner (eight dots chasing round) and the status, bottom left.
 	var c := Vector2(56, h - bar * 0.5)
 	for i in 8:
 		var a := TAU * i / 8.0 + _t * 5.0
 		var head := float(i) / 7.0
 		_overlay.draw_circle(c + Vector2.from_angle(a) * 13.0, 2.2 + head * 2.0, Color(GOLD, 0.2 + head * 0.8))
-	_text(font, c + Vector2(30, 7), status, 20, CREAM, HORIZONTAL_ALIGNMENT_LEFT, w * 0.5)
-	# The tip, centred above the bottom bar: rises in, drifts out.
+	_text(font, c + Vector2(30, 7), status, 20, CREAM, HORIZONTAL_ALIGNMENT_LEFT, w * 0.4)
+	# The tip, bottom right in the bar: turns over now and then.
 	var tip := tip_at(_t, _tip0)
-	var y := h - bar - 34.0 + float(tip.rise)
-	_text(font, Vector2(0, y - 26.0), "TIP", 15, Color(GOLD, 0.85 * float(tip.alpha)), HORIZONTAL_ALIGNMENT_CENTER, w)
-	_text(font, Vector2(0, y), str(TIPS[int(tip.index)]), 24, Color(CREAM, float(tip.alpha)), HORIZONTAL_ALIGNMENT_CENTER, w)
+	var ty := h - bar * 0.5 + 6.0 + float(tip.rise) * 0.5
+	var tw := w * 0.52
+	_text(font, Vector2(w - 40 - tw, ty), "TIP   " + str(TIPS[int(tip.index)]), 17, Color(CREAM.darkened(0.1), float(tip.alpha)), HORIZONTAL_ALIGNMENT_RIGHT, tw)
+	# The story, centred above the bottom bar: each line rises in, holds, drifts out.
+	var s := story_at(_t)
+	if int(s.index) >= 0:
+		var y := h - bar - 92.0 + float(s.rise)
+		var lw := minf(w * 0.72, 980.0)
+		var at := Vector2((w - lw) * 0.5, y)
+		var line := str(STORY[int(s.index)])
+		var col := Color(CREAM, float(s.alpha))
+		_overlay.draw_multiline_string_outline(font, at, line, HORIZONTAL_ALIGNMENT_CENTER, lw, 30, 2, 7, Color(INK, col.a * 0.85))
+		_overlay.draw_multiline_string(font, at, line, HORIZONTAL_ALIGNMENT_CENTER, lw, 30, 2, col)
 
 
 func _draw_turn(font: Font, w: float, h: float, bar: float, since: float) -> void:
-	# The lightning: a white flash, then a red vignette that pulses.
-	if since < 0.14:
-		_overlay.draw_rect(Rect2(0, 0, w, h), Color(1, 1, 1, 1.0 - since / 0.14))
-	var pulse := 0.5 + 0.5 * sin(since * 18.0)
+	# A red vignette that pulses, harder as the face comes.
+	var lunge := clampf((since - REVEAL_SEC) / LUNGE_SEC, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(since * (18.0 + lunge * 20.0))
 	for i in 10:
 		var k := float(i) / 10.0
-		var edge := w * 0.06 * (1.0 - k)
-		var col := Color(0.55, 0.0, 0.02, 0.06 + 0.04 * pulse)
+		var edge := w * (0.06 + lunge * 0.05) * (1.0 - k)
+		var col := Color(0.55, 0.0, 0.02, 0.06 + 0.04 * pulse + lunge * 0.04)
 		_overlay.draw_rect(Rect2(0, 0, edge, h), col)
 		_overlay.draw_rect(Rect2(w - edge, 0, edge, h), col)
-	# The line, shaking, in the bottom bar.
-	var a := clampf((since - 0.25) / 0.3, 0.0, 1.0)
+	# The line, shaking, in the bottom bar (bright at once; it goes as the face comes).
+	var a := clampf((since - 0.12) / 0.15, 0.0, 1.0) * (1.0 - lunge)
 	var jitter := Vector2(randf_range(-2.0, 2.0), randf_range(-1.5, 1.5)) * (1.0 - clampf(since, 0.0, 1.0) * 0.6)
-	_text(font, Vector2(0, h - bar * 0.42) + jitter, TURN_LINE, 30, Color(BLOOD, a), HORIZONTAL_ALIGNMENT_CENTER, w)
-	# To black.
-	var fade := clampf((since - REVEAL_SEC) / FADE_SEC, 0.0, 1.0)
-	if fade > 0.0:
-		_overlay.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, fade))
+	_text(font, Vector2(0, h - bar * 0.42) + jitter, TURN_LINE, 30, Color(BLOOD.lightened(0.15), a), HORIZONTAL_ALIGNMENT_CENTER, w)
+
+
+## Black everywhere except a circle at the centre, `r` (0..1 of the half diagonal) wide, with a soft edge.
+func _draw_iris(w: float, h: float, r: float) -> void:
+	var c := Vector2(w, h) * 0.5
+	var outer := Vector2(w, h).length() * 0.5 + 4.0
+	var hole := r * outer
+	var soft := 70.0
+	var inner := maxf(0.0, hole - soft)
+	var steps := 72
+	for i in steps:
+		var a0 := TAU * i / steps
+		var a1 := TAU * (i + 1) / steps
+		var d0 := Vector2.from_angle(a0)
+		var d1 := Vector2.from_angle(a1)
+		_overlay.draw_colored_polygon(PackedVector2Array([c + d0 * hole, c + d1 * hole, c + d1 * outer, c + d0 * outer]), Color.BLACK)
+		# The soft edge: clear inside, black at the rim.
+		_overlay.draw_polygon(PackedVector2Array([c + d0 * inner, c + d1 * inner, c + d1 * hole, c + d0 * hole]),
+			PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color.BLACK, Color.BLACK]))
 
 
 func _text(font: Font, at: Vector2, text: String, size_px: int, col: Color, align: HorizontalAlignment, width: float) -> void:

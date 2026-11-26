@@ -2083,6 +2083,9 @@ func _enter_host(continue_save: bool, difficulty: String) -> void:
 ## The loading screen (LoadingScreen: a sunset diorama with tips, then a glimpse of the creatures) between the
 ## menu and the game; one at a time. finish() on it starts the reveal; `done` opens the game.
 var _loading: LoadingScreen
+## Its own layer, over every HUD layer (the minimap, the top bar) but under the eye blink, so the iris that
+## opens on the game covers the HUD too.
+var _loading_layer: CanvasLayer
 
 
 func _begin_loading(status: String) -> void:
@@ -2092,7 +2095,11 @@ func _begin_loading(status: String) -> void:
 	_loading = LoadingScreen.new()
 	_loading.status = status
 	_loading.done.connect(_end_loading)
-	_hud.add_child(_loading)
+	if _loading_layer == null:
+		_loading_layer = CanvasLayer.new()
+		_loading_layer.layer = 90
+		add_child(_loading_layer)
+	_loading_layer.add_child(_loading)
 
 
 ## The loading screen goes: its black fades away over whatever is under it (the game, or the join screen).
@@ -2376,12 +2383,16 @@ func _run_test_flags() -> void:
 	if _args.has("join-setup"):  # test flag: --join-setup opens the join screen over the title menu
 		get_tree().create_timer(1.5).timeout.connect(_open_join_setup)
 	if _args.has("loading"):  # test flag: --loading (with --shot=P.png): the menu's solo start through the loading
-		# screen, shots of the sunset (P_calm0/1), the turn (P_turn0/1) and the game after it (P_game)
+		# screen, shots of the sunset and story (P_calm0/1/2), the turn (P_turn0), the lunge (P_lunge0/1) and the
+		# iris opening on the game (P_game0/1)
 		get_tree().create_timer(1.0).timeout.connect(_start_solo_from_menu)
 		if _args.has("shot"):
 			var p := str(_args["shot"])
 			var turn := 1.0 + LoadingScreen.CALM_MIN
-			for k in [["calm0", 3.0], ["calm1", 6.2], ["turn0", turn + 0.35], ["turn1", turn + 1.3], ["game", turn + LoadingScreen.REVEAL_SEC + LoadingScreen.FADE_SEC + 1.2]]:
+			var lunge := turn + LoadingScreen.REVEAL_SEC
+			var game := lunge + LoadingScreen.LUNGE_SEC + LoadingScreen.BLACK_SEC
+			for k in [["calm0", 3.0], ["calm1", 9.0], ["calm2", 16.0], ["turn0", turn + 0.35], ["lunge0", lunge + 0.5],
+					["lunge1", lunge + LoadingScreen.LUNGE_SEC - 0.08], ["game0", game + 0.5], ["game1", game + 1.6]]:
 				get_tree().create_timer(float(k[1])).timeout.connect(_save_shot.bind(p.replace(".png", "_%s.png" % k[0])))
 	if _args.has("solo"):
 		_start_solo()

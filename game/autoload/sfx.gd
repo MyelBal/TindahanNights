@@ -204,6 +204,7 @@ func _build_sfx() -> void:
 	# A screech for the aswang's jumpscare: a falling howl over a rasp.
 	_streams.scream = _wav(_mix([_tone(1200, 380, 0.9, "saw", 0.32, 0.01, 0.5), _tone(900, 250, 0.85, "square", 0.12, 0.01, 0.5),
 		_tone(0, 0, 0.9, "noise", 0.3, 0.005, 0.6)]))
+	_streams.laugh = _wav(_laugh())
 	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
 	_streams.meow = _wav(_mix([_tone(720, 520, 0.28, "tri", 0.3, 0.02, 0.2), _tone(1080, 760, 0.28, "sine", 0.1, 0.02, 0.2)]))
 	_streams.chirp = _wav(_seq([[2400, 0.05], [2900, 0.05], [2600, 0.07]], "sine", 0.22))
@@ -211,6 +212,35 @@ func _build_sfx() -> void:
 		_seq([[3136, 0.07], [0, 0.04], [3136, 0.07], [0, 0.04]], "sine", 0.12)]))   # kring kring
 	_streams.horn = _wav(_mix([_seq([[392, 0.13], [0, 0.06], [392, 0.2]], "square", 0.22), _seq([[494, 0.13], [0, 0.06], [494, 0.2]], "square", 0.16)]))   # beep beep
 	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
+
+
+## A monster's laugh (the loading screen's last beat): seven quick "ha"s falling in pitch, then a long one,
+## a growl an octave under each and a rasp of noise over it.
+func _laugh() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int(1.6 * RATE))
+	var t0 := 0.0
+	for i in 8:
+		var long := i == 7
+		var dur := 0.42 if long else 0.11
+		var f0 := 330.0 - i * 18.0
+		var n := int(dur * RATE)
+		var start := int(t0 * RATE)
+		var phase := 0.0
+		for j in n:
+			if start + j >= out.size():
+				break
+			var k := float(j) / n
+			var t := float(j) / RATE
+			var f := f0 * (1.12 - 0.3 * k) * (1.0 + 0.05 * sin(t * 42.0))
+			phase += f / RATE
+			var saw := fmod(phase, 1.0) * 2.0 - 1.0
+			var low := fmod(phase * 0.5, 1.0) * 2.0 - 1.0
+			var v := saw * 0.45 + low * 0.35 + sin(phase * TAU * 3.0) * 0.15 + randf_range(-0.3, 0.3)
+			var env := minf(1.0, k / 0.08) * minf(1.0, (1.0 - k) / (0.5 if long else 0.3))
+			out[start + j] += v * env * 0.42
+		t0 += dur + 0.045
+	return out
 
 
 var _babble_cache := {}
