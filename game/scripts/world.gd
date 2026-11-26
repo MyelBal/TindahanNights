@@ -2007,6 +2007,7 @@ func _start_host(continue_save := false) -> void:
 		return
 	var ips := Net.local_addresses()
 	_enter_game("Hosting. Partner joins with  %s" % Net.describe_addresses(ips))
+	_hud.show_host_ip("Your IP: %s   (your partner types this in Join)" % (ips[0] if ips.size() > 0 else "no network"))
 	_add_player(1)
 	GameState.begin(continue_save)
 
@@ -2058,6 +2059,7 @@ func _on_peer_left(id: int) -> void:
 
 func _leave(message: String) -> void:
 	Net.leave()
+	_hud.show_host_ip("")
 	GameState.s = StoreRules.new_game()
 	_night.stop()
 	_apply_night(0.0)

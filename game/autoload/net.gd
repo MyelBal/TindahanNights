@@ -92,9 +92,38 @@ func my_id() -> int:
 	return multiplayer.get_unique_id()
 
 
-## Non-loopback IPv4 addresses for the host to read out: same Wi-Fi (LAN) ones first, then Tailscale.
+## Non-loopback IPv4 addresses for the host to read out: the real Wi-Fi/Ethernet one first, then the
+## other LAN ones, then Tailscale.
 func local_addresses() -> PackedStringArray:
-	return order_addresses(IP.get_local_addresses())
+	var out := order_addresses(IP.get_local_addresses())
+	var best := pick_lan(IP.get_local_interfaces())
+	if best != "":
+		if out.has(best):
+			out.remove_at(out.find(best))
+		out.insert(0, best)
+	return out
+
+
+## The address a partner on the same Wi-Fi types to join: the IPv4 LAN address of the real network adapter
+## (Wi-Fi first, then Ethernet), not a virtual one (WSL/Hyper-V "vEthernet", VirtualBox, VMware, Bluetooth),
+## which also have 192.168.x addresses but are unreachable from another PC. "" when there is none.
+## `ifaces`: IP.get_local_interfaces() ([{friendly, addresses}]).
+static func pick_lan(ifaces: Array) -> String:
+	var best := ""
+	var best_score := -1
+	for i in ifaces:
+		var fname := str(i.get("friendly", "")).to_lower()
+		if fname.begins_with("vethernet") or fname.contains("virtual") or fname.contains("vmware") \
+				or fname.contains("bluetooth") or fname.contains("loopback") or fname.contains("hyper-v"):
+			continue
+		var score := 3 if fname.begins_with("wi-fi") or fname.contains("wireless") or fname.contains("wlan") \
+			else (2 if fname.begins_with("ethernet") else 1)
+		for a in i.get("addresses", []):
+			var ip := str(a)
+			if address_kind(ip) == "lan" and score > best_score:
+				best = ip
+				best_score = score
+	return best
 
 
 ## LAN first (192.168.x, 10.x, 172.16-31.x: what a partner on the same Wi-Fi types), then Tailscale (100.x),
