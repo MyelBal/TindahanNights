@@ -131,12 +131,12 @@ func test_loadout_and_unlocking_new_tower_lines() -> void:
 	var s := StoreRules.new_game()
 	s.day = 3
 	s.money = 99999
-	assert_eq(TowerRules.loadout(s), TowerRules.STARTERS, "the cannon and the albularyo tower to start")
-	assert_true(not TowerRules.owned(s, "turret"), "the turret is an Armory unlock now")
-	assert_eq(TowerRules.unlock(s, "turret"), "ok")
+	assert_eq(TowerRules.loadout(s), TowerRules.STARTERS, "the turret and the albularyo tower to start")
+	assert_true(not TowerRules.owned(s, "cannon"), "the cannon is an Armory unlock")
+	assert_eq(TowerRules.unlock(s, "cannon"), "ok")
 	assert_eq(TowerRules.unlock(s, "salt"), "ok")
 	assert_eq(TowerRules.unlock(s, "bomb"), "ok")
-	assert_eq(TowerRules.loadout(s), ["cannon", "wizard", "turret", "salt", "bomb"], "unlocks fill the empty slots in order")
+	assert_eq(TowerRules.loadout(s), ["turret", "wizard", "cannon", "salt", "bomb"], "unlocks fill the empty slots in order")
 	assert_true(not TowerRules.owned(s, "railgun"), "the railgun is locked")
 	assert_eq(TowerRules.unlock(s, "railgun"), "day", "too early")
 	s.day = 9
@@ -265,28 +265,63 @@ func test_effects_text_reads_the_stats() -> void:
 
 func test_new_games_start_with_two_towers_and_old_saves_keep_five() -> void:
 	var s := StoreRules.new_game()
-	assert_eq(TowerRules.loadout(s), ["cannon", "wizard"])
-	for t in ["turret", "salt", "bomb"]:
+	assert_eq(TowerRules.loadout(s), ["turret", "wizard"], "user: the first towers are the turret and the tower")
+	assert_true(TowerRules.owned(s, "turret") and TowerRules.owned(s, "wizard"))
+	for t in ["cannon", "salt", "bomb"]:
 		assert_true(not TowerRules.owned(s, t), t + " starts locked")
 	var old := StoreRules.new_game()
 	old.erase("towers_v")   # a save from before
 	assert_eq(TowerRules.loadout(old), TowerRules.ORDER, "an older save keeps its five")
 	assert_true(TowerRules.owned(old, "turret"))
+	var v2 := StoreRules.new_game()
+	v2.towers_v = 2   # a save from when the cannon was the starter
+	assert_eq(TowerRules.loadout(v2), ["cannon", "wizard"], "keeps its cannon loadout")
+	assert_true(TowerRules.owned(v2, "cannon"), "and owns its cannon")
+	assert_true(TowerRules.owned(v2, "turret"), "and the turret, a starter for every save now")
 	s.money = 99999
-	assert_eq(TowerRules.unlock(s, "turret"), "ok")
-	assert_eq(TowerRules.loadout(s), ["cannon", "wizard", "turret"], "the new line takes the first empty slot")
+	assert_eq(TowerRules.unlock(s, "cannon"), "ok")
+	assert_eq(TowerRules.loadout(s), ["turret", "wizard", "cannon"], "the new line takes the first empty slot")
 
 
 func test_lock_tag_says_what_stands_in_the_way() -> void:
 	var s := StoreRules.new_game()
 	s.day = 1
-	assert_eq(TowerRules.lock_tag(s, "cannon"), "", "a starter is owned")
-	assert_eq(TowerRules.lock_tag(s, "turret"), "Unlock ₱200")
+	assert_eq(TowerRules.lock_tag(s, "turret"), "", "a starter is owned")
+	assert_eq(TowerRules.lock_tag(s, "cannon"), "Unlock ₱300")
 	assert_eq(TowerRules.lock_tag(s, "parol"), "Day 4")
 	s.day = 8
 	assert_eq(TowerRules.lock_tag(s, "railgun"), "Needs blueprint")
 	s.money = 0
-	assert_eq(TowerRules.lock_tag(s, "turret"), "Unlock ₱200", "the price shows even when short of money")
+	assert_eq(TowerRules.lock_tag(s, "cannon"), "Unlock ₱300", "the price shows even when short of money")
 	s.money = 99999
-	TowerRules.unlock(s, "turret")
-	assert_eq(TowerRules.lock_tag(s, "turret"), "")
+	TowerRules.unlock(s, "cannon")
+	assert_eq(TowerRules.lock_tag(s, "cannon"), "")
+
+
+## The user's bar for the railgun: at max (Storm Lance) one beam kills every kind of creature in night 10's last,
+## toughest wave at a PureG store (elites and bosses aside), and it struggles later: by night 15 a Kapre outlasts it.
+func test_a_max_storm_lance_clears_night_10s_last_wave_but_not_night_15s() -> void:
+	var wd := preload("res://scripts/wave_director.gd")
+	var zs: Dictionary = preload("res://scripts/zombie.gd").STATS
+	var st := TowerRules.stats("railgun", 3, "a")
+	var ticks := int(ceil(float(st.beam) / 0.2))   # Tower.BEAM_TICK
+	var one_beam := float(maxi(1, int(round(float(st.dmg) * 0.2))) * ticks)
+	var pureg := StoreTiers.night_mult({"store_tier": 4})
+	for kind in ["walker", "runner", "duwende", "flyer", "santelmo", "sigbin", "brute"]:
+		var hp := float(zs[kind].hp) * wd.hp_mult(10, 3) * wd.wave_mult(10) * pureg
+		assert_true(one_beam >= hp, "night 10 %s: %d hp, one beam %d" % [kind, int(hp), int(one_beam)])
+	var brute15 := float(zs.brute.hp) * wd.hp_mult(15, 3) * wd.wave_mult(10) * pureg
+	assert_true(one_beam < brute15, "night 15: a Kapre (%d hp) outlasts one beam (%d)" % [int(brute15), int(one_beam)])
+	for t in TowerRules.ALL:   # and nothing reaches farther
+		if t != "railgun":
+			for br in ["a", "b"]:
+				assert_true(float(TowerRules.stats(t, 3, br).range) < float(st.range), "%s %s reaches less" % [t, br])
+
+
+func test_a_piercing_beam_burns_its_whole_line_and_nothing_beside_it() -> void:
+	var from := Vector3(0, 2.5, 0)
+	var end := TowerRules.beam_end(from, Vector3(3, 0.9, 0), 20.0)
+	assert_almost(end.x, 20.0, 0.01, "on past the creature to its full reach")
+	assert_true(TowerRules.on_beam(from, end, Vector3(15, 0, 0.6)), "a creature further down the line burns")
+	assert_true(not TowerRules.on_beam(from, end, Vector3(15, 0, 1.6)), "one beside it does not")
+	assert_true(not TowerRules.on_beam(from, end, Vector3(-2, 0, 0)), "nor one behind the tower")

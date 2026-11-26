@@ -51,6 +51,10 @@ var _fence: Node3D
 var _fence_down := 0.0
 var _fence_hp_seen := 0
 var _thorn_cd := 0.0
+## The armory's diorama (TowerDemo) when this tower stands in it, else null. In a stage the tower runs its own
+## targeting on the stage's creatures (no network, no game state) and its effects, vehicles, jets, tanods and
+## fence go into the stage: the preview is the game's own code, so it looks exactly like the night.
+var stage: TowerDemo = null
 
 
 func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
@@ -85,7 +89,7 @@ func _set_level(lv: int, celebrate: bool) -> void:
 		tw.tween_property(model, "scale", Vector3.ONE * (1.25 if level == 3 else 1.1), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 		tw.tween_property(model, "scale", Vector3.ONE, 0.2)
 		_burst(global_position + Vector3(0, 1.0, 0), Color("ffd166") if level < 3 else TowerModels.evolve_color(type, branch), 18 if level < 3 else 40)
-		Snd.play(self, "evolve" if level == 3 else "build", global_position)
+		_snd("evolve" if level == 3 else "build", global_position)
 
 
 ## Lechon Pit, every peer: a ring of glowing coals on the ground at the edge of its range, with flames
@@ -250,7 +254,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	if not multiplayer.is_server():
+	if stage == null and not multiplayer.is_server():
 		return
 	_cd -= delta
 	_freeze_cd -= delta
@@ -302,12 +306,12 @@ func _physics_process(delta: float) -> void:
 		return
 	_cd = 1.0 / float(_st.rate)
 	var target: Node3D = enemies[i]
-	var to := target.global_position + Vector3(0, 0.9 + (1.5 if target.flyer else 0.0), 0)
+	var to: Vector3 = target.aim_point()
 	var from := _muzzle.global_position
 	match type:
 		"turret":
 			_hit(target, int(_st.dmg), to)
-			fx.rpc("tracer", from, to, _fx_lv())
+			_send(&"fx", ["tracer", from, to, _fx_lv()])
 		"wizard":
 			if _st.has("chain"):
 				var chain := _chain_targets(target, enemies, int(_st.chain))
@@ -315,23 +319,23 @@ func _physics_process(delta: float) -> void:
 				for e in chain:
 					_hit(e, int(_st.dmg), e.global_position + Vector3(0, 0.9, 0))
 					pts.append(e.global_position + Vector3(0, 0.9, 0))
-				fx_chain.rpc(PackedVector3Array(pts))
+				_send(&"fx_chain", [PackedVector3Array(pts)])
 			else:
-				fx.rpc("orb", from, to, _fx_lv())
+				_send(&"fx", ["orb", from, to, _fx_lv()])
 				get_tree().create_timer(0.3).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 		"bomb":
 			_fire_bomb(from, to)
 		"cannon":
 			if _fx_lv() == 3:
 				# Meteor Caller: the rock falls out of the sky onto the target.
-				fx.rpc("meteor", to + Vector3(3.0, 16.0, 2.0), to, 3)
+				_send(&"fx", ["meteor", to + Vector3(3.0, 16.0, 2.0), to, 3])
 				get_tree().create_timer(0.7).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 			else:
-				fx.rpc("ball", from, to, _fx_lv())
+				_send(&"fx", ["ball", from, to, _fx_lv()])
 				if _fx_lv() == 4:
 					for k in 2:
 						var off := Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2))
-						get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: fx.rpc("ball", from, to + off, 4))
+						get_tree().create_timer(0.12 * (k + 1)).timeout.connect(func() -> void: _send(&"fx", ["ball", from, to + off, 4]))
 				get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
 
@@ -347,24 +351,41 @@ func _railgun(delta: float) -> void:
 			return
 		_beam_left = float(_st.beam)
 		_beam_tick = 0.0
-		Snd.play(self, "zap", global_position, -2.0)
+		_snd("zap", global_position, -2.0)
 	_beam_left -= delta
 	_beam_tick -= delta
 	_beam_send -= delta
 	# The targets are only used when the beam hits (every BEAM_TICK) or is sent (every 0.05 s): pick then, not every frame.
 	var targets: Array = _pick_beam_targets() if (_beam_tick <= 0.0 or (_beam_send <= 0.0 and _beam_left > 0.0)) else []
+	var from := _muzzle.global_position
+	var pierce: bool = _st.get("pierce", false)
+	# Each ray's far end: its creature, or (piercing) on past it out to the full range.
+	var ends: Array[Vector3] = []
+	for e in targets:
+		ends.append(TowerRules.beam_end(from, e.aim_point(), float(_st.range)) if pierce else e.aim_point())
 	if _beam_tick <= 0.0:
 		_beam_tick = BEAM_TICK
-		for e in targets:
-			_hit(e, maxi(1, int(round(float(_st.dmg) * BEAM_TICK))), (e as Node3D).global_position + Vector3(0, 1.0, 0))
+		var tick := maxi(1, int(round(float(_st.dmg) * BEAM_TICK)))
+		var burned: Array = targets
+		if pierce:   # everything along each ray's line, once per tick
+			burned = []
+			for e in _enemies():
+				if not _alive(e) or e in burned:
+					continue
+				for end in ends:
+					if TowerRules.on_beam(from, end, (e as Node3D).global_position):
+						burned.append(e)
+						break
+		for e in burned:
+			_hit(e, tick, e.aim_point())
 	if _beam_send <= 0.0 or _beam_left <= 0.0:
 		_beam_send = 0.05
 		var pts := PackedVector3Array()
 		if _beam_left > 0.0 and not targets.is_empty():
-			pts.append(_muzzle.global_position)
-			for e in targets:
-				pts.append((e as Node3D).global_position + Vector3(0, 0.9 + (1.5 if e.flyer else 0.0), 0))
-		beam.rpc(pts, lv)
+			pts.append(from)
+			for end in ends:
+				pts.append(end)
+		_send(&"beam", [pts, lv])
 	if _beam_left <= 0.0:
 		_charge = float(_st.charge)
 
@@ -539,8 +560,8 @@ func _garage_host(delta: float) -> void:
 					if not e.flyer and to_e.length() < 7.0 and to_e.normalized().dot(fwd) > 0.6:
 						v.shell = 1.0
 						var aim: Vector3 = (e as Node3D).global_position + Vector3(0, 0.9, 0)
-						fx.rpc("ball", at + Vector3(0, 1.0, 0), aim, 3)
-						get_tree().create_timer(0.4).timeout.connect(_splash.bind(aim, int(_st.shell), 1.8, 0.0))
+						_send(&"fx", ["shell", at + Vector3(0, 1.0, 0), aim, 3])
+						get_tree().create_timer(SHELL_SEC).timeout.connect(_splash.bind(aim, int(_st.shell), SHELL_SPLASH, 0.0))
 						break
 		if int(v.hp) <= 0 or bool(v.get("done", false)):
 			_boom(id, at)
@@ -548,13 +569,18 @@ func _garage_host(delta: float) -> void:
 		return
 	# Every vehicle comes up out of the hatch by the store and drives a random open lane all the way out to
 	# the cave its creatures come from.
-	var lanes: Array = GameState.s.get("night", {}).get("lanes", [])
-	if lanes.is_empty() or _enemies().is_empty():
+	var lanes: Array = [] if stage else GameState.s.get("night", {}).get("lanes", [])
+	if (lanes.is_empty() and stage == null) or _enemies().is_empty():
 		return
-	var lane: String = lanes[randi() % lanes.size()]
+	var route: PackedVector3Array
+	if stage:
+		route = stage.sortie_route()
+	else:
+		var lane: String = lanes[randi() % lanes.size()]
+		route = RamRules.sortie(LaneMap.path(lane), CaveMouth.spawn_point(lane))
 	_cd = 1.0 / float(_st.rate)
 	_vehicle_id += 1
-	send_vehicle.rpc(_vehicle_id, RamRules.sortie(LaneMap.path(lane), CaveMouth.spawn_point(lane)), _fx_lv())
+	_send(&"send_vehicle", [_vehicle_id, route, _fx_lv()])
 
 
 ## The spent vehicle explodes: splash damage with knockback around it.
@@ -565,7 +591,7 @@ func _boom(id: int, at: Vector3) -> void:
 		if not e.flyer and (e as Node3D).global_position.distance_to(at) <= r:
 			dealt += int(_st.blast * _boost)
 			e.apply_hit(int(_st.blast * _boost), TowerRules.shooter_id(pad), at, true)
-	vehicle_boom.rpc(id, at)
+	_send(&"vehicle_boom", [id, at])
 
 
 ## Every peer: a vehicle sets off along `route` (it moves the same way everywhere).
@@ -576,7 +602,7 @@ func send_vehicle(id: int, route: PackedVector3Array, lv: int) -> void:
 	node.global_position = route[0] + Vector3(0, -EMERGE_DEPTH, 0)   # it rises out of the hatch
 	_vehicles[id] = {"node": node, "route": route, "seg": 1, "hp": int(_st.dmg), "shell": 0.5, "lv": lv}
 	_hatch().set_meta("open_until", Time.get_ticks_msec() + 3000)
-	Snd.play(self, "build", route[0], -6.0)
+	_snd("build", route[0], -6.0)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -586,7 +612,7 @@ func vehicle_boom(id: int, at: Vector3) -> void:
 		(v.node as Node3D).queue_free()
 	_vehicles.erase(id)
 	_explosion(at + Vector3(0, 0.6, 0), Color("ffb347"), float(_st.get("radius", 2.0)), true)
-	Snd.play(self, "thud", at, 0.0)
+	_snd("thud", at, 0.0)
 
 
 ## Every peer: drive each vehicle along its route at the tower's speed (bouncing a little on its wheels).
@@ -619,6 +645,10 @@ func _drive(delta: float) -> void:
 
 
 const EMERGE_DEPTH := 1.4
+## The tank's shell (user: "fast, straight shot to the enemy and explodes same as the airplanes"): it flies
+## straight in SHELL_SEC and blows up like the Bomber Wing's bombs, hurting all within SHELL_SPLASH m.
+const SHELL_SEC := 0.16
+const SHELL_SPLASH := 1.8
 
 
 ## The garage hatch in front of the store (one, shared by every garage): a dark pit with hazard-striped
@@ -631,7 +661,7 @@ func _hatch() -> Node3D:
 	h = Node3D.new()
 	h.name = "GarageHatch"
 	root.add_child(h)
-	h.global_position = RamRules.HATCH
+	h.global_position = stage.hatch_pos() if stage else RamRules.HATCH
 	h.scale = Vector3(0.05, 1, 0.05)
 	var dark := StandardMaterial3D.new()
 	dark.albedo_color = Color("07070a")
@@ -684,7 +714,7 @@ func _box_child(parent: Node3D, pos: Vector3, size: Vector3, mat: Material) -> v
 ## comes out, with a warm light from the pit.
 func _hatch_anim(delta: float) -> void:
 	var h := _hatch()
-	var night: bool = GameState.s.get("phase", "") == "night"
+	var night: bool = stage != null or GameState.s.get("phase", "") == "night"
 	var k := 1.0 - exp(-3.0 * delta)
 	h.scale = h.scale.lerp(Vector3.ONE if night else Vector3(0.05, 1, 0.05), k)
 	h.visible = night or h.scale.x > 0.1
@@ -759,7 +789,8 @@ func _exit_tree_vehicles() -> void:
 
 ## The lane spot the tanods hold: the nearest open lane point within range (on every peer the same).
 func _rally_point() -> Vector3:
-	var r := RamRules.rally(GameState.s.get("night", {}).get("lanes", []), global_position, float(_st.range))
+	var r: Dictionary = stage.rally(global_position, float(_st.range)) if stage \
+		else RamRules.rally(GameState.s.get("night", {}).get("lanes", []), global_position, float(_st.range))
 	if r.pos != Vector3.INF:
 		_rally_dir = r.dir
 	return r.pos
@@ -787,7 +818,7 @@ func _troops_show(delta: float) -> void:
 		vest.mesh = vb
 		vest.position = Vector3(0, 0.74, 0)
 		t.add_child(vest)
-		t.add_to_group("troops")
+		t.add_to_group(_blockers())
 		t.set_meta("hp", int(_st.hp))
 		_fx_add(t)
 		t.global_position = global_position
@@ -841,16 +872,16 @@ func _troops_host(delta: float) -> void:
 				tr.hp = int(_st.hp)
 				node.set_meta("hp", tr.hp)
 				node.global_position = global_position
-				troop_state.rpc(int(tr.slot), true)
+				_send(&"troop_state", [int(tr.slot), true])
 			continue
 		var was := int(tr.hp)
 		tr.hp = int(node.get_meta("hp", tr.hp))
 		if int(tr.hp) < was:   # creatures do attack the tanods: show every blow (user: "the mobs they should attack bakod or tanods")
-			fx.rpc("blockhit", node.global_position, node.global_position, 1)
+			_send(&"fx", ["blockhit", node.global_position, node.global_position, 1])
 		if int(tr.hp) <= 0:
 			tr.down = TowerRules.RESPAWN
 			tr.erase("fight")
-			troop_state.rpc(int(tr.slot), false)
+			_send(&"troop_state", [int(tr.slot), false])
 			continue
 		var best: Node3D = null
 		var bd := 2.4
@@ -920,13 +951,13 @@ func _air_host() -> void:
 				best = e
 		if best == null:
 			continue
-		var aim := best.global_position + Vector3(0, 0.9 + (1.5 if best.flyer else 0.0), 0)
+		var aim: Vector3 = best.aim_point()
 		if _st.has("splash"):
-			fx.rpc("bomb", under, aim, 3)
+			_send(&"fx", ["bomb", under, aim, 3])
 			get_tree().create_timer(0.6).timeout.connect(_splash.bind(aim, int(_st.dmg), float(_st.splash), 0.0))
 		else:
 			_hit(best, int(_st.dmg), aim)
-			fx.rpc("tracer", under, aim, 3 if level >= 3 else 1)
+			_send(&"fx", ["tracer", under, aim, 3 if level >= 3 else 1])
 
 
 ## A small jet (gull wings, tail fin, a glowing engine), or a fat bomber, nose along +Z.
@@ -957,13 +988,13 @@ func _jet_model(lv: int) -> Node3D:
 
 ## Big Bomb: one huge bomb (or, as the Cluster Bomb, five bomblets scattered around the target).
 func _fire_bomb(from: Vector3, to: Vector3) -> void:
-	fx.rpc("bomb", from, to, _fx_lv())
+	_send(&"fx", ["bomb", from, to, _fx_lv()])
 	if _st.has("cluster"):
 		for k in int(_st.cluster):
 			var a := TAU * k / float(_st.cluster)
 			var spot := to + Vector3(cos(a), 0, sin(a)) * 2.0
 			get_tree().create_timer(1.05 + 0.08 * k).timeout.connect(func() -> void:
-				fx.rpc("bomblet", to, spot, 4)
+				_send(&"fx", ["bomblet", to, spot, 4])
 				get_tree().create_timer(0.3).timeout.connect(_splash.bind(spot, int(_st.dmg), float(_st.splash), 0.0)))
 	get_tree().create_timer(0.95).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
@@ -985,7 +1016,7 @@ func _aura() -> void:
 	if hit_any:
 		if pulse_freeze:
 			_freeze_cd = float(_st.freeze_every)
-		fx.rpc("pulse", global_position, global_position, _fx_lv())
+		_send(&"fx", ["pulse", global_position, global_position, _fx_lv()])
 
 
 var _star: Label3D
@@ -1043,7 +1074,7 @@ func _fence_show() -> void:
 	if _fence == null:
 		_fence = Node3D.new()
 		_fence.set_meta("lv", lv)
-		_fence.add_to_group("troops")
+		_fence.add_to_group(_blockers())
 		_fence.set_meta("hp", int(_st.hp))
 		_fence.set_meta("wall", true)
 		var sand := lv == 3
@@ -1102,15 +1133,15 @@ func _fence_host(delta: float) -> void:
 		_fence_down -= delta
 		if _fence_down <= 0.0:
 			_fence.set_meta("hp", int(_st.hp))
-			fence_state.rpc(true)
+			_send(&"fence_state", [true])
 		return
 	var hp := int(_fence.get_meta("hp", 0))
 	if hp <= 0:
 		_fence_down = float(_st.rebuild)
-		fence_state.rpc(false)
+		_send(&"fence_state", [false])
 		return
 	if hp < _fence_hp_seen:
-		fx.rpc("blockhit", _fence.global_position, _fence.global_position, 0)
+		_send(&"fx", ["blockhit", _fence.global_position, _fence.global_position, 0])
 	_thorn_cd -= delta
 	if int(_st.dmg) > 0 and hp < _fence_hp_seen and _thorn_cd <= 0.0:
 		_thorn_cd = 1.0
@@ -1130,7 +1161,7 @@ func fence_state(up: bool) -> void:
 	if _fence:
 		_fence.visible = up
 		_burst(_fence.global_position + Vector3(0, 0.6, 0), Color("b5a05a") if not up else Color("d8d2c4"), 14)
-		Snd.play(self, "thud" if not up else "build", _fence.global_position, -2.0)
+		_snd("thud" if not up else "build", _fence.global_position, -2.0)
 
 
 ## Lechon Pit (host): once a second, singe and ignite every ground creature in range; with `spread`, any
@@ -1161,7 +1192,7 @@ func _pit_host() -> void:
 		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
 	if not lit.is_empty():
-		fx.rpc("embers", global_position, (lit[0] as Node3D).global_position, _fx_lv())
+		_send(&"fx", ["embers", global_position, (lit[0] as Node3D).global_position, _fx_lv()])
 
 
 ## Kampanaryo (host): ring when a ground creature is in range: every ground creature in range is hit,
@@ -1193,7 +1224,7 @@ func _bell_host() -> void:
 		if OS.get_cmdline_user_args().has("--log"):
 			print("BELL %s ring %d on it: thrown %.1f m" % [e.type, n + 1, m])
 		_thrown[id] = n + 1
-	fx.rpc("bell", global_position, global_position, _fx_lv())
+	_send(&"fx", ["bell", global_position, global_position, _fx_lv()])
 
 
 ## Parol Beacon (host): once a second its glow slows flyers in range (from level 3).
@@ -1219,7 +1250,7 @@ func _splash(at: Vector3, dmg: int, radius: float, burn: float) -> void:
 		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
 		if e.flyer and not TowerRules.hits_air(type):
 			continue
-		if e.global_position.distance_to(at - Vector3(0, 0.9, 0)) <= radius:
+		if e.aim_point().distance_to(at) <= radius:   # a flyer's body, not its node far below it
 			_hit(e, dmg, e.global_position + Vector3(0, 1.0, 0))
 			if burn > 0.0:
 				e.apply_status("burn", burn, 3.0, TowerRules.shooter_id(pad))
@@ -1262,6 +1293,8 @@ static var _snap_frame := Vector2i(-1, -1)
 ## Built once per (render, physics) frame pair and shared by every tower. A creature that dies or is freed after that
 ## is skipped when picking (see _pick_snap), so nobody aims at a corpse.
 func _enemies() -> Array:
+	if stage:
+		return stage.creatures()
 	var frame := Vector2i(Engine.get_process_frames(), Engine.get_physics_frames())   # a pair: render-frame callers must not see nodes freed since
 	if frame == _snap_frame:
 		return _snap
@@ -1300,6 +1333,8 @@ const NO_TAKEN := {}   # shared empty default for _pick_snap (no allocation per 
 ## The target choice (TowerRules.pick_target_arrays) over the shared snapshot. `taken` holds snapshot indices
 ## to leave out. A creature that died or was freed since the snapshot is never chosen: the next best is.
 func _pick_snap(range_m: float, mode: String, air_ok: bool, taken := NO_TAKEN) -> int:
+	if stage:
+		return stage.pick(_ground(), range_m, mode, air_ok, taken)
 	_enemies()
 	var skip: Dictionary = taken
 	var own := false   # `skip` is a private copy once a dead winner has to be added to it
@@ -1318,7 +1353,7 @@ func _pick_snap(range_m: float, mode: String, air_ok: bool, taken := NO_TAKEN) -
 
 @rpc("authority", "call_local", "unreliable")
 func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
-	if _head and kind not in ["pulse", "orb", "blockhit"]:
+	if _head and kind not in ["pulse", "orb", "blockhit", "shell"]:
 		var flat := Vector3(to.x, _head.global_position.y, to.z)
 		if flat.distance_to(_head.global_position) > 0.1:
 			_head.look_at(flat, Vector3.UP, true)
@@ -1327,44 +1362,49 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			var c := Color("9dff6a") if lv == 4 else (Color("3ff7ff") if lv == 3 else Color("ffd27a"))
 			_streak(from, to, c, 0.1 if lv == 4 else (0.07 if lv == 3 else 0.05), 0.12 if lv == 4 else 0.06)
 			_flash(from, c, 0.22 if lv == 4 else 0.14)
-			Snd.play(self, "shoot", from, -6.0 if lv == 4 else (-12.0 if lv < 3 else -14.0))
+			_snd("shoot", from, -6.0 if lv == 4 else (-12.0 if lv < 3 else -14.0))
 		"orb":
 			_projectile(from, to, Color("ff8a2a") if lv == 4 else Color("c58bff"), 0.24 if lv == 4 else 0.18, 0.3, false)
-			Snd.play(self, "magic", from, -8.0)
+			_snd("magic", from, -8.0)
 		"ball":
 			_projectile(from, to, Color("1d1b1f") if lv < 3 else (Color("ff5a1a") if lv == 4 else Color("ff6a1a")), 0.22 if lv != 3 else 0.35, 0.55, true)
 			_flash(from, Color("ffb347"), 0.25 if lv < 4 else 0.4)
 		"meteor":
 			_projectile(from, to, Color("ff6a1a"), 0.6, 0.7, false, true)
-			Snd.play(self, "magic", to, -4.0)
+			_snd("magic", to, -4.0)
 		"bomb":
 			_projectile(from, to, Color("1a1a20") if lv < 3 else Color("ff3d2e"), 0.32 + 0.08 * lv, 0.95, true, lv >= 3)
 			_flash(from, Color("ffb347"), 0.35)
-			Snd.play(self, "thud", from, -2.0)
+			_snd("thud", from, -2.0)
 		"bomblet":
 			_projectile(from, to, Color("ffd166"), 0.16, 0.3, true)
+		"shell":   # the tank: a muzzle blast, a straight fast round with a hot trail, a bomb's explosion
+			_flash(from, Color("ffd27a"), 0.35)
+			_streak(from, to, Color("ffd27a"), 0.06, 0.12)
+			_projectile(from, to, Color("ffb347"), 0.13, SHELL_SEC, false, false, SHELL_SPLASH)
+			_snd("thud", from, -4.0)
 		"embers":   # sparks fly from the coals to the creature
 			_burst(from + Vector3(0, 0.6, 0), Color("ff7a1a") if lv < 3 else Color("ffd23a"), 8)
 			_burst(to + Vector3(0, 0.9, 0), Color("ff5a1a"), 6)
-			Snd.play(self, "zap", from, -18.0)
+			_snd("zap", from, -18.0)
 		"bell":   # a ring: the bell swings, two golden shockwaves roll out
 			_swing = 1.0
 			var c := TowerModels.evolve_color("kampana", "b" if lv == 4 else "a") if lv >= 3 else Color("ffd166")
 			_pulse(from, c, float(_st.range))
 			get_tree().create_timer(0.18).timeout.connect(_pulse.bind(from, c.lightened(0.3), float(_st.range) * 0.7))
-			Snd.play(self, "bell", from, -2.0 if lv == 4 else -6.0)
-			Snd.play(self, "thud", from, -10.0)
+			_snd("bell", from, -2.0 if lv == 4 else -6.0)
+			_snd("thud", from, -10.0)
 		"blockhit":   # a creature landed a blow on a tanod (lv 1) or the fence (lv 0): splinters or a blue flash
 			_burst(to + Vector3(0, 0.8, 0), Color("c9b26a") if lv == 0 else Color("6fa8ff"), 5)
-			Snd.play(self, "thud", to, -14.0)
+			_snd("thud", to, -14.0)
 		"pulse":
 			_pulse(from, Color("b6ff8f") if lv == 4 else (Color("8fe3ff") if lv == 3 else Color("fff8e8")), float(_st.range))
-			Snd.play(self, "chime", from, -12.0)
+			_snd("chime", from, -12.0)
 
 
 @rpc("authority", "call_local", "unreliable")
 func fx_chain(points: PackedVector3Array) -> void:
-	Snd.play(self, "zap", points[0], -6.0)
+	_snd("zap", points[0], -6.0)
 	for i in range(1, points.size()):
 		var a := points[i - 1]
 		var b := points[i]
@@ -1382,7 +1422,26 @@ func fx_chain(points: PackedVector3Array) -> void:
 
 
 func _fx_root() -> Node:
-	return get_tree().current_scene
+	return stage.fx_root() if stage else get_tree().current_scene
+
+
+## Network effects: an RPC to every peer in the game, a plain call in the armory's stage (nothing to send).
+func _send(method: StringName, args: Array) -> void:
+	if stage:
+		callv(method, args)
+	else:
+		callv(&"rpc", [method] + args)
+
+
+## A sound at `at` in the game's world; in the stage, a quieter one with no place (the stage is not that world).
+func _snd(name: String, at: Variant = null, volume_db := 0.0) -> void:
+	Snd.play(self, name, null if stage else at, volume_db - (8.0 if stage else 0.0))
+
+
+## The group creatures attack on their way (tanods, fences). A stage's own group, so the night's creatures
+## never go for the armory's tanods.
+func _blockers() -> String:
+	return "stage_troops" if stage else "troops"
 
 
 ## Adds an effect (projectile, flash, vehicle, beam) to the scene; on Smooth graphics it casts no shadow.
@@ -1432,7 +1491,8 @@ func _flash(at: Vector3, c: Color, size: float) -> void:
 	tw.tween_callback(mi.queue_free)
 
 
-func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, arc: bool, meteor := false) -> void:
+## `boom_r` > 0: on arrival it explodes like a bomb with that radius, whatever its flight.
+func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, arc: bool, meteor := false, boom_r := 0.0) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()
 	sm.radius = size
@@ -1453,7 +1513,9 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 			last[0] = t
 			_ember(p, c if not arc else Color("ffb347"), size * (0.8 if meteor else 0.55)), 0.0, 1.0, travel)
 	tw.tween_callback(func() -> void:
-		if arc or meteor:
+		if boom_r > 0.0:
+			_explosion(b, c, boom_r, true)
+		elif arc or meteor:
 			_explosion(b, c, size * (5.0 if meteor else 3.2), meteor or level >= 3)
 		else:
 			_burst(b, Color("e3c7ff"), 8)
@@ -1493,8 +1555,8 @@ func _light(at: Vector3, c: Color, energy: float, life: float) -> void:
 ## A real explosion: a fireball that swells and fades, a shockwave ring, flying debris, a flash of light,
 ## a boom and screen shake; `scorch` leaves a burnt patch on the ground for a few seconds.
 func _explosion(at: Vector3, c: Color, radius: float, scorch: bool) -> void:
-	Snd.play(self, "boom", at, -2.0 if scorch else -4.0)
-	var w := get_tree().current_scene
+	_snd("boom", at, -2.0 if scorch else -4.0)
+	var w := _fx_root()
 	if w and w.has_method("shake_at"):
 		w.shake_at(at, 0.9 if scorch else 0.4)
 	var ball := MeshInstance3D.new()

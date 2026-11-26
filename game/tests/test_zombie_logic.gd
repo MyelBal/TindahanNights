@@ -131,3 +131,23 @@ func test_after_a_chase_creatures_rejoin_their_lane_ahead_never_behind() -> void
 	assert_true(far > cur, "dragged down the lane: the leg there, not back up")
 	assert_true(Zombie.rejoin_index(lane, Vector3(-12.3, 0, -20.0), cur) >= cur, "never a leg behind")
 	assert_eq(Zombie.rejoin_index(lane, Vector3(5, 0, 5), 0), 0, "before the lane starts: unchanged")
+
+
+## Every creature's hitbox reaches the top of its head: a shot at a Kapre's head used to pass over the old fixed
+## 1.7 m x scale capsule (its model, scaled, stands about 3 m). Checked against the model built on its own.
+func test_every_hitbox_covers_the_whole_model_head_included() -> void:
+	for kind in Zombie.STATS:
+		var z: Node = load("res://scenes/zombie.tscn").instantiate()
+		z.type = kind
+		z._ready()
+		var col := z.get_node("Collision") as CollisionShape3D
+		var cap := col.shape as CapsuleShape3D
+		var model := z.get_node("Model") as Node3D
+		var bare: Node3D = FolkloreModels.build(kind).model
+		var head_top := model.position.y + FolkloreModels.mesh_box(bare).end.y * float(Zombie.stats(kind)["scale"])
+		var top := col.position.y + cap.height * 0.5
+		assert_true(top >= head_top - 0.02, "%s: hitbox top %.2f, head top %.2f" % [kind, top, head_top])
+		assert_true(top <= head_top + 0.3, "%s: hitbox not far above the head" % kind)
+		assert_true(col.position.y - cap.height * 0.5 <= model.position.y + 0.1, "%s: hitbox reaches its feet" % kind)
+		bare.free()
+		z.free()

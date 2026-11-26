@@ -298,6 +298,7 @@ func _apply_type() -> void:
 		remove_child(_model)
 		_model.queue_free()
 	_build_model()
+	_fit_hitbox()
 	_build_hp_bar(sc)
 	if elite or type.begins_with("boss"):
 		var aura := OmniLight3D.new()
@@ -675,7 +676,7 @@ func knock_back(meters: float, from: Vector3) -> void:
 	_knock = dir.normalized() * sqrt(2.0 * KNOCK_DECAY * meters)   # decays to a stop after `meters`
 
 
-## Every peer: little flames licking up the body while it burns.
+## Every peer: little flames licking up the body while it burns (BurnFlames).
 var _burn_vis := 0.0
 var _flames: Array[MeshInstance3D] = []
 
@@ -685,32 +686,8 @@ func _burn_fx(delta: float) -> void:
 	if _burn_vis <= 0.0 and _flames.is_empty():
 		return
 	if _flames.is_empty():
-		var mat := StandardMaterial3D.new()
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mat.albedo_color = Color("ff9a3c")
-		mat.emission_enabled = true
-		mat.emission = Color("ff6a1a")
-		mat.emission_energy_multiplier = 3.0
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.16, 0.26, 0.16)
-		bm.material = mat
-		for i in 5:
-			var f := MeshInstance3D.new()
-			f.mesh = bm
-			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(f)
-			_flames.append(f)
-	var on := _burn_vis > 0.0
-	var sc: float = _s["scale"]
-	for i in _flames.size():
-		var f := _flames[i]
-		f.visible = on
-		if not on:
-			continue
-		var ph := fmod(_t * 2.4 + i * 0.37, 1.0)   # each flame rises and shrinks, then starts again low
-		var a := i * TAU / _flames.size() + _t * 1.3
-		f.position = Vector3(cos(a) * 0.28 * sc, (0.5 + ph * 1.0) * sc, sin(a) * 0.28 * sc)
-		f.scale = Vector3.ONE * sc * (1.0 - ph * 0.8) * (0.8 + 0.4 * sin(_t * 17.0 + i))
+		_flames = BurnFlames.build(self)
+	BurnFlames.pose(_flames, _t, float(_s["scale"]), _burn_vis > 0.0)
 
 
 var _status_tint := Color.WHITE
@@ -926,6 +903,18 @@ func _animate_flyer(delta: float, k: float) -> void:
 		_lift_goal = clampf(float(hit.position.y) - global_position.y + 0.4, 0.0, 6.0) if not hit.is_empty() else 0.0
 	_lift = move_toward(_lift, _lift_goal, delta * (6.0 if _lift < _lift_goal else 2.5))
 	_model.position.y = HOVER + _lift + sin(_t * 4.5) * 0.12 - dive * 0.6
+	var col := get_node_or_null("Collision") as CollisionShape3D
+	if col:
+		col.position.y = _model.position.y + _hit_off   # the hitbox stays on the body as it rises over roofs
+
+
+## Where towers and the lightning aim: the body's middle. A manananggal's body flies above its node (HOVER, plus
+## _lift up to 6 m over roofs and trees, bobbing and diving), so a fixed height missed it whenever it rose
+## (user: "the railgun in manananggal it doesnt align its shot").
+func aim_point() -> Vector3:
+	if flyer and _model:
+		return _model.global_position + Vector3(0, 0.9, 0)
+	return global_position + Vector3(0, 0.9, 0)
 
 
 ## A pale claw-swipe arc in front of the creature when it strikes.
@@ -957,6 +946,7 @@ func _build_model() -> void:
 	# Filipino folklore look (walker = Aswang, runner = Tiyanak, brute = Kapre, boss = Tikbalang).
 	var r := FolkloreModels.build(type)
 	_model = r.model
+	_model.scale = Vector3.ONE * float(_s["scale"])   # as _animate keeps it, so the hitbox is measured at full size
 	add_child(_model)
 	_body = r.body
 	_head = r.head
@@ -969,6 +959,27 @@ func _build_model() -> void:
 	if not flyer:
 		_arm_l.rotation.x = -1.35
 		_arm_r.rotation.x = -1.25
+
+
+## The hitbox is as tall as the model really is (head, hair, horns), measured from its meshes: the old capsule was
+## a fixed 1.7 m times the scale, and a Kapre's head stood above it, so shots there passed through (user: "the
+## kapre sometimes when i shoot its head the bullet is just passing through"). The width stays the walking
+## width (the navmesh's agent size). A manananggal's hitbox rides with its body (_animate_flyer).
+var _hit_off := 0.0   # flyer: the hitbox centre above the model's origin
+
+
+func _fit_hitbox() -> void:
+	var col := get_node_or_null("Collision") as CollisionShape3D
+	var cap := col.shape as CapsuleShape3D if col else null
+	if cap == null or _model == null:
+		return
+	var box := FolkloreModels.mesh_box(_model)
+	if box.size.y <= 0.1:
+		return
+	cap.height = maxf(box.size.y, cap.radius * 2.0 + 0.1)
+	var mid := box.position.y + box.size.y * 0.5   # in the model's own space
+	_hit_off = mid
+	col.position.y = _model.position.y + mid
 
 
 func _build_hp_bar(sc: float) -> void:

@@ -1,381 +1,215 @@
 class_name TowerDemo
 extends Node3D
-## A little looping diorama for the loadout screen (its own world in a SubViewport): one tower at a given
-## level on a lane, creatures walking past, and the tower doing its thing (shots, lobbed bombs, pulses,
-## fire, a ramming jeepney, a jet, tanods, a fence). Pure show: no game rules, nothing leaves this world.
+## The armory's live diorama (its own world in a SubViewport): a night lane from a cave mouth to a little
+## store, creatures walking it, and one REAL Tower in its stage mode (Tower.stage = this). The tower runs its
+## own targeting on these creatures and every shot, beam, vehicle, jet, tanod, fence and coal ring is the
+## game's own code (user: "make sure that their bullets and projectiles are on same effects as in their
+## in-game ... as if im seeing them ingame"). Nothing here touches the game's state or the network.
 
-const LANE_Z := 1.7
-const LANE_X := 4.6
-const WALKERS := ["walker", "runner", "walker"]
+const LANE_Z := 2.2
+const TOWER_POS := Vector3(0, 0, -0.6)
+const GROUND := ["walker", "runner", "walker", "brute"]
+const SPACING := 3.2       # m between creatures as they walk in
 
 var type := "turret"
 var level := 1
 var branch := "a"
 
-var _head: Node3D
-var _muzzle: Node3D
-var _spin: Array = []
-var _model: Node3D
-var _walkers: Array = []   # {node, x, speed, hit_t, stop}
-var _cd := 0.6
-var _t := 0.0
-var _extra: Node3D          # the jeepney, jet, tanods or fence (per tower)
-var _extra_x := -LANE_X
+var _tower: Tower
+var _act: Node3D           # the tower and everything it spawns: freed whole when the tower changes
+var _creatures: Array[DemoCreature] = []
+var _half := 8.0           # the lane runs from -_half (the cave) to +_half (the store)
 var _cam: Camera3D
-var _color := Color("ffd166")
+var _cam_dist := 11.0
+var _t := 0.0
 
 
 func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("1d1630")
+	e.background_color = Color("141026")
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("8f86b8")
-	e.ambient_light_energy = 0.9
+	e.ambient_light_color = Color("7f78b0")
+	e.ambient_light_energy = 0.8
 	e.glow_enabled = true
-	e.glow_intensity = 0.6
+	e.glow_intensity = 0.7
+	e.fog_enabled = true
+	e.fog_light_color = Color("1d1736")
+	e.fog_density = 0.006
 	env.environment = e
 	add_child(env)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55, -35, 0)
-	sun.light_energy = 1.1
-	sun.light_color = Color("ffe2c0")
-	sun.shadow_enabled = true
-	add_child(sun)
-	StaffDemo.tune_light(e, sun)
-	_box(self, Vector3(0, -0.15, 0.4), Vector3(11, 0.3, 6.5), Color("3e6b34"))       # grass
-	_box(self, Vector3(0, 0.005, LANE_Z), Vector3(11, 0.02, 1.4), Color("8a6a46"))    # the lane
-	for i in 9:   # lane arrows
-		var a := _box(self, Vector3(-4.0 + i, 0.02, LANE_Z), Vector3(0.28, 0.02, 0.12), Color("c7a777"))
-		a.rotation.y = 0.0
+	var moon := DirectionalLight3D.new()
+	moon.rotation_degrees = Vector3(-52, -30, 0)
+	moon.light_energy = 0.9
+	moon.light_color = Color("c9d2ff")
+	moon.shadow_enabled = true
+	add_child(moon)
+	StaffDemo.tune_light(e, moon)
+	_scenery()
 	_cam = Camera3D.new()
-	_cam.fov = 42.0
+	_cam.fov = 40.0
 	add_child(_cam)
-	for i in WALKERS.size():
-		var r: Dictionary = FolkloreModels.build(WALKERS[i])
-		var n: Node3D = r.model
-		n.scale = Vector3.ONE * 0.85
-		add_child(n)
-		_walkers.append({"node": n, "x": -LANE_X - i * 3.1, "speed": 1.1 if WALKERS[i] == "walker" else 1.7, "hit_t": 0.0,
-			"legs": [r.get("leg_l"), r.get("leg_r")]})
 	show_tower(type, level, branch)
 
 
-## Rebuild the diorama for a tower at a level (and branch for level 3).
+## The stage around the lane: grass, the dirt lane with its arrows, a cave mouth where the creatures come
+## from, a little sari-sari store front they walk to, and two warm lamp posts.
+func _scenery() -> void:
+	_box(self, Vector3(0, -0.15, 0), Vector3(44, 0.3, 26), Color("2f5a2a"))
+	_box(self, Vector3(0, 0.005, LANE_Z), Vector3(30, 0.02, 1.8), Color("7a5c3c"))
+	for i in 13:
+		_box(self, Vector3(-12.0 + i * 2.0, 0.02, LANE_Z), Vector3(0.36, 0.02, 0.14), Color("b8976a"))
+	for i in 24:   # tufts and stones scattered off the lane (fixed pattern, not random each time)
+		var x := -14.0 + fmod(i * 7.31, 28.0)
+		var z := -9.0 + fmod(i * 5.17, 7.0) if i % 2 == 0 else LANE_Z + 1.6 + fmod(i * 3.7, 6.0)
+		_box(self, Vector3(x, 0.08, z), Vector3(0.3, 0.16 + 0.1 * (i % 3), 0.3), Color("3d7234") if i % 3 else Color("6d6a64"))
+	for side in [-1.0, 1.0]:
+		var post := _box(self, Vector3(side * 5.5, 1.2, LANE_Z - 1.4), Vector3(0.14, 2.4, 0.14), Color("3a3442"))
+		_box(post, Vector3(0, 1.25, 0), Vector3(0.36, 0.22, 0.36), Color("ffe2a8"))
+		var lamp := OmniLight3D.new()
+		lamp.light_color = Color("ffd9a0")
+		lamp.light_energy = 1.6
+		lamp.omni_range = 6.5
+		lamp.position = Vector3(0, 1.1, 0)
+		post.add_child(lamp)
+
+
+var _cave: Node3D
+var _store: Node3D
+
+
+## Cave and store sit at the lane's ends, which move with the tower's reach (_half).
+func _ends() -> void:
+	if _cave:
+		_cave.queue_free()
+		_store.queue_free()
+	_cave = Node3D.new()
+	add_child(_cave)
+	_cave.position = Vector3(-_half - 1.6, 0, LANE_Z)
+	_box(_cave, Vector3(0, 1.3, 0), Vector3(1.6, 2.6, 3.6), Color("4a4350"))
+	_box(_cave, Vector3(0.35, 0.95, 0), Vector3(1.0, 1.9, 1.7), Color("07060a"))   # the dark mouth
+	var glow := OmniLight3D.new()
+	glow.light_color = Color("9a6bff")
+	glow.light_energy = 1.2
+	glow.omni_range = 4.0
+	glow.position = Vector3(1.0, 1.0, 0)
+	_cave.add_child(glow)
+	_store = Node3D.new()
+	add_child(_store)
+	_store.position = Vector3(_half + 1.8, 0, LANE_Z)
+	_box(_store, Vector3(0, 1.1, 0), Vector3(1.6, 2.2, 3.2), Color("e9dcc0"))
+	_box(_store, Vector3(-0.85, 1.5, 0), Vector3(0.06, 0.8, 2.0), Color("2b1d2e"))          # the window
+	_box(_store, Vector3(-1.0, 2.05, 0), Vector3(0.6, 0.08, 3.4), Color("c7362f"))          # the awning
+	_box(_store, Vector3(-0.82, 2.45, 0), Vector3(0.06, 0.4, 2.6), Color("c7362f"))         # the sign
+	var warm := OmniLight3D.new()
+	warm.light_color = Color("ffcf8a")
+	warm.light_energy = 1.4
+	warm.omni_range = 4.5
+	warm.position = Vector3(-1.4, 1.6, 0)
+	_store.add_child(warm)
+
+
+## Show a tower at a level (and branch from level 3). Unchanged: nothing happens (a rebuild would restart its
+## fire cooldown, so a busy day never let it shoot).
 func show_tower(t: String, lv: int, br := "a") -> void:
-	if _model and t == type and lv == level and br == branch:
-		return   # already showing it: a rebuild would restart its fire cooldown
+	if _tower and t == type and lv == level and br == branch:
+		return
 	type = t
 	level = lv
 	branch = br
 	if not is_inside_tree():
 		return
-	if _model:
-		_model.queue_free()
-	if _extra:
-		_extra.queue_free()
-		_extra = null
-	var r := TowerModels.build(t, lv, br)
-	_model = r.root
-	_head = r.head
-	_muzzle = r.muzzle
-	_spin = r.spin
-	_model.position = Vector3(0, 0, -0.4)
-	add_child(_model)
-	_color = TowerModels.evolve_color(t, br) if lv >= 3 else TowerModels.ACCENT.get(t, Color("ffd166"))
-	_cd = 0.5
-	match t:
-		"garage":
-			_extra = _box(self, Vector3(-LANE_X, 0.35, LANE_Z), Vector3(0.9, 0.55, 0.55), Color("e8b64a") if lv < 3 else Color("6b7a4a"))
-			_box(_extra, Vector3(0.15, 0.4, 0), Vector3(0.45, 0.3, 0.5), Color("bfe3ef"))
-			_extra_x = -LANE_X - 2.0
-		"airfield":
-			_extra = _box(self, Vector3(0, 3.0, 0), Vector3(0.3, 0.12, 1.0), Color("9aa7b8"))
-			_box(_extra, Vector3(0, 0, 0.1), Vector3(1.2, 0.05, 0.3), Color("7f8c9c"))
-		"barracks":
-			_extra = Node3D.new()
-			add_child(_extra)
-			for k in (5 if br == "b" and lv >= 3 else (3 if lv >= 2 else 1)):
-				var tn := _box(_extra, Vector3(0.6 + k * 0.45, 0.45, LANE_Z + (k % 2) * 0.35 - 0.15), Vector3(0.28, 0.9, 0.28), Color("3b6fb0"))
-				_box(tn, Vector3(0, 0.55, 0), Vector3(0.24, 0.24, 0.24), Color("e0b48a"))
-		"bakod":
-			_extra = Node3D.new()
-			add_child(_extra)
-			for k in 5:
-				_box(_extra, Vector3(1.2, 0.4, LANE_Z - 0.6 + k * 0.3), Vector3(0.14, 0.8 + (k % 2) * 0.15, 0.14),
-					Color("c9b26a") if not (lv >= 3 and br == "a") else Color("b8a47a"))
-			_box(_extra, Vector3(1.2, 0.55, LANE_Z), Vector3(0.08, 0.08, 1.5), Color("8f7a44"))
+	if _act:
+		_act.queue_free()
+	var reach := float(TowerRules.stats(t, lv, br).get("range", 6.0))
+	var half := clampf(reach + 3.0, 7.0, 13.0)
+	if half != _half or _cave == null:
+		_half = half
+		_ends()
+	_cam_dist = _half * 1.5 + 4.0
+	_act = Node3D.new()
+	_act.name = "Act"
+	add_child(_act)
+	_tower = Tower.new()
+	_tower.stage = self
+	_tower.position = TOWER_POS
+	_act.add_child(_tower)
+	_tower.setup(-1, t, lv, br)
+	_cast(TowerRules.hits_air(t) or t == "parol")
+
+
+## The creatures for this tower: the ground ones, plus a flyer for towers that deal with flyers.
+func _cast(with_flyer: bool) -> void:
+	for c in _creatures:
+		c.queue_free()
+	_creatures.clear()
+	var kinds: Array = GROUND.duplicate()
+	if with_flyer:
+		kinds.insert(1, "flyer")
+	for i in kinds.size():
+		var c := DemoCreature.new()
+		c.setup(kinds[i], LANE_Z, -_half, _half)
+		add_child(c)
+		c.place(-_half - i * SPACING)
+		_creatures.append(c)
 
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _model == null:
-		return
-	# The camera sways a little around the scene.
-	var a := sin(_t * 0.25) * 0.35
-	_cam.position = Vector3(sin(a) * 8.6, 5.2, 2.0 + cos(a) * 8.6)
-	_cam.look_at(Vector3(0, 0.6, 0.7))
-	for i in _spin.size():
-		(_spin[i] as Node3D).rotation.y += delta * (1.6 if i % 2 == 0 else -2.2)
-	if type == "lechon" and _muzzle:
-		_muzzle.rotation.x += delta * 1.2
-	_walk(delta)
-	_special(delta)
-	_cd -= delta
-	if _cd <= 0.0:
-		var st := TowerRules.stats(type, level, branch)
-		_cd = clampf(1.0 / maxf(0.05, float(st.get("rate", 1.0))), 0.25, 2.2)
-		_fire(st)
+	# The camera sways a little around the scene, far enough out to see the whole reach.
+	var a := sin(_t * 0.22) * 0.35
+	_cam.position = Vector3(sin(a) * _cam_dist, _cam_dist * 0.55, LANE_Z * 0.5 + cos(a) * _cam_dist)
+	_cam.look_at(Vector3(0, 0.4, LANE_Z * 0.5))
 
 
-func _walk(delta: float) -> void:
-	for w in _walkers:
-		var n: Node3D = w.node
-		w.hit_t = maxf(0.0, float(w.hit_t) - delta)
-		var stop: bool = type == "bakod" and float(w.x) > 0.55 and float(w.x) < 0.95   # held up at the fence
-		if type == "barracks" and float(w.x) > 0.1 and float(w.x) < 0.45:
-			stop = true   # held by the tanods
-		var slow := 1.0
-		if type == "salt" or type == "parol":
-			if absf(float(w.x)) < float(TowerRules.stats(type, level, branch).range) * 0.4:
-				slow = 1.0 - float(TowerRules.stats(type, level, branch).get("slow", 0.0))
-		if not stop:
-			w.x = float(w.x) + float(w.speed) * slow * delta * (0.0 if float(w.hit_t) > 0.25 and type == "kampana" else 1.0)
-		if float(w.x) > LANE_X + 0.5:
-			w.x = -LANE_X - 1.5
-		n.position = Vector3(float(w.x), absf(sin(_t * 7.0 + float(w.speed))) * 0.05, LANE_Z)
-		n.rotation.y = PI * 0.5
-		var sw := sin(_t * 8.0 * float(w.speed)) * (0.0 if stop else 0.6)
-		for k in 2:
-			var leg = (w.legs as Array)[k]
-			if leg is Node3D:
-				(leg as Node3D).rotation.x = sw * (1.0 if k == 0 else -1.0)
-		n.scale = Vector3.ONE * (0.85 * (1.0 + 0.18 * float(w.hit_t)))
+# --- The stage interface Tower uses (Tower.stage) ------------------------------------------------------
+
+## Where the tower's effects, vehicles, jets, tanods and fence go: freed with the tower.
+func fx_root() -> Node3D:
+	return _act
 
 
-## The walker this tower would aim at: the furthest along that is on the visible lane.
-func _target() -> Dictionary:
-	var best := {}
-	for w in _walkers:
-		if absf(float(w.x)) < LANE_X - 0.4 and (best.is_empty() or float(w.x) > float(best.x)):
-			best = w
-	return best
+## The creatures standing: what Tower._enemies() returns in the game.
+func creatures() -> Array:
+	var out := []
+	for c in _creatures:
+		if c.visible and not c.health.is_dead():
+			out.append(c)
+	return out
 
 
-func _fire(st: Dictionary) -> void:
-	var w := _target()
-	if w.is_empty():
-		return
-	var to: Vector3 = (w.node as Node3D).position + Vector3(0, 0.6, 0)
-	if _head and type not in ["salt", "kampana", "parol", "lechon", "bakod"]:
-		var d := to - _head.global_position
-		_head.global_rotation.y = atan2(d.x, d.z)
-	var from := _muzzle.global_position if _muzzle else Vector3(0, 1.4, -0.4)
-	match type:
-		"cannon", "bomb":
-			_lob(from, to, float(st.get("splash", 1.5)))
-			_hit_all_near(to, float(st.get("splash", 1.5)), int(st.dmg))
-			if st.has("cluster"):
-				for k in int(st.cluster):
-					var p := to + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-0.4, 0.4))
-					get_tree().create_timer(0.5 + k * 0.06).timeout.connect(func() -> void: _flash(p, _color, 0.5))
-		"salt", "kampana", "parol":
-			_pulse(Vector3(0, 0.1, -0.4), float(st.range) * 0.45)
-			if type != "parol":
-				_hit_all_near(Vector3(0, 0, LANE_Z), float(st.range) * 0.45, int(st.dmg))
-		"lechon":
-			for k in 6:
-				_ember(to + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.6), randf_range(-0.2, 0.2)))
-			_hit(w, int(st.get("fire", st.dmg)))
-		"railgun":
-			_streak(from, to, _color, 0.09, 0.55)
-			if st.has("split"):
-				for o in _walkers:
-					if o != w and absf(float(o.x)) < LANE_X - 0.4:
-						_streak(to, (o.node as Node3D).position + Vector3(0, 0.6, 0), _color.lightened(0.3), 0.05, 0.5)
-			_hit(w, int(st.dmg))
-		"garage", "airfield", "barracks", "bakod":
-			pass   # their show is in _special
-		_:
-			_streak(from, to, _color, 0.05 if type == "turret" else 0.08, 0.12)
-			_flash(to, _color, 0.35)
-			_hit(w, int(st.dmg))
-			if st.has("chain"):
-				var last := to
-				for o in _walkers:
-					if o != w and absf(float(o.x)) < LANE_X - 0.4:
-						var p2: Vector3 = (o.node as Node3D).position + Vector3(0, 0.6, 0)
-						_streak(last, p2, _color.lightened(0.3), 0.04, 0.18)
-						_hit(o, int(st.dmg))
-						last = p2
+## Tower._pick_snap: the same target choice as the game (TowerRules.pick_target_arrays) over creatures().
+func pick(ground: Vector3, range_m: float, mode: String, air_ok: bool, taken: Dictionary) -> int:
+	var cs := creatures()
+	var pos := PackedVector3Array()
+	var prog := PackedFloat64Array()
+	var hp := PackedFloat64Array()
+	var air := PackedByteArray()
+	for c in cs:
+		pos.append(c.global_position)
+		prog.append(c.progress)
+		hp.append(float(c.health.hp))
+		air.append(1 if c.flyer else 0)
+	return TowerRules.pick_target_arrays(pos, prog, hp, air, ground, range_m, mode, air_ok, taken)
 
 
-## Towers whose show is not a shot: the jeepney rams down the lane, the jet loops and strafes, the tanods
-## swing at whoever reaches them.
-func _special(delta: float) -> void:
-	if _extra == null:
-		return
-	var st := TowerRules.stats(type, level, branch)
-	match type:
-		"garage":
-			_extra_x += delta * 3.0
-			_extra.position = Vector3(_extra_x, 0.35, LANE_Z)
-			_extra.rotation.y = 0.0
-			for w in _walkers:
-				if absf(float(w.x) - _extra_x) < 0.5 and float(w.hit_t) <= 0.0:
-					_hit(w, int(st.dmg))
-					_flash((w.node as Node3D).position + Vector3(0, 0.5, 0), Color("ffb347"), 0.5)
-			if _extra_x > LANE_X + 1.0:
-				_flash(_extra.position, Color("ff7a3a"), 0.9)
-				_extra_x = -LANE_X - 4.0
-		"airfield":
-			var k := _t * 0.9
-			var p := Vector3(sin(k) * 3.2, 2.6, LANE_Z - 0.4 + sin(k * 2.0) * 1.0)
-			var nxt := Vector3(sin(k + 0.05) * 3.2, 2.6, LANE_Z - 0.4 + sin((k + 0.05) * 2.0) * 1.0)
-			_extra.position = p
-			_extra.look_at(nxt + (nxt - p) * 10.0, Vector3.UP)
-			if fmod(_t, 0.5) < delta:
-				var w := _target()
-				if not w.is_empty() and absf(float(w.x) - p.x) < 2.0:
-					var to: Vector3 = (w.node as Node3D).position + Vector3(0, 0.5, 0)
-					_streak(p, to, _color, 0.05, 0.15)
-					_hit(w, int(st.dmg))
-		"barracks":
-			for i in _extra.get_child_count():
-				var tn := _extra.get_child(i) as Node3D
-				tn.rotation.z = sin(_t * 9.0 + i) * 0.25
-			if fmod(_t, 0.8) < delta:
-				for w in _walkers:
-					if float(w.x) > 0.0 and float(w.x) < 0.6:
-						_hit(w, int(st.dmg))
-		"bakod":
-			if fmod(_t, 1.0) < delta and int(st.get("dmg", 0)) > 0:
-				for w in _walkers:
-					if float(w.x) > 0.5 and float(w.x) < 1.0:
-						_hit(w, int(st.dmg))
+## The garage hatch: on the lane by the store, like the game's in front of the store.
+func hatch_pos() -> Vector3:
+	return Vector3(_half - 1.2, 0, LANE_Z)
 
 
-func _hit(w: Dictionary, dmg: int) -> void:
-	w.hit_t = 0.5
-	if dmg <= 0:
-		return
-	var l := Label3D.new()
-	l.text = str(dmg)
-	l.font_size = 64
-	l.outline_size = 12
-	l.pixel_size = 0.006
-	l.modulate = Color("fff4d6")
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	add_child(l)
-	l.position = (w.node as Node3D).position + Vector3(randf_range(-0.2, 0.2), 1.3, 0)
-	var tw := l.create_tween()
-	tw.tween_property(l, "position:y", l.position.y + 0.6, 0.7)
-	tw.parallel().tween_property(l, "modulate:a", 0.0, 0.7)
-	tw.tween_callback(l.queue_free)
+## A vehicle's sortie: up out of the hatch, then down the lane against the creatures to the cave.
+func sortie_route() -> PackedVector3Array:
+	return PackedVector3Array([hatch_pos(), Vector3(-_half - 1.0, 0, LANE_Z)])
 
 
-func _hit_all_near(at: Vector3, r: float, dmg: int) -> void:
-	for w in _walkers:
-		if absf(float(w.x) - at.x) <= r:
-			var wait := 0.45 if type in ["cannon", "bomb"] else 0.0
-			get_tree().create_timer(wait).timeout.connect(func() -> void: _hit(w, dmg))
-
-
-# ------------------------------------------------------------------ effects (local to this little world)
-
-func _mat(c: Color, glow := 4.0) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = c
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.emission_enabled = true
-	m.emission = c
-	m.emission_energy_multiplier = glow
-	return m
-
-
-func _streak(a: Vector3, b: Vector3, c: Color, thick: float, life: float) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(thick, thick, maxf(0.01, a.distance_to(b)))
-	var m := _mat(c)
-	bm.material = m
-	mi.mesh = bm
-	add_child(mi)
-	mi.position = (a + b) * 0.5
-	if a.distance_to(b) > 0.01:
-		mi.look_at(b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
-	var tw := mi.create_tween()
-	tw.tween_property(m, "albedo_color:a", 0.0, life)
-	tw.tween_callback(mi.queue_free)
-
-
-func _flash(at: Vector3, c: Color, size: float) -> void:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = size * 0.5
-	sm.height = size
-	var m := _mat(c, 6.0)
-	sm.material = m
-	mi.mesh = sm
-	add_child(mi)
-	mi.position = at
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3.ONE * 1.8, 0.3)
-	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.3)
-	tw.tween_callback(mi.queue_free)
-
-
-func _lob(a: Vector3, b: Vector3, splash: float) -> void:
-	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.12
-	sm.height = 0.24
-	sm.material = _mat(_color, 3.0)
-	ball.mesh = sm
-	add_child(ball)
-	ball.position = a
-	var tw := ball.create_tween()
-	tw.tween_method(func(k: float) -> void:
-		ball.position = a.lerp(b, k) + Vector3(0, sin(k * PI) * 1.6, 0), 0.0, 1.0, 0.45)
-	tw.tween_callback(func() -> void:
-		_flash(b, _color, splash)
-		_flash(b, Color("fff4d6"), splash * 0.5)
-		ball.queue_free())
-
-
-func _pulse(at: Vector3, r: float) -> void:
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.9
-	tm.outer_radius = 1.0
-	var m := _mat(_color, 3.0)
-	tm.material = m
-	mi.mesh = tm
-	add_child(mi)
-	mi.position = at
-	mi.scale = Vector3.ONE * 0.3
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3(r, 1.0, r), 0.6)
-	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.6)
-	tw.tween_callback(mi.queue_free)
-
-
-func _ember(at: Vector3) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * 0.09
-	var m := _mat(Color("ff8a2a"), 5.0)
-	bm.material = m
-	mi.mesh = bm
-	add_child(mi)
-	mi.position = at
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "position:y", at.y + 0.7, 0.6)
-	tw.parallel().tween_property(m, "albedo_color:a", 0.0, 0.6)
-	tw.tween_callback(mi.queue_free)
+## RamRules.rally for this stage: the lane point nearest `at` within `reach`, facing the cave.
+func rally(at: Vector3, reach: float) -> Dictionary:
+	var p := Vector3(clampf(at.x, -_half, _half), 0, LANE_Z)
+	if Vector2(p.x - at.x, p.z - at.z).length() > reach:
+		return {"pos": Vector3.INF, "dir": Vector3.LEFT}
+	return {"pos": p, "dir": Vector3.LEFT}
 
 
 static func _box(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> MeshInstance3D:

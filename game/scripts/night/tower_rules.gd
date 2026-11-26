@@ -8,11 +8,14 @@ static var focus_shooter := 0
 
 ## The five classic lines (saves from before STARTERS had all five from the start).
 const ORDER := ["turret", "wizard", "cannon", "salt", "bomb"]
-## A new game starts with two lines: the Lantaka Cannon and the Albularyo Tower. Every other line is
-## unlocked in the Armory (UNLOCKS: money, a day, sometimes a blueprint from expedition chests) and fills
-## one of the empty hotbar slots. You bring a LOADOUT of up to five.
-const STARTERS := ["cannon", "wizard"]
-const TOWERS_V := 2   # saves with towers_v < 2 keep the five classics owned
+## A new game starts with two lines: the Turret and the Albularyo Tower. Every other line is unlocked in the
+## Armory (UNLOCKS: money, a day, sometimes a blueprint from expedition chests) and fills one of the empty
+## hotbar slots. You bring a LOADOUT of up to five.
+const STARTERS := ["turret", "wizard"]
+## Saves from towers_v 2 started with the Cannon instead of the Turret: they keep it (and that loadout).
+const STARTERS_V2 := ["cannon", "wizard"]
+## Save format: < 2 keeps the five classics owned, 2 keeps STARTERS_V2's cannon, 3 is today's.
+const TOWERS_V := 3
 ## Every tower line.
 const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "bakod", "barracks", "parol", "lechon", "kampana", "garage", "airfield", "railgun"]
 const LOADOUT_SIZE := 5
@@ -21,7 +24,7 @@ const FIRE_SEC := 3.0
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
-	"turret": {"cost": 200, "day": 1},
+	"cannon": {"cost": 300, "day": 1},
 	"salt": {"cost": 250, "day": 1},
 	"bomb": {"cost": 450, "day": 2},
 	"bakod": {"cost": 300, "day": 2},
@@ -153,9 +156,12 @@ const TOWERS := {
 	"railgun": {
 		"name": "Railgun Laser", "desc": "Charges, then a beam that leaps creature to creature until it must recharge.", "cost": 700,
 		"levels": [
-			{"dmg": 34, "rate": 1.0, "range": 11.0, "charge": 4.0, "beam": 2.6},
-			{"dmg": 58, "rate": 1.0, "range": 12.5, "charge": 3.4, "beam": 3.0, "cost": 650},
-			{"dmg": 105, "rate": 1.0, "range": 14.0, "charge": 3.0, "beam": 3.6, "arcs": true, "cost": 1300, "evolve": "Storm Lance"},
+			{"dmg": 40, "rate": 1.0, "range": 13.0, "charge": 4.0, "beam": 2.6},
+			{"dmg": 70, "rate": 1.0, "range": 15.0, "charge": 3.4, "beam": 3.0, "cost": 650},
+			# The strongest tower (user: "railgun should be the most powerful it has largest range and can clear a
+			# whole wave in one go if max even on night 10 but it will still struggle the more the night goes"):
+			# its lance pierces everything along its line out to the full range (test_tower_rules).
+			{"dmg": 270, "rate": 1.0, "range": 20.0, "charge": 3.0, "beam": 3.8, "arcs": true, "pierce": true, "cost": 1300, "evolve": "Storm Lance"},
 		],
 	},
 	"bomb": {
@@ -195,8 +201,8 @@ const BRANCH_B := {
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
 	"airfield": {"dmg": 55, "rate": 1.2, "range": 8.0, "speed": 8.0, "jets": 1, "splash": 2.2, "cost": 800, "evolve": "Bomber Wing",
 		"blurb": "A heavy bomber: bombs instead of bullets, splashing the lane below."},
-	"railgun": {"dmg": 70, "rate": 1.0, "range": 13.0, "charge": 3.2, "beam": 3.4, "split": 3, "cost": 1300, "evolve": "Prism Array",
-		"blurb": "The beam splits into three rays, each on its own creature."},
+	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 3.2, "beam": 3.6, "split": 3, "pierce": true, "cost": 1300, "evolve": "Prism Array",
+		"blurb": "Three piercing rays, each down its own line of creatures."},
 }
 const BLURB_A := {
 	"turret": "Spins up a storm of plasma.",
@@ -204,7 +210,7 @@ const BLURB_A := {
 	"cannon": "Calls giant meteors down from the sky that set the ground on fire.",
 	"salt": "Holy water that freezes creatures solid.",
 	"bomb": "One gigantic bomb with a blast you can feel.",
-	"railgun": "A white-hot lance crackling with arcs of raw power.",
+	"railgun": "A white-hot lance that burns through every creature in its line.",
 	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
 	"airfield": "Two jets loop the figure-eight, twice the strafing.",
 	"barracks": "Three veteran tanods, tough as nails.",
@@ -244,6 +250,28 @@ const BELL_NUDGE := 0.2
 static func bell_push(st: Dictionary, knock: float, times_thrown: int) -> float:
 	var full := float(st.get("push", 0.0)) * clampf(knock, 0.0, 1.5)
 	return full if times_thrown < int(st.get("repels", 0)) else full * BELL_NUDGE
+
+
+## A piercing beam (railgun "pierce"): it runs from `from` through `aim` on to `reach` meters (on the ground plan),
+## and burns whatever stands within BEAM_HALF_W of that line.
+const BEAM_HALF_W := 1.0
+
+
+static func beam_end(from: Vector3, aim: Vector3, reach: float) -> Vector3:
+	var d := Vector3(aim.x - from.x, 0.0, aim.z - from.z)
+	if d.length() < 0.01:
+		return aim
+	var end := from + d.normalized() * reach
+	return Vector3(end.x, aim.y, end.z)
+
+
+static func on_beam(from: Vector3, end: Vector3, at: Vector3) -> bool:
+	var a := Vector2(from.x, from.z)
+	var b := Vector2(end.x, end.z)
+	var p := Vector2(at.x, at.z)
+	var ab := b - a
+	var k := clampf((p - a).dot(ab) / maxf(ab.length_squared(), 0.0001), 0.0, 1.0)
+	return p.distance_to(a + ab * k) <= BEAM_HALF_W
 
 
 static func display_name(type: String, level: int, branch := "a") -> String:
@@ -321,6 +349,8 @@ static func effects_text(st: Dictionary) -> String:
 		out.append("charges %.1f s, beams %.1f s" % [float(st.charge), float(st.get("beam", 1.0))])
 	if st.has("split"):
 		out.append("splits into %d rays" % int(st.split))
+	if st.get("pierce", false):
+		out.append("pierces its whole line")
 	return ", ".join(out)
 
 
@@ -355,8 +385,11 @@ static func boost(beacons: Array, at: Vector3) -> float:
 static func owned(s: Dictionary, type: String) -> bool:
 	if not UNLOCKS.has(type):
 		return true
-	if ORDER.has(type) and int(s.get("towers_v", 1)) < TOWERS_V:
+	var v := int(s.get("towers_v", 1))
+	if ORDER.has(type) and v < 2:
 		return true   # an older save: the classics were free then
+	if v == 2 and STARTERS_V2.has(type):
+		return true   # a save that started with the cannon keeps it
 	return (s.get("tower_owned", []) as Array).has(type)
 
 
@@ -414,7 +447,8 @@ static func loadout(s: Dictionary) -> Array:
 	var l: Array = s.get("loadout", [])
 	if not l.is_empty():
 		return l
-	return (STARTERS if int(s.get("towers_v", 1)) >= TOWERS_V else ORDER).duplicate()
+	var v := int(s.get("towers_v", 1))
+	return (STARTERS if v >= TOWERS_V else STARTERS_V2 if v == 2 else ORDER).duplicate()
 
 
 ## A line just unlocked goes straight into the first empty hotbar slot (if there is one).

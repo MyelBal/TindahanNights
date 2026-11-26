@@ -303,6 +303,23 @@ static func _tiyanak() -> Dictionary:
 
 # ------------------------------------------------------------------ Kapre (brute)
 
+## The box around every mesh of a built model, in the model's own space (its scale and rotation included).
+static func mesh_box(model: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for n in model.find_children("*", "GeometryInstance3D", true, false):   # meshes only: a light's box is its reach
+		var vi := n as GeometryInstance3D
+		var xf := Transform3D.IDENTITY
+		var p: Node = vi
+		while p != null and p != model:   # the mesh's transform relative to the model (works before it is in the tree)
+			xf = (p as Node3D).transform * xf
+			p = p.get_parent()
+		var box := xf * vi.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return Transform3D(Basis().scaled(model.scale), Vector3.ZERO) * out if not first else AABB()
+
+
 static func _kapre() -> Dictionary:
 	var skin := Color("4a3326")
 	var fur := Color("3d2a1d")

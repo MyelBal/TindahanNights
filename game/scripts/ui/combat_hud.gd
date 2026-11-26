@@ -239,7 +239,7 @@ func _draw_stragglers() -> void:
 	for e in _stragglers:   # a bobbing red arrow over each straggler's head (only where it is on screen)
 		if not is_instance_valid(e) or not e.visible:
 			continue
-		var p3: Vector3 = e.global_position + Vector3(0, 2.4 + (1.5 if e.get("flyer") else 0.0), 0)
+		var p3: Vector3 = (e.aim_point() if e.has_method("aim_point") else e.global_position + Vector3(0, 0.9, 0)) + Vector3(0, 1.5, 0)
 		if cam.is_position_behind(p3):
 			continue
 		var sp := cam.unproject_position(p3)

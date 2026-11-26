@@ -1731,7 +1731,7 @@ func request_kidlat(origin: Vector3) -> void:
 	var pts := PackedVector3Array()
 	for i in GunRules.kidlat_targets(origin, pos):
 		var e: Node3D = list[i]
-		pts.append(e.global_position + Vector3(0, 1.0 + (1.5 if e.get("flyer") else 0.0), 0))
+		pts.append(e.aim_point())
 		e.apply_status("freeze", 0.0, float(GunRules.KIDLAT.stun))
 		e.apply_hit(int(GunRules.KIDLAT.dmg), sender, e.global_position + Vector3(0, 1, 0), true)
 	if _args.has("log"):
@@ -2525,18 +2525,25 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(5.5).timeout.connect(func() -> void: GameState.request("pet_drop", [float(dp[0]), float(dp[1]), float(dp[2])]))
 			get_tree().create_timer(7.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_placed.png")))
 			get_tree().create_timer(16.0).timeout.connect(_save_shot.bind(str(_args["shot"]).replace(".png", "_later.png")))   # after it hops down
-		if _args.has("loadout"):  # test flag: --loadout=cannon[:STEP] opens the tower loadout screen on that tower (step 0-3)
+		if _args.has("loadout"):  # test flag: --loadout=cannon[:STEP][,kampana:2,..] opens the tower loadout screen on that tower (step 0-3);
+			# several: each gets 6 s, and with --shot a picture of each 5 s in (<shot>_<type><step>.png)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
-				var parts: PackedStringArray = str(_args["loadout"]).split(":")
+				var items: PackedStringArray = str(_args["loadout"]).split(",")
 				var layer := CanvasLayer.new()
 				layer.layer = 60
 				add_child(layer)
 				var lp := LoadoutPanel.new()
 				layer.add_child(lp)
-				lp._pick = parts[0]
-				lp._step = int(parts[1]) if parts.size() > 1 else 0
-				lp._refresh()
-				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE)
+				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				for k in items.size():
+					var parts: PackedStringArray = items[k].split(":")
+					get_tree().create_timer(6.0 * k).timeout.connect(func() -> void:
+						lp._pick = parts[0]
+						lp._step = int(parts[1]) if parts.size() > 1 else 0
+						lp._refresh())
+					if items.size() > 1 and _args.has("shot"):
+						get_tree().create_timer(6.0 * k + 5.0).timeout.connect(_save_shot.bind(
+							str(_args["shot"]).replace(".png", "_%s%s.png" % [parts[0], parts[1] if parts.size() > 1 else "0"]))))
 		if _args.has("staff-panel"):  # test flag: --staff-panel=WHO opens the staff screen on WHO (--tier=N first)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
 				var layer := CanvasLayer.new()
