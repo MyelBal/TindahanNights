@@ -422,6 +422,11 @@ static func wave_mult(k: int) -> float:
 
 ## Seconds until the next wave starts (the earliest spawn of a later wave); -1 when the current wave is
 ## the last one.
+## Pesos for calling the next wave `sec` seconds early. NightDirector pays it; the button shows it.
+static func call_bonus(sec: float) -> int:
+	return int(round(maxf(0.0, sec) * CALL_BONUS_PER_SEC))
+
+
 func next_wave_in() -> float:
 	for e in queue:   # sorted by delay
 		if int(e["wave"]) > current_wave:

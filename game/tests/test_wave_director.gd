@@ -393,3 +393,9 @@ func test_a_nights_must_bosses_join_its_last_wave() -> void:
 	var before := int(d.waves_for_night(5).back().types.get("walker", 0))
 	assert_eq(int(d.waves_for_night(5).back().types.get("walker", 0)), before, "only bosses are added")
 	d.free()
+
+
+func test_the_call_bonus_is_what_the_button_promises() -> void:
+	assert_eq(WaveDirector.call_bonus(9.0), int(round(9.0 * WaveDirector.CALL_BONUS_PER_SEC)))
+	assert_eq(WaveDirector.call_bonus(0.0), 0)
+	assert_eq(WaveDirector.call_bonus(-1.0), 0, "the last wave (next_in -1) pays nothing")

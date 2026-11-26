@@ -149,7 +149,7 @@ func skip_prep() -> void:
 	elif _waves and _running:
 		var sec: float = _waves.call_next()
 		if sec > 0.0:
-			var bonus := int(round(sec * float(_waves.CALL_BONUS_PER_SEC)))
+			var bonus: int = _waves.call_bonus(sec)
 			GameState.s.money = int(GameState.s.money) + bonus
 			GameState.host_event("next_wave", {"bonus": bonus})
 			GameState.touch()

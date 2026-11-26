@@ -424,7 +424,8 @@ func _refresh() -> void:
 			_night_sub.text = pv.replace("\nfrom ", "   ·   from ") if pv.length() < 90 else pv
 		var under := _night_sub if prep else _night_hud
 		_skip.visible = prep or bool(n.get("next", false))
-		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱"
+		# The bonus shown is what calling now pays (it read a bare "+₱").
+		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱%d" % WaveDirector.call_bonus(float(n.get("next_in", 0)))
 		_speed.visible = not prep
 		_speed.text = "Speed 1x  [J]" if int(n.get("speed", 1)) == 2 else "Speed 2x  [J]"
 		# (Placed from the Speed button, whose right edge sits 30 px in from the screen's right: `position` set
