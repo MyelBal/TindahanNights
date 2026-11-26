@@ -240,11 +240,13 @@ func _ready() -> void:
 	blink_layer.add_child(blink)
 	_store_ui.mode_pressed.connect(func() -> void: set_build_mode(not _build_mode))
 	_store_ui.combat.slot_pressed.connect(_hotbar_slot)
-	_store_ui.modal_changed.connect(func(open: bool) -> void:
+	# Read the modal state now, not the signal's flag: closing one modal can open the next inside the same
+	# emit (the dawn closing into the summary), and the stale "closed" would arrive last and win.
+	_store_ui.modal_changed.connect(func(_open: bool) -> void:
 		if is_instance_valid(_me):
-			_me.set_locked(open)
+			_me.set_locked(_store_ui.has_modal())
 		if _minimap:  # full-screen panels (summary, dawn, pet, armory) own the screen; payments leave the minimap be
-			_minimap.visible = not (open and _store_ui.full_screen_open())
+			_minimap.visible = _in_game and not _in_memory and not _store_ui.full_screen_open()
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()

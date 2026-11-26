@@ -341,8 +341,10 @@ func _layout_bars() -> void:
 	_bars[1].size = Vector2(vp.x, h)
 	_sub.position = Vector2(vp.x * 0.1, vp.y - vp.y * BAR_SHARE - 96.0)
 	_sub.size = Vector2(vp.x * 0.8, 90.0)
-	_title.position = Vector2(0, vp.y * 0.3)
-	_title.size = Vector2(vp.x, vp.y * 0.3)
+	# 90% wide and zooming about its centre: its slow push-in (scale up to ~1.1) stays on screen (--fit-check).
+	_title.position = Vector2(vp.x * 0.05, vp.y * 0.3)
+	_title.size = Vector2(vp.x * 0.9, vp.y * 0.3)
+	_title.pivot_offset = _title.size * 0.5
 	_bars[0].visible = _bar_k > 0.0
 	_bars[1].visible = _bar_k > 0.0
 
