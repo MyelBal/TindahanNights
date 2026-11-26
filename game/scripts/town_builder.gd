@@ -71,6 +71,11 @@ var _in_shell := false
 ## shadows are tiny and never worth a draw in the sun's shadow pass.
 var _props_m := VoxelMesher.new()
 var _in_props := false
+## Each neighbor's house in its own mesh (House_0..3), so a wrecked one can be hidden and come down brick by brick
+## (HouseCrumble reads its voxels from the node's "voxels" meta).
+var _house_m: Array[VoxelMesher] = []
+var _in_house := -1
+var house_nodes: Array[Node3D] = []
 var store_shell: Node3D
 var store_shapes: Array[CollisionShape3D] = []
 var _store_blockers := Vector2i.ZERO   # [first, end) index range in _blockers
@@ -105,8 +110,12 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_store_blockers.y = _blockers.size()
 	_in_shell = false
 	_tag = "plaster"
-	for h in HOUSES:
+	for hi in HOUSES.size():
+		var h: Dictionary = HOUSES[hi]
+		_house_m.append(VoxelMesher.new())
+		_in_house = hi
 		_house(h.origin, h.size, h.wall, h.roof, h.porch)
+	_in_house = -1
 	for t in TREES:
 		_tag = "tree"
 		if LaneMap.dist_to_lanes(Vector3(t.x, 0, t.y) * S) > 2.2 and not _on_lot(Vector2(t.x, t.y) * S, 1.5) and _entrance_clear(t) and not _on_plaza(t):
@@ -155,6 +164,19 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 		pm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		root.add_child(pm)
 		pi += 1
+	for hi in _house_m.size():
+		var hn := Node3D.new()
+		hn.name = "House_%d" % hi
+		hn.set_meta("voxels", _house_m[hi].voxels())
+		root.add_child(hn)
+		var hk := 0
+		for mesh in _house_m[hi].build_chunks(S, 32):
+			var mi := MeshInstance3D.new()
+			mi.name = "HouseChunk_%d" % hk
+			mi.mesh = mesh
+			hn.add_child(mi)
+			hk += 1
+		house_nodes.append(hn)
 	store_shell = Node3D.new()
 	store_shell.name = "StoreShell"
 	root.add_child(store_shell)
@@ -173,14 +195,20 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 func _put(c: Vector3i, color: Color, jitter := 0.05) -> void:
 	if _m.has(c) or _shell_m.has(c) or _props_m.has(c):
 		return
+	for hm in _house_m:
+		if hm.has(c):
+			return
 	var k := 1.0 + _rng.randf_range(-jitter, jitter)
-	(_props_m if _in_props else _shell_m if _in_shell else _m).add(c, Color(color.r * k, color.g * k, color.b * k))
+	var into := _house_m[_in_house] if _in_house >= 0 else (_props_m if _in_props else _shell_m if _in_shell else _m)
+	into.add(c, Color(color.r * k, color.g * k, color.b * k))
 
 
 func _replace(c: Vector3i, color: Color, jitter := 0.04) -> void:
 	_m.remove(c)
 	_shell_m.remove(c)
 	_props_m.remove(c)
+	for hm in _house_m:
+		hm.remove(c)
 	_put(c, color, jitter)
 
 

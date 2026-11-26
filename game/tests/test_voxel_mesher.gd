@@ -95,6 +95,11 @@ func test_town_is_identical_on_every_peer() -> void:
 	assert_eq(ta.grass_points.size(), tb.grass_points.size())
 	assert_eq(a.get_node("Blockers").get_child_count(), b.get_node("Blockers").get_child_count())
 	assert_eq(ta._m.count(), tb._m.count())
+	assert_eq(ta.house_nodes.size(), TownBuilder.HOUSES.size())   # each house its own mesh, to crumble alone
+	for hn in ta.house_nodes:
+		var vox: Dictionary = hn.get_meta("voxels")
+		assert_true(vox.size() > 500, "a whole house")
+		assert_true(not ta._m.has(vox.keys()[0]), "not also in the town mesh")
 	a.free()
 	b.free()
 

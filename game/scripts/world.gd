@@ -2244,6 +2244,7 @@ func _parse_args() -> void:
 
 
 var _house_bars: Array[HpBar3D] = []
+var _house_down := {}   # house index -> its HouseCrumble while it lies in ruins
 
 
 ## A big HP bar with numbers over each neighbor's roof all night (HpBar3D: name, "120/150", WRECKED once it
@@ -2263,6 +2264,28 @@ func _update_house_labels() -> void:
 		_house_bars[i].visible = night
 		if night:
 			_house_bars[i].set_hp(int(s.houses[str(i)].hp), HouseRules.HP)
+		# Wrecked: the house comes down brick by brick and lies in rubble until the dawn repair.
+		var down: bool = night and int(s.houses.get(str(i), {}).get("hp", 1)) <= 0
+		if down != _house_down.has(i):
+			_set_house_down(i, down)
+
+
+func _set_house_down(i: int, down: bool) -> void:
+	var house := get_node_or_null("House_%d" % i) as Node3D
+	if house == null:
+		return
+	house.visible = not down
+	if down:
+		var c := HouseCrumble.new().setup(house.get_meta("voxels", {}), TownBuilder.S, i * 7919)
+		c.name = "HouseRubble_%d" % i
+		add_child(c)
+		_house_down[i] = c
+		Snd.play(self, "thud", HouseRules.center(i), 2.0)
+	else:
+		var c = _house_down.get(i)
+		if is_instance_valid(c):
+			c.queue_free()
+		_house_down.erase(i)
 
 
 ## The title's loading bar follows the outskirts terrain build (the last part of startup).
@@ -2653,6 +2676,15 @@ func _run_test_flags() -> void:
 					var pet := find_child("Pet_" + str(_args["carry-pet"]), true, false) as Node3D
 					if pet:
 						print("PET %s at %s clear=%s" % [str(_args["carry-pet"]), str(pet.position.snapped(Vector3.ONE * 0.01)), str(StoreNav.clear_at(pet.position, StoreNav.PET_R))]))
+		if _args.has("wreck-house"):  # test flag: --wreck-house=I (with --night-now): stand by house I, it falls at 6 s
+			var hi := int(_args["wreck-house"])
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				if is_instance_valid(_me):
+					_me.teleport(HouseRules.center(hi) + Vector3(0, 0, 11.0 if HouseRules.center(hi).z < 0 else -11.0))
+					_me.bot = false)
+			get_tree().create_timer(6.0).timeout.connect(func() -> void:
+				GameState.s.houses[str(hi)].hp = 0
+				GameState.touch())
 		if _args.has("inv"):  # test flag: sample finds, the bag open at 3.5 s (bp_cluster NEW), a chest reveal at 7 s
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				GameState.s["materials"] = {"scrap": 4, "bamboo": 2, "anting": 1, "moonstone": 1, "diwata_tear": 1}
