@@ -15,6 +15,26 @@ This guide gets both laptops talking to each other so you can play together from
 
 ---
 
+## Try this first: the invite code (no setup)
+
+The game can open itself to the internet through your home router.
+
+1. The host clicks **Host a game**. Under **PLAY ONLINE** the screen asks the router, then shows an **Invite code** like `K7QM-2D9X-4HRT-0BCA` with a **Copy** button.
+2. Send that code to your partner (chat, text).
+3. Your partner clicks **Join partner**, pastes the code and clicks **Join**.
+
+The code changes every time you open the Host screen, so always send a fresh one. Only someone with the code can join from outside your home.
+
+If the Host screen shows a message instead of a code:
+
+- **"Your internet provider shares one address with other homes"**: your provider (often Globe, Converge, some PLDT plans) puts many homes behind one internet address, and nobody outside can reach you directly. Use Tailscale (Part 1 below). It works through this.
+- **"Your router did not answer"**: UPnP is turned off in the router settings. Turn it on (look for "UPnP" in the router's admin page) and open the Host screen again, or use Tailscale.
+- **"Your router would not open the game by itself"**: forward UDP port 7777 to this PC in the router settings and send the code, or use Tailscale.
+
+Same Wi-Fi still works as before: type the address shown under **YOUR ADDRESS**.
+
+---
+
 ## Part 1 — One-time setup
 
 ### Step 1. He makes a Tailscale account and installs it (his laptop)

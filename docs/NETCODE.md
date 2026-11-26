@@ -89,3 +89,12 @@ Requests (buy, build a tower, pets, stock) already go through the host and stay 
 Two PCs on the same Wi-Fi. Host: Windows network profile Private, allow Tindahan Nights through the firewall
 on Private networks (Windows asks the first time you host), Host, read the "Same Wi-Fi" address. Joiner: type
 that address and Join. Port 7777 UDP.
+
+## Joining over the internet (#41, 2026-11-27)
+
+- The Host screen calls `Net.prepare_online()`: a fresh 4-byte room secret (Crypto) and a `PortOpener` that asks the router (UPnP, own thread, 2 s discovery) to map UDP 7777 and reads the external IPv4. Back, leave and quit take the mapping down (`close_online`, `PortOpener.shutdown` on quit).
+- `InviteCode`: address (4 bytes) + port (2) + secret (4) = 80 bits = 16 Crockford base32 characters. The join box takes a code or a plain address (`Net.parse_join`).
+- Every connection goes through SceneMultiplayer auth. The joiner sends `[AUTH_VERSION] + secret` (the version byte keeps the message non-empty). The host's `JoinGuard` admits the right secret (constant-time compare) from anywhere, or an empty secret from a home network, Tailscale or loopback address. 5 wrong tries block an address for 60 s, and at most 256 addresses are tracked. Unknown address forms fail closed. The joiner also sets an auth_callback, or Godot skips auth and the host drops it.
+- Router answers (`PortOpener.classify`): open, cgnat (the router's own WAN address is private or 100.64/10: nothing is mapped), no_router, refused (a port forwarded by hand still works, so the code is shown).
+- Tests: test_invite_code, test_join_guard, test_port_opener, test_net (parse_join), test_host_setup; `tests/net_auth_smoke.gd` runs host + joiner in one process over loopback ENet. Launches use `--upnp-fake=open|cgnat|no_router|refused` (every test launch defaults to no_router).
+- Not covered: CGNAT on the host's side. Only a relay server (hosting + cost) or Tailscale gets through it.
