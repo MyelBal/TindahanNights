@@ -256,7 +256,7 @@ func _build_menu() -> void:
 	how.pressed.connect(func() -> void: tutorial_pressed.emit())
 	col.add_child(how)
 	var ips := Net.local_addresses()
-	var hint := "Your address: %s" % (", ".join(ips) if ips.size() > 0 else "no network")
+	var hint := "Your address: %s" % Net.describe_addresses(ips)
 	col.add_child(_label(hint, 16))
 
 

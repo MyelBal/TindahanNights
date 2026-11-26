@@ -92,18 +92,53 @@ func my_id() -> int:
 	return multiplayer.get_unique_id()
 
 
-## Non-loopback IPv4 addresses, Tailscale (100.x) first, for the host to read out.
+## Non-loopback IPv4 addresses for the host to read out: same Wi-Fi (LAN) ones first, then Tailscale.
 func local_addresses() -> PackedStringArray:
+	return order_addresses(IP.get_local_addresses())
+
+
+## LAN first (192.168.x, 10.x, 172.16-31.x: what a partner on the same Wi-Fi types), then Tailscale (100.x),
+## then anything else; IPv6, loopback and link-local are left out.
+static func order_addresses(all: Array) -> PackedStringArray:
+	var lan: PackedStringArray = []
 	var ts: PackedStringArray = []
 	var other: PackedStringArray = []
-	for a in IP.get_local_addresses():
-		if a.contains(":") or a.begins_with("127.") or a.begins_with("169.254."):
+	for a in all:
+		var ip := str(a)
+		if ip.contains(":") or ip.begins_with("127.") or ip.begins_with("169.254."):
 			continue
-		if a.begins_with("100."):
-			ts.append(a)
+		if address_kind(ip) == "lan":
+			lan.append(ip)
+		elif address_kind(ip) == "tailscale":
+			ts.append(ip)
 		else:
-			other.append(a)
-	return ts + other
+			other.append(ip)
+	return lan + ts + other
+
+
+## "lan" (a private home network address), "tailscale" (100.64-127.x) or "other".
+static func address_kind(ip: String) -> String:
+	var p := ip.split(".")
+	if p.size() != 4:
+		return "other"
+	var a := int(p[0])
+	var b := int(p[1])
+	if a == 192 and b == 168 or a == 10 or a == 172 and b >= 16 and b <= 31:
+		return "lan"
+	if a == 100 and b >= 64 and b <= 127:
+		return "tailscale"
+	return "other"
+
+
+## "Same Wi-Fi: 192.168.1.5   Tailscale: 100.80.1.2" for the title screen and the host's banner.
+static func describe_addresses(ips: PackedStringArray) -> String:
+	if ips.is_empty():
+		return "no network"
+	var parts: PackedStringArray = []
+	for ip in ips:
+		var k := address_kind(ip)
+		parts.append(("Same Wi-Fi: " if k == "lan" else ("Tailscale: " if k == "tailscale" else "")) + ip)
+	return "   ".join(parts)
 
 
 func _on_connected() -> void:
@@ -116,7 +151,7 @@ func _on_join_timeout(timer: SceneTreeTimer) -> void:
 		return
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer \
 			and multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
-		_fail("Could not reach host (timed out)")
+		_fail("Could not reach the host (timed out). Same Wi-Fi? On the host PC: network set to Private, and Tindahan Nights allowed in the firewall.")
 
 
 func _fail(reason: String) -> void:

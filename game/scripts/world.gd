@@ -2006,7 +2006,7 @@ func _start_host(continue_save := false) -> void:
 		_hud.set_menu_status("Could not host (port %d busy?)" % Net.DEFAULT_PORT)
 		return
 	var ips := Net.local_addresses()
-	_enter_game("Hosting. Partner joins with: %s" % (", ".join(ips) if ips.size() > 0 else "?"))
+	_enter_game("Hosting. Partner joins with  %s" % Net.describe_addresses(ips))
 	_add_player(1)
 	GameState.begin(continue_save)
 
