@@ -54,6 +54,18 @@ var _fence: Node3D
 var _fence_down := 0.0
 var _fence_hp_seen := 0
 var _thorn_cd := 0.0
+## Final-boss statuses (FinalBossRules: stun, blight, ward seconds left). Every peer applies them through
+## afflict() and purify_fx(); the host's copy decides the shots, the others only draw them.
+var status := {}
+var _purify_cd := 0.0       # a Parol/Kampana: seconds until it can purify again
+var _purify_full := 1.0     # that cooldown's whole length (the icon's sweep)
+var _purify_scan := 0.0
+var _purify_glow := 0.0
+var _icon: MeshInstance3D   # the purify skill's icon over a Parol/Kampana (night only)
+var _icon_secs: Label3D
+var _sicon: MeshInstance3D  # a stunned or blighted tower's icon
+var _sicon_kind := ""
+var _sdisc: MeshInstance3D  # and the dark ring at its foot
 ## The armory's diorama (TowerDemo) when this tower stands in it, else null. In a stage the tower runs its own
 ## targeting on the stage's creatures (no network, no game state) and its effects, vehicles, jets, tanods and
 ## fence go into the stage: the preview is the game's own code, so it looks exactly like the night.
@@ -245,6 +257,7 @@ func _process(delta: float) -> void:
 
 func _process_tower(delta: float) -> void:
 	_t += delta
+	_status_show(delta)
 	_track(delta)
 	_boost_star(delta)
 	if type == "railgun":
@@ -286,12 +299,17 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_tower(delta: float) -> void:
-	_cd -= delta
+	# Blighted: it reloads at BLIGHT_RATE (its damage share is in _beacon_boost).
+	_cd -= delta * (FinalBossRules.BLIGHT_RATE if float(status.get("blight", 0.0)) > 0.0 else 1.0)
 	_freeze_cd -= delta
 	_boost_t -= delta
 	if _boost_t <= 0.0:
 		_boost_t = 0.5
 		_boost = _beacon_boost()
+	if FinalBossRules.PURIFIERS.has(type):
+		_purify_host(delta)   # a skill, not a shot: it works even while this tower is stunned (and frees itself)
+	if float(status.get("stun", 0.0)) > 0.0:
+		return   # stunned: no shots, no rings, no troops, no vehicles
 	if type == "parol":
 		_parol_host()
 		return
@@ -1187,7 +1205,8 @@ func _beacon_boost() -> float:
 		if t != self and t is Tower and (t as Tower).type == "parol":
 			var st: Dictionary = (t as Tower)._st
 			beacons.append({"pos": (t as Node3D).global_position, "range": float(st.range), "buff": float(st.buff)})
-	return TowerRules.boost(beacons, global_position)
+	var blight := FinalBossRules.BLIGHT_DMG if float(status.get("blight", 0.0)) > 0.0 else 1.0
+	return TowerRules.boost(beacons, global_position) * blight
 
 
 ## Every peer: build the fence across the lane at the rally point (bamboo poles or sandbags, thorns on the
@@ -1797,6 +1816,129 @@ func _pulse(at: Vector3, c: Color, radius: float) -> void:
 	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), 0.5).set_ease(Tween.EASE_OUT)
 	tw.tween_property(m, "albedo_color:a", 0.0, 0.5).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(mi.queue_free)
+
+
+# ------------------------------------------------------------------ the final boss's statuses and purify
+
+## Every peer, from the host: one of the final boss's skills landed on this tower (a ward shrugs it off).
+@rpc("authority", "call_local", "reliable")
+func afflict(skill: String) -> void:
+	if LOG:
+		print("AFFLICT %s pad %d %s ward=%.1f" % [type, pad, skill, float(status.get("ward", 0.0))])
+	if FinalBossRules.afflict(status, skill):
+		_burst(global_position + Vector3(0, 1.6, 0), Color("6a3fa0") if status.has("stun") else Color("5f8f2a"), 8)
+		_snd("thud", global_position, -6.0)
+
+
+## Host, a Parol or Kampana: when ready and a tower in its reach is stunned or blighted, cleanse them all.
+func _purify_host(delta: float) -> void:
+	_purify_scan -= delta
+	if _purify_cd > 0.0 or _purify_scan > 0.0 or stage:
+		return
+	_purify_scan = 0.25
+	var mgr := get_parent()
+	if mgr == null or not mgr.has_method("afflicted_towers"):
+		return
+	var pads := FinalBossRules.purify_targets(_ground(), float(_st.range), mgr.afflicted_towers())
+	if not pads.is_empty():
+		_send(&"purify_fx", [PackedInt32Array(pads), FinalBossRules.purify_cd(level)])
+
+
+## Every peer: this purifier cleansed the towers on `pads` (their statuses gone, warded a moment) and its
+## cooldown of `cd` seconds starts. A ray of light from it to each one, then a burst there.
+@rpc("authority", "call_local", "reliable")
+func purify_fx(pads: PackedInt32Array, cd: float) -> void:
+	_purify_cd = cd
+	_purify_full = maxf(0.1, cd)
+	_purify_glow = 1.0
+	if LOG:
+		print("PURIFY %s pad %d cleansed %s, cooldown %.0f s" % [type, pad, pads, cd])
+	var bell := type == "kampana"
+	var c := Color("ffe9a8") if not bell else Color("ffd166")
+	var from := global_position + Vector3(0, 2.4, 0)
+	_pulse(global_position, c, float(_st.range))
+	_flash(from, c, 0.5)
+	_light(from, c, 4.0, 0.5)
+	_snd("bell" if bell else "chime", global_position, -2.0)
+	var mgr := get_parent()
+	for p in pads:
+		var tw: Tower = mgr.tower_at(p) if mgr and mgr.has_method("tower_at") else null
+		if tw == null:
+			continue
+		FinalBossRules.cleanse(tw.status)
+		var to := tw.global_position + Vector3(0, 1.4, 0)
+		if tw != self:
+			_streak(from, to, c, 0.08, 0.4)
+		_burst(to, c, 10)
+
+
+## Every peer: count the statuses down and show them (an icon over the tower, a dark ring at its foot), and
+## over a Parol or Kampana at night, its purify skill's icon with the cooldown sweeping off it.
+func _status_show(delta: float) -> void:
+	if not status.is_empty():
+		FinalBossRules.tick_status(status, delta)
+	var kind := "stun" if float(status.get("stun", 0.0)) > 0.0 else ("blight" if float(status.get("blight", 0.0)) > 0.0 else "")
+	if kind != _sicon_kind:
+		_sicon_kind = kind
+		if is_instance_valid(_sicon):
+			_sicon.queue_free()
+			_sdisc.queue_free()
+		_sicon = null
+		if kind != "":
+			_sicon = PurifyIcons.make(kind, 0.75)
+			_sicon.position = Vector3(0, 2.75, 0)
+			add_child(_sicon)
+			_sdisc = MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 1.1
+			cm.bottom_radius = 1.1
+			cm.height = 0.04
+			cm.material = _status_disc_mat(kind)
+			_sdisc.mesh = cm
+			_sdisc.position = Vector3(0, 0.08, 0)
+			_sdisc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(_sdisc)
+	if _sicon:
+		_sicon.position.y = 2.75 + sin(_t * 3.0) * 0.06
+	if not FinalBossRules.PURIFIERS.has(type) or stage:
+		return
+	_purify_cd = maxf(0.0, _purify_cd - delta)
+	_purify_glow = maxf(0.0, _purify_glow - delta * 2.0)
+	var show := _is_night()
+	if show and _icon == null:
+		_icon = PurifyIcons.make(str(FinalBossRules.PURIFIERS[type].icon), 0.9)
+		_icon.position = Vector3(0, 3.6, 0)
+		add_child(_icon)
+		_icon_secs = Label3D.new()
+		_icon_secs.font_size = 60
+		_icon_secs.outline_size = 10
+		_icon_secs.pixel_size = 0.006
+		_icon_secs.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		_icon_secs.no_depth_test = true
+		_icon_secs.render_priority = 1
+		_icon_secs.position = Vector3(0, 3.6, 0)
+		add_child(_icon_secs)
+	if _icon:
+		_icon.visible = show
+		_icon_secs.visible = show and _purify_cd > 0.0
+		if show:
+			_icon.set_instance_shader_parameter("cd", _purify_cd / _purify_full)
+			_icon.set_instance_shader_parameter("glow", _purify_glow)
+			if _purify_cd > 0.0:
+				_icon_secs.text = str(int(ceil(_purify_cd)))
+
+
+static var _disc_mats := {}
+
+
+static func _status_disc_mat(kind: String) -> StandardMaterial3D:
+	if not _disc_mats.has(kind):
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(0.35, 0.15, 0.6, 0.45) if kind == "stun" else Color(0.3, 0.45, 0.1, 0.45)
+		_disc_mats[kind] = m
+	return _disc_mats[kind]
 
 
 ## Where reach is measured from: the ground under the tower (a tower on the store's roof reaches as far

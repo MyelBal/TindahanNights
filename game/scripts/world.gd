@@ -580,6 +580,51 @@ func _portal_frame(delta: float) -> void:
 							_me._float_heart(_me.global_position + Vector3(0, 2.0, 0))
 
 
+## Test flag --purify-test=LV (host): build the purifiers and two turrets close together, then every 8 s cast
+## Gaze (stun) and Blight in turn on them, so the statuses, the purify and its cooldown icon can be watched.
+func _purify_test(lv: int) -> void:
+	var s := GameState.s
+	s.money = 99999
+	if not s.has("tower_owned"):
+		s["tower_owned"] = []
+	for t in ["kampana", "parol", "turret"]:
+		if not s.tower_owned.has(t):
+			s.tower_owned.append(t)
+	var order: Array = range(_towers.pads.size())
+	var near := Vector3(-6, 0, 13)
+	order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(near) < (_towers.pads[y] as Vector3).distance_to(near))
+	var centre: Vector3 = _towers.pads[order[0]]   # the Parol's pad; the others as close to it as pads allow
+	order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(centre) < (_towers.pads[y] as Vector3).distance_to(centre))
+	var kinds := ["parol", "turret", "kampana", "turret"]
+	var built: Array = []
+	for i in kinds.size():
+		GameState.request("build", [order[i], kinds[i]])
+		for k in lv - 1:
+			GameState.request("upgrade", [order[i], "a"])
+		built.append(_towers.pads[order[i]])
+	var mid := Vector3.ZERO
+	for p in built:
+		mid += p
+	mid /= float(built.size())
+	if is_instance_valid(_me):   # stand beside them so the camera frames them
+		_me.bot = false
+		_me.teleport(mid + Vector3(3.5, 0.3, 4.5))
+	GameState.request("skip_prep")
+	var n := [0]
+	var cast := func() -> void:
+		var skill := "gaze" if n[0] % 2 == 0 else "blight"
+		n[0] += 1
+		var hit: Array = _towers.afflict_around(skill, mid)
+		if _args.has("log"):
+			print("PURIFY-TEST %s on %s" % [skill, hit])
+	var timer := Timer.new()
+	timer.wait_time = 8.0
+	timer.timeout.connect(cast)
+	add_child(timer)
+	timer.start()
+	get_tree().create_timer(2.0).timeout.connect(cast)
+
+
 ## Test flag --roof: 1.5 s into the night, climb the store's ladder and stand on the roof (bot off); --roof=foot
 ## stands at its foot.
 func _roof_test(delta: float) -> void:
@@ -2927,6 +2972,8 @@ func _run_test_flags() -> void:
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
 					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
 				GameState.request("skip_prep"))
+		if _args.has("purify-test"):  # test flag: a Kampana, a Parol and two turrets at level N by the south lane; every 8 s the final boss's Gaze or Blight lands on them
+			get_tree().create_timer(3.5).timeout.connect(_purify_test.bind(clampi(int(str(_args["purify-test"])) if str(_args["purify-test"]).is_valid_int() else 1, 1, 3)))
 		if _args.has("kampana"):  # test flag: own the Kampanaryo at level N (b = Bells of Balangiga) right beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

@@ -159,7 +159,7 @@ func _enter_tree() -> void:
 func _ready() -> void:
 	net_pos = position
 	collision_layer = 2
-	collision_mask = 1 | 4 | 512   # 512: StoreRoof.RAIL_LAYER (a literal: this script loads in tests without the store's)
+	collision_mask = 1 | 4 | 1024   # 1024: StoreRoof.RAIL_LAYER (a literal: this script loads in tests without the store's)
 	if is_multiplayer_authority():
 		look_id = get_tree().root.get_node("Game").my_look
 		display_name = get_tree().root.get_node("Game").my_name

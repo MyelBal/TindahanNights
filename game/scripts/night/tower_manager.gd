@@ -114,6 +114,29 @@ func tower_at(pad: int) -> Tower:
 	return _towers.get(pad)
 
 
+## The towers stunned or blighted right now, as [{pad, pos}] (a purifier's scan).
+func afflicted_towers() -> Array:
+	var out := []
+	for pad in _towers:
+		var tw: Tower = _towers[pad]
+		if is_instance_valid(tw) and FinalBossRules.afflicted(tw.status):
+			out.append({"pad": int(pad), "pos": tw.global_position})
+	return out
+
+
+## Host: the final boss casts `skill` at `at`: its towers in reach are afflicted on every peer. Returns the pads hit.
+func afflict_around(skill: String, at: Vector3) -> Array:
+	var list := []
+	for pad in _towers:
+		var tw: Tower = _towers[pad]
+		if is_instance_valid(tw):
+			list.append({"pad": int(pad), "pos": tw.global_position, "level": tw.level, "warded": float(tw.status.get("ward", 0.0)) > 0.0})
+	var hit := FinalBossRules.skill_targets(skill, at, list)
+	for pad in hit:
+		(_towers[pad] as Tower).rpc(&"afflict", skill)
+	return hit
+
+
 func _update_ring() -> void:
 	var t: Dictionary = GameState.s.towers.get(str(selected_pad), {})
 	if selected_pad < 0 or t.is_empty():
