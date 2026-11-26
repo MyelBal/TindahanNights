@@ -18,7 +18,7 @@ const CHAPTERS := [
 	{"title": "Suki", "perk": "suki_card", "goal": "suki", "target": 2, "reward": 250, "text": "Earn %d suki (regular customers)"},
 	{"title": "Barangay favorite", "perk": "barangay_pride", "goal": "served", "target": 100, "reward": 300, "text": "Serve %d customers"},
 	{"title": "Bright lights", "perk": "good_boss", "goal": "tier", "target": 3, "reward": 400, "text": "Upgrade the store to Osev"},
-	{"title": "One week together", "perk": "stronger_together", "goal": "nights", "target": 7, "reward": 500, "text": "Survive %d nights"},
+	{"title": "One week together", "perk": "stronger_together", "goal": "simbang", "target": 7, "reward": 500, "text": "Survive %d Simbang Gabi nights"},
 	{"title": "Open all night", "perk": "night_market", "goal": "tier", "target": 4, "reward": 800, "text": "Upgrade the store to PureG"},
 	{"title": "Forever partners", "perk": "forever", "goal": "nights", "target": 14, "reward": 1000, "text": "Survive %d nights"},
 ]
@@ -42,6 +42,101 @@ const PERKS := {
 	"night_market": {"name": "Night market", "kind": "bounty", "value": 0.15, "text": "+15% coins per creature"},
 	"forever": {"name": "Forever partners", "kind": "tip", "value": 3, "text": "+₱3 on every tip"},
 }
+
+
+## Map 1's calendar (docs/STAGES.md): night N is December N, in three acts and a finale. Each act ends on
+## its boss night (`last`); the next act starts at a dawn on or after it only once the act's gate is met
+## (gate_met), so a couple who is not ready plays "advent" nights at the same difficulty until they are and
+## never loses progress. `chapters`: the CHAPTERS the act holds, for showing (chapters still finish in
+## CHAPTERS order, so an old save's `done` count keeps its meaning).
+const ACTS := [
+	{"name": "Sari-sari", "last": 6, "boss": "boss_kapre", "chapters": [0, 1, 2, 3, 4], "gate": "kapre"},
+	{"name": "Moving up", "last": 15, "boss": "boss_aswang", "chapters": [5, 6, 7, 8, 9, 11], "gate": "osev"},
+	{"name": "Simbang Gabi", "last": 23, "boss": "boss", "chapters": [10, 12, 13], "gate": "pureg"},
+	{"name": "Christmas Eve", "last": 24, "boss": "", "chapters": [14], "gate": ""},
+]
+## The index of the finale act: reached, the next night is the Noche Buena siege.
+const FINALE := 3
+## What an unmet gate is missing, as the HUD says it ("Christmas Eve needs PureG and ...").
+const GATE_TEXT := {"kapre": "the Kapre Lord defeated", "osev": "the store at Osev", "pureg": "PureG and every Simbang Gabi chapter"}
+const MONTHS := [["December", 31], ["January", 31], ["February", 28]]
+
+
+## The calendar date of day `day` (day 1 is December 1). Christmas Eve and Day by name.
+static func date_text(day: int) -> String:
+	var d := maxi(1, day)
+	if d == 24:
+		return "Christmas Eve"
+	if d == 25:
+		return "Christmas Day"
+	for m in MONTHS:
+		if d <= int(m[1]):
+			return "%s %d" % [m[0], d]
+		d -= int(m[1])
+	return "Night %d" % day
+
+
+## The act in progress (0-based; FINALE once the finale is next).
+static func act(s: Dictionary) -> int:
+	return clampi(int(data(s).get("act", 0)), 0, FINALE)
+
+
+## Whether act `a`'s gate to the next act is met. An unknown gate is never met (fail closed).
+static func gate_met(s: Dictionary, a: int) -> bool:
+	if a < 0 or a >= ACTS.size():
+		return false
+	match str(ACTS[a].gate):
+		"kapre":
+			return stat(s, "k_boss_kapre") >= 1
+		"osev":
+			return int(s.get("store_tier", 1)) >= 3
+		"pureg":
+			var last_ch: int = ACTS[a].chapters.max()
+			return int(s.get("store_tier", 1)) >= 4 and current(s) > last_ch
+	return false
+
+
+## What tonight is: "normal", "boss" (the act's boss night), "advent" (past the boss night, the gate not
+## met yet) or "finale".
+static func night_kind(s: Dictionary) -> String:
+	var a := act(s)
+	if a >= FINALE:
+		return "finale"
+	var day := int(s.get("day", 1))
+	var last := int(ACTS[a].last)
+	return "normal" if day < last else ("boss" if day == last else "advent")
+
+
+## Host, at a survived night's dawn: start every act whose boss night has passed and whose gate is met
+## (an old save past several boss nights catches up at once). Returns true when the act changed.
+static func advance(s: Dictionary) -> bool:
+	var c := data(s)
+	var a := act(s)
+	var start := a
+	while a < FINALE and int(s.get("day", 1)) >= int(ACTS[a].last) and gate_met(s, a):
+		a += 1
+	c.act = a
+	return a != start
+
+
+## "December 9 · Act 2: Moving up" (the finale reads "Finale: Christmas Eve").
+static func calendar_line(s: Dictionary) -> String:
+	var a := act(s)
+	var where := "Finale: Christmas Eve" if a >= FINALE else "Act %d: %s" % [a + 1, ACTS[a].name]
+	return "%s · %s" % [date_text(int(s.get("day", 1))), where]
+
+
+## What tonight holds when it is not a plain night, for the HUD ("" on a normal night).
+static func tonight_text(s: Dictionary) -> String:
+	var a := act(s)
+	match night_kind(s):
+		"boss":
+			return "Tonight: the %s comes" % str(FolkloreModels.NAMES.get(str(ACTS[a].boss), "boss"))
+		"advent":
+			return "Advent night: %s needs %s" % [ACTS[a + 1].name, GATE_TEXT.get(str(ACTS[a].gate), "?")]
+		"finale":
+			return "Tonight: the Noche Buena siege"
+	return ""
 
 
 ## The perks of every finished chapter, in order.
@@ -132,13 +227,16 @@ static func goal_text(ch: Dictionary) -> String:
 	return t % int(ch.target) if t.contains("%d") else t
 
 
-## One-line HUD text for the chapter in progress.
+## HUD text: the chapter in progress, with a first line for tonight when it is not a plain night
+## (tonight_text: the boss, the gate an advent night waits on, the finale).
 static func hud_line(s: Dictionary) -> String:
 	var i := current(s)
-	if i >= CHAPTERS.size():
-		return "Campaign complete. Thank you for playing together."
-	var ch: Dictionary = CHAPTERS[i]
-	return "Chapter %d: %s   %s  %d/%d" % [i + 1, ch.title, goal_text(ch), mini(progress(s, ch.goal), int(ch.target)), ch.target]
+	var line := "Campaign complete. Thank you for playing together."
+	if i < CHAPTERS.size():
+		var ch: Dictionary = CHAPTERS[i]
+		line = "Chapter %d: %s   %s  %d/%d" % [i + 1, ch.title, goal_text(ch), mini(progress(s, ch.goal), int(ch.target)), ch.target]
+	var tonight := tonight_text(s)
+	return line if tonight == "" else tonight + "\n" + line
 
 
 ## Host: complete every chapter whose goal is met, in order. Pays rewards. Returns the finished chapters.
@@ -168,10 +266,14 @@ static func observe(s: Dictionary, name: String, d: Dictionary) -> bool:
 		"dawn":
 			if not d.get("destroyed", false):
 				add_stat(s, "nights")
+				if act(s) == 2:   # the nights of the Simbang Gabi act, advent nights included
+					add_stat(s, "simbang")
+				advance(s)
 			return true
 		"kill":
 			if str(d.get("type", "")).begins_with("boss"):
 				add_stat(s, "bosses")
+				add_stat(s, "k_" + str(d.type))   # which boss, for the act gates
 				return true
 		"result":
 			if d.get("action", "") == "upgrade" and d.get("result", "") == "evolved":

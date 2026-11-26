@@ -296,13 +296,14 @@ func _refresh() -> void:
 	var carrying: String = s.carrying.get(str(my_id), "")
 	var when: String = GameState.clock_text() if s.phase in ["day", "summary"] else ("Expedition" if s.phase == "expedition" else ("Dawn" if s.phase == "dawn" else "Night"))
 	_top.visible = s.phase not in ["night", "expedition"]  # CombatHud shows those top bars
-	_top.text = "Day %d   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, when, s.money, stars,
+	_top.text = "Day %d · %s   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, CampaignRules.calendar_line(s), when, s.money, stars,
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	_goal.text = CampaignRules.hud_line(s)
 	if s.phase in ["day", "summary"]:
 		_goal.position.y = 76 if carrying != "" else 48
 	else:
-		_goal.position.y = get_viewport().get_visible_rect().size.y - 214  # above the vitals panel
+		# Above the vitals panel, a line higher when tonight's line is on top.
+		_goal.position.y = get_viewport().get_visible_rect().size.y - 214 - (24 if _goal.text.contains("\n") else 0)
 	_goal.visible = s.phase != "memory"
 	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
 	var ws := WindowLines.view(s, my_id)   # my window's line and tray (each player serves their own)

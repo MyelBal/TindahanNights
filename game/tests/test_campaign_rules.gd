@@ -127,3 +127,120 @@ func test_perk_summary_sums_each_kind_once() -> void:
 	assert_eq(all.size(), CampaignRules.SUMMARY.size(), "every kind is in effect once all chapters are done")
 	for kind in CampaignRules.PERKS.values().map(func(p: Dictionary) -> String: return p.kind):
 		assert_true(CampaignRules.SUMMARY.any(func(r: Array) -> bool: return r[0] == kind), "%s has a summary line" % kind)
+
+
+# --- Calendar and acts (docs/STAGES.md, #35 step 1) ---
+
+func test_night_n_is_december_n() -> void:
+	assert_eq(CampaignRules.date_text(1), "December 1")
+	assert_eq(CampaignRules.date_text(16), "December 16")
+	assert_eq(CampaignRules.date_text(24), "Christmas Eve")
+	assert_eq(CampaignRules.date_text(25), "Christmas Day")
+	assert_eq(CampaignRules.date_text(31), "December 31")
+	assert_eq(CampaignRules.date_text(32), "January 1")
+	assert_eq(CampaignRules.date_text(0), "December 1", "a broken day number still reads as a date")
+
+
+func test_acts_cover_every_chapter_once_and_end_on_ordered_boss_nights() -> void:
+	var seen := []
+	var last := 0
+	for a in CampaignRules.ACTS:
+		assert_true(int(a.last) > last, "boss nights in calendar order")
+		last = int(a.last)
+		for i in a.chapters:
+			assert_true(not seen.has(i), "chapter %d in one act only" % i)
+			seen.append(i)
+	assert_eq(seen.size(), CampaignRules.CHAPTERS.size())
+	assert_eq(int(CampaignRules.ACTS[CampaignRules.FINALE].last), 24, "the finale is Christmas Eve")
+
+
+func test_act_one_boss_night_then_advent_until_the_kapre_lord_falls() -> void:
+	var s := _s()
+	assert_eq(CampaignRules.act(s), 0)
+	assert_eq(CampaignRules.night_kind(s), "normal")
+	s.day = 6
+	assert_eq(CampaignRules.night_kind(s), "boss")
+	assert_true(CampaignRules.tonight_text(s).contains("Kapre Lord"), CampaignRules.tonight_text(s))
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.act(s), 0, "the gate is not met: no Kapre Lord defeated")
+	s.day = 7
+	assert_eq(CampaignRules.night_kind(s), "advent")
+	assert_eq(CampaignRules.tonight_text(s), "Advent night: Moving up needs the Kapre Lord defeated")
+	CampaignRules.observe(s, "kill", {"type": "boss_kapre"})
+	CampaignRules.observe(s, "dawn", {"destroyed": true})
+	assert_eq(CampaignRules.act(s), 0, "a lost night does not open the next act")
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.act(s), 1)
+	assert_eq(CampaignRules.night_kind(s), "normal", "night 7 of act 2 is a plain night")
+	assert_eq(CampaignRules.calendar_line(s), "December 7 · Act 2: Moving up")
+
+
+func test_a_gate_met_early_still_waits_for_the_boss_night() -> void:
+	var s := _s()
+	CampaignRules.observe(s, "kill", {"type": "boss_kapre"})   # an endless night's rotation brought one early
+	s.day = 4
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.act(s), 0)
+
+
+func test_christmas_eve_needs_pureg_and_every_simbang_gabi_chapter() -> void:
+	var s := _s()
+	CampaignRules.data(s).act = 2
+	s.day = 23
+	assert_eq(CampaignRules.night_kind(s), "boss")
+	s.store_tier = 4
+	CampaignRules.data(s).done = 13   # "Open all night" (chapter 14) not finished yet
+	assert_true(not CampaignRules.gate_met(s, 2))
+	CampaignRules.data(s).done = 14
+	assert_true(CampaignRules.gate_met(s, 2))
+	s.store_tier = 3
+	assert_true(not CampaignRules.gate_met(s, 2), "PureG is required")
+	s.day = 24
+	assert_eq(CampaignRules.tonight_text(s), "Advent night: Christmas Eve needs PureG and every Simbang Gabi chapter")
+	s.store_tier = 4
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.act(s), CampaignRules.FINALE)
+	assert_eq(CampaignRules.night_kind(s), "finale")
+	assert_eq(CampaignRules.calendar_line(s), "Christmas Eve · Finale: Christmas Eve")
+
+
+func test_simbang_gabi_nights_count_only_in_act_three() -> void:
+	var s := _s()
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.stat(s, "simbang"), 0)
+	CampaignRules.data(s).act = 2
+	s.day = 16
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	CampaignRules.observe(s, "dawn", {"destroyed": true})
+	assert_eq(CampaignRules.stat(s, "simbang"), 1)
+	assert_eq(CampaignRules.CHAPTERS[12].goal, "simbang")
+
+
+func test_an_old_save_past_several_boss_nights_catches_up_at_once() -> void:
+	var s := _s()
+	s.day = 20
+	s.store_tier = 3
+	CampaignRules.observe(s, "kill", {"type": "boss_kapre"})
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.act(s), 2)
+	assert_eq(CampaignRules.night_kind(s), "normal", "day 20 is inside Simbang Gabi")
+
+
+func test_unknown_gate_and_act_fail_closed() -> void:
+	var s := _s()
+	assert_true(not CampaignRules.gate_met(s, -1))
+	assert_true(not CampaignRules.gate_met(s, 99))
+	assert_true(not CampaignRules.gate_met(s, CampaignRules.FINALE), "the finale has no gate")
+	CampaignRules.data(s).act = 42
+	assert_eq(CampaignRules.act(s), CampaignRules.FINALE)
+	CampaignRules.data(s).act = -3
+	assert_eq(CampaignRules.act(s), 0)
+
+
+func test_hud_line_puts_tonight_on_top() -> void:
+	var s := _s()
+	assert_true(not CampaignRules.hud_line(s).contains("\n"), "a plain night is one line")
+	s.day = 6
+	var lines := CampaignRules.hud_line(s).split("\n")
+	assert_eq(lines.size(), 2)
+	assert_true(lines[1].begins_with("Chapter 1:"))
