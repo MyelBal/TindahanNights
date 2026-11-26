@@ -21,6 +21,8 @@ const ALL := ["turret", "wizard", "cannon", "salt", "bomb", "bakod", "barracks",
 const LOADOUT_SIZE := 5
 ## How long a Lechon Pit's fire keeps burning a creature after it leaves the coals.
 const FIRE_SEC := 3.0
+## The Kulog Coil's bolt sets what it holds alight: fire damage a second as a share of its own damage.
+const KULOG_BURN := 0.12
 ## A fallen tanod comes back after this many seconds.
 const RESPAWN := 9.0
 const UNLOCKS := {
@@ -166,12 +168,14 @@ const TOWERS := {
 			{"dmg": 8, "rate": 14.0, "range": 11.5, "speed": 6.0, "jets": 2, "cost": 800, "evolve": "Sky Lancers"},
 		],
 	},
-	# Railgun Laser: charges for `charge` seconds, then a beam for `beam` seconds that deals `dmg` per second
-	# and leaps to the next creature the moment one dies. The hardest tower to unlock, and the strongest at
+	# Kulog Coil (kulog: thunder; the user's "railgun", rebranded after their reference: "this type of laser
+	# and more wider ... one enemy at a time (unless multi shot variation in its evolved form)"): charges for
+	# `charge` seconds, then a thunderbolt locked on one creature for `beam` seconds that deals `dmg` per
+	# second, sets it alight (KULOG_BURN) and leaps to the next creature the moment one dies. The hardest tower to unlock, and the strongest at
 	# every level (user: "make the dps of railgun lvl 1 and 2 and so on higher and make them fire for longer
 	# times ... its the most powerful weapon"): its beam outlasts its charge (test_tower_rules).
 	"railgun": {
-		"name": "Railgun Laser", "desc": "Charges, then a beam that leaps creature to creature until it must recharge.", "cost": 700,
+		"name": "Kulog Coil", "desc": "Charges, then a thunderbolt locked on one creature that sets it alight; it jumps to the next when that one falls.", "cost": 700,
 		"levels": [
 			{"dmg": 120, "rate": 1.0, "range": 14.0, "charge": 2.5, "beam": 5.0},
 			{"dmg": 190, "rate": 1.0, "range": 16.0, "charge": 2.2, "beam": 6.0, "cost": 650},
@@ -235,8 +239,8 @@ const BRANCH_B := {
 		"blurb": "A heavy gunship: barrages of fast missiles that blow up the lane below."},
 	"paputok": {"dmg": 10, "rate": 0.9, "range": 11.0, "splash": 1.3, "pops": 12, "scatter": 2.8, "cost": 600, "evolve": "Judas Belt",
 		"blurb": "A belt of twelve firecrackers: pops all over the lane."},
-	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 2.0, "beam": 6.5, "split": 3, "pierce": true, "cost": 1300, "evolve": "Prism Array",
-		"blurb": "Three piercing rays, each down its own line of creatures."},
+	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 2.0, "beam": 6.5, "split": 3, "cost": 1300, "evolve": "Forked Kulog",
+		"blurb": "The bolt forks in three, each fork locked on its own creature."},
 }
 const BLURB_A := {
 	"turret": "Spins up a storm of plasma.",
@@ -244,7 +248,7 @@ const BLURB_A := {
 	"cannon": "Calls giant meteors down from the sky that set the ground on fire.",
 	"salt": "Holy water that freezes creatures solid.",
 	"bomb": "One gigantic bomb with a blast you can feel.",
-	"railgun": "A white-hot lance that burns through every creature in its line.",
+	"railgun": "A white-hot thunderbolt that burns through every creature in its line.",
 	"garage": "A tank: rams, and fires a shell at creatures ahead every second.",
 	"airfield": "Two jets loop the figure-eight, twice the strafing.",
 	"barracks": "Three veteran tanods, tough as nails.",
@@ -285,6 +289,33 @@ const BELL_NUDGE := 0.2
 static func bell_push(st: Dictionary, knock: float, times_thrown: int) -> float:
 	var full := float(st.get("push", 0.0)) * clampf(knock, 0.0, 1.5)
 	return full if times_thrown < int(st.get("repels", 0)) else full * BELL_NUDGE
+
+
+## A thunderbolt from `a` to `b` as a zigzag polyline (the Kulog Coil's bolt): `n` points (by its length when
+## 0), the ends fixed, the inner points thrown sideways at random (seeded) up to BOLT_JAG of the length, most
+## in the middle.
+const BOLT_JAG := 0.09
+
+
+static func bolt_points(a: Vector3, b: Vector3, seed_v: int, n := 0) -> Array:
+	var span := a.distance_to(b)
+	if n <= 0:
+		n = clampi(int(span / 1.2) + 4, 6, 16)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_v
+	var d := (b - a) / maxf(span, 0.001)
+	var side := d.cross(Vector3.UP)
+	if side.length() < 0.1:
+		side = d.cross(Vector3.RIGHT)
+	side = side.normalized()
+	var up := side.cross(d).normalized()
+	var out := [a]
+	for i in range(1, n - 1):
+		var t := float(i) / float(n - 1)
+		var amp := span * BOLT_JAG * sin(t * PI)
+		out.append(a.lerp(b, t) + side * rng.randf_range(-amp, amp) + up * rng.randf_range(-amp, amp) * 0.6)
+	out.append(b)
+	return out
 
 
 ## A piercing beam (railgun "pierce"): it runs from `from` through `aim` on to `reach` meters (on the ground plan),

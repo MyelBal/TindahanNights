@@ -19,7 +19,7 @@ var _spin: Array = []
 var _cd := 0.0
 var _freeze_cd := 0.0
 var _t := 0.0
-# Railgun Laser (host): charging, then beaming for _beam_left seconds, hitting every BEAM_TICK.
+# Kulog Coil (host): charging, then a bolt for _beam_left seconds, hitting every BEAM_TICK.
 const BEAM_TICK := 0.2
 var _charge := 1.5
 var _beam_left := 0.0
@@ -389,8 +389,9 @@ func _host_tower(delta: float) -> void:
 				get_tree().create_timer(0.55).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), float(_st.get("burn", 0.0))))
 
 
-## Railgun Laser (host): charge, then a beam for st.beam seconds dealing st.dmg per second; every BEAM_TICK
-## it re-aims, so the moment a creature dies the beam leaps to the next (up to st.split rays at once).
+## Kulog Coil (host): charge, then a thunderbolt for st.beam seconds dealing st.dmg per second and setting
+## what it holds alight; every BEAM_TICK it re-aims, so the moment a creature dies the bolt leaps to the next
+## (one creature at a time; Forked Kulog holds st.split; Storm Lance burns along its whole line).
 func _railgun(delta: float) -> void:
 	var lv := _fx_lv()
 	if _beam_left <= 0.0:
@@ -428,6 +429,9 @@ func _railgun(delta: float) -> void:
 						break
 		for e in burned:
 			_hit(e, tick, e.aim_point())
+		for e in targets:   # the creature the bolt holds catches fire (the lance's line only singes)
+			if _alive(e):
+				e.apply_status("burn", float(_st.dmg) * TowerRules.KULOG_BURN * _boost, TowerRules.FIRE_SEC, TowerRules.shooter_id(pad))
 	if _beam_send <= 0.0 or _beam_left <= 0.0:
 		_beam_send = 0.05
 		var pts := PackedVector3Array()
@@ -468,12 +472,15 @@ func beam(pts: PackedVector3Array, lv: int) -> void:
 			_head.look_at(flat, Vector3.UP, true)
 
 
-const BEAM_COLORS := {1: Color("4fe8ff"), 2: Color("a06bff"), 3: Color("ffd34a"), 4: Color("ff6bd8")}
-const BEAM_WIDTH := {1: 0.07, 2: 0.11, 3: 0.17, 4: 0.12}
+const BEAM_COLORS := TowerModels.KULOG_AMBER_BY_LV
+const BEAM_WIDTH := {1: 0.45, 2: 0.55, 3: 0.72, 4: 0.5}   # the glow's width; the white-hot core is a quarter of it
+const BOLT_REDRAW := 0.05   # seconds between re-jagging the bolt
 
 
-## Every peer, every frame: draw the beam (a glowing core per ray), lights that brighten the ground, and,
-## from level 2, crackling arcs of power that jump off the main beam at random.
+## Every peer, every frame: the thunderbolt (user's reference: a wide jagged bolt, not a straight laser).
+## Each ray is a zigzag from the orb to its creature, re-jagged every BOLT_REDRAW, drawn as one glow mesh
+## and one white-hot core mesh (crossed ribbons, seen from every side); from level 2 short forks crackle off
+## it. Lights at both ends flicker with it.
 func _draw_beam(delta: float) -> void:
 	_beam_seen += delta
 	var on := _beam_seen < 0.2 and _beam_pts.size() >= 2
@@ -482,6 +489,8 @@ func _draw_beam(delta: float) -> void:
 			_beam_vis.queue_free()
 			_beam_vis = null
 		return
+	var lv := _beam_lv
+	var c: Color = BEAM_COLORS.get(lv, BEAM_COLORS[1])
 	if _beam_vis == null:
 		_beam_vis = Node3D.new()
 		_beam_vis.name = "Beam_%d" % pad
@@ -492,62 +501,75 @@ func _draw_beam(delta: float) -> void:
 			l.omni_range = 9.0 if k == 0 else 5.0
 			l.shadow_enabled = false
 			_beam_vis.add_child(l)
+		for k in 2:
+			var mi := MeshInstance3D.new()
+			mi.name = "Glow" if k == 0 else "Core"
+			mi.mesh = ImmediateMesh.new()
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var m := StandardMaterial3D.new()
+			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			mi.material_override = m
+			_beam_vis.add_child(mi)
 		_arc_t = 0.0
-	var lv := _beam_lv
-	var c: Color = BEAM_COLORS.get(lv, Color("4fe8ff"))
-	var w: float = BEAM_WIDTH.get(lv, 0.08) * (1.0 + 0.15 * sin(_t * 40.0))
-	var from := _beam_pts[0]
-	var rays := _beam_pts.size() - 1
-	for i in 3:   # up to three rays, each a glow and a white-hot core (persistent meshes, updated in place)
-		var on_ray := i < rays
-		for layer in 2:
-			var mi := _beam_vis.get_node_or_null("R%d_%d" % [i, layer]) as MeshInstance3D
-			if mi == null:
-				mi = MeshInstance3D.new()
-				mi.name = "R%d_%d" % [i, layer]
-				var bm := BoxMesh.new()
-				bm.size = Vector3.ONE
-				mi.mesh = bm
-				mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				_beam_vis.add_child(mi)
-			mi.visible = on_ray
-			if not on_ray:
-				continue
-			var to := _beam_pts[i + 1]
-			var ray_c: Color = c if lv != 4 else [Color("ff5c8a"), Color("7dff9a"), Color("6fb0ff")][i % 3]
-			var col: Color = ray_c if layer == 0 else Color(1, 1, 1)
-			var mat := mi.material_override as StandardMaterial3D
-			if mat == null or mat.albedo_color != col:
-				mi.material_override = _emissive(col, 2.2 if layer == 0 else 8.0)
-			var thick := w * (2.6 if layer == 0 else 0.9)
-			var len := maxf(from.distance_to(to), 0.01)
-			mi.global_transform = Transform3D(Basis(), (from + to) * 0.5)
-			if len > 0.02:
-				mi.look_at(to, Vector3.UP, true)
-			mi.scale = Vector3(thick, thick, len)
+	_arc_t -= delta
+	if _arc_t <= 0.0:
+		_arc_t = BOLT_REDRAW
+		var bolts: Array = []
+		var from := _beam_pts[0]
+		for i in range(1, _beam_pts.size()):
+			var pts := TowerRules.bolt_points(from, _beam_pts[i], randi())
+			bolts.append(pts)
+			if lv >= 2:   # forks: short jagged spurs off the bolt
+				for f in (1 if lv == 2 else 2):
+					var at: Vector3 = pts[randi_range(2, pts.size() - 3)]
+					var out := Vector3(randf_range(-1, 1), randf_range(-0.8, 0.4), randf_range(-1, 1)).normalized()
+					bolts.append(TowerRules.bolt_points(at, at + out * randf_range(1.0, 2.2), randi(), 4))
+		var w: float = BEAM_WIDTH.get(lv, 0.3)
+		_bolt_mesh(_beam_vis.get_node("Glow") as MeshInstance3D, bolts, w, Color(c.r, c.g, c.b, 0.55))
+		_bolt_mesh(_beam_vis.get_node("Core") as MeshInstance3D, bolts, w * 0.25, Color(1.0, 0.97, 0.8, 1.0))
+		if lv >= 3:
+			_flash(_beam_pts[1], c, 0.2)
+	var flick := 0.7 + 0.3 * sin(_t * 53.0) * sin(_t * 31.0)
 	var l0 := _beam_vis.get_node("L0") as OmniLight3D
 	l0.global_position = _beam_pts[1]
 	l0.light_color = c
-	l0.light_energy = 3.0 + lv * 1.2
+	l0.light_energy = (3.0 + lv * 1.2) * flick
 	var l1 := _beam_vis.get_node("L1") as OmniLight3D
-	l1.global_position = from
+	l1.global_position = _beam_pts[0]
 	l1.light_color = c
-	l1.light_energy = 2.0 + lv
-	# Arcs: random strands of surging power curling off the beam (re-drawn every few frames).
-	_arc_t -= delta
-	if lv >= 2 and _arc_t <= 0.0:
-		_arc_t = 0.06
-		var to := _beam_pts[1]
-		for k in (2 if lv == 2 else 5):
-			var t0 := randf_range(0.1, 0.9)
-			var p := from.lerp(to, t0)
-			var dir := Vector3(randf_range(-1, 1), randf_range(-0.6, 1.0), randf_range(-1, 1)).normalized()
-			for seg in 3:
-				var q := p + dir * randf_range(0.25, 0.6) + Vector3(randf_range(-0.2, 0.2), randf_range(-0.2, 0.2), randf_range(-0.2, 0.2))
-				_streak(p, q, c.lightened(0.3), 0.03 + 0.01 * lv, 0.08)
-				p = q
-		if lv >= 3:
-			_flash(to, c, 0.25)
+	l1.light_energy = (2.0 + lv) * flick
+
+
+## Rebuild `mi`'s ImmediateMesh: every bolt (a polyline) as two crossed ribbons `w` wide, tapering at its tip.
+func _bolt_mesh(mi: MeshInstance3D, bolts: Array, w: float, col: Color) -> void:
+	(mi.material_override as StandardMaterial3D).albedo_color = col
+	var im := mi.mesh as ImmediateMesh
+	im.clear_surfaces()
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for pts in bolts:
+		var n: int = pts.size()
+		for i in n - 1:
+			var a: Vector3 = pts[i]
+			var b: Vector3 = pts[i + 1]
+			var d := (b - a).normalized()
+			var side := d.cross(Vector3.UP)
+			if side.length() < 0.1:
+				side = d.cross(Vector3.RIGHT)
+			side = side.normalized()
+			var up := side.cross(d).normalized()
+			var wa := w * (1.0 - 0.5 * float(i) / float(n - 1))
+			var wb := w * (1.0 - 0.5 * float(i + 1) / float(n - 1))
+			for v: Vector3 in [side, up]:
+				var a0 := a - v * wa * 0.5
+				var a1 := a + v * wa * 0.5
+				var b0 := b - v * wb * 0.5
+				var b1 := b + v * wb * 0.5
+				for p in [a0, a1, b1, a0, b1, b0]:
+					im.surface_add_vertex(p)
+	im.surface_end()
 
 
 func _beam_seg(a: Vector3, b: Vector3, c: Color, thick: float, energy: float) -> void:

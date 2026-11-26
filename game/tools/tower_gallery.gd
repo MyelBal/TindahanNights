@@ -1,6 +1,7 @@
 extends SceneTree
 ## Dev tool: renders every tower form (levels 1-3, both evolve branches) in a row and saves a PNG.
-## Usage: Godot --path game -s res://tools/tower_gallery.gd -- ABS_OUT.png
+## Usage: Godot --path game -s res://tools/tower_gallery.gd -- ABS_OUT.png [TYPE]
+## With TYPE: only that tower, levels 1-3 and both branches, up close.
 
 var _frames := 0
 var _out := ""
@@ -31,7 +32,12 @@ func _init() -> void:
 	pm.material = fm
 	root.add_child(floor_mi)
 	var forms := []
-	for type in TowerRules.ORDER:
+	var only := str(args[1]) if args.size() > 1 else ""
+	for type in (TowerRules.ALL if only != "" else TowerRules.ORDER):
+		if only != "" and type != only:
+			continue
+		if only != "":
+			forms.append([type, 1, "a"])
 		forms.append([type, 2, "a"])
 		forms.append([type, 3, "a"])
 		forms.append([type, 3, "b"])
@@ -39,7 +45,7 @@ func _init() -> void:
 		var f: Array = forms[i]
 		var r := TowerModels.build(f[0], f[1], f[2])
 		var n: Node3D = r.root
-		n.position = Vector3((i % 6) * 2.6 - 6.5, 0, (i / 6) * 3.2 - 1.6)
+		n.position = Vector3((i % 6) * 2.6 - 6.5, 0, (i / 6) * 3.2 - 1.6) if only == "" else Vector3(i * 1.6 - 2.4, 0, 0)
 		n.rotation.y = 0.6
 		root.add_child(n)
 		var l := Label3D.new()
@@ -50,8 +56,8 @@ func _init() -> void:
 		l.rotation_degrees = Vector3(-90, 0, 0)
 		root.add_child(l)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 9.5, 9.5)
-	cam.rotation_degrees = Vector3(-40, 0, 0)
+	cam.position = Vector3(0, 9.5, 9.5) if only == "" else Vector3(0, 2.6, 4.2)
+	cam.rotation_degrees = Vector3(-40, 0, 0) if only == "" else Vector3(-22, 0, 0)
 	cam.fov = 50
 	root.add_child(cam)
 	get_root().add_child(root)

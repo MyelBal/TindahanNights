@@ -9,7 +9,7 @@ const V := 0.0625
 
 ## Signature color of each tower line (trims, runes, studs) before it evolves.
 const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon": Color("ff9a4a"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"),
-	"railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a"), "paputok": Color("ff3b2e")}
+	"railgun": Color("ffb02e"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a"), "paputok": Color("ff3b2e")}
 
 
 static func build(type: String, level: int, branch := "a") -> Dictionary:
@@ -56,7 +56,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 			"wizard": _babaylan(r)
 			"cannon": _battery(r)
 			"bomb": _bomb(r, 3, true)
-			"railgun": _railgun(r, 3, true)
+			"railgun": _kulog(r, 3, true)
 			"garage": _garage(r, 3, true)
 			"airfield": _airfield(r, 3, true)
 			"barracks": _barracks(r, 3, true)
@@ -72,7 +72,7 @@ static func _build_body(type: String, level: int, branch := "a") -> Dictionary:
 		"wizard": _wizard(r, level)
 		"cannon": _cannon(r, level)
 		"bomb": _bomb(r, level, false)
-		"railgun": _railgun(r, level, false)
+		"railgun": _kulog(r, level, false)
 		"garage": _garage(r, level, false)
 		"airfield": _airfield(r, level, false)
 		"barracks": _barracks(r, level, false)
@@ -389,9 +389,9 @@ static func _salt(r: Dictionary, level: int) -> void:
 static func evolve_color(type: String, branch: String) -> Color:
 	if branch == "b":
 		return {"turret": Color("9dff6a"), "wizard": Color("ff8a2a"), "cannon": Color("e0412f"), "salt": Color("b6ff8f"), "bomb": Color("ffd166"),
-			"railgun": Color("ff6bd8"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a"), "bakod": Color("ff5a5a"), "paputok": Color("ff5a3a")}.get(type, Color.WHITE)
+			"railgun": Color("ff8a1e"), "garage": Color("7dff9a"), "airfield": Color("ff8a5a"), "barracks": Color("ffd166"), "parol": Color("fff3b0"), "kampana": Color("ff7a3a"), "lechon": Color("ff3d1a"), "bakod": Color("ff5a5a"), "paputok": Color("ff5a3a")}.get(type, Color.WHITE)
 	return {"turret": Color("3ff7ff"), "wizard": Color("7df9ff"), "cannon": Color("ff6a1a"), "salt": Color("8fe3ff"), "bomb": Color("ff3d2e"),
-		"railgun": Color("ffd34a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a"), "bakod": Color("d9c28a"), "paputok": Color("ffd166")}.get(type, Color.WHITE)
+		"railgun": Color("fff06a"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ffb347"), "kampana": Color("bff4ff"), "lechon": Color("ffd23a"), "bakod": Color("d9c28a"), "paputok": Color("ffd166")}.get(type, Color.WHITE)
 
 
 # ------------------------------------------------------------------ Bakod -> Sandbag Wall / Thorn Fence
@@ -659,44 +659,68 @@ static func _garage(r: Dictionary, level: int, monster: bool) -> void:
 	r.muzzle = head
 
 
-# ------------------------------------------------------------------ Railgun Laser -> Storm Lance / Prism Array
+# ------------------------------------------------------------------ Kulog Coil -> Storm Lance / Forked Kulog
 
-## A steel pylon with a long rail barrel ringed by glowing copper coils (more coils per level). Storm Lance:
-## golden coils and lightning prongs at the muzzle. Prism Array: a crystal prism with three emitters.
-static func _railgun(r: Dictionary, level: int, prism: bool) -> void:
-	var steel := Color("5d6470")
-	var dark := Color("2b2f37")
+const KULOG_AMBER_BY_LV := {1: Color("ffb02e"), 2: Color("ffc93a"), 3: Color("fff06a"), 4: Color("ff9a2e")}   # by Tower._fx_lv
+
+
+## An iron column on four splayed braces, wound with copper coils that glow amber between the turns (more
+## and brighter by level). On top a turning drum with a copper lance and a crackling orb at its tip. Storm
+## Lance: taller, a crown of gilt spikes and a bigger orb. Forked Kulog: a three-pronged fork, an orb on each.
+static func _kulog(r: Dictionary, level: int, forked: bool) -> void:
+	var iron := Color("3b3f46")
+	var dark := Color("23252b")
+	var copper := Color("b8732e")
+	var gilt := Color("d9a441")
+	var amber: Color = KULOG_AMBER_BY_LV[4 if forked else clampi(level, 1, 3)]   # level 0: the build preview
 	var m := VoxelMesher.new()
-	var h := 8 + level * 2
-	_cyl(m, 5.0, 0, h, steel, 0.12)
-	_cyl(m, 6.0, 0, 2, dark)
-	for y in range(3, h, 3):
-		_cyl(m, 5.3, y, y, Color("3a7bd5").darkened(0.2))   # blue bands
+	var h := 9 + level * 2
+	_cyl(m, 6.0, 0, 1, dark)
+	for sx in [-1, 1]:          # four iron braces, splayed out from the column's foot
+		for sz in [-1, 1]:
+			for y in 5:
+				var p := Vector3i(sx * (7 - y), y, sz * (7 - y))
+				_box(m, Vector3i(mini(p.x, p.x + sx), y, mini(p.z, p.z + sz)), Vector3i(maxi(p.x, p.x + sx), y, maxi(p.z, p.z + sz)), iron)
+	_cyl(m, 3.0, 1, h, iron, 0.1)
+	for y in range(3, h - 1, 2):
+		_cyl(m, 4.2, y, y, copper, 0.15)                                                   # the coils
 	_mesh(r.root, m)
+	for y in range(4, h - 1, 4 if level == 1 else 2):   # amber light through the gaps between the turns, four sides
+		for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
+			var at := Vector3(d.x * 3.6 + 0.5, float(y) + 0.5, d.y * 3.6 + 0.5)
+			var sz := Vector3(0.5, 0.7, 2.2) if d.x != 0.0 else Vector3(2.2, 0.7, 0.5)
+			_glow(r.root, at, sz, amber, 1.2 + 0.3 * level)
 	var head := _node(r.root, Vector3(0, h + 1, 0))
 	var hm := VoxelMesher.new()
-	var c: Color = Color("ff6bd8") if prism else (Color("ffd34a") if level >= 3 else (Color("a06bff") if level == 2 else Color("4fe8ff")))
-	_box(hm, Vector3i(-3, 0, -4), Vector3i(2, 4, 3), dark)               # breech
-	if prism:
-		for k in 3:   # three emitters fanned out
-			var x := (k - 1) * 3
-			_box(hm, Vector3i(x - 1, 1, 4), Vector3i(x, 2, 12), steel)
-			_glow(head, Vector3(x - 0.5, 1.5, 12.5), Vector3(1.6, 1.6, 0.8), c, 6.0)
-		_glow(head, Vector3(-0.5, 6.0, 0), Vector3(3.0, 3.0, 3.0), Color("ffffff"), 5.0)   # the prism crystal
+	_cyl(hm, 3.5, 0, 3, dark)                                                              # the drum
+	_cyl(hm, 2.5, 4, 4, copper)
+	var tips: Array[Vector3] = []
+	if forked:
+		for k in 3:
+			var x := (k - 1) * 4
+			_box(hm, Vector3i(x - 1, 1, 4), Vector3i(x, 1, 11), copper)
+			_box(hm, Vector3i(x - 1, 2, 9), Vector3i(x, 2, 10), gilt)
+			tips.append(Vector3(x - 0.5, 1.5, 12.5))
+		_box(hm, Vector3i(-5, 1, 3), Vector3i(4, 2, 4), copper)                            # the fork's yoke
 	else:
-		var length := 12 + level * 3
-		_box(hm, Vector3i(-1, 1, 4), Vector3i(0, 2, length), steel)        # the rail
-		_box(hm, Vector3i(-2, 3, 4), Vector3i(1, 3, length - 2), dark)     # top rail
-		for z in range(6, length - 1, 3 if level >= 2 else 4):
-			_glow(head, Vector3(-0.5, 2.0, z), Vector3(4.2, 4.2, 0.8), c, 2.5 + level)   # coils
+		var length := 6 + level * 2
+		_box(hm, Vector3i(-1, 1, 3), Vector3i(0, 2, 3 + length), copper)                   # the lance
+		for z in range(5, 3 + length, 3):
+			_box(hm, Vector3i(-2, 1, z), Vector3i(1, 2, z), dark)                         # its insulators
+		tips.append(Vector3(-0.5, 1.5, 4.5 + length))
 		if level >= 3:
-			for side in [-1, 1]:
-				_box(hm, Vector3i(side * 3, 1, length - 3), Vector3i(side * 3, 3, length + 1), Color("c9a227"))   # prongs
+			for sx in [-1, 1]:
+				for sz in [-1, 1]:
+					_box(hm, Vector3i(sx * 2 - (1 if sx < 0 else 0), 5, sz * 2 - (1 if sz < 0 else 0)), Vector3i(sx * 2 - (1 if sx < 0 else 0), 8, sz * 2 - (1 if sz < 0 else 0)), gilt)   # the crown
 	_mesh(head, hm)
+	var orb := 1.4 if forked else (1.6 + (0.6 if level >= 3 else 0.0))
+	for t in tips:
+		_glow(head, t, Vector3(orb, orb, orb), amber, 1.6 + 0.2 * level)
+	_glow(head, Vector3(-0.5, 2.0, 3.6), Vector3(5.0, 1.0, 0.4), amber, 1.4)            # the drum's slit
 	r.head = head
-	r.muzzle = _node(head, Vector3(-0.5, 1.5, (12.5 if prism else 13 + level * 3)))
+	r.muzzle = _node(head, tips[1] if forked else tips[0])
 	if level >= 2:
-		r.spin.append(_ring(r.root, 0.7, (h - 1) * V, c))
+		r.spin.append(_ring(r.root, 0.65, (h - 1) * V, amber))
 
 
 # ------------------------------------------------------------------ Evolve branch B

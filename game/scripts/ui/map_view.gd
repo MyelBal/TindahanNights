@@ -19,7 +19,7 @@ const GRASS := Color("5f9a3e")
 const PATCHES := [[-12, -18, 4.0, 0], [8, -20, 5.0, 1], [-18, 2, 6.0, 0], [16, 4, 5.0, 1], [-6, 14, 5.5, 1],
 	[12, 16, 4.5, 0], [-20, -10, 3.5, 1], [20, -12, 4.0, 0], [0, 20, 4.0, 0], [-14, 18, 3.0, 1]]
 const LANE_MINI := Color("9c7a4e")
-const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"), "railgun": Color("4fe8ff"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a"), "paputok": Color("ff3b2e")}
+const TOWER_COLORS := {"turret": Color("ffd27a"), "wizard": Color("c58bff"), "cannon": Color("f29b5b"), "salt": Color("bff4ff"), "bomb": Color("ff5a3a"), "railgun": Color("ffb02e"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a"), "paputok": Color("ff3b2e")}
 ## Light paving of the store's front plaza (shown from tier 2).
 const PAVING := Color("cfc8b8")
 const WORLD_HALF := 26.0

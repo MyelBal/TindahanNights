@@ -152,7 +152,10 @@ func test_loadout_and_unlocking_new_tower_lines() -> void:
 	assert_eq(TowerRules.loadout(s).count("railgun"), 1, "moving never duplicates")
 	assert_true(TowerRules.hits_air("railgun"))
 	assert_true(TowerRules.dps("railgun", 3) > TowerRules.dps("railgun", 1), "upgrades hit harder")
-	assert_eq(TowerRules.display_name("railgun", 3, "b"), "Prism Array")
+	assert_eq(TowerRules.display_name("railgun", 1), "Kulog Coil")
+	assert_eq(TowerRules.display_name("railgun", 3, "b"), "Forked Kulog")
+	assert_eq(int(TowerRules.stats("railgun", 2).get("split", 1)), 1, "one creature at a time until it forks")
+	assert_eq(int(TowerRules.stats("railgun", 3, "b").split), 3)
 
 
 func test_tanod_outpost_troops_grow_and_block_ground_only() -> void:
@@ -353,3 +356,24 @@ func test_railgun_out_damages_every_tower_at_every_level() -> void:
 				continue
 			for br in (["a", "b"] if lv == 3 else ["a"]):
 				assert_true(rail > TowerRules.dps(t, lv, br), "railgun L%d %d vs %s %s %d" % [lv, int(rail), t, br, int(TowerRules.dps(t, lv, br))])
+
+
+## User: "update the looks of railgun to this type of laser and more wider ... one enemy at a time": the
+## Kulog Coil's bolt is a zigzag pinned at the orb and the creature, never straying far off its line.
+func test_the_kulog_bolt_zigzags_between_its_ends() -> void:
+	var a := Vector3(0, 3, 0)
+	var b := Vector3(12, 1, 5)
+	var pts := TowerRules.bolt_points(a, b, 7)
+	assert_true(pts.size() >= 6, "jagged: several turns")
+	assert_vec_almost(pts[0], a)
+	assert_vec_almost(pts[pts.size() - 1], b)
+	var span := a.distance_to(b)
+	var off := 0.0
+	for i in range(1, pts.size() - 1):
+		var p: Vector3 = pts[i]
+		var t := float(i) / float(pts.size() - 1)
+		var d := p.distance_to(a.lerp(b, t))
+		assert_true(d <= span * TowerRules.BOLT_JAG * 1.2 + 0.001, "never far off its line")
+		off += d
+	assert_true(off > 0.1, "not a straight laser")
+	assert_eq(TowerRules.bolt_points(a, b, 7), pts, "the same seed draws the same bolt")

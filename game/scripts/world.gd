@@ -3148,7 +3148,7 @@ func _run_test_flags() -> void:
 				for k in lvl - 1:
 					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
 				GameState.request("skip_prep"))
-		if _args.has("railgun"):  # test flag: own the railgun at level N (1-3, b = Prism Array) on the pad nearest the store
+		if _args.has("railgun"):  # test flag: own the railgun at level N (1-3, b = Forked Kulog) on the pad nearest the store
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s
 				s.money = 99999
