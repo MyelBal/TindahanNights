@@ -108,3 +108,22 @@ func test_the_rot_rolls_out_from_the_cave_and_heals_back() -> void:
 	assert_true(FinalBossRules.rot_at(27.0, 30.0) > 0.0 and FinalBossRules.rot_at(27.0, 30.0) < 1.0, "the soft edge")
 	assert_eq(FinalBossRules.heal_radius(100.0, 0.0), 100.0)
 	assert_eq(FinalBossRules.heal_radius(100.0, FinalBossRules.HEAL_SEC), 0.0)
+
+
+func test_the_final_boss_is_the_biggest_creature_and_has_his_own_model() -> void:
+	var Z = load("res://scripts/zombie.gd")
+	for boss in FinalBossRules.BOSS.values():
+		assert_true(Z.STATS.has(boss), "stats for " + boss)
+		for k in Z.STATS:
+			if k != boss:
+				assert_true(float(Z.STATS[boss].scale) > float(Z.STATS[k].scale), "%s bigger than %s" % [boss, k])
+		assert_true(FolkloreModels.NAMES.has(boss), "named")
+		var r := FolkloreModels.build(boss)
+		for part in ["head", "body", "arm_l", "arm_r", "leg_l", "leg_r"]:
+			assert_true(r.has(part) and r[part] is Node3D, "%s has %s" % [boss, part])
+		var gold := 0
+		for c in (r.head as Node3D).get_children():
+			if c is MeshInstance3D and (c as MeshInstance3D).mesh is BoxMesh and ((c as MeshInstance3D).mesh.material as StandardMaterial3D).albedo_color == Color("ffd166"):
+				gold += 1
+		assert_eq(gold, 0, "no gold boss crown: his own crown of thorns")
+		(r.model as Node3D).free()

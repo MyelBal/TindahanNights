@@ -59,7 +59,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - [x] 1. Rules: FinalBossRules (stage machine, lane, HP, beats, lines, skills and targets, statuses, purify, rot). 9 tests.
   - [x] 2. (seen 20:50 with --purify-test: chains and purple ring on stunned towers, a green drop on blighted ones, Parol and Kampana cleanse what is in their range, their star/bell icon sweeps dark and counts the seconds) Tower statuses (stun, blight, ward) and Purify with the skill icon and cooldown above Parol and Kampana. Test flag --purify-test=LV.
   - [x] 3. (20:58, logs: summoned on south_w, awake at 24 s, Gaze/Blight/Unmaking every 14/20/26 s from where he stands, a blow during the entrance does nothing, his death -> down -> dawn 6 s later) Night flow: summon after the finale clears, no sunrise on the finale, untargetable until awake, skills on the host, his death is dawn. Test flags --final-boss, --final-kill=T.
-  - [ ] 4. His model and walk; the cave breaks.
+  - [x] 4. (gallery 21:05 beside the Tikbalang King: about twice his height, burning eye sockets and ribcage, bone skull, horns, thorn crown, tattered robe and cape) His model (FolkloreModels._sitan; tools/creature_gallery.gd ABS final). The cave breaking moved to slice 5 with the cutscene.
   - [ ] 5. Cutscene: camera, letterbox, spotlights, demon voice and subtitles, title card.
   - [ ] 6. Nightmare: red sky, rot in the voxel and grass shaders from the cave, healing at dawn.
 - [ ] **USER REQUEST 2026-11-26 #39 (playing the 12:50 build): fixes and the rest of the long requests** ("ye so implement my long request previously dont miss out anything then this"). Do in this order, then the open parts of #34, #33, #38, #35 5d, #37:

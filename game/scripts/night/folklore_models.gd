@@ -70,6 +70,7 @@ static func _make(type: String) -> Dictionary:
 		"runner": r = _tiyanak()
 		"brute", "boss_kapre": r = _kapre()
 		"boss": r = _tikbalang()
+		"boss_sitan": r = _sitan()
 		"flyer": r = _manananggal()
 		"duwende": r = _duwende()
 		"santelmo": r = _santelmo()
@@ -80,7 +81,7 @@ static func _make(type: String) -> Dictionary:
 		"penanggalan", "boss_penanggalan": r = _penanggalan()
 		"krasue": r = _krasue()
 		_: r = _aswang()
-	if type.begins_with("boss"):
+	if type.begins_with("boss") and type != "boss_sitan":   # Sitan wears his own crown of thorns
 		_crown(r.head, Color("ff3b6b") if type in ["boss_aswang", "boss_pontianak"] else Color("ffd166"))
 	return r
 
@@ -546,6 +547,87 @@ static func _kapre() -> Dictionary:
 	_glow(r.head, Vector3(-0.5, 2.0, 9.0), Vector3(2.0, 1.2, 1.2), Color("ff7a1a"), 6.0)  # ember
 	_glow(r.head, Vector3(-2.0, 5.5, 5.15), Vector3(1.6, 1.0, 0.4), Color("ffd23b"))
 	_glow(r.head, Vector3(1.0, 5.5, 5.15), Vector3(1.6, 1.0, 0.4), Color("ffd23b"))
+	return r
+
+
+# ------------------------------------------------------------------ Sitan (the barangay's final boss)
+
+## Sitan, Lord of the Underworld: a towering obsidian body cracked with embers, a ribcage that burns from
+## inside, a bone skull face under a crown of black thorns, long horns sweeping back, a tattered robe and
+## cape, long arms ending in bone claws. Faces +Z like every model; Zombie scales him (STATS scale).
+static func _sitan() -> Dictionary:
+	var obsidian := Color("17121c")
+	var ash := Color("2a2230")
+	var robe := Color("1b0f14")
+	var trim := Color("5a0f14")
+	var bone := Color("d8cfc0")
+	var ember := Color("ff3b1f")
+	var r := _rig(14, 3.0, 14, 8.5)
+	for leg in [r.leg_l, r.leg_r]:
+		var m := _limb(r, leg, 5, 14, 5, ash, obsidian, 6, 0.25)
+		_fill(m, Vector3i(-2, -15, -1), Vector3i(2, -14, 3), obsidian)        # heavy feet, toes forward
+		_attach(r, leg, m)
+		_glow(leg, Vector3(0.0, -9.0, 2.6), Vector3(0.6, 5.0, 0.3), ember, 4.0)   # a crack down the shin
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-7, 0, -4), Vector3i(6, 14, 3), obsidian, 0.3, 41)      # torso
+	for x in range(-4, 4):                                                     # the chest hollowed out ...
+		for y in range(5, 14):
+			t.remove(Vector3i(x, y, 3))
+	for y in [6, 8, 10, 12]:                                                   # ... and caged by ribs
+		_fill(t, Vector3i(-4, y, 4), Vector3i(3, y, 4), bone.darkened(0.25))
+	_fill(t, Vector3i(-1, 5, 4), Vector3i(0, 13, 4), bone.darkened(0.15))     # breastbone
+	# The robe: a skirt hanging from the waist round the sides and back (open in front, the legs show),
+	# tattered at the hem, and a cape from the shoulders down the back.
+	_fill(t, Vector3i(-8, -12, -5), Vector3i(7, 1, -2), robe, 0.3, 42)
+	_fill(t, Vector3i(-8, -12, -5), Vector3i(-7, 1, 3), robe, 0.3, 43)
+	_fill(t, Vector3i(6, -12, -5), Vector3i(7, 1, 3), robe, 0.3, 44)
+	_fill(t, Vector3i(-8, 0, -5), Vector3i(7, 1, 4), trim)                    # the belt
+	_fill(t, Vector3i(-9, -12, -7), Vector3i(8, 15, -6), robe, 0.35, 45)      # the cape
+	for x in range(-9, 9):                                                     # a torn hem
+		var cut := int(hash(Vector3i(x, 7, 7)) % 4)
+		for y in range(-12, -12 + cut):
+			t.remove(Vector3i(x, y, -7))
+			t.remove(Vector3i(x, y, -6))
+			t.remove(Vector3i(x, y, -5))
+	for sx in [-1, 1]:                                                         # bone spikes on the shoulders
+		for k in 3:
+			var bx: int = sx * (6 + k)
+			_fill(t, Vector3i(bx, 14, -1), Vector3i(bx, 16 + k * 2, 0), bone.darkened(0.1 * k))
+	_attach(r, r.body, t)
+	_glow(r.body, Vector3(0.0, 9.5, 3.3), Vector3(8.0, 9.0, 0.4), ember, 5.0)   # the fire behind the ribs
+	for arm in [r.arm_l, r.arm_r]:
+		var a := _limb(r, arm, 3, 18, 3, robe, obsidian, 8, 0.25)
+		for f in [-1, 0, 1]:                                                   # three long claws
+			_fill(a, Vector3i(f, -23, 1), Vector3i(f, -19, 1), bone)
+		_attach(r, arm, a)
+		_glow(arm, Vector3(0.0, -13.0, 1.6), Vector3(0.4, 4.0, 0.3), ember, 3.5)
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 9, 4), bone, 0.15, 46)          # the skull
+	_fill(h, Vector3i(-3, -3, 1), Vector3i(2, -1, 4), bone.darkened(0.1))     # jaw
+	for c in [Vector3i(-3, 4, 4), Vector3i(0, 4, 4)]:                          # eye sockets, sunk into the skull
+		for x in 3:
+			for y in 3:
+				h.remove(c + Vector3i(x, y, 0))
+	for x in range(-2, 2):                                                     # the mouth's slit
+		h.remove(Vector3i(x, -2, 4))
+	_fill(h, Vector3i(-1, 2, 5), Vector3i(0, 2, 5), Color("0a0608"))          # nose hole
+	_fill(h, Vector3i(-5, 2, -5), Vector3i(4, 10, -1), obsidian, 0.2, 47)     # a hood behind the face
+	# Horns: from the temples, out, up and sweeping back, thinning toward the tips.
+	for sx in [-1, 1]:
+		var pts := [Vector3i(5, 7, 0), Vector3i(7, 9, -1), Vector3i(8, 12, -3), Vector3i(8, 15, -6), Vector3i(7, 17, -9), Vector3i(6, 18, -12)]
+		for i in pts.size():
+			var c: Vector3i = pts[i]
+			c.x *= sx
+			var w := 1 if i < 3 else 0
+			_fill(h, c - Vector3i(w, w, w), c + Vector3i(w, w, w), bone.darkened(0.05 * i))
+	for i in 7:                                                                # the crown of black thorns
+		var x := -4 + i * 1 + (i % 2)
+		_fill(h, Vector3i(x, 10, -1 + (i % 3)), Vector3i(x, 12 + (i % 3) * 2, -1 + (i % 3)), obsidian)
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 5.5, 4.3), Vector3(2.6, 2.6, 0.4), Color("ff1a1a"), 8.0)   # eyes, deep in the sockets
+	_glow(r.head, Vector3(1.5, 5.5, 4.3), Vector3(2.6, 2.6, 0.4), Color("ff1a1a"), 8.0)
+	_glow(r.head, Vector3(0.0, -1.5, 4.3), Vector3(4.0, 0.8, 0.4), ember, 3.0)
+	_glow(r.head, Vector3(-0.5, 13.5, 0.0), Vector3(7.0, 0.5, 0.5), ember, 2.5)   # embers under the thorns
 	return r
 
 

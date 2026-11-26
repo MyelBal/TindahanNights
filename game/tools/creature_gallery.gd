@@ -31,13 +31,16 @@ func _init() -> void:
 	pm.material = fm
 	root.add_child(floor_mi)
 	var types := ["walker", "runner", "brute", "flyer", "boss_aswang", "boss_kapre", "boss"]
+	if args.size() > 1 and args[1] == "final":   # the final boss beside the Tikbalang King, both at their game scale
+		types = ["boss", "boss_sitan"]
 	if args.size() > 1 and args[1] == "harbor":
 		types = ["toyol", "pontianak", "jiangshi", "penanggalan", "krasue", "boss_jiangshi", "boss_penanggalan", "boss_pontianak"]
 	for i in types.size():
 		var flies: bool = types[i] in FolkloreModels.FLYING
 		var r := FolkloreModels.build(types[i])
 		var n: Node3D = r.model
-		n.position = Vector3((i - (types.size() - 1) * 0.5) * 2.2, 1.2 if flies else 0.0, 0)
+		var gap := 7.0 if types.has("boss_sitan") else 2.2
+		n.position = Vector3((i - (types.size() - 1) * 0.5) * gap, 1.2 if flies else 0.0, 0)
 		n.scale = Vector3.ONE * float(load("res://scripts/zombie.gd").STATS[types[i]].scale)
 		if flies:
 			r.arm_l.rotation.z = -0.5
@@ -47,7 +50,7 @@ func _init() -> void:
 			r.arm_r.rotation.x = -1.3
 		root.add_child(n)
 	var cam := Camera3D.new()
-	cam.position = Vector3(0, 4.5, 11.0)
+	cam.position = Vector3(0, 5.5, 22.0) if types.has("boss_sitan") else Vector3(0, 4.5, 11.0)
 	cam.rotation_degrees = Vector3(-14, 0, 0)
 	cam.fov = 50
 	root.add_child(cam)
