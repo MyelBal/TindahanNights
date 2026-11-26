@@ -50,6 +50,8 @@ var _store: StoreInterior
 var _town_parts: Array = []   # [StoreShell, its collision shapes, the lot's grass] handed to the store
 var _store_ui: StoreUI
 var _me: Player
+var _roof: StoreRoof
+var _roof_test_t := 0.0   # --roof: seconds of night before climbing up
 var _night: NightDirector
 var _towers: TowerManager
 var _tower_ui: TowerUI
@@ -203,6 +205,8 @@ func _ready() -> void:
 	add_child(_mem_ui)
 	_store = StoreInterior.new()
 	add_child(_store)
+	_roof = StoreRoof.new()
+	add_child(_roof)
 	_store.pet_fetched.connect(_on_pet_fetched)
 	_store.set_town_parts(_town_parts[0], _town_parts[1], _town_parts[2])
 	_store.layout_changed.connect(func() -> void:
@@ -343,8 +347,10 @@ func _process(_delta: float) -> void:
 	if is_instance_valid(_me) and _rig:
 		_rig.focus = _me.lock_target if is_instance_valid(_me.lock_target) else null
 	_update_holo()
+	_roof_test(_delta)
 	if _in_game and not is_instance_valid(_me):
 		_me = _players.get_node_or_null(str(Net.my_id())) as Player
+		_roof.me = _me
 		if _me:
 			_rig.target = _me
 			_me.hovered_changed.connect(_store_ui.set_hover)
@@ -572,6 +578,25 @@ func _portal_frame(delta: float) -> void:
 						_store_ui.toast(ForestMoments.carving(int(GameState.s.expedition.seed), int(mo.cx), int(mo.cz)), Color("ffc4d6"))
 						if is_instance_valid(_me):
 							_me._float_heart(_me.global_position + Vector3(0, 2.0, 0))
+
+
+## Test flag --roof: 1.5 s into the night, climb the store's ladder and stand on the roof (bot off); --roof=foot
+## stands at its foot.
+func _roof_test(delta: float) -> void:
+	if not _args.has("roof") or _roof_test_t < 0.0 or not is_instance_valid(_me) or str(GameState.s.phase) != "night":
+		return
+	_roof_test_t += delta
+	if _roof_test_t >= 1.5:
+		_roof_test_t = -1.0
+		_me.bot = false
+		if str(_args["roof"]) == "foot":   # --roof=foot: stand at the ladder's foot instead
+			_me.teleport(StoreRoof.climb_to("down", _roof.tier))
+		else:
+			_roof.climb("up")
+		if not _args.has("keep-prep") and int(GameState.s.get("night", {}).get("prep", 1)) > 0:
+			GameState.request("skip_prep")   # into the fight
+		if _args.has("log"):
+			print("ROOF up at ", _me.global_position, " on_roof=", StoreRoof.on_roof(_me.global_position, _roof.tier))
 
 
 ## A shooting star across the sky above `at` (a wish at a shrine; 11:11 at the store).

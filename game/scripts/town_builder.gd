@@ -106,7 +106,7 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 	_tag = "store"
 	_in_shell = true
 	_store_blockers.x = _blockers.size()
-	_store(Vector3i(-20, 0, -48), Vector3i(40, 14, 32))
+	_store(StoreRoof.T1_O, StoreRoof.T1_SIZE)
 	_store_blockers.y = _blockers.size()
 	_in_shell = false
 	_tag = "plaster"
@@ -434,15 +434,18 @@ func _plank_wall(o: Vector3i, size: Vector3i, wall: Color, hole: Callable) -> vo
 				_put(o + Vector3i(x, y, z), c, 0.035)
 
 
-func _roof(o: Vector3i, size: Vector3i, roof: Color, overhang := 2) -> void:
+## A hip roof over a box; `flat_rise` > 0 stops it that many layers up, leaving a flat top.
+func _roof(o: Vector3i, size: Vector3i, roof: Color, overhang := 2, flat_rise := -1) -> void:
 	var rise := mini(size.x, size.z) / 2 + overhang
+	if flat_rise > 0:
+		rise = mini(rise, flat_rise)
 	_occluders.append(AABB(Vector3(o.x - overhang, size.y, o.z - overhang) * S, Vector3(size.x + overhang * 2, rise, size.z + overhang * 2) * S))
 	var y := size.y
 	var x0 := -overhang
 	var x1 := size.x - 1 + overhang
 	var z0 := -overhang
 	var z1 := size.z - 1 + overhang
-	while x0 <= x1 and z0 <= z1:
+	while x0 <= x1 and z0 <= z1 and y < size.y + rise:
 		for x in range(x0, x1 + 1):
 			for z in range(z0, z1 + 1):
 				var rim := x == x0 or x == x1 or z == z0 or z == z1
@@ -455,8 +458,9 @@ func _roof(o: Vector3i, size: Vector3i, roof: Color, overhang := 2) -> void:
 		z0 += 1
 		z1 -= 1
 		y += 1
-	for x in range(x0 - 1, x1 + 2):
-		_replace(o + Vector3i(x, y - 1, (z0 + z1) / 2), roof.darkened(0.35), 0.02)  # ridge
+	if x0 > x1 or z0 > z1:   # a ridge only on a roof that closed to a point
+		for x in range(x0 - 1, x1 + 2):
+			_replace(o + Vector3i(x, y - 1, (z0 + z1) / 2), roof.darkened(0.35), 0.02)
 
 
 ## Walk-in sari-sari store, 10 x 8 m (voxels x -20..19, z -48..-17). Front window faces the road (+z).
@@ -516,7 +520,7 @@ func _store(o: Vector3i, size: Vector3i) -> void:
 	_box(Vector3i(o.x + 30, 5, wz - 1), Vector3i(3, 3, 1), Color("ffd166"))
 	# Sign board above the window (outside).
 	_box(Vector3i(o.x + 2, size.y - 4, wz + 1), Vector3i(size.x - 4, 3, 1), Color("c7362f"), 0.02)
-	_roof(o, size, Color("b8562e"))
+	_roof(o, size, Color("b8562e"), StoreRoof.T1_OVERHANG, StoreRoof.T1_RISE)   # a flat top to fight from (StoreRoof)
 	# Solid walls (door gap), counter, shelving, gondola, fridge, cabinet, partition.
 	_solid(o, Vector3i(size.x, size.y, 1))
 	_solid(Vector3i(o.x, 0, wz), Vector3i(size.x, size.y, 1))
