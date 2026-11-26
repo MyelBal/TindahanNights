@@ -166,41 +166,95 @@ func _credits_page() -> void:
 	_page.add_child(l)
 
 
+## Every key, grouped by what you are doing so they never mix (user: "group them so they dont mix
+## together"): [group title, icon, accent, [[key, action], ...]]. Each key is listed once.
+const CONTROL_GROUPS := [
+	["Move & interact", "map", Color("7ee081"), [["W A S D", "Move"], ["Shift", "Dash (tap), sprint (hold)"],
+		["Space", "Jump"], ["F", "Interact, revive a partner (hold)"], ["X", "Ride"], ["T", "First person (night, forest)"]]],
+	["Fight", "pistol", Color("ff8a5b"), [["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["R", "Reload"],
+		["1 - 4", "Switch gun"], ["Ctrl / Tab", "Lock on / next target"], ["V", "Walis sweep"], ["H", "Heal pulse"]]],
+	["Night & towers", "build", GOLD, [["N", "Start the night / call the next wave"], ["B", "Build mode"],
+		["1 - 5", "Pick a tower (in build mode)"], ["J", "Fight at 2x speed"], ["O", "Armory: towers, guns, gear"]]],
+	["Store & pets", "heart", Color("ff9cc2"), [["G", "Shutter the window"], ["C", "Call your pets"],
+		["Z", "Throw a ball (pets fetch, outside)"], ["K", "Hold up a pet treat"], ["P", "Pick up / put down a pet"],
+		["Right click", "Pet panel (in the store)"]]],
+	["Camera & screen", "screen", Color("8fd3ff"), [["Q / E", "Rotate camera"], ["Right drag", "Turn and tilt camera"],
+		["Wheel", "Zoom"], ["M", "Map"], ["Esc", "Pause"], ["F2 / F3", "FPS counter / graphics quality"]]],
+]
+
+
+## The controls, one card per group (CONTROL_GROUPS), two cards a row.
 func _controls_page() -> void:
 	_clear("Controls")
 	_page.add_child(_title("CONTROLS"))
 	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", 16)
-	grid.add_theme_constant_override("v_separation", 6)
-	for row in [["W A S D", "Move"], ["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["F", "Interact, revive (hold)"],
-			["R", "Reload"], ["1 - 4", "Switch gun"], ["1 - 5", "Pick a tower (build mode)"], ["T", "First person (night, forest)"],
-			["C", "Call your pets"], ["Z", "Throw a ball (pets fetch, outside)"], ["Right click", "Pet panel (store)"], ["K", "Hold up a pet treat"], ["P", "Pick up / put down a pet (store)"], ["V", "Walis sweep"], ["Shift", "Dash (tap), sprint (hold)"], ["Space", "Jump"], ["H", "Heal pulse"],
-			["B", "Build mode (night)"], ["N", "Start the night / call the next wave"], ["J", "Fight at 2x speed"], ["O", "Armory: unlock towers, see every upgrade, pick your five"], ["Q / E", "Rotate camera"],
-			["Right drag", "Turn and tilt camera"], ["Wheel", "Zoom"], ["M", "Map"], ["Ctrl / Tab", "Lock on / next"], ["X", "Ride"], ["G", "Shutter"], ["Esc", "Pause"], ["F2 / F3", "FPS / quality"]]:
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 18)
+	for g in CONTROL_GROUPS:
+		grid.add_child(_control_card(g[0], g[1], g[2], g[3]))
+	_page.add_child(grid)
+
+
+func _control_card(title: String, icon: String, accent: Color, rows: Array) -> Control:
+	var card := PanelContainer.new()
+	var cs := StyleBoxFlat.new()
+	cs.bg_color = Color(PLUM.lightened(0.08), 0.95)
+	cs.border_color = Color(accent, 0.55)
+	cs.set_border_width_all(2)
+	cs.set_corner_radius_all(12)
+	cs.set_content_margin_all(14)
+	card.add_theme_stylebox_override("panel", cs)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	card.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	var ic := UiKit.IconRect.new()
+	ic.kind = icon
+	ic.color = accent
+	ic.custom_minimum_size = Vector2(22, 22)
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(ic)
+	var hl := Label.new()
+	hl.text = title.to_upper()
+	hl.add_theme_font_size_override("font_size", 18)
+	hl.add_theme_color_override("font_color", accent)
+	head.add_child(hl)
+	v.add_child(head)
+	var rows_grid := GridContainer.new()
+	rows_grid.columns = 2
+	rows_grid.add_theme_constant_override("h_separation", 12)
+	rows_grid.add_theme_constant_override("v_separation", 5)
+	for row in rows:
 		var key := PanelContainer.new()
 		var ks := StyleBoxFlat.new()
-		ks.bg_color = GOLD
+		ks.bg_color = accent
 		ks.set_corner_radius_all(5)
-		ks.border_color = GOLD.darkened(0.4)
+		ks.border_color = accent.darkened(0.4)
 		ks.border_width_bottom = 3
 		ks.content_margin_left = 8
 		ks.content_margin_right = 8
 		key.add_theme_stylebox_override("panel", ks)
+		key.custom_minimum_size = Vector2(104, 0)
 		var kl := Label.new()
 		kl.text = row[0]
 		kl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		kl.add_theme_font_size_override("font_size", 15)
 		kl.add_theme_color_override("font_color", PLUM)
 		key.add_child(kl)
-		grid.add_child(key)
+		rows_grid.add_child(key)
 		var l := Label.new()
 		l.text = row[1]
 		l.add_theme_font_size_override("font_size", 16)
 		l.add_theme_color_override("font_color", CREAM)
-		l.custom_minimum_size = Vector2(330, 0)
-		grid.add_child(l)
-	_page.add_child(grid)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		l.custom_minimum_size = Vector2(200, 0)
+		rows_grid.add_child(l)
+	v.add_child(rows_grid)
+	return card
 
 
 func _title(t: String) -> Label:

@@ -177,8 +177,10 @@ const TOWERS := {
 
 ## Second EVOLVE branch per tower line (level 3, branch "b"). Branch "a" is levels[2] above.
 const BRANCH_B := {
-	"turret": {"dmg": 80, "rate": 1.1, "range": 15.0, "cost": 320, "evolve": "Sumpit Sniper",
-		"blurb": "One huge dart at long range."},
+	# User: "the sniper upgrade for turret can be wide range and high damage": the longest reach after the
+	# railgun (which stays the longest) and the hardest single hit of the early towers.
+	"turret": {"dmg": 220, "rate": 0.6, "range": 18.0, "cost": 320, "evolve": "Sumpit Sniper",
+		"blurb": "One huge dart from very far away: wide range, heavy damage."},
 	"wizard": {"dmg": 46, "rate": 1.3, "range": 10.0, "splash": 2.8, "burn": 14, "cost": 380, "evolve": "Babaylan Flame",
 		"blurb": "Wide fire splash that keeps burning."},
 	"cannon": {"dmg": 58, "rate": 1.5, "range": 10.5, "splash": 1.8, "burn": 6, "cost": 450, "evolve": "Vulcan",

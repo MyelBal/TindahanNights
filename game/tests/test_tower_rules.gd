@@ -325,3 +325,13 @@ func test_a_piercing_beam_burns_its_whole_line_and_nothing_beside_it() -> void:
 	assert_true(TowerRules.on_beam(from, end, Vector3(15, 0, 0.6)), "a creature further down the line burns")
 	assert_true(not TowerRules.on_beam(from, end, Vector3(15, 0, 1.6)), "one beside it does not")
 	assert_true(not TowerRules.on_beam(from, end, Vector3(-2, 0, 0)), "nor one behind the tower")
+
+
+# User: "the sniper upgrade for turret can be wide range and high damage".
+func test_sumpit_sniper_reaches_far_and_hits_hard() -> void:
+	var sn := TowerRules.stats("turret", 3, "b")
+	var gat := TowerRules.stats("turret", 3, "a")
+	assert_true(float(sn.range) >= 2.0 * float(gat.range), "about twice the gatling's reach")
+	assert_true(int(sn.dmg) >= 200, "one dart takes a big bite (%d)" % int(sn.dmg))
+	assert_true(float(sn.dmg) * float(sn.rate) >= float(gat.dmg) * float(gat.rate), "and out-damages the gatling")
+	assert_true(float(sn.range) < float(TowerRules.stats("railgun", 3).range), "the railgun keeps the longest reach")
