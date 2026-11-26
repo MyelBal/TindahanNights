@@ -33,13 +33,15 @@ static func _plinth(r: Dictionary, type: String, level: int, branch: String) -> 
 			for y in (2 if rr < 10.0 else 1):
 				m.add(Vector3i(x, y, z), stone.lightened(0.08 if y == 1 else 0.0).darkened(0.12 if (x + z) % 3 == 0 else 0.0))
 	_mesh(r.root, m)
-	# Trim ring in the line color (glows from level 2).
+	# Trim ring in the line color: plain studs, still and barely lit. It used to glow and spin at the foot
+	# of every tower, which read as a shining white blob at the base (user, 2026-11-28).
 	var ring := _ring(r.root, 0.6, 0.14, accent)
-	if level < 2:
-		for c in ring.get_children():
-			var mat := ((c as MeshInstance3D).mesh as BoxMesh).material as StandardMaterial3D
-			mat.emission_energy_multiplier = 0.4
-	r.spin.append(ring)
+	for c in ring.get_children():
+		var mat := ((c as MeshInstance3D).mesh as BoxMesh).material as StandardMaterial3D
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL   # lit by the scene like the stone
+		mat.emission_enabled = false
+		mat.albedo_color = accent.darkened(0.15)
+		(c as MeshInstance3D).scale = Vector3(0.8, 0.5, 0.8)
 	# Rune plate and level studs on the front (+Z).
 	_glow(r.root, Vector3(0, 1.0, 10.15), Vector3(3.0, 1.2, 0.4), accent, 1.5 + level)
 	for i in level:
@@ -115,7 +117,14 @@ static func _cyl(m: VoxelMesher, r: float, y0: int, y1: int, c: Color, jitter :=
 				_box(m, Vector3i(x, y0, z), Vector3i(x, y1, z), c, jitter)
 
 
-## Emissive glowing box (unshaded) so evolved parts pop at night.
+## The most a model's glowing part may emit (GLOW_CAP; PALE_CAP for near-white colors). Above it, bloom
+## and tonemapping wash any color out to a white blob on the tower (user: "glowing white blobs at the
+## towers themselves", every tower).
+const GLOW_CAP := 1.8
+const PALE_CAP := 1.0
+
+
+## Emissive glowing box (unshaded) so evolved parts pop at night, colored, never blown out (glow_energy).
 static func _glow(parent: Node3D, voxel_pos: Vector3, voxel_size: Vector3, c: Color, energy := 3.0) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -125,12 +134,17 @@ static func _glow(parent: Node3D, voxel_pos: Vector3, voxel_size: Vector3, c: Co
 	mat.albedo_color = c
 	mat.emission_enabled = true
 	mat.emission = c
-	mat.emission_energy_multiplier = energy
+	mat.emission_energy_multiplier = glow_energy(c, energy)
 	bm.material = mat
 	mi.mesh = bm
 	mi.position = voxel_pos * V
 	parent.add_child(mi)
 	return mi
+
+
+## The emission a glowing part gets: what it asks for, capped (pale colors lower, they blow out first).
+static func glow_energy(c: Color, asked: float) -> float:
+	return minf(asked, PALE_CAP if c.s < 0.3 else GLOW_CAP)
 
 
 static func _ring(parent: Node3D, radius: float, y: float, c: Color) -> Node3D:
@@ -227,6 +241,20 @@ static func _wizard(r: Dictionary, level: int) -> void:
 
 # ------------------------------------------------------------------ Lantaka -> Meteor Caller
 
+## The cannon barrel's resting elevation (radians): about the launch angle of a lob at mid range.
+const LOB_PITCH := 0.75
+
+
+## How high a lobbed ball arcs over a shot of `dist` m (Tower._projectile), and the barrel elevation that
+## launches it: the arc's slope at the muzzle.
+static func lob_height(dist: float) -> float:
+	return clampf(dist * 0.35, 1.0, 4.0)
+
+
+static func lob_pitch(dist: float) -> float:
+	return atan2(lob_height(dist) * PI, maxf(0.5, dist))
+
+
 static func _cannon(r: Dictionary, level: int) -> void:
 	var m := VoxelMesher.new()
 	var bronze := Color("b8862f")
@@ -247,14 +275,21 @@ static func _cannon(r: Dictionary, level: int) -> void:
 	var head := _node(r.root, Vector3(0, 5 if level == 1 else (7 if level == 2 else 5), 0))
 	var hm := VoxelMesher.new()
 	if level < 3:
+		# The barrel pivots on its trunnions (r.barrel) and points up the way its ball is lobbed (user: "make
+		# the canon also point or aim upwards"); Tower tilts it to each shot's launch angle.
 		var length := 10 if level == 1 else 14
 		_cyl(hm, 2.2 if level == 1 else 2.8, 0, 0, bronze)
+		var barrel := _node(head, Vector3(0, 1.5, 0))
+		barrel.rotation.x = -LOB_PITCH
+		var bm := VoxelMesher.new()
 		for z in range(-3, length):
 			for x in range(-2, 3):
 				for y in range(0, 4):
 					if Vector2(x, y - 1.5).length() <= (2.2 if level == 1 else 2.8) - z * 0.04:
-						hm.add(Vector3i(x, y, z), bronze if z % 5 != 0 else bronze.lightened(0.25))
-		r.muzzle = _node(head, Vector3(0, 1.5, length))
+						bm.add(Vector3i(x, y, z), bronze if z % 5 != 0 else bronze.lightened(0.25))
+		_mesh(_node(barrel, Vector3(0, -1.5, 0)), bm)
+		r.muzzle = _node(barrel, Vector3(0, 0, length))
+		r["barrel"] = barrel
 	else:
 		# Meteor mortar: fat black barrel pointing up-forward with lava cracks.
 		for y in range(0, 14):

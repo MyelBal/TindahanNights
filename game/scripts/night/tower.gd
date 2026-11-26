@@ -13,6 +13,8 @@ var dealt := 0  # damage dealt (host)
 var _st: Dictionary
 var _head: Node3D
 var _muzzle: Node3D
+## A cannon's barrel (levels 1-2): tilted up to each lob's launch angle (TowerModels.lob_pitch).
+var _barrel: Node3D
 var _spin: Array = []
 var _cd := 0.0
 var _freeze_cd := 0.0
@@ -81,6 +83,7 @@ func _set_level(lv: int, celebrate: bool) -> void:
 	add_child(model)
 	_head = r.head
 	_muzzle = r.muzzle
+	_barrel = r.get("barrel")
 	_spin = r.spin
 	_build_coal_ring()
 	if celebrate:
@@ -1367,6 +1370,8 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			_projectile(from, to, Color("ff8a2a") if lv == 4 else Color("c58bff"), 0.24 if lv == 4 else 0.18, 0.3, false)
 			_snd("magic", from, -8.0)
 		"ball":
+			if _barrel:   # the barrel points up the arc the ball is about to fly
+				_barrel.rotation.x = -TowerModels.lob_pitch(from.distance_to(to))
 			_projectile(from, to, Color("1d1b1f") if lv < 3 else (Color("ff5a1a") if lv == 4 else Color("ff6a1a")), 0.22 if lv != 3 else 0.35, 0.55, true)
 			_flash(from, Color("ffb347"), 0.25 if lv < 4 else 0.4)
 		"meteor":
@@ -1464,7 +1469,7 @@ func _streak(a: Vector3, b: Vector3, c: Color, thick: float, life: float) -> voi
 	var mi := MeshInstance3D.new()
 	var bm := BoxMesh.new()
 	bm.size = Vector3(thick, thick, maxf(a.distance_to(b), 0.01))
-	bm.material = _emissive(c)
+	bm.material = _emissive(c, 2.5)   # bright but colored (5 blew out to white at the muzzle)
 	mi.mesh = bm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fx_add(mi)
@@ -1481,7 +1486,7 @@ func _flash(at: Vector3, c: Color, size: float) -> void:
 	var sm := SphereMesh.new()
 	sm.radius = size
 	sm.height = size * 2.0
-	sm.material = _emissive(c, 6.0)
+	sm.material = _emissive(c, 2.5)   # a muzzle flash, not a white blob on the barrel
 	mi.mesh = sm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fx_add(mi)
@@ -1506,7 +1511,7 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 	tw.tween_method(func(t: float) -> void:
 		var p := a.lerp(b, t)
 		if arc:
-			p.y += sin(t * PI) * clampf(a.distance_to(b) * 0.35, 1.0, 4.0)
+			p.y += sin(t * PI) * TowerModels.lob_height(a.distance_to(b))
 		mi.global_position = p
 		# A trail of embers (fire for arcs and meteors, sparkles for magic).
 		if t - last[0] > 0.06:
@@ -1609,7 +1614,7 @@ func _burst(at: Vector3, c: Color, n: int) -> void:
 		var mi := MeshInstance3D.new()
 		var bm := BoxMesh.new()
 		bm.size = Vector3.ONE * randf_range(0.06, 0.14)
-		bm.material = _emissive(c, 2.5)
+		bm.material = _emissive(c, 1.6)
 		mi.mesh = bm
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_fx_add(mi)
@@ -1626,18 +1631,22 @@ func _pulse(at: Vector3, c: Color, radius: float) -> void:
 	var tm := TorusMesh.new()
 	tm.inner_radius = 0.9
 	tm.outer_radius = 1.0
-	var m := _emissive(c, 2.0)
+	# Low glow, and it starts outside the tower's footprint and fades as it rolls out: a small bright ring
+	# at the base bloomed into the "white blob shining at the tower" the user saw on every ring.
+	var m := _emissive(c, 0.8)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(c, 0.6)
+	m.albedo_color = Color(c, 0.55)
 	tm.material = m
 	mi.mesh = tm
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_fx_add(mi)
 	mi.global_position = at + Vector3(0, 0.15, 0)
-	mi.scale = Vector3(0.3, 1.0, 0.3)
-	var tw := mi.create_tween()
+	var start := minf(1.2, radius)
+	mi.scale = Vector3(start, 1.0, start)
+	var tw := mi.create_tween().set_parallel(true)
 	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), 0.5).set_ease(Tween.EASE_OUT)
-	tw.tween_callback(mi.queue_free)
+	tw.tween_property(m, "albedo_color:a", 0.0, 0.5).set_ease(Tween.EASE_IN)
+	tw.chain().tween_callback(mi.queue_free)
 
 
 ## Where reach is measured from: the ground under the tower (a tower on the store's roof reaches as far
