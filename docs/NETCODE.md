@@ -64,6 +64,26 @@ an artificial lag/loss flag.
 
 Requests (buy, build a tower, pets, stock) already go through the host and stay as they are.
 
+## Progress
+
+- Step 1 (4f3c909): `PlayerInput`; a joined player sends one input a physics tick (3 per packet); the host takes
+  them only from that player's peer, checked at the boundary. `--snap-log` prints NETIN lines on the host.
+- Step 2 (ee3af93): `PlayerMotion.step` + `Player._apply_input`: the one movement path (first person, third
+  person, rides). `--move-test` reads the same before and after.
+- Steps 3-4, opt-in (`--net-auth` on BOTH windows) until a two-window test passes: the host runs a joined
+  player's inputs one a tick (jitter buffer of 2, catching up on bursts, `NetReconcile.take_count`) and sends
+  its position back 30 times a second; the player predicts its own moves, and when the host's answer for an
+  input differs by more than 5 cm it snaps to it and replays the inputs still pending (`NetReconcile`).
+  Dashes are an input bit on the host's own dash timer. Teleports go to the host as a reliable message with
+  the input number they followed. Not yet tested online.
+
+### The two-window test (one PC: two launches at once, so the user runs it)
+1. Window 1: `TindahanNights.exe -- --host --net-auth --snap-log`. Window 2: `TindahanNights.exe -- --join=127.0.0.1 --net-auth --snap-log`.
+2. Walk, sprint, dash and jump around in the night with window 2. On window 1 the partner should move smoothly;
+   window 1's console shows NETIN with `taken` climbing; window 2's shows NETFIX with `fixes` near 0 on open
+   ground (a few after bumping into a creature or a wall is normal).
+3. If window 2 stutters or gets pulled back: note what you did; run without `--net-auth` for the old way.
+
 ## LAN today
 
 Two PCs on the same Wi-Fi. Host: Windows network profile Private, allow Tindahan Nights through the firewall

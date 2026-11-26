@@ -12,7 +12,9 @@ const SPRINT := 2
 const FIRE := 4
 const ADS := 8
 const INTERACT := 16
-const ALL_BUTTONS := JUMP | SPRINT | FIRE | ADS | INTERACT
+const FIRST_PERSON := 32     # walking at the first-person speed (the store by day, the first-person fight)
+const DASH := 64             # a dash tick (the host keeps its own dash timer: it cannot be held on)
+const ALL_BUTTONS := JUMP | SPRINT | FIRE | ADS | INTERACT | FIRST_PERSON | DASH
 
 const REDUNDANCY := 3        # inputs per packet: this tick's and the two before it
 const SIZE := 7              # fields per input on the wire

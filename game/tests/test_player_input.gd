@@ -23,7 +23,7 @@ func test_a_forged_input_fails_closed() -> void:
 	assert_true(not PlayerInput.valid(_in(5, Vector2(NAN, 0.0)), 0), "not a number")
 	assert_true(not PlayerInput.valid(_in(5, Vector2(INF, 0.0)), 0), "infinite")
 	assert_true(not PlayerInput.valid(_in(5, Vector2.ZERO, 3.0), 0), "looking past straight up")
-	assert_true(not PlayerInput.valid(_in(5, Vector2.ZERO, 0.0, 64), 0), "a button the game does not have")
+	assert_true(not PlayerInput.valid(_in(5, Vector2.ZERO, 0.0, 128), 0), "a button the game does not have")
 	assert_true(not PlayerInput.valid(_in(5, Vector2.ZERO, 0.0, -1), 0), "negative button bits")
 	assert_true(not PlayerInput.valid(_in(4 + PlayerInput.SEQ_JUMP_MAX + 1), 4), "a sequence leaping a minute ahead")
 	assert_true(PlayerInput.valid(_in(4 + PlayerInput.SEQ_JUMP_MAX), 4), "a long hitch is still fine")

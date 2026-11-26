@@ -61,6 +61,28 @@ var _dash_t := 0.0
 var _in_move := Vector2.ZERO   # world-space move this tick (length <= 1)
 var _in_jump := false
 var _in_sprint := false        # sprint that counts this tick (not on a ride)
+var _in_dash := false          # a dash tick
+var _in_moved := false         # owner: the body stepped on this tick's input (not downed, not riding behind)
+var _in_base := 0.0            # owner: the walking speed it stepped with
+# Netcode steps 3-4, opt-in with --net-auth on both peers until a two-window test passes (docs/NETCODE.md):
+# the host moves a joined player from its inputs and sends back where it ended up; the player predicts its
+# own moves and corrects to the host's answer.
+var _rec := NetReconcile.new() # owner: inputs moved on, not yet confirmed
+var _host_state: Array = []    # owner: the newest host state, applied at the next physics tick
+var _tp_seq := 0               # owner: the last input sent before a teleport (states up to it are stale)
+var net_fixes := 0             # owner: corrections taken (for SNAPLOG lines)
+var _in_queue: Array = []      # host: inputs taken, waiting to be run
+var _in_done_seq := 0          # host: the newest input run
+var _state_tick := 0
+var _host_dash_t := 0.0        # host: its own dash timer and cooldown for this player (SkillRules "dash")
+var _host_dash_cd := 0.0
+static var _auth_flag := -1
+
+
+static func net_auth() -> bool:
+	if _auth_flag < 0:
+		_auth_flag = 1 if OS.get_cmdline_user_args().has("--net-auth") else 0
+	return _auth_flag == 1
 var _in_seq := 0               # owner: the last sequence number sent
 var _in_recent: Array = []     # owner: the last PlayerInput.REDUNDANCY inputs, resent with each packet
 var in_last_seq := 0           # host: the newest input taken from this player
@@ -230,10 +252,14 @@ func _physics_process(delta: float) -> void:
 	_t += delta
 	_cast = move_toward(_cast, 0.0, delta / 0.6)   # here, not in _animate: shooting waits on it, model or not
 	if is_multiplayer_authority():
+		if not _host_state.is_empty():
+			_take_host_state()
 		_local_control(delta)
 		net_pos = global_position
 		if not multiplayer.is_server():
 			_send_input()
+	elif net_auth() and multiplayer.is_server():
+		_host_sim(delta)
 	elif global_position.distance_to(net_pos) > SNAP_DIST:
 		global_position = net_pos
 		reset_physics_interpolation()
@@ -279,6 +305,12 @@ func teleport(pos: Vector3) -> void:
 	net_pos = pos
 	velocity = Vector3.ZERO
 	reset_physics_interpolation()
+	if net_auth() and is_multiplayer_authority() and not multiplayer.is_server() and _net_connected():
+		# The host must jump too, or its next answers would pull me back to where I was.
+		_rec.clear()
+		_host_state.clear()
+		_tp_seq = _in_seq
+		_net_teleport.rpc_id(1, pos, _in_seq)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -428,7 +460,7 @@ func _fps_control(delta: float) -> void:
 	_in_move = w.limit_length(1.0)
 	_in_sprint = sprinting
 	_in_jump = not locked and not bot and not held() and Input.is_action_just_pressed("jump")
-	_apply_input(_move_input(), FPS_SPEED, delta)
+	_own_step(FPS_SPEED, delta)
 	moving = input.length() > 0.1
 	aim_yaw = _look_yaw + PI
 	_kick = GunRules.recover(_kick, delta)
@@ -642,6 +674,8 @@ func _local_control(delta: float) -> void:
 	_in_move = Vector2.ZERO
 	_in_jump = false
 	_in_sprint = false
+	_in_dash = false
+	_in_moved = false
 	var drv := _driver_node()
 	if drv:   # angkas: sitting behind the partner, carried along (seen from behind, not first person)
 		if fps_combat and get_tree().current_scene.has_method("_set_fps_combat"):
@@ -729,17 +763,29 @@ func _local_control(delta: float) -> void:
 	if _in_jump and ride != "" and _vehicle_node:   # Space on a ride: ring the bell or honk instead
 		honk.rpc(str(_vehicle_node.get_meta("horn", "horn")))
 		_in_jump = false
-	_apply_input(_move_input(), SPEED * VehicleRules.speed(ride), delta)
+	_own_step(SPEED * VehicleRules.speed(ride), delta)
 	moving = input.length() > 0.1
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
 	_weapons(delta)
 
 
-## This tick's movement as an input (move, sprint, jump): what the body steps on, here and (step 3) on the host.
+## This tick's movement as an input (move, sprint, jump, dash, view): what the body steps on, here, on the
+## host and in replays.
 func _move_input() -> Array:
-	var buttons := (PlayerInput.JUMP if _in_jump else 0) | (PlayerInput.SPRINT if _in_sprint else 0)
+	var buttons := (PlayerInput.JUMP if _in_jump else 0) | (PlayerInput.SPRINT if _in_sprint else 0) \
+		| (PlayerInput.DASH if _in_dash else 0) | (PlayerInput.FIRST_PERSON if fps else 0)
 	return PlayerInput.pack(0, 0, _in_move, aim_yaw, 0.0, buttons)
+
+
+## The owner moves on this tick's input (a dash under way rides along on it).
+func _own_step(base_speed: float, delta: float) -> void:
+	_in_dash = _dash_t > 0.0
+	if _in_dash:
+		_dash_t -= delta
+	_in_base = base_speed
+	_in_moved = true
+	_apply_input(_move_input(), base_speed, delta)
 
 
 ## One physics step of the body from one input (netcode step 2): the single movement path, so the host
@@ -751,6 +797,112 @@ func _apply_input(inp: Array, base_speed: float, delta: float) -> void:
 	var hop := not jump and move.length() > 0.1 and is_on_floor() and _step_ahead(Vector3(move.x, 0, move.y).normalized())
 	velocity = PlayerMotion.step(velocity, inp, base_speed, is_on_floor(), hop, GRAVITY, delta)
 	move_and_slide()
+	if (PlayerInput.buttons_of(inp) & PlayerInput.DASH) != 0:   # a dash: a second, fast step along the way it goes
+		var yaw := float(inp[4])
+		var dv := (Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 \
+			else Vector3(sin(yaw), 0, cos(yaw))) * _dash_speed
+		velocity.x = dv.x
+		velocity.z = dv.z
+		move_and_slide()
+
+
+func _net_connected() -> bool:
+	var mp := multiplayer.multiplayer_peer
+	return mp != null and mp.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+## Host: move a joined player on its inputs (netcode step 3), one a tick with a small jitter buffer, and send
+## the owner where it ended up 30 times a second.
+func _host_sim(delta: float) -> void:
+	_host_dash_cd -= delta
+	var drv := _driver_node()
+	if drv:   # riding behind the partner: carried, as on the owner's side
+		global_position = drv.global_position
+		velocity = Vector3.ZERO
+		_in_queue.clear()
+		return
+	if global_position.distance_to(net_pos) >= NetReconcile.TELEPORT_DIST:   # a missed teleport: follow the owner
+		global_position = net_pos
+		velocity = Vector3.ZERO
+		_in_queue.clear()
+		reset_physics_interpolation()
+	for i in NetReconcile.take_count(_in_queue.size()):
+		var inp: Array = _in_queue.pop_front()
+		_apply_input(_host_checked(inp), _host_base_speed(inp), delta)
+		_in_done_seq = PlayerInput.seq_of(inp)
+	_state_tick += 1
+	if _state_tick % 2 == 0 and _in_done_seq > 0:
+		_net_state.rpc_id(name.to_int(), _in_done_seq, global_position, velocity)
+
+
+## Host: the walking speed for an input: first person, or third person at the ride's speed (the host's own
+## view of the ride, not the player's word).
+func _host_base_speed(inp: Array) -> float:
+	if (PlayerInput.buttons_of(inp) & PlayerInput.FIRST_PERSON) != 0:
+		return FPS_SPEED
+	return SPEED * VehicleRules.speed(_ride_id())
+
+
+## Host: a dash only on the host's own timer: it starts when the cooldown is over and lasts the skill's time;
+## dash ticks past it are walked, not dashed.
+func _host_checked(inp: Array) -> Array:
+	if (PlayerInput.buttons_of(inp) & PlayerInput.DASH) == 0:
+		return inp
+	if _host_dash_t <= 0.0 and _host_dash_cd <= 0.0:
+		var ds := SkillRules.stats(_state(), "dash")
+		_host_dash_t = float(ds.time)
+		_host_dash_cd = float(ds.cd)
+		_dash_speed = float(ds.speed)
+	if _host_dash_t > 0.0:
+		_host_dash_t -= get_physics_process_delta_time()
+		return inp
+	var walked := inp.duplicate()
+	walked[6] = int(walked[6]) & ~PlayerInput.DASH
+	return walked
+
+
+## Owner: the host's state for input `seq` (unreliable, so checked like any input).
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _net_state(seq, pos, vel) -> void:
+	if not net_auth() or not is_multiplayer_authority() or multiplayer.get_remote_sender_id() != 1:
+		return
+	if typeof(seq) != TYPE_INT or typeof(pos) != TYPE_VECTOR3 or typeof(vel) != TYPE_VECTOR3:
+		return
+	if int(seq) <= _tp_seq or not (pos as Vector3).is_finite() or not (vel as Vector3).is_finite():
+		return
+	_host_state = [seq, pos, vel]
+
+
+## Owner: reconcile with the host (netcode step 4): if the host put me elsewhere after input `seq`, take its
+## position and replay the inputs it has not run yet on top.
+func _take_host_state() -> void:
+	var seq: int = _host_state[0]
+	var pos: Vector3 = _host_state[1]
+	var vel: Vector3 = _host_state[2]
+	_host_state = []
+	if NetReconcile.verdict(_rec.ack(seq), pos) != "fix":
+		return
+	net_fixes += 1
+	global_position = pos
+	velocity = vel
+	for e in _rec.pending:
+		_apply_input(e[0], float(e[1]), get_physics_process_delta_time())
+		e[2] = global_position
+
+
+## Host: the owner teleported after input `seq`: jump there and drop the inputs from before it.
+@rpc("any_peer", "call_remote", "reliable")
+func _net_teleport(pos, seq) -> void:
+	if not net_auth() or not multiplayer.is_server() or multiplayer.get_remote_sender_id() != name.to_int():
+		return
+	if typeof(pos) != TYPE_VECTOR3 or typeof(seq) != TYPE_INT or not (pos as Vector3).is_finite():
+		return
+	global_position = pos
+	velocity = Vector3.ZERO
+	reset_physics_interpolation()
+	_in_queue = _in_queue.filter(func(a: Array) -> bool: return PlayerInput.seq_of(a) > int(seq))
+	in_last_seq = maxi(in_last_seq, int(seq))
+	_in_done_seq = maxi(_in_done_seq, int(seq))
 
 
 ## A joined player: this tick's controls to the host, with the inputs before it repeated (a lost packet costs
@@ -762,14 +914,19 @@ func _send_input() -> void:
 	var buttons := 0
 	if _in_jump: buttons |= PlayerInput.JUMP
 	if _in_sprint: buttons |= PlayerInput.SPRINT
+	if _in_dash: buttons |= PlayerInput.DASH
+	if fps: buttons |= PlayerInput.FIRST_PERSON
 	if ads: buttons |= PlayerInput.ADS
 	if not locked and Input.is_action_pressed("shoot"): buttons |= PlayerInput.FIRE
 	if not locked and Input.is_action_pressed("interact"): buttons |= PlayerInput.INTERACT
 	_in_seq += 1
-	_in_recent.append(PlayerInput.pack(_in_seq, Engine.get_physics_frames(), _in_move, aim_yaw,
-		clampf(aim_pitch, -PlayerInput.PITCH_MAX, PlayerInput.PITCH_MAX), buttons))
+	var inp := PlayerInput.pack(_in_seq, Engine.get_physics_frames(), _in_move, aim_yaw,
+		clampf(aim_pitch, -PlayerInput.PITCH_MAX, PlayerInput.PITCH_MAX), buttons)
+	_in_recent.append(inp)
 	if _in_recent.size() > PlayerInput.REDUNDANCY:
 		_in_recent.pop_front()
+	if net_auth() and _in_moved:
+		_rec.record(inp, _in_base, global_position)
 	_net_input.rpc_id(1, _in_recent)
 
 
@@ -785,6 +942,10 @@ func _net_input(packet) -> void:
 		in_last_seq = PlayerInput.seq_of(a)
 		in_latest = a
 		in_taken += 1
+		if net_auth():
+			_in_queue.append(a)
+	while _in_queue.size() > 30:   # half a second behind: drop the oldest rather than lag further
+		_in_queue.pop_front()
 
 
 ## Guns, reload, melee, dash, heal and shooting along `_aim` (third person and combat first person).
@@ -852,12 +1013,6 @@ func _weapons(delta: float) -> void:
 			get_tree().current_scene.request_heal.rpc_id(1, global_position)
 	elif kidlat_aiming:
 		kidlat_stop()
-	if _dash_t > 0.0:
-		_dash_t -= delta
-		var dv := (Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 else _aim) * _dash_speed
-		velocity.x = dv.x
-		velocity.z = dv.z
-		move_and_slide()
 	var wants_shoot := (Input.is_action_pressed("shoot") or bot or auto_fire) and not locked and not build_mode \
 			and not kidlat_aiming and _cast <= 0.0
 	if wants_shoot and _cooldown <= 0.0 and reload_t <= 0.0:
