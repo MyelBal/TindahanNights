@@ -21,6 +21,7 @@ extends Node3D
 ##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
+##   --place=type:lv[:br],.. --place-near=X,Z   towers on the pads nearest X,Z (night, keep-prep)
 ##   --fit-check                      FIT lines for controls past the window edge (with --resolution WxH)
 ##   --hotbar=N (--night-now)         press hotbar key N in fight mode 4 s in
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
@@ -2400,6 +2401,31 @@ func _run_test_flags() -> void:
 					print("ROOF pad %d -> %s" % [TowerRules.roof_from + i, TowerRules.build(GameState.s, TowerRules.roof_from + i, kinds[i])])
 				GameState.touch()
 				get_tree().create_timer(float(_args["roof-towers"])).timeout.connect(func() -> void: GameState.request("skip_prep")))
+		if _args.has("place"):  # test flag: --place=lechon:3,kampana:3:b [--place-near=X,Z] builds those on the pads nearest the point
+			get_tree().create_timer(3.0).timeout.connect(func() -> void:
+				GameState.s.money = 99999
+				var bps: Dictionary = GameState.s.get("blueprints", {})
+				for bp in LootRules.BLUEPRINTS:
+					bps[bp] = true
+				GameState.s["blueprints"] = bps
+				var near := Vector3(-6.0, 0, 12.0)
+				if _args.has("place-near"):
+					var xz: PackedStringArray = str(_args["place-near"]).split(",")
+					near = Vector3(float(xz[0]), 0, float(xz[1]))
+				var order: Array = range(_towers.pads.size())
+				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(near) < (_towers.pads[y] as Vector3).distance_to(near))
+				var specs: PackedStringArray = str(_args["place"]).split(",")
+				for k in mini(specs.size(), order.size()):
+					var p: PackedStringArray = specs[k].split(":")
+					var pad: int = order[k]
+					var owned: Array = GameState.s.get("tower_owned", [])
+					if not owned.has(p[0]):
+						owned.append(p[0])
+					GameState.s["tower_owned"] = owned
+					print("PLACE %s on pad %d at %s: %s" % [p[0], pad, _towers.pads[pad], TowerRules.build(GameState.s, pad, p[0])])
+					for lv in range(1, int(p[1]) if p.size() > 1 else 1):
+						TowerRules.upgrade(GameState.s, pad, p[2] if p.size() > 2 else "a")
+				GameState.touch())
 		if _args.has("towers-evolved"):  # test flag: 8 evolved towers (both branches) by the store, waves start
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				GameState.s.money = 99999

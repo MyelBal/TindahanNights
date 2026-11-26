@@ -78,6 +78,7 @@ func _set_level(lv: int, celebrate: bool) -> void:
 	_head = r.head
 	_muzzle = r.muzzle
 	_spin = r.spin
+	_build_coal_ring()
 	if celebrate:
 		model.scale = Vector3.ONE * 0.2
 		var tw := model.create_tween()
@@ -85,6 +86,98 @@ func _set_level(lv: int, celebrate: bool) -> void:
 		tw.tween_property(model, "scale", Vector3.ONE, 0.2)
 		_burst(global_position + Vector3(0, 1.0, 0), Color("ffd166") if level < 3 else TowerModels.evolve_color(type, branch), 18 if level < 3 else 40)
 		Snd.play(self, "evolve" if level == 3 else "build", global_position)
+
+
+## Lechon Pit, every peer: a ring of glowing coals on the ground at the edge of its range, with flames
+## dancing on it (user: "burn flames from the charcoal going around its range"), so you see where it burns.
+var _ring_root: Node3D
+var _ring_flames: MultiMeshInstance3D
+const COAL_GAP := 0.34   # m of ring per coal
+
+
+func _build_coal_ring() -> void:
+	if _ring_root and is_instance_valid(_ring_root):
+		_ring_root.queue_free()
+	_ring_root = null
+	_ring_flames = null
+	if type != "lechon":
+		return
+	_ring_root = Node3D.new()
+	_ring_root.name = "CoalRing"
+	add_child(_ring_root)
+	var r := float(_st.range)
+	var n := int(r * TAU / COAL_GAP)
+	var coal := StandardMaterial3D.new()
+	coal.albedo_color = Color("3a1a12")
+	coal.emission_enabled = true
+	coal.emission = Color("ff4a1a")
+	coal.emission_energy_multiplier = 1.6
+	var coals := _ring_mm(BoxMesh.new(), Vector3(0.26, 0.1, 0.22), coal, n)
+	# The glowing bed under the coals: one thin ring all the way round, so the edge reads as a line of fire.
+	var bed := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = r - 0.16
+	tm.outer_radius = r + 0.16
+	tm.rings = 96
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.albedo_color = Color("ff5a1f")
+	glow.emission_enabled = true
+	glow.emission = Color("ff3a0a")
+	glow.emission_energy_multiplier = 2.2
+	tm.material = glow
+	bed.mesh = tm
+	bed.scale = Vector3(1, 0.15, 1)
+	bed.position.y = 0.02
+	bed.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring_root.add_child(bed)
+	var fire := StandardMaterial3D.new()
+	fire.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fire.albedo_color = Color("ffb347")
+	fire.emission_enabled = true
+	fire.emission = Color("ff7a1a")
+	fire.emission_energy_multiplier = 3.5
+	fire.vertex_color_use_as_albedo = true
+	_ring_flames = _ring_mm(BoxMesh.new(), Vector3(0.16, 0.5, 0.16), fire, n, true)
+	for i in n:
+		var a := i * TAU / n + sin(i * 12.9898) * 0.04
+		var rr := r + sin(i * 78.233) * 0.12
+		coals.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, a * 3.0), Vector3(cos(a) * rr, 0.05, sin(a) * rr)))
+	_coal_flicker()
+
+
+func _ring_mm(mesh: BoxMesh, size: Vector3, mat: Material, n: int, colors := false) -> MultiMeshInstance3D:
+	mesh.size = size
+	mesh.material = mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = colors   # (before instance_count: the buffer layout is fixed then)
+	mm.mesh = mesh
+	mm.instance_count = n
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ring_root.add_child(mi)
+	return mi
+
+
+## The flames rise, shrink and start again low, each on its own beat (about 20 times a second).
+var _flicker_t := 0.0
+
+
+func _coal_flicker() -> void:
+	if _ring_flames == null:
+		return
+	if is_inside_tree():
+		_ring_root.position.y = _ground().y - global_position.y   # on the ground under a raised model
+	var mm := _ring_flames.multimesh
+	var r := float(_st.range)
+	for i in mm.instance_count:
+		var a := i * TAU / mm.instance_count
+		var ph := fmod(_t * 1.7 + float(i) * 0.618, 1.0)
+		var s := (1.0 - ph) * (0.7 + 0.3 * sin(_t * 13.0 + i))
+		mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3(s, s * 1.3, s)), Vector3(cos(a) * r, 0.2 + ph * 0.6, sin(a) * r)))
+		mm.set_instance_color(i, Color("ffd25a").lerp(Color("ff5a1a"), ph))   # yellow at the root, red as it rises
 
 
 func set_level(lv: int, br := "a") -> void:
@@ -144,6 +237,11 @@ func _process(delta: float) -> void:
 		_fence_show()
 	if type == "lechon" and _muzzle:   # the pig turns on its spit
 		_muzzle.rotation.x += delta * 1.2
+	if type == "lechon":
+		_flicker_t -= delta
+		if _flicker_t <= 0.0:
+			_flicker_t = 0.05
+			_coal_flicker()
 	if type == "kampana" and _muzzle:
 		_swing = maxf(0.0, _swing - delta * 0.5)
 		_muzzle.rotation.x = sin(_t * 10.0) * 0.55 * _swing
@@ -745,7 +843,10 @@ func _troops_host(delta: float) -> void:
 				node.global_position = global_position
 				troop_state.rpc(int(tr.slot), true)
 			continue
+		var was := int(tr.hp)
 		tr.hp = int(node.get_meta("hp", tr.hp))
+		if int(tr.hp) < was:   # creatures do attack the tanods: show every blow (user: "the mobs they should attack bakod or tanods")
+			fx.rpc("blockhit", node.global_position, node.global_position, 1)
 		if int(tr.hp) <= 0:
 			tr.down = TowerRules.RESPAWN
 			tr.erase("fight")
@@ -1008,6 +1109,8 @@ func _fence_host(delta: float) -> void:
 		_fence_down = float(_st.rebuild)
 		fence_state.rpc(false)
 		return
+	if hp < _fence_hp_seen:
+		fx.rpc("blockhit", _fence.global_position, _fence.global_position, 0)
 	_thorn_cd -= delta
 	if int(_st.dmg) > 0 and hp < _fence_hp_seen and _thorn_cd <= 0.0:
 		_thorn_cd = 1.0
@@ -1040,8 +1143,9 @@ func _pit_host() -> void:
 	var lit: Array = []
 	for e in enemies:
 		if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
-		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
-			lit.append(e)
+		var g := (e as Node3D).global_position
+		if Vector2(g.x - _ground().x, g.z - _ground().z).length() <= float(_st.range):
+			lit.append(e)   # everything inside the coal ring catches fire, flyers too (user: "anything within will burn")
 	if _st.has("spread"):
 		var burning: Array = enemies.filter(func(e): return _alive(e) and not e.flyer and float(e.get("_burn_t")) > 0.0)
 		for e in enemies:
@@ -1054,14 +1158,17 @@ func _pit_host() -> void:
 					break
 	for e in lit:
 		e.apply_status("burn", float(_st.fire) * _boost, TowerRules.FIRE_SEC, TowerRules.shooter_id(pad))
-		if (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
+		if not e.flyer and (e as Node3D).global_position.distance_to(_ground()) <= float(_st.range):
 			_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
 	if not lit.is_empty():
 		fx.rpc("embers", global_position, (lit[0] as Node3D).global_position, _fx_lv())
 
 
 ## Kampanaryo (host): ring when a ground creature is in range: every ground creature in range is hit,
-## stunned and knocked back.
+## stunned and thrown back (TowerRules.bell_push). _thrown counts the rings each creature has taken here.
+var _thrown := {}
+
+
 func _bell_host() -> void:
 	if _cd > 0.0:
 		return
@@ -1077,7 +1184,15 @@ func _bell_host() -> void:
 		e.apply_status("freeze", 0.0, float(_st.stun))
 		var d := int(round(int(_st.dmg) * _boost))
 		dealt += d
-		e.apply_hit(d, TowerRules.shooter_id(pad), global_position, true)
+		e.apply_hit(d, TowerRules.shooter_id(pad), global_position)
+		# Thrown back down its lane: the whole way for its first `repels` rings here, then only a nudge.
+		var id: int = e.get_instance_id()
+		var n := int(_thrown.get(id, 0))
+		var m := TowerRules.bell_push(_st, float(e._s["knock"]), n)
+		e.knock_back(m, global_position)
+		if OS.get_cmdline_user_args().has("--log"):
+			print("BELL %s ring %d on it: thrown %.1f m" % [e.type, n + 1, m])
+		_thrown[id] = n + 1
 	fx.rpc("bell", global_position, global_position, _fx_lv())
 
 
@@ -1203,7 +1318,7 @@ func _pick_snap(range_m: float, mode: String, air_ok: bool, taken := NO_TAKEN) -
 
 @rpc("authority", "call_local", "unreliable")
 func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
-	if _head and kind != "pulse" and kind != "orb":
+	if _head and kind not in ["pulse", "orb", "blockhit"]:
 		var flat := Vector3(to.x, _head.global_position.y, to.z)
 		if flat.distance_to(_head.global_position) > 0.1:
 			_head.look_at(flat, Vector3.UP, true)
@@ -1239,6 +1354,9 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 			get_tree().create_timer(0.18).timeout.connect(_pulse.bind(from, c.lightened(0.3), float(_st.range) * 0.7))
 			Snd.play(self, "bell", from, -2.0 if lv == 4 else -6.0)
 			Snd.play(self, "thud", from, -10.0)
+		"blockhit":   # a creature landed a blow on a tanod (lv 1) or the fence (lv 0): splinters or a blue flash
+			_burst(to + Vector3(0, 0.8, 0), Color("c9b26a") if lv == 0 else Color("6fa8ff"), 5)
+			Snd.play(self, "thud", to, -14.0)
 		"pulse":
 			_pulse(from, Color("b6ff8f") if lv == 4 else (Color("8fe3ff") if lv == 3 else Color("fff8e8")), float(_st.range))
 			Snd.play(self, "chime", from, -12.0)

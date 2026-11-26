@@ -202,6 +202,17 @@ func test_kampanaryo_rings_stun_and_knock_ground_creatures() -> void:
 	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.kampana))
 
 
+func test_a_max_bell_throws_a_creature_back_twice_then_lets_it_pass() -> void:
+	var st := TowerRules.stats("kampana", 3)
+	var walker := 1.0
+	assert_true(TowerRules.bell_push(st, walker, 0) >= float(st.range), "thrown out of its reach")
+	assert_true(TowerRules.bell_push(st, walker, 1) >= float(st.range), "and again")
+	assert_true(TowerRules.bell_push(st, walker, 2) < 2.0, "the third time it gets past")
+	assert_true(TowerRules.bell_push(st, 1.4, 0) > TowerRules.bell_push(st, 1.0, 0), "a light duwende flies farther")
+	assert_true(TowerRules.bell_push(st, 0.05, 0) < 1.0, "a boss barely moves")
+	assert_true(TowerRules.bell_push(TowerRules.stats("kampana", 1), walker, 0) < TowerRules.bell_push(st, walker, 0))
+
+
 func test_lechon_pit_sets_creatures_on_fire() -> void:
 	var s := StoreRules.new_game()
 	s.money = 99999
@@ -210,7 +221,7 @@ func test_lechon_pit_sets_creatures_on_fire() -> void:
 	assert_true(not TowerRules.hits_air("lechon"))
 	assert_true(not TowerRules.stats("lechon", 2).has("spread"), "the fire only jumps once evolved")
 	assert_true(TowerRules.stats("lechon", 3).has("spread"))
-	assert_almost(TowerRules.dps("lechon", 1), 3.0 + 7.0, 0.001)   # singe + burn
+	assert_almost(TowerRules.dps("lechon", 1), 5.0 + 10.0, 0.001)   # singe + burn
 	assert_true(float(TowerRules.stats("lechon", 3, "b").range) > 1.5 * float(TowerRules.stats("lechon", 3).range), "Mayon: a huge area")
 	assert_true(TowerRules.FIRE_SEC > 1.0)
 	assert_true(LootRules.BLUEPRINTS.has(LootRules.BRANCH_BP.lechon))

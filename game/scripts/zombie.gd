@@ -429,6 +429,8 @@ func _host_step(delta: float) -> void:
 					target_node.apply_damage(dmg)
 				elif target_node.is_in_group("troops") and int(target_node.get_meta("hp", 0)) > 0:
 					target_node.set_meta("hp", int(target_node.get_meta("hp", 0)) - dmg)
+					if OS.get_cmdline_user_args().has("--log"):
+						print("BLOCKHIT %s hits %s for %d (hp %d)" % [type, target_node.name, dmg, int(target_node.get_meta("hp", 0))])
 			else:
 				hit_store.emit(dmg)
 	else:
@@ -653,6 +655,62 @@ func _tick_status(delta: float) -> void:
 func _show_status(kind: String) -> void:
 	_status_tint = {"slow": Color("9fd8ff"), "freeze": Color("c9f1ff"), "burn": Color("ff8a3d")}.get(kind, Color.WHITE)
 	_status_t = 0.6
+	if kind == "burn":
+		_burn_vis = TowerRules.FIRE_SEC   # flames on the body until the burn would run out
+
+
+## Host: thrown back down its own lane `meters` (the Kampanaryo): toward the waypoint it came from (so the
+## throw follows the road, never across it into a wall), else straight away from `from`.
+func knock_back(meters: float, from: Vector3) -> void:
+	if not multiplayer.is_server() or health.is_dead() or meters <= 0.0:
+		return
+	var dir := Vector3.ZERO
+	if _wp > 0 and _wp - 1 < path.size():
+		dir = path[_wp - 1] - global_position
+	if Vector2(dir.x, dir.z).length() < 0.3:
+		dir = global_position - from
+	dir.y = 0.0
+	if dir.length() < 0.01:
+		return
+	_knock = dir.normalized() * sqrt(2.0 * KNOCK_DECAY * meters)   # decays to a stop after `meters`
+
+
+## Every peer: little flames licking up the body while it burns.
+var _burn_vis := 0.0
+var _flames: Array[MeshInstance3D] = []
+
+
+func _burn_fx(delta: float) -> void:
+	_burn_vis = maxf(0.0, _burn_vis - delta)
+	if _burn_vis <= 0.0 and _flames.is_empty():
+		return
+	if _flames.is_empty():
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_color = Color("ff9a3c")
+		mat.emission_enabled = true
+		mat.emission = Color("ff6a1a")
+		mat.emission_energy_multiplier = 3.0
+		var bm := BoxMesh.new()
+		bm.size = Vector3(0.16, 0.26, 0.16)
+		bm.material = mat
+		for i in 5:
+			var f := MeshInstance3D.new()
+			f.mesh = bm
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(f)
+			_flames.append(f)
+	var on := _burn_vis > 0.0
+	var sc: float = _s["scale"]
+	for i in _flames.size():
+		var f := _flames[i]
+		f.visible = on
+		if not on:
+			continue
+		var ph := fmod(_t * 2.4 + i * 0.37, 1.0)   # each flame rises and shrinks, then starts again low
+		var a := i * TAU / _flames.size() + _t * 1.3
+		f.position = Vector3(cos(a) * 0.28 * sc, (0.5 + ph * 1.0) * sc, sin(a) * 0.28 * sc)
+		f.scale = Vector3.ONE * sc * (1.0 - ph * 0.8) * (0.8 + 0.4 * sin(_t * 17.0 + i))
 
 
 var _status_tint := Color.WHITE
@@ -823,6 +881,7 @@ func _animate(delta: float) -> void:
 		_model.position.y = absf(sin(f)) * 0.07 if _moving else lerpf(_model.position.y, 0.0, k)
 
 	var sc: float = _s["scale"]
+	_burn_fx(delta)
 	if _status_t > 0.0 and _flash <= 0.0:
 		_status_t -= delta
 		for mi: MeshInstance3D in _mats:

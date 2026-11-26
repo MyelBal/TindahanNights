@@ -109,21 +109,23 @@ const TOWERS := {
 	# is singed for `dmg` and set on FIRE for `fire` damage a second over FIRE_SEC; from level 3 (`spread`)
 	# the fire jumps from burning creatures to their neighbors.
 	"lechon": {
-		"name": "Lechon Pit", "desc": "Hot coals set creatures on fire; they keep burning as they walk.", "cost": 240,
+		"name": "Lechon Pit", "desc": "A ring of burning coals: everything inside catches fire and keeps burning as it walks.", "cost": 240,
 		"levels": [
-			{"dmg": 3, "rate": 1.0, "range": 4.5, "fire": 7},
-			{"dmg": 5, "rate": 1.0, "range": 5.0, "fire": 12, "cost": 220},
-			{"dmg": 8, "rate": 1.0, "range": 5.5, "fire": 20, "spread": 1.6, "cost": 520, "evolve": "Inihaw Inferno"},
+			{"dmg": 5, "rate": 1.0, "range": 5.0, "fire": 10},
+			{"dmg": 8, "rate": 1.0, "range": 5.5, "fire": 18, "cost": 220},
+			{"dmg": 12, "rate": 1.0, "range": 6.0, "fire": 30, "spread": 2.0, "cost": 520, "evolve": "Inihaw Inferno"},
 		],
 	},
 	# Kampanaryo: a bell tower; every 1/rate seconds it rings: a shockwave that hits every ground creature in
-	# `range` for `dmg`, stuns it for `stun` seconds and knocks it back.
+	# `range` for `dmg`, stuns it for `stun` seconds and throws it back down its own lane `push` meters (times
+	# its weight: a duwende flies, a boss barely moves). The first `repels` rings on a creature throw it the
+	# whole way; after that only a nudge, so a creature gets past a max-level bell on its third try.
 	"kampana": {
 		"name": "Kampanaryo", "desc": "A church bell: each ring stuns and knocks back creatures around it.", "cost": 300,
 		"levels": [
-			{"dmg": 10, "rate": 0.25, "range": 5.5, "stun": 0.8},
-			{"dmg": 18, "rate": 0.27, "range": 6.2, "stun": 1.0, "cost": 260},
-			{"dmg": 30, "rate": 0.3, "range": 7.0, "stun": 2.0, "cost": 600, "evolve": "Angelus"},
+			{"dmg": 10, "rate": 0.25, "range": 5.5, "stun": 0.8, "push": 2.5, "repels": 0},
+			{"dmg": 18, "rate": 0.27, "range": 6.2, "stun": 1.0, "push": 4.5, "repels": 1, "cost": 260},
+			{"dmg": 30, "rate": 0.3, "range": 7.0, "stun": 2.0, "push": 7.0, "repels": 2, "cost": 600, "evolve": "Angelus"},
 		],
 	},
 	# Jeepney Garage: every 1/rate seconds a vehicle with `dmg` health drives the nearest open lane (within
@@ -185,9 +187,9 @@ const BRANCH_B := {
 		"blurb": "Five neighbors with brooms and bolos: a wall across the lane."},
 	"parol": {"dmg": 0, "rate": 1.0, "range": 11.5, "buff": 0.3, "slow": 0.3, "cost": 560, "evolve": "Star of Bethlehem",
 		"blurb": "A blazing star: a smaller boost over a huge area."},
-	"lechon": {"dmg": 6, "rate": 1.0, "range": 9.0, "fire": 13, "spread": 1.6, "cost": 520, "evolve": "Mayon Pit",
+	"lechon": {"dmg": 10, "rate": 1.0, "range": 10.0, "fire": 20, "spread": 2.0, "cost": 520, "evolve": "Mayon Pit",
 		"blurb": "A little volcano: lava bombs set a huge area ablaze."},
-	"kampana": {"dmg": 110, "rate": 0.25, "range": 7.0, "stun": 0.7, "cost": 600, "evolve": "Bells of Balangiga",
+	"kampana": {"dmg": 110, "rate": 0.25, "range": 7.0, "stun": 0.7, "push": 8.0, "repels": 2, "cost": 600, "evolve": "Bells of Balangiga",
 		"blurb": "Three bells, one thunderous peal: each ring hits hard."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
@@ -232,6 +234,16 @@ static func stats(type: String, level: int, branch := "a") -> Dictionary:
 	if level >= MAX_LEVEL and branch == "b":
 		return BRANCH_B[type]
 	return TOWERS[type].levels[clampi(level, 1, MAX_LEVEL) - 1]
+
+
+## How far one ring throws a creature back (m): the bell's push times the creature's weight factor
+## (Zombie STATS knock: duwende 1.4 ... boss 0.05); a creature already thrown `repels` times only gets a nudge.
+const BELL_NUDGE := 0.2
+
+
+static func bell_push(st: Dictionary, knock: float, times_thrown: int) -> float:
+	var full := float(st.get("push", 0.0)) * clampf(knock, 0.0, 1.5)
+	return full if times_thrown < int(st.get("repels", 0)) else full * BELL_NUDGE
 
 
 static func display_name(type: String, level: int, branch := "a") -> String:
