@@ -669,6 +669,11 @@ func _show_hurt() -> void:
 	_flash = 0.15
 
 
+## Seconds until a downed solo player gets up by themself; -1 when a partner is in the game (they revive you).
+func solo_revive_in() -> float:
+	return maxf(0.0, SOLO_REVIVE_SEC - _down_t) if get_parent().get_child_count() == 1 else -1.0
+
+
 func _partner_downed_near() -> Player:
 	for p in get_parent().get_children():
 		if p != self and p is Player and p.downed and p.global_position.distance_to(global_position) < REVIVE_RANGE:

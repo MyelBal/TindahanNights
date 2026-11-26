@@ -200,7 +200,7 @@ func _process(_d: float) -> void:
 	var center := ""
 	if night and is_instance_valid(player):
 		if player.downed:
-			center = "You're down! Wait for your partner (or a few seconds)..."
+			center = DownLine.text(player.solo_revive_in())
 		elif player.revive_progress > 0.0:
 			center = "Reviving partner... %d%%" % int(player.revive_progress * 100)
 		elif player._partner_downed_near():
