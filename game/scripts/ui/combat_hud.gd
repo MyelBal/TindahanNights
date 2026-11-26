@@ -339,7 +339,7 @@ func _draw_bar() -> void:
 		var kb := Rect2(r.position + Vector2(-6, -6), Vector2(18, 18))
 		_bar.draw_style_box(_box(GOLD if sl.on else CREAM, 9, false), kb)
 		_bar.draw_string(f, kb.position + Vector2(0, 14), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, PLUM)
-	var title := "BUILD  pick a tower, then click a glowing pad" if build else ""
+	var title := "BUILD  click a glowing pad   1-5 other tower   right click: none" if build else ""
 	if title != "":
 		_bar.draw_string(f, Vector2(-120, -22), title, HORIZONTAL_ALIGNMENT_CENTER, _bar.size.x + 240, 15, CREAM)
 

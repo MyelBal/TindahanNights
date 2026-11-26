@@ -592,8 +592,8 @@ var _holo: Node3D
 var _holo_type := ""
 var _holo_pad := -1
 var _holo_mat: StandardMaterial3D
-var _holo_dist := 8.0           # first-person build: how far ahead the hologram is (E / Q / wheel)
-const HOLO_SPEED := 9.0         # m/s while E or Q is held
+var _last_holo := ""            # the tower last held as a hologram: build mode opens with it again
+var _fps_before_build := false  # build mode stepped out of first person: go back to it when building ends
 
 
 ## Hotbar slot (click or 1-5): a tower to place in build mode (five), otherwise a gun (four).
@@ -646,6 +646,7 @@ func _set_holo(type: String) -> void:
 	_store_ui.combat.selected_tower = type
 	if type == "":
 		return
+	_last_holo = type
 	_holo = TowerModels.build(type, 1).root
 	if _holo_mat == null:
 		_holo_mat = StandardMaterial3D.new()
@@ -703,21 +704,11 @@ func _update_holo() -> void:
 	if absf(n.y) < 0.001:
 		return
 	var p := o + n * (-o.y / n.y)
-	if _fps_combat and is_instance_valid(_me):   # first person: straight ahead along the crosshair, _holo_dist away
-		var f := -_me.fps_cam.global_transform.basis.z
-		f.y = 0.0
-		var dt := get_process_delta_time()
-		if Input.is_key_pressed(KEY_E):
-			_holo_dist += HOLO_SPEED * dt
-		if Input.is_key_pressed(KEY_Q):
-			_holo_dist -= HOLO_SPEED * dt
-		_holo_dist = clampf(_holo_dist, 2.0, 30.0)
-		p = _me.global_position + f.normalized() * _holo_dist
 	if _args.has("holo-near"):   # test flag: aim the hologram at X,Z instead of the mouse
 		var hz: PackedStringArray = str(_args["holo-near"]).split(",")
 		p = Vector3(float(hz[0]), 0, float(hz[1]))
 	_holo_pad = -1
-	var best := (3.0 if _fps_combat else 2.2) if not _args.has("holo-near") else 99.0
+	var best := 2.2 if not _args.has("holo-near") else 99.0
 	for i in _towers.pads.size():
 		if GameState.s.towers.has(str(i)) or not TowerRules.pad_usable(GameState.s, i):
 			continue
@@ -1062,15 +1053,17 @@ func is_first_person() -> bool:
 	return _fps_combat
 
 
-func _set_fps_combat(on: bool) -> void:
+func _set_fps_combat(on: bool, quiet := false) -> void:
 	if on == _fps_combat or not is_instance_valid(_me):
 		return
+	if on and _build_mode:
+		set_build_mode(false)   # building happens in the overhead view: first person ends it
 	_fps_combat = on
 	_me.set_fps(on, _me.aim_yaw - PI, true)
 	_rig.input_enabled = not on
 	_blend_to(_me.fps_cam if on else _rig.camera)
-	if _build_mode:
-		set_build_mode(true)   # re-applies the mouse mode for the new view
+	if quiet:
+		return
 	_store_ui.toast("First person: look with the mouse, click to shoot. T to go back." if on else "Back to the overhead view.", Color("fff4d6"))
 
 
@@ -1421,23 +1414,40 @@ func skip_prep() -> void:
 	_night.skip_prep()
 
 
+## Build mode is always the overhead view with a free mouse cursor and a tower hologram under it (user: "when im
+## building mode in night there should be mouse and there should be hologram"): from first person it steps
+## back to the overhead view, and returns to first person when building ends.
 func set_build_mode(on: bool) -> void:
-	# First person keeps first person: the hologram follows the crosshair (E farther, Q closer).
-	_build_mode = on and GameState.s.phase in ["night", "dawn"] and is_instance_valid(_me) and not _fps_on
+	var can: bool = on and GameState.s.phase in ["night", "dawn"] and is_instance_valid(_me) and not _fps_on
+	if can and _fps_combat:
+		_fps_before_build = true
+		_set_fps_combat(false, true)
+	_build_mode = can
 	_tower_ui.set_build_mode(_build_mode)
 	if is_instance_valid(_me):
 		_me.build_mode = _build_mode
 	_hud.set_reticle(not _build_mode and not _fps_on)
-	if _fps_combat:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-		if _build_mode:
-			_store_ui.toast("Build: aim at a pad. E farther, Q closer (or the wheel), click to build. B to fight.", Color("fff4d6"))
-	else:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
+	if _build_mode and _holo_type == "":
+		_set_holo(_default_holo())
 	if not _build_mode:
 		_towers.select(-1)
 		_set_holo("")
+		if _fps_before_build:
+			_fps_before_build = false
+			_set_fps_combat(true, true)
 	_store_ui.show_mode(_build_mode, GameState.s.phase == "night")
+
+
+## The hologram build mode opens with: the tower held last, else the first one in the loadout I can afford.
+func _default_holo() -> String:
+	var lo := TowerRules.loadout(GameState.s)
+	if _last_holo in lo:
+		return _last_holo
+	for t in lo:
+		if int(GameState.s.money) >= TowerRules.build_cost(t):
+			return t
+	return "" if lo.is_empty() else str(lo[0])
 
 
 func _input(event: InputEvent) -> void:
@@ -1499,10 +1509,6 @@ func _input(event: InputEvent) -> void:
 		if get_viewport().gui_get_hovered_control() != null or _store_ui.combat.hotbar_has_point(event.position):
 			return
 		if _holo_type != "":
-			if _fps_combat and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-				_holo_dist += 1.5 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1.5
-				get_viewport().set_input_as_handled()
-				return
 			if event.button_index == MOUSE_BUTTON_LEFT and _holo_pad >= 0:
 				GameState.request("build", [_holo_pad, _holo_type])
 				if int(GameState.s.money) < TowerRules.build_cost(_holo_type) * 2:
@@ -1512,8 +1518,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			var pick_cam: Camera3D = _me.fps_cam if _fps_combat and is_instance_valid(_me) else _rig.camera
-			var hit := _towers.pick(pick_cam, get_viewport().get_visible_rect().size * 0.5 if _fps_combat else event.position)
+			var hit := _towers.pick(_rig.camera, event.position)
 			if hit.kind != "":
 				_towers.select(hit.pad)
 				get_viewport().set_input_as_handled()
