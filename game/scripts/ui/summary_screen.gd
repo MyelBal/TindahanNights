@@ -194,11 +194,16 @@ func _today_card() -> Control:
 	tw.tween_interval(delay)
 	tw.tween_method(func(x: float) -> void: nv.text = "₱%d" % int(round(x)), 0.0, float(net), 0.9).set_ease(Tween.EASE_OUT)
 	# People, at a glance.
-	var chips := HBoxContainer.new()
-	chips.add_theme_constant_override("separation", 10)
+	var chips := HFlowContainer.new()   # flows onto a second line when a fourth chip shows
+	chips.add_theme_constant_override("h_separation", 10)
+	chips.add_theme_constant_override("v_separation", 8)
 	chips.add_child(_chip("Served", int(lg.served), CREAM))
 	chips.add_child(_chip("Left angry", int(lg.angry), RED if int(lg.angry) > 0 else DIM))
 	chips.add_child(_chip("Fakes caught", int(lg.caught), GREEN if int(lg.caught) > 0 else DIM))
+	# Shutting out a disguised aswang raises reputation (StoreRules, log.shooed): without this chip a day with
+	# no one served still showed "+2" with nothing to explain it.
+	if int(lg.get("shooed", 0)) > 0:
+		chips.add_child(_chip("Aswang shut out", int(lg.shooed), GREEN))
 	v.add_child(chips)
 	var rep_d := int(s.rep) - int(lg.get("rep_start", s.rep))
 	var stars := clampi(int(round(float(s.rep) / 20.0)), 0, 5)
