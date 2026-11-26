@@ -408,10 +408,6 @@ func _refresh() -> void:
 					boss_line = "%s  %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(16 - segs)]
 					break
 		_night_hud.text += boss_line
-		var ot := 0   # (overtime fines are gone: the night ends at sunrise)
-		if ot >= 5:
-			var left := WaveDirector.OVERTIME_GRACE - ot
-			_night_hud.text += ("\nOVERTIME  Clear the last creatures!  Fine in %ds" % int(left)) if left > 0 else ("\nOVERTIME  -₱%d every %ds until they are cleared" % [WaveDirector.OVERTIME_FINE, int(WaveDirector.OVERTIME_EVERY)])
 		var prep := int(n.get("prep", 0)) > 0
 		if prep:   # the timer leads; the boss bar waits for the fight
 			_night_hud.text = "Build phase  %d:%02d" % [int(n.prep) / 60, int(n.prep) % 60]
@@ -484,8 +480,6 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"kill":
 			if int(data.by) == my_id:
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
-		"overtime_fine":
-			toast("Overtime fine: -₱%d" % int(data.amount), RED)
 		"aswang_reveal":
 			toast("It was an ASWANG! The store is damaged and your customers ran away.", RED)
 		"aswang_left":

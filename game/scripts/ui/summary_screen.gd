@@ -569,11 +569,18 @@ func _bottom_bar() -> Control:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 16)
 	var lanes: Array = LaneMap.lanes_for_night(int(s.day))
-	var hint := _l("Tonight: night %d  ·  creatures from %s  ·  store %d/%d" % [int(s.day), LaneMap.describe(lanes).to_upper(),
+	var hint := _l("Night %d  ·  creatures from %s  ·  store %d/%d" % [int(s.day), LaneMap.describe(lanes).to_upper(),
 		int(s.store_hp), StoreRules.store_hp_max(s)], 17, DIM)
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(hint)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	# A boss, advent or finale night says so here too: this is the last screen before you close the store and
+	# the night starts (it only showed in the day HUD's corner).
+	var special := CampaignRules.tonight_text(s)
+	if special != "":
+		info.add_child(_l(special, 19, Color("ff9d8a")))
+	info.add_child(hint)
+	h.add_child(info)
 	var host: bool = GameState.is_host()
 	var go := UiKit.button("Close the store  →  Night %d" % int(s.day) if host else "Waiting for the host...", GOLD, "lg")
 	UiKit.add_icon(go, "door")

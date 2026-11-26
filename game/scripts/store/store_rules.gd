@@ -716,6 +716,7 @@ static func night_end(s: Dictionary) -> void:
 	var paid := mini(repair, int(s.money))
 	s.money -= paid
 	s.night.repair = paid
+	s.night["repair_hp"] = missing   # what the bill is for: a raised max HP adds to tonight's damage
 	s.store_hp = store_hp_max(s)
 	if s.night.destroyed:
 		_rep(s, -8)

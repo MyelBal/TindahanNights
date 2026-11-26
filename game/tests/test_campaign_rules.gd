@@ -94,6 +94,7 @@ func test_finished_chapters_grant_their_perks_for_good() -> void:
 	before = int(s.money)
 	StoreRules.night_end(s)
 	assert_eq(before - int(s.money), int(round(100 * StoreRules.REPAIR_PER_HP * 0.75)), "Spare parts")
+	assert_eq(int(s.night.repair_hp), 100, "the dawn line names the HP the bill paid for, not the hit count (0 here)")
 
 
 func test_chapter_done_event_names_the_perk() -> void:

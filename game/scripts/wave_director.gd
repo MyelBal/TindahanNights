@@ -46,12 +46,6 @@ const NIGHT_HP_STEP := 0.1
 const WAVE_HP_STEP := 0.06
 ## Spawn times are jittered by +/- this fraction of interval_sec (deterministic per seed).
 const JITTER := 0.2
-## A new wave never starts while creatures of the last one are alive. Once a wave's spawns are done and
-## creatures linger, the night is in OVERTIME: after OVERTIME_GRACE seconds a fine is charged every
-## OVERTIME_EVERY seconds until they are cleared.
-const OVERTIME_GRACE := 30.0
-const OVERTIME_EVERY := 15.0
-const OVERTIME_FINE := 20
 ## Player-count factors. 2 or more players use the base counts from the JSON.
 const SOLO_FACTOR := 0.85  # harder default (was 0.7)
 
@@ -373,18 +367,6 @@ func start_night(n: int, players: int, rng_seed: int) -> void:
 func stop() -> void:
 	running = false
 	queue.clear()
-
-
-## Seconds the night has been held up by lingering creatures (0 when not held).
-var overtime := 0.0
-signal overtime_fine(amount: int)
-
-
-## Fines charged after `t` seconds of overtime.
-static func fines_after(t: float) -> int:
-	if t < OVERTIME_GRACE:
-		return 0
-	return 1 + int((t - OVERTIME_GRACE) / OVERTIME_EVERY)
 
 
 ## Advance the night clock. Emits wave_started / spawn_requested for each due entry

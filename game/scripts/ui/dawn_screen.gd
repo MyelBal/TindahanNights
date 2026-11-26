@@ -1,7 +1,7 @@
 class_name DawnScreen
 extends Control
 ## Dawn: a full-screen night report in the same style as the closing-time summary. Headline (survived or
-## wrecked), the night as a receipt (creatures defeated, bounty, fines, repairs, the night's total), the
+## wrecked), the night as a receipt (creatures defeated, bounty, repairs, the night's total), the
 ## wallet, and the two ways on: the expedition portal or straight to the next day.
 
 const S := preload("res://scripts/ui/summary_screen.gd")
@@ -106,7 +106,6 @@ func _night_card(n: Dictionary) -> Control:
 		v.add_child(S.text_label("Barbed wire hit back %d damage%s" % [int(n.wire),
 			(", finished off %d" % wk) if wk > 0 else ""], 16, DIM))
 	var bounty := int(n.get("bounty", 0))
-	var fines := int(n.get("fines", 0))
 	var repair := int(n.get("repair", 0))
 	var houses := int(n.get("house_repair", 0))
 	var lost := int(n.get("houses_lost", 0))
@@ -114,15 +113,16 @@ func _night_card(n: Dictionary) -> Control:
 	var bounty_perk := CampaignRules.bonus(GameState.s, "bounty")
 	var repair_perk := CampaignRules.bonus(GameState.s, "repair")
 	v.add_child(_row("coin", "Bounty" + ("  (+%d%% from chapter perks)" % int(round(bounty_perk * 100.0)) if bounty_perk > 0.0 and bounty > 0 else ""), bounty, GREEN))
-	v.add_child(_row("lock", "Overtime fines", -fines, RED))
-	v.add_child(_row("build", "Store repairs  (%d damage%s)" % [int(n.get("damage", 0)),
-		", Spare parts -%d%%" % int(round(repair_perk * 100.0)) if repair_perk > 0.0 and repair > 0 else ""], -repair, RED))
+	# The HP the bill paid for, not the night's damage count: they differ once max HP rose (it read "0 damage"
+	# next to a repair bill). The perk can come from Spare parts or Lucky lanterns: name neither.
+	v.add_child(_row("build", "Store repairs  (%d HP%s)" % [int(n.get("repair_hp", n.get("damage", 0))),
+		", -%d%% from chapter perks" % int(round(repair_perk * 100.0)) if repair_perk > 0.0 and repair > 0 else ""], -repair, RED))
 	v.add_child(_row("heart", "Neighbors' houses" + ("  (%d wrecked, reputation down)" % lost if lost > 0 else ""), -houses, RED))
 	var sep := ColorRect.new()
 	sep.color = Color(CREAM, 0.15)
 	sep.custom_minimum_size = Vector2(0, 2)
 	v.add_child(sep)
-	var net := bounty - fines - repair - houses
+	var net := bounty - repair - houses
 	var nr := HBoxContainer.new()
 	var nl := S.text_label("THE NIGHT'S TOTAL", 20, CREAM)
 	nl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
