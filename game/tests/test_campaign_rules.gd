@@ -296,3 +296,23 @@ func test_surviving_the_siege_completes_forever_partners_and_opens_the_endless_n
 	assert_eq(CampaignRules.calendar_line(s), "December 26 · The barangay")
 	CampaignRules.observe(s, "dawn", {"destroyed": false})
 	assert_eq(CampaignRules.stat(s, "finale"), 1, "the endless nights are not sieges")
+
+
+# --- The ending and the choice (#35 step 4) ---
+
+func test_the_ending_waits_for_the_siege_and_the_first_choice_stands() -> void:
+	var s := _s()
+	assert_true(not CampaignRules.ending_due(s))
+	assert_eq(CampaignRules.choose_ending(s, "stay"), "early", "no choosing before the finale is won")
+	CampaignRules.data(s).act = CampaignRules.AFTER
+	assert_true(CampaignRules.ending_due(s))
+	assert_eq(CampaignRules.choose_ending(s, "move"), "closed", "the next town is not open yet")
+	assert_eq(CampaignRules.choose_ending(s, "leave"), "bad")
+	assert_eq(CampaignRules.choose_ending(s, ""), "bad")
+	assert_true(CampaignRules.ending_due(s), "a refused choice changes nothing")
+	# Double fire: both partners press Stay, or one press is retried.
+	assert_eq(CampaignRules.choose_ending(s, "stay"), "ok")
+	assert_eq(CampaignRules.choose_ending(s, "stay"), "dup")
+	assert_eq(CampaignRules.choose_ending(s, "move"), "dup")
+	assert_eq(str(CampaignRules.data(s).ending), "stay")
+	assert_true(not CampaignRules.ending_due(s))

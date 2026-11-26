@@ -157,6 +157,33 @@ static func calendar_line(s: Dictionary) -> String:
 	return "%s · %s" % [date_text(int(s.get("day", 1))), where]
 
 
+## The ways on after the finale: stay in the barangay (endless nights, nothing lost) or move to the next
+## town with your progress. A town not built yet is listed as closed (choose_ending refuses it).
+const ENDINGS := {"stay": true, "move": false}
+
+
+## Whether the ending (Christmas morning, the credits, the choice) is waiting to be shown: the siege is
+## survived and no choice is made yet.
+static func ending_due(s: Dictionary) -> bool:
+	return act(s) >= AFTER and str(data(s).get("ending", "")) == ""
+
+
+## Host: record the couple's choice after the finale. "ok"; "dup" when a choice already stands (the
+## partner's press, a retry); "early" before the finale is won; "closed" for a town not open yet; "bad"
+## for anything else.
+static func choose_ending(s: Dictionary, choice: String) -> String:
+	if not ENDINGS.has(choice):
+		return "bad"
+	if act(s) < AFTER:
+		return "early"
+	if str(data(s).get("ending", "")) != "":
+		return "dup"
+	if not bool(ENDINGS[choice]):
+		return "closed"
+	data(s).ending = choice
+	return "ok"
+
+
 ## What tonight holds when it is not a plain night, for the HUD ("" on a normal night).
 static func tonight_text(s: Dictionary) -> String:
 	var a := act(s)

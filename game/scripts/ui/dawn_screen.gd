@@ -60,6 +60,19 @@ func _ready() -> void:
 	body.add_child(_next(s))
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.35)
+	# The siege's dawn: Christmas morning and the choice come first (the campaign's act may land just after
+	# the dawn event, so the state is watched too).
+	GameState.changed.connect(_check_ending)
+	_check_ending()
+
+
+var _ending: EndingScreen
+
+
+func _check_ending() -> void:
+	if _ending == null and CampaignRules.ending_due(GameState.s) and not GameState.s.night.get("destroyed", false):
+		_ending = EndingScreen.new()
+		add_child(_ending)
 
 
 func _draw() -> void:
