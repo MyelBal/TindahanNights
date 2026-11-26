@@ -320,6 +320,9 @@ func _apply_type() -> void:
 		_model.add_child(aura)
 
 
+## Test runs log creature events (--log). Read once: get_cmdline_user_args() builds a new array per call, and a
+## crowd held at the store wall asked every frame.
+static var LOG := OS.get_cmdline_user_args().has("--log")
 static var _cand_frame := -1
 static var _cand_scene := 0   # the scene the candidate lists were built for (a new scene in the same frame, as in tests, rebuilds)
 static var _cand_players: Array[Node3D] = []
@@ -330,6 +333,9 @@ static var _pace_all := 1.0
 var _anim_dt := 0.0
 var _far_t := 0.0
 var _far := false
+var _cam_d2 := 0.0
+const HALF_SLIDE_SQ := 25.0 * 25.0   # beyond this camera distance (m) a walking creature slides every other tick
+var _slide_owed := false   # skipped this tick's slide: the next one covers both
 var _pace := 1.0   # 2 at 2x speed (lane creatures move, attack and animate twice as fast; statuses stay real-time)
 
 
@@ -341,7 +347,9 @@ func _physics_process(delta: float) -> void:
 	delta *= _pace
 	_t += delta
 	if state != State.DEAD and multiplayer.is_server():
+		var pt := Prof.begin()
 		_host_step(delta)
+		Prof.end("creature logic", pt)
 	# Far from the camera nobody sees the limbs: pose them every 4th frame with the time they missed.
 	# Movement, attacks and damage above always run every frame.
 	_anim_dt += delta
@@ -349,10 +357,13 @@ func _physics_process(delta: float) -> void:
 	if _far_t <= 0.0:
 		_far_t = 0.25
 		var cam := get_viewport().get_camera_3d()
-		_far = cam != null and cam.global_position.distance_squared_to(global_position) > FAR_ANIM_SQ
+		_cam_d2 = cam.global_position.distance_squared_to(global_position) if cam else 0.0
+		_far = _cam_d2 > FAR_ANIM_SQ
 	if _far and _flash <= 0.0 and _status_t <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 4 != 0:
 		return
+	var pa := Prof.begin()
 	_animate(_anim_dt)
+	Prof.end("creature animate", pa)
 	_anim_dt = 0.0
 
 
@@ -414,12 +425,31 @@ func _host_step(delta: float) -> void:
 	velocity.y = 0.0 if (is_on_floor() or flyer) else velocity.y - GRAVITY * delta
 	_knock = _knock.move_toward(Vector3.ZERO, KNOCK_DECAY * delta)
 	var before := global_position
-	move_and_slide()
-	if not hunter:   # flyers too: nothing passes through the store
+	# A creature standing still (the crowd beating on the store) has nothing to slide: skip the physics query.
+	# Ground ones must still land, so only when on the floor (or flying).
+	var standing := move == Vector3.ZERO and _knock == Vector3.ZERO and (flyer or is_on_floor())
+	var ps := Prof.begin()
+	if standing:
+		_slide_owed = false
+	elif _cam_d2 > HALF_SLIDE_SQ and not hunter and not _slide_owed:
+		# Far from the camera nobody sees 30 steps a second instead of 60: skip, and cover the distance next tick.
+		# The slide against the town's walls was the costliest part of a 200-creature night.
+		_slide_owed = true
+	else:
+		var v := velocity
+		if _slide_owed:
+			velocity = Vector3(v.x * 2.0, v.y, v.z * 2.0)
+		move_and_slide()
+		if _slide_owed:
+			velocity = Vector3(velocity.x * 0.5, velocity.y, velocity.z * 0.5)
+		_slide_owed = false
+	Prof.end("creature move_and_slide", ps)
+	if not hunter and not standing:   # flyers too: nothing passes through the store
 		var out := slide_out(Vector2(before.x, before.z), Vector2(global_position.x, global_position.z), keep_out)
 		if out.x != global_position.x or out.y != global_position.z:
 			global_position = Vector3(out.x, global_position.y, out.y)
-			if OS.get_cmdline_user_args().has("--log"):
+			if LOG and not _told_keepout:   # once per creature: a crowd at the wall printed thousands of lines
+				_told_keepout = true
 				print("KEEPOUT %s held at the wall (%.1f, %.1f)" % [type, out.x, out.y])
 	if dist > 0.01:
 		var face := move if move.length() > 0.01 else to
@@ -441,7 +471,7 @@ func _host_step(delta: float) -> void:
 					target_node.apply_damage(dmg)
 				elif target_node.is_in_group("troops") and int(target_node.get_meta("hp", 0)) > 0:
 					target_node.set_meta("hp", int(target_node.get_meta("hp", 0)) - dmg)
-					if OS.get_cmdline_user_args().has("--log"):
+					if LOG:
 						print("BLOCKHIT %s hits %s for %d (hp %d)" % [type, target_node.name, dmg, int(target_node.get_meta("hp", 0))])
 			else:
 				hit_store.emit(dmg)
@@ -449,6 +479,7 @@ func _host_step(delta: float) -> void:
 		state = State.WALK
 
 
+var _told_keepout := false
 var _nav_path := PackedVector3Array()
 var _nav_i := 0
 var _nav_goal := Vector3.INF
@@ -485,7 +516,7 @@ func _steer_point(target: Vector3, delta: float) -> Vector3:
 			_unstick_t = 0.7
 			_unstick_side = -_unstick_side
 			_repath_t = 0.0
-			if OS.get_cmdline_user_args().has("--log"):
+			if LOG:
 				print("STUCK %s at (%.1f, %.1f) goal (%.1f, %.1f) leg=%s" % [type, global_position.x, global_position.z,
 					target.x, target.z, "store" if path.is_empty() or _wp >= path.size() else "lane"])
 	else:
@@ -499,7 +530,9 @@ func _steer_point(target: Vector3, delta: float) -> Vector3:
 		_since_repath = 0.0
 		_nav_goal = target
 		var map := get_world_3d().navigation_map
+		var pn := Prof.begin()
 		_nav_path = NavigationServer3D.map_get_path(map, global_position, target, true)
+		Prof.end("creature nav path", pn)
 		_nav_i = 1
 		# Off the mesh (expedition forest) or no route: walk straight.
 		if _nav_path.size() < 2 or _nav_path[_nav_path.size() - 1].distance_to(target) > 2.5:
@@ -1024,23 +1057,6 @@ static func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	return p
 
 
-static func _glow(mi: MeshInstance3D, c: Color) -> void:
-	var mat := (mi.mesh as BoxMesh).material as StandardMaterial3D
-	mat.emission_enabled = true
-	mat.emission = c
-	mat.emission_energy_multiplier = 3.5
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-
-
-func _collect_mats(n: Node) -> void:
-	for c in n.get_children():
-		if c is MeshInstance3D:
-			var mat := (c.mesh as BoxMesh).material as StandardMaterial3D
-			if mat:
-				_mats.append([mat, mat.albedo_color])
-		_collect_mats(c)
-
-
 func _fx_parent() -> Node:
 	if is_inside_tree() and get_tree().current_scene:
 		return get_tree().current_scene
@@ -1075,4 +1091,6 @@ func _poof(at: Vector3) -> void:
 	if host == null:
 		return
 	var shirt: Color = SHIRTS.get(type, SHIRTS["walker"])
+	var pd := Prof.begin()
 	DeathFx.poof(host, at, global_position.y, float(_s["scale"]), [SKIN, SKIN_DARK, shirt, PANTS, SKIN], type.begins_with("boss"))
+	Prof.end("death fx", pd)

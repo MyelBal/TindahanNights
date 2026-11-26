@@ -38,6 +38,7 @@ var _vehicle_id := 0
 # Tanod Outpost: its tanods ({node, hp, home, cd, down_t}), every peer shows them; the host fights.
 var _troops: Array = []
 var _rally := Vector3.INF
+static var LOG := OS.get_cmdline_user_args().has("--log")   # read once (the call builds an array each time)
 var _rally_dir := Vector3.FORWARD   # down the lane, toward the entrance
 var _lamp: OmniLight3D
 # Air Base: its jets (every peer flies them from the same clock; the host strafes or bombs).
@@ -237,6 +238,12 @@ func _track(delta: float) -> void:
 
 
 func _process(delta: float) -> void:
+	var pt := Prof.begin()
+	_process_tower(delta)
+	Prof.end("tower process", pt)
+
+
+func _process_tower(delta: float) -> void:
 	_t += delta
 	_track(delta)
 	_boost_star(delta)
@@ -273,6 +280,12 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if stage == null and not multiplayer.is_server():
 		return
+	var pt := Prof.begin()
+	_host_tower(delta)
+	Prof.end("tower host", pt)
+
+
+func _host_tower(delta: float) -> void:
 	_cd -= delta
 	_freeze_cd -= delta
 	_boost_t -= delta
@@ -1149,7 +1162,7 @@ func _boost_star(delta: float) -> void:
 			_boost = _beacon_boost()
 	var on := _boost > 1.001 and type != "parol"
 	if on and _star == null:
-		if OS.get_cmdline_user_args().has("--log"):
+		if LOG:
 			print("BOOSTED %s pad %d x%.2f" % [type, pad, _boost])
 		_star = Label3D.new()
 		_star.text = "★"
@@ -1289,7 +1302,7 @@ func fence_hp(hp: int) -> void:
 @rpc("authority", "call_local", "reliable")
 func fence_state(up: bool) -> void:
 	_fence_down = 0.0 if up else float(_st.rebuild)
-	if OS.get_cmdline_user_args().has("--log"):
+	if LOG:
 		print("FENCE %s t=%.1f" % ["up" if up else "broken", Time.get_ticks_msec() / 1000.0])
 	if _fence:
 		_fence.visible = up
@@ -1354,7 +1367,7 @@ func _bell_host() -> void:
 		var n := int(_thrown.get(id, 0))
 		var m := TowerRules.bell_push(_st, float(e._s["knock"]), n)
 		e.knock_back(m, global_position)
-		if OS.get_cmdline_user_args().has("--log"):
+		if LOG:
 			print("BELL %s ring %d on it: thrown %.1f m" % [e.type, n + 1, m])
 		_thrown[id] = n + 1
 	_send(&"fx", ["bell", global_position, global_position, _fx_lv()])

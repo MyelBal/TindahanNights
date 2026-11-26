@@ -84,3 +84,18 @@ func _kinds(waves: Array) -> Array:
 				out.append(t)
 	out.sort()
 	return out
+
+
+func test_each_build_is_its_own_copy_with_its_own_joints() -> void:
+	for kind in ["walker", "brute", "flyer", "boss", "penanggalan"]:
+		var a := FolkloreModels.build(kind)
+		var b := FolkloreModels.build(kind)
+		assert_true(a.model != b.model, kind + ": a new model each time")
+		for k in ["body", "head", "arm_l", "arm_r", "leg_l", "leg_r"]:
+			assert_true(a[k] is Node3D and b[k] is Node3D and a[k] != b[k], "%s %s" % [kind, k])
+			assert_true(b.model.is_ancestor_of(b[k]), "%s %s belongs to its own model" % [kind, k])
+		assert_eq((a.meshes as Array).size(), (b.meshes as Array).size(), kind)
+		(b.arm_l as Node3D).rotation.x = 1.0
+		assert_true(absf((a.arm_l as Node3D).rotation.x - 1.0) > 0.001, kind + ": posing one leaves the other")
+		a.model.free()
+		b.model.free()

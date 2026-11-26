@@ -20,7 +20,51 @@ static func display_name(type: String) -> String:
 	return NAMES.get(type, "Aswang")
 
 
+## Built once per type, then copied: meshing a creature's voxels took ~10 ms, a hitch on every spawn (a wave of
+## 30 cost a third of a second). The copy shares the meshes and materials; per-creature looks (hit flash, status
+## tint) use instance shader parameters, so sharing is safe.
+static var _templates := {}
+
+
 static func build(type: String) -> Dictionary:
+	if not _templates.has(type):
+		_templates[type] = _make(type)
+	return _copy(_templates[type])
+
+
+## A fresh model from a template: every node the template's dictionary points at is found again in the copy, by
+## its child indexes (the parts have no names, and a copy gets new generated ones).
+static func _copy(t: Dictionary) -> Dictionary:
+	var src: Node3D = t.model
+	var model := src.duplicate() as Node3D
+	var out := {"model": model}
+	for k in t:
+		if k == "model":
+			continue
+		var v = t[k]
+		if v is Node:
+			out[k] = _same(src, model, v)
+		elif v is Array:
+			out[k] = (v as Array).map(func(n): return _same(src, model, n) if n is Node else n)
+		else:
+			out[k] = v
+	return out
+
+
+## In `copy`, the node at the place `n` has under `src`.
+static func _same(src: Node, copy: Node, n: Node) -> Node:
+	var idx: Array[int] = []
+	var at := n
+	while at != src:
+		idx.push_front(at.get_index())
+		at = at.get_parent()
+	var out := copy
+	for i in idx:
+		out = out.get_child(i)
+	return out
+
+
+static func _make(type: String) -> Dictionary:
 	var r: Dictionary
 	match type:
 		"runner": r = _tiyanak()

@@ -85,6 +85,14 @@ func test_chunking_splits_far_voxels() -> void:
 	assert_eq(v.build_chunks(0.25, 32).size(), 2)
 
 
+func test_a_model_around_the_origin_is_one_mesh() -> void:
+	var m = Mesher.new()
+	for c in [Vector3i(-1, 0, -1), Vector3i(0, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, -1)]:
+		m.add(c, Color.WHITE)
+	assert_eq(m.build_chunks(0.1, 4096).size(), 1, "one mesh, not one per quadrant")
+	assert_eq(m.build_chunks(0.1, 1).size(), 4, "small chunks still split")
+
+
 func test_town_is_identical_on_every_peer() -> void:
 	var a := Node3D.new()
 	var b := Node3D.new()

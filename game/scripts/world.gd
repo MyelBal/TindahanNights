@@ -1197,8 +1197,14 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 			GameState.s.store_hp = int(_args["store-hp"])
 		if _args.has("spawn") and multiplayer.is_server():
 			var kinds: PackedStringArray = str(_args["spawn"]).split(",")   # one kind, or several: --spawn=a,b,c
-			for i in 3 * kinds.size():
-				get_tree().create_timer(1.0 + i * 0.6).timeout.connect(_night._spawn.bind(kinds[i % kinds.size()], str(_args.get("spawn-lane", "south_w"))))
+			# --spawn-n=N of each kind (3), --spawn-gap=S between them (0.6), --spawn-lane=LANE or all (the night's lanes)
+			var lanes: Array = GameState.s.get("night", {}).get("lanes", []) if str(_args.get("spawn-lane", "")) == "all" else [str(_args.get("spawn-lane", "south_w"))]
+			if lanes.is_empty():
+				lanes = ["south_w"]
+			var each := int(_args.get("spawn-n", "3"))
+			var gap := float(_args.get("spawn-gap", "0.6"))
+			for i in each * kinds.size():
+				get_tree().create_timer(1.0 + i * gap).timeout.connect(_night._spawn.bind(kinds[i % kinds.size()], str(lanes[i % lanes.size()])))
 		if _args.has("night-tp") and is_instance_valid(_me):
 			var xz: PackedStringArray = _args["night-tp"].split(",")
 			get_tree().create_timer(0.3).timeout.connect(func() -> void:

@@ -87,11 +87,18 @@ static func _drop_freed() -> void:
 	_made = _made.filter(func(w: WeakRef) -> bool: return w.get_ref() != null)
 
 
-## One ArrayMesh per (x, z) chunk of `chunk` voxels so off-screen chunks are culled.
+## One ArrayMesh per (x, z) chunk of `chunk` voxels so off-screen chunks are culled. A chunk of ONE_MESH or more
+## means "one mesh for the whole model".
+const ONE_MESH := 1024
+
+
 func build_chunks(voxel_size: float, chunk := 32) -> Array[ArrayMesh]:
 	var buckets := {}
+	var one := chunk >= ONE_MESH
 	for c: Vector3i in _vox:
-		var key := Vector2i(floori(float(c.x) / chunk), floori(float(c.z) / chunk))
+		# Models centred on their origin have voxels at -1 and 0: floor() put them in four quadrant buckets, so
+		# every creature, tower and pet part was four meshes (a creature 26 draw calls; 200 of them lagged).
+		var key := Vector2i.ZERO if one else Vector2i(floori(float(c.x) / chunk), floori(float(c.z) / chunk))
 		if not buckets.has(key):
 			buckets[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
 		_emit_voxel(c, voxel_size, buckets[key])

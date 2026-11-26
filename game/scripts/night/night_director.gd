@@ -148,6 +148,12 @@ func stop() -> void:
 
 
 func _spawn(type: String, lane: String) -> void:
+	var pt := Prof.begin()
+	_spawn_one(type, lane)
+	Prof.end("spawn", pt)
+
+
+func _spawn_one(type: String, lane: String) -> void:
 	var p := LaneMap.path(lane)
 	var start := LaneMap.approach_point(lane)
 	var z := ZOMBIE_SCENE.instantiate()
@@ -242,11 +248,26 @@ func _on_hit_store(dmg: int, z: Node) -> void:
 		return
 	var fell := StoreRules.night_store_hit(GameState.s, maxi(1, int(round(dmg * _store_mult))))
 	_wire_back(z)
-	GameState.touch(true)
-	GameState.host_event("store_hit", {"hp": GameState.s.store_hp}, true)
 	if fell:
 		GameState.host_event("store_fell", {})
 		_finish()
+		return
+	# One sync and one event per frame however many hit: 200 creatures at the wall sent 200 events a second,
+	# each a network message and a HUD shake.
+	if not _store_hit_queued:
+		_store_hit_queued = true
+		_flush_store_hits.call_deferred()
+
+
+var _store_hit_queued := false
+
+
+func _flush_store_hits() -> void:
+	_store_hit_queued = false
+	if not _running:
+		return
+	GameState.touch(true)
+	GameState.host_event("store_hit", {"hp": GameState.s.store_hp}, true)
 
 
 ## Barbed wire on the store (StoreUpgrades "wire"): the creature that just hit it takes damage back.
