@@ -81,11 +81,7 @@ func start(night: int, players: int) -> void:
 			counts[t] = int(counts.get(t, 0)) + int(w.types[t])
 		for l in w.spawn_points:
 			lanes[l] = true
-	var parts := []
-	for t in counts:
-		if int(counts[t]) > 0:
-			parts.append("%d %s" % [counts[t], FolkloreModels.display_name(t)])
-	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [", ".join(parts), LaneMap.describe(lanes.keys()).to_upper()]
+	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [NightPreview.line(counts), LaneMap.describe(lanes.keys()).to_upper()]
 	GameState.s.night.lanes = lanes.keys()
 	GameState.s.night.prep = int(PREP_SEC)
 	GameState.touch()
