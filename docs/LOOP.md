@@ -55,6 +55,13 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 
 ## Backlog (priority order)
 - [ ] **USER REQUEST 2026-11-26 #40: the final boss night before the next town** ("only one boss will remain that is so big ... summoning when all of the other mobs and sub bosses are killed ... spotlights ... cinematic entrance ... like a cut scene, no towers will hit it right away ... break the cave opening ... make him speak, slow and deep and scary ... the skies will turn red ... the pathway the grass will rot the trees will rot like silent hill ... animation to succumb to darkness gradually ... directional from the final boss's origin ... stun the towers around him ... devastating negative effects that only parol tower and kampana tower can purify ... skills when they detect debuffs ... cooldown ... show above them the skill picture and the cooldown ... optimize this and think thoroughly"). Plan in docs/FINAL_BOSS.md; build in slices with tests, each seen on screen.
+  Plan: docs/FINAL_BOSS.md (Sitan, Lord of the Underworld; stages summon/awake/down; skills Gaze, Blight, Unmaking; Parol Star's Mercy and Kampana Angelus Toll purify; global-uniform rot). Slices:
+  - [x] 1. Rules: FinalBossRules (stage machine, lane, HP, beats, lines, skills and targets, statuses, purify, rot). 9 tests.
+  - [ ] 2. Tower statuses (stun, blight, ward) and Purify with the skill icon and cooldown above Parol and Kampana.
+  - [ ] 3. Night flow: summon after the finale clears, clock frozen, untargetable until awake, skills on the host, his death is dawn. --final-boss.
+  - [ ] 4. His model and walk; the cave breaks.
+  - [ ] 5. Cutscene: camera, letterbox, spotlights, demon voice and subtitles, title card.
+  - [ ] 6. Nightmare: red sky, rot in the voxel and grass shaders from the cave, healing at dawn.
 - [ ] **USER REQUEST 2026-11-26 #39 (playing the 12:50 build): fixes and the rest of the long requests** ("ye so implement my long request previously dont miss out anything then this"). Do in this order, then the open parts of #34, #33, #38, #35 5d, #37:
   - [x] A. (done 652d4de, seen in the log: TROOPS cleared 3 at dawn) Tanods stay stuck after the night, even in the morning: clear them (and every night-only tower actor) when the night ends.
   - [x] B. (652d4de/8651ee2, seen 16:34: pointer, no hologram picked, grey dashed square) Build mode: the normal mouse cursor (no crosshair), no tower hologram picked for me (I click a pad, then choose); clicking a built tower shows its range as a thin grey dashed square outline that does not distract.
