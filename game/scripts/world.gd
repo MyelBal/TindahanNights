@@ -1046,6 +1046,7 @@ func _update_lane_arrows() -> void:
 	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
 	var cyc := LaneFlow.longest(lanes) if on else 0.0
 	var t := Time.get_ticks_msec() / 1000.0
+	var at := {}   # lane -> arrow position, for the arrows on screen
 	for lane in _lane_arrows:
 		var a: Node3D = _lane_arrows[lane]
 		if not (on and lanes.has(lane)):
@@ -1057,9 +1058,13 @@ func _update_lane_arrows() -> void:
 			continue
 		a.position = (m.pos as Vector3) + Vector3(0, 0.08, 0)
 		a.rotation.y = float(m.yaw)
+		at[lane] = a.position
 		(a.get_meta("mat") as StandardMaterial3D).albedo_color.a = pulse * float(m.alpha)
 		(a.get_meta("label") as Label3D).text = "NEW PATH" if fresh.has(lane) else "INCOMING"
 		(a.get_meta("label") as Label3D).modulate.a = float(m.alpha)
+	var show := LaneFlow.labelled(at, fresh)
+	for lane in show:
+		((_lane_arrows[lane] as Node3D).get_meta("label") as Label3D).visible = show[lane]
 
 
 ## Test helper: jump next to the nearest lot for sale (or owned branch) in this expedition.

@@ -9,6 +9,7 @@ const GROUP := 3
 const GAP := 1.1
 const SPEED := 4.0     # meters per second
 const PAUSE := 1.5     # seconds between a group reaching the store and the next one setting off
+const LABEL_MERGE := 1.5   # meters: arrows closer than this share one label
 
 
 ## Lanes open tonight that were not open last night.
@@ -23,6 +24,30 @@ static func length(lane: String) -> float:
 	for i in range(1, p.size()):
 		total += p[i - 1].distance_to(p[i])
 	return total
+
+
+## Which arrows show their label. Paths join the same trunk and the arrows move in step, so on the trunk
+## several sit on one spot and their "NEW PATH" and "INCOMING" labels were drawn over each other into an
+## unreadable mess. `at`: lane -> arrow position. One label per spot; a new path's wins (it says more).
+static func labelled(at: Dictionary, fresh: Array) -> Dictionary:
+	var order: Array = at.keys()
+	order.sort_custom(func(a: String, b: String) -> bool:
+		if fresh.has(a) != fresh.has(b):
+			return fresh.has(a)
+		return a < b)   # a steady pick, so the label does not hop between lanes
+	var shown: Array = []
+	var out := {}
+	for lane in order:
+		var p: Vector3 = at[lane]
+		var free := true
+		for q in shown:
+			if p.distance_to(q) < LABEL_MERGE:
+				free = false
+				break
+		out[lane] = free
+		if free:
+			shown.append(p)
+	return out
 
 
 ## The longest of `lanes` (sets the shared cycle).

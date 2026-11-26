@@ -45,3 +45,30 @@ func test_one_small_group_glides_to_the_store_and_repeats() -> void:
 	var again: Dictionary = LaneFlow.group(lane, near_store + period, cyc)[0]
 	var first: Dictionary = LaneFlow.group(lane, near_store, cyc)[0]
 	assert_true((again.pos as Vector3).distance_to(first.pos) < 0.01, "every cycle the same")
+
+
+func test_arrows_on_one_spot_share_one_label_and_a_new_path_wins() -> void:
+	# On the trunk the in-step arrows of several paths sit together: their labels garbled each other.
+	var at := {"a": Vector3(0, 0, 0), "b": Vector3(0.4, 0, 0), "c": Vector3(10, 0, 0)}
+	var show := LaneFlow.labelled(at, ["b"])
+	assert_eq(show, {"b": true, "a": false, "c": true})
+	assert_eq(LaneFlow.labelled(at, []), {"a": true, "b": false, "c": true}, "no new path: a steady pick by name")
+	assert_eq(LaneFlow.labelled({}, []), {})
+
+
+func test_tonights_arrows_never_stack_two_labels() -> void:
+	var lanes := LaneMap.lanes_for_night(6)
+	var cyc := LaneFlow.longest(lanes)
+	for t in [0.5, 4.0, 9.0, 15.0, 22.0]:
+		var at := {}
+		for lane in lanes:
+			var m: Dictionary = LaneFlow.group(lane, t, cyc)[0]
+			if float(m.alpha) > 0.0:
+				at[lane] = m.pos
+		var show := LaneFlow.labelled(at, LaneFlow.new_lanes(6))
+		var spots: Array = []
+		for lane in show:
+			if show[lane]:
+				for q in spots:
+					assert_true((at[lane] as Vector3).distance_to(q) >= LaneFlow.LABEL_MERGE, "t=%s: %s too close" % [t, lane])
+				spots.append(at[lane])
