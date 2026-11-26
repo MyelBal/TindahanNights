@@ -51,5 +51,28 @@ static func line(look: String, m: String, roll: float) -> String:
 	return l[clampi(int(roll * l.size()), 0, l.size() - 1)]
 
 
+## How long a patted player shows the reaction, and is held still for it (user: "make her unable to move so it
+## will work well when i pet her").
+const REACT_SEC := 2.6
+
+
+## The body's motion `t` seconds into a reaction to `mood`, shared by the model every peer sees and the patted
+## player's own first-person view (user: "her pov should also be jumping and such"): x = lift (m), y = head
+## roll, z = head nod (radians, + = down), w = head turn (radians).
+static func motion(mood: String, t: float) -> Vector4:
+	match mood:
+		"excited":
+			return Vector4(absf(sin(t * 9.0)) * 0.12, 0.0, -0.08, 0.0)
+		"lovey", "clingy":
+			return Vector4(0.0, 0.25 + sin(t * 2.0) * 0.05, 0.12, 0.0)
+		"worried":
+			return Vector4(0.0, 0.0, 0.0, sin(t * 3.0) * 0.4)
+		"teary":
+			return Vector4(0.0, 0.0, 0.25, 0.0)
+		"resting":
+			return Vector4(0.0, 0.3, 0.0, 0.0)
+	return Vector4(absf(sin(t * 5.0)) * 0.04, sin(t * 4.0) * 0.15, 0.0, 0.0)
+
+
 static func in_reach(a: Vector3, b: Vector3) -> bool:
 	return Vector2(a.x - b.x, a.z - b.z).length() <= PET_REACH

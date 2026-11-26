@@ -56,6 +56,13 @@ var _dash_t := 0.0
 		if is_inside_tree():
 			_rebuild_model.call_deferred()
 
+## The name this player typed (Host / Join screen); set by the owning peer, synced like look_id. Every peer
+## cleans it (NameRules) before showing it, since it comes over the network.
+@export var display_name := "":
+	set(v):
+		display_name = NameRules.clean(v)
+		_show_tag()
+
 const FPS_SPEED := 3.6
 const EYE_HEIGHT := 1.62
 const INTERACT_RANGE := 3.2
@@ -90,6 +97,14 @@ var aiming := false
 var _pat_target: StaticBody3D
 var _react: Label3D
 var _react_t := 0.0
+## The reaction's motion this frame (ReactionRules.motion): the model plays it, and the patted player's own
+## first-person view hops, tilts and turns with it.
+var _react_motion := Vector4.ZERO
+
+
+## While patted the player is held still (the partner's hand is on their head); the view still looks around.
+func held() -> bool:
+	return _react_t > 0.0
 var _react_mood := ""
 var _pats: Array[float] = []
 var _still_t := 0.0
@@ -132,6 +147,7 @@ func _ready() -> void:
 	collision_mask = 1 | 4
 	if is_multiplayer_authority():
 		look_id = get_tree().root.get_node("Game").my_look
+		display_name = get_tree().root.get_node("Game").my_name
 	if _model == null:
 		_rebuild_model()
 	fps_cam = Camera3D.new()
@@ -173,7 +189,7 @@ func _ready() -> void:
 		fp_arms.visible = false
 	var tag := Label3D.new()
 	tag.name = "Tag"
-	tag.text = "You" if is_multiplayer_authority() else "Partner"
+	tag.text = _tag_text()
 	tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	tag.no_depth_test = true
 	tag.font_size = 40
@@ -332,7 +348,8 @@ func _step_ahead(dir: Vector3) -> bool:
 func _fps_control(delta: float) -> void:
 	var input := Vector2.ZERO
 	if not locked:
-		input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+		if not held():
+			input = Input.get_vector("move_left", "move_right", "move_up", "move_down")
 		var look := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 		_look_yaw -= look.x * 2.6 * delta
 		_look_pitch = clampf(_look_pitch - look.y * 2.0 * delta, -1.35, 1.35)
@@ -343,7 +360,7 @@ func _fps_control(delta: float) -> void:
 	var speed := FPS_SPEED * (PlayerMotion.SPRINT_MULT if sprinting else 1.0)
 	velocity.x = w.x * speed
 	velocity.z = w.y * speed
-	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
+	var jump := not locked and not bot and not held() and Input.is_action_just_pressed("jump")
 	if not jump and input.length() > 0.1 and is_on_floor():
 		jump = _step_ahead(Vector3(w.x, 0, w.y).normalized())
 	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
@@ -351,14 +368,15 @@ func _fps_control(delta: float) -> void:
 	moving = input.length() > 0.1
 	aim_yaw = _look_yaw + PI
 	_kick = GunRules.recover(_kick, delta)
-	fps_cam.rotation = Vector3(_look_pitch + _kick.x, _look_yaw + _kick.y, 0)   # the kick moves the view only, so shots follow it from the next frame
+	# The kick moves the view only, so shots follow it from the next frame; a reaction nods, turns and tilts it.
+	fps_cam.rotation = Vector3(_look_pitch + _kick.x - _react_motion.z * 0.6, _look_yaw + _kick.y + _react_motion.w * 0.6, -_react_motion.y * 0.5)
 	if fp_arms:
 		fp_arms.visible = true
 		var gs := get_tree().root.get_node_or_null("GameState")
 		var carry: String = gs.s.get("carrying", {}).get(name, "") if gs else ""
 		fp_arms.set_carry(carry, carry == "" and _last_carry != "" and gs.s.get("last_stock", "") == _last_carry)
 		_last_carry = carry
-	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving)
+	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving) + _react_motion.x
 	_still_t = 0.0 if moving else _still_t + delta
 	if not fps_combat:
 		_update_hover()
@@ -383,13 +401,24 @@ func _update_hover() -> void:
 		hovered_changed.emit(kind, pid)
 
 
+## The name over the head: "You" on your own, the partner's name (or "Partner") on theirs.
+func _tag_text() -> String:
+	return "You" if is_multiplayer_authority() else NameRules.shown(display_name)
+
+
+func _show_tag() -> void:
+	var tag := get_node_or_null("Tag") as Label3D
+	if tag:
+		tag.text = _tag_text()
+
+
 ## Someone patted this player's head: every peer shows the reaction bubble and plays the reaction.
 @rpc("any_peer", "call_local", "reliable")
 func patted(mood: String, text: String) -> void:
 	if OS.get_cmdline_user_args().has("--log"):
 		print("PATTED %s mood=%s on peer %d" % [name, mood, multiplayer.get_unique_id()])
 	_react_mood = mood
-	_react_t = 2.6
+	_react_t = ReactionRules.REACT_SEC
 	_react.text = text
 	_react.modulate = {"worried": Color("ffd166"), "teary": Color("9fd8ff"), "resting": Color("c9bfff")}.get(mood, Color("ff9ad5"))
 	_react.visible = true
@@ -398,7 +427,9 @@ func patted(mood: String, text: String) -> void:
 	if is_multiplayer_authority():
 		var ui := get_tree().current_scene.get_node_or_null("StoreUI") if get_tree().current_scene else null
 		if ui and ui.has_method("toast"):
-			ui.toast("Your partner patted your head ♥", Color("ff9ad5"))
+			var by := get_parent().get_node_or_null(str(multiplayer.get_remote_sender_id())) if get_parent() else null
+			var who := NameRules.shown(str(by.get("display_name")), "Your partner") if by and by != self else "Your partner"
+			ui.toast("%s patted your head ♥" % who, Color("ff9ad5"))
 
 
 ## The reaction pose (every peer): excited hops, clingy/lovey lean in, worried looks around, teary sags.
@@ -410,29 +441,25 @@ func _animate_reaction(delta: float) -> void:
 		_react.visible = false
 		_model.position.y = 0.0
 		_model.rotation.x = 0.0
+		_react_motion = Vector4.ZERO
 		return
 	var head := _model.get_node_or_null("Torso/Head") as Node3D
 	var arm_l := _model.get_node_or_null("Torso/ArmL") as Node3D
 	var arm_r := _model.get_node_or_null("Torso/ArmR") as Node3D
-	var t := 2.6 - _react_t
+	var t := ReactionRules.REACT_SEC - _react_t
+	_react_motion = ReactionRules.motion(_react_mood, t)
+	_model.position.y = _react_motion.x
+	if head:
+		head.rotation.z = _react_motion.y
+		head.rotation.x = _react_motion.z
+		head.rotation.y = _react_motion.w
 	match _react_mood:
 		"excited":
-			_model.position.y = absf(sin(t * 9.0)) * 0.12
 			if arm_l: arm_l.rotation.x = -2.6
 			if arm_r: arm_r.rotation.x = -2.6
 		"lovey", "clingy":
 			_model.rotation.x = 0.12
-			if head: head.rotation.z = 0.25 + sin(t * 2.0) * 0.05
 			if arm_l: arm_l.rotation.x = -0.9
-		"worried":
-			if head: head.rotation.y = sin(t * 3.0) * 0.4
-		"teary":
-			if head: head.rotation.x = 0.25
-		"resting":
-			if head: head.rotation.z = 0.3
-		_:
-			if head: head.rotation.z = sin(t * 4.0) * 0.15
-			_model.position.y = absf(sin(t * 5.0)) * 0.04
 
 
 var _pat_anim := 0.0     # every peer: seconds left of the reach-and-stroke arm (gun put away)
@@ -459,7 +486,7 @@ func _combat_pat_try() -> void:
 
 
 ## Every peer: play the pat on this player's body: face the partner, gun away, arm up to their head, stroke.
-@rpc("any_peer", "call_local", "unreliable")
+@rpc("any_peer", "call_local", "reliable")
 func pat_anim(who: String) -> void:
 	if OS.get_cmdline_user_args().has("--log"):
 		print("PATANIM %s -> %s on peer %d" % [name, who, multiplayer.get_unique_id()])
@@ -479,6 +506,8 @@ func pat(other: Node3D) -> String:
 	var m := ReactionRules.mood(_pats.size(), hpf, float(other.get("_still_t")), roll)
 	var look: String = other.get("look_id") if other.get("look_id") != "" else "her"
 	other.patted.rpc(m, ReactionRules.line(look, m, randf()))
+	if _pat_anim <= 0.0:   # (a fight's pat already started it, gun first): every peer sees the reach and stroke
+		pat_anim.rpc(str(other.name))
 	if fp_arms:
 		fp_arms.stroke(other.global_position + Vector3(0, 1.75, 0))
 	return m
@@ -609,7 +638,7 @@ func _local_control(delta: float) -> void:
 			partner._revive.rpc_id(partner.name.to_int())
 	else:
 		revive_progress = 0.0
-	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	var input := Input.get_vector("move_left", "move_right", "move_up", "move_down") if not held() else Vector2.ZERO
 	if bot:
 		input = Vector2(cos(_t * 0.8), sin(_t * 0.8)) * 0.7
 	else:
@@ -1088,8 +1117,10 @@ func _animate(delta: float) -> void:
 			_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), 1.0 - exp(-12.0 * delta))
 		if gun:
 			gun.visible = false
-		arm_r.rotation.x = -2.45 + sin(_t * 10.0) * 0.18
-		arm_r.rotation.z = 0.25 + sin(_t * 10.0) * 0.12
+		# Reaching out and up to the partner's head (not straight up), stroking side to side.
+		var reach_in := clampf((2.0 - _pat_anim) / 0.25, 0.0, 1.0)
+		arm_r.rotation.x = lerpf(-0.2, -2.05 + sin(_t * 10.0) * 0.14, reach_in)
+		arm_r.rotation.z = lerpf(0.0, 0.3 + sin(_t * 10.0) * 0.18, reach_in)
 		arm_r.position.z = 0.0
 	var head := torso.get_node("Head") as Node3D
 	head.rotation.z = -s * 0.05 * _walk

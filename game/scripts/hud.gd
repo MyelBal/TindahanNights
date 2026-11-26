@@ -20,7 +20,6 @@ var _menu: Control
 var backdrop: TitleBackdrop
 var _status: Label
 var _menu_status: Label
-var _address: LineEdit
 var _ingame: Label
 var _reticle: Control
 var _logo: Control
@@ -240,14 +239,9 @@ func _build_menu() -> void:
 	var host := _button("Host a new game" if day > 0 else "Host a game", GOLD)
 	host.pressed.connect(func() -> void: host_pressed.emit())
 	col.add_child(host)
-	_address = LineEdit.new()
-	_address.placeholder_text = "Partner's address (e.g. 100.101.102.103)"
-	_address.custom_minimum_size = Vector2(0, 46)
-	_address.add_theme_font_size_override("font_size", 20)
-	col.add_child(_address)
+	# Join opens the join screen (JoinSetup: your name and the host's address).
 	var join := _button("Join partner", ROSE)
-	join.pressed.connect(func() -> void: join_pressed.emit(_address.text))
-	_address.text_submitted.connect(func(t: String) -> void: join_pressed.emit(t))
+	join.pressed.connect(func() -> void: join_pressed.emit(""))
 	col.add_child(join)
 	_menu_status = _label("", 18, ROSE)
 	_menu_status.autowrap_mode = TextServer.AUTOWRAP_WORD

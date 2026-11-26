@@ -234,7 +234,9 @@ func set_hover(kind: String, pid: String) -> void:
 			else:
 				_prompt.text = "[Click] Take: %s (%d left)" % [Catalog.info(pid).name, n] if n > 0 else "Out of %s! Grab a box from the bodega" % Catalog.info(pid).name
 		"crate":
-			if Catalog.info(pid).unlock_day > int(s.day):
+			if carrying == pid:
+				_prompt.text = "[Click] Put the %s box back" % Catalog.info(pid).name
+			elif Catalog.info(pid).unlock_day > int(s.day):
 				_prompt.text = "%s — available on a later day" % Catalog.info(pid).name
 			else:
 				_prompt.text = "[Click] Pick up a box of %s (%d units)" % [Catalog.info(pid).name, int(s.bodega.get(pid, 0))]

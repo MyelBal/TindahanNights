@@ -15,6 +15,10 @@ var _r: Node3D
 var _box: Node3D
 var _carry := ""
 var _busy := 0.0
+## The right hand's reach or stroke. A new move (a lift above all) kills it: the click that picks a box up also
+## plays reach(), whose last step used to land after the lift and leave the right hand at its rest x, off to
+## the right of the box (user: "the right arm hand is offset more to right and looks awkward").
+var _hand_tw: Tween
 # Combat first person: the gun held at eye level (right hand on the grip, left hand under it), with a
 # recoil kick, a reload dip and a holster slide (to the hip, out of view) for petting.
 const GUN_AT := Vector3(0.17, -0.19, -0.52)
@@ -92,7 +96,7 @@ func reach(target := Vector3.INF) -> void:
 		dir = (cam.global_transform.affine_inverse() * target).normalized()
 	var to := dir * 0.55 + Vector3(0.08, -0.12, 0)
 	_busy = 0.45
-	var tw := create_tween()
+	var tw := _new_hand_tween()
 	tw.tween_property(_r, "position", to, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_r, "position", REST_R, 0.22).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
@@ -105,7 +109,7 @@ func stroke(target: Vector3) -> void:
 	var cam := get_parent() as Node3D
 	var p := (cam.global_transform.affine_inverse() * target) if cam else Vector3(0, -0.1, -0.6)
 	p = p.limit_length(0.7)
-	var tw := create_tween()
+	var tw := _new_hand_tween()
 	tw.tween_property(_r, "position", p + Vector3(0.05, 0.02, 0.1), 0.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	for i in 3:
 		tw.tween_property(_r, "position", p + Vector3(-0.07, -0.01, 0.1), 0.17)
@@ -113,10 +117,20 @@ func stroke(target: Vector3) -> void:
 	tw.tween_property(_r, "position", REST_R, 0.25)
 
 
-## Show (pid) or put away ("") the carried box. `into_shelf` plays the push-and-vanish restock move.
+func _new_hand_tween() -> Tween:
+	if _hand_tw and _hand_tw.is_valid():
+		_hand_tw.kill()
+	_hand_tw = create_tween()
+	return _hand_tw
+
+
+## Show (pid) or put away ("") the carried box. `into_shelf` plays the push-and-vanish restock move (also
+## when the box goes back onto its bodega shelf).
 func set_carry(pid: String, into_shelf := false) -> void:
 	if _l == null or pid == _carry:
 		return
+	if _hand_tw and _hand_tw.is_valid():
+		_hand_tw.kill()   # both hands belong to the box now
 	var had := _carry
 	_carry = pid
 	if pid != "":
@@ -253,3 +267,8 @@ func _process(delta: float) -> void:
 		_box.position.y = BOX_AT.y + bob
 		_l.position.y = CARRY_L.y + bob
 		_r.position.y = CARRY_R.y + bob
+
+
+## The hands' resting x while a box is carried (tests: both hands hug the box, the same distance from its middle).
+func hands_x() -> Vector2:
+	return Vector2(_l.position.x, _r.position.x) if _l else Vector2.ZERO

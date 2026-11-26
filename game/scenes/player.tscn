@@ -34,6 +34,9 @@ properties/7/replication_mode = 2
 properties/8/path = NodePath(".:aim_pitch")
 properties/8/spawn = true
 properties/8/replication_mode = 1
+properties/9/path = NodePath(".:display_name")
+properties/9/spawn = true
+properties/9/replication_mode = 2
 
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1")

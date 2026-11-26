@@ -21,6 +21,8 @@ const MODES := [
 
 var mode := "campaign"
 var difficulty := "normal"
+var player_name := ""   # set before it enters the tree (the name typed last time); the field keeps it current
+var _name_edit: LineEdit
 var addresses: PackedStringArray = []   # set before it enters the tree; empty = read this PC's (Net.local_addresses)
 var _started := false
 var _start_btn: Button
@@ -47,6 +49,18 @@ func _ready() -> void:
 	col.add_theme_constant_override("separation", 12)
 	panel.add_child(col)
 	col.add_child(UiKit.label("Host a game", 34, UiKit.GOLD))
+	# The host's own name, shown to the partner over their head (NameRules).
+	col.add_child(_heading("Your name (your partner sees it over your head)"))
+	_name_edit = LineEdit.new()
+	_name_edit.text = player_name
+	_name_edit.placeholder_text = "Your name"
+	_name_edit.max_length = NameRules.MAX_LEN
+	_name_edit.custom_minimum_size = Vector2(0, 46)
+	_name_edit.add_theme_font_size_override("font_size", 22)
+	_name_edit.text_changed.connect(func(t: String) -> void:
+		player_name = NameRules.clean(t)
+		_refresh_start())
+	col.add_child(_name_edit)
 
 	col.add_child(_heading("Game mode"))
 	var modes := HBoxContainer.new()
@@ -101,11 +115,22 @@ func _ready() -> void:
 	_start_btn = UiKit.button("Start hosting", UiKit.GOLD, "lg")
 	_start_btn.pressed.connect(_on_start)
 	buttons.add_child(_start_btn)
+	_refresh_start()
+	if is_inside_tree() and not NameRules.ok(player_name):
+		_name_edit.grab_focus.call_deferred()
+
+
+## Hosting needs a name: the button waits for one.
+func _refresh_start() -> void:
+	if _started or _start_btn == null:
+		return
+	_start_btn.disabled = not NameRules.ok(player_name)
+	_start_btn.tooltip_text = "" if NameRules.ok(player_name) else "Type your name first."
 
 
 ## One start per press: the button holds (and says so) so a double click cannot host twice.
 func _on_start() -> void:
-	if _started:
+	if _started or not NameRules.ok(player_name):
 		return
 	_started = true
 	_start_btn.disabled = true
@@ -116,8 +141,8 @@ func _on_start() -> void:
 ## The world could not host (port busy): let the host try again.
 func failed(reason: String) -> void:
 	_started = false
-	_start_btn.disabled = false
 	_start_btn.text = "Start hosting"
+	_refresh_start()
 	_copied.text = reason
 	_copied.add_theme_color_override("font_color", ROSE)
 

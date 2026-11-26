@@ -31,6 +31,18 @@ var my_look := "him":
 		cfg.save(SETTINGS_PATH)
 
 
+## The name this player typed on the Host or Join screen (NameRules), shown to the partner. Remembered.
+var my_name := "":
+	set(v):
+		my_name = NameRules.clean(v)
+		_save("player", "name", my_name)
+## The host address typed on the Join screen last time (this PC's settings only), so a rejoin is one click.
+var last_address := "":
+	set(v):
+		last_address = v.strip_edges().substr(0, 64)
+		_save("net", "last_address", last_address)
+
+
 var volume := 0.8:
 	set(v):
 		volume = v
@@ -100,6 +112,8 @@ func _ready() -> void:
 		quality = GraphicsQuality.default_level()   # first run: pick from the graphics card
 	else:
 		my_look = cfg.get_value("player", "look", "him")
+		my_name = str(cfg.get_value("player", "name", ""))
+		last_address = str(cfg.get_value("net", "last_address", ""))
 		volume = cfg.get_value("audio", "volume", 0.8)
 		music_volume = cfg.get_value("audio", "music", 0.7)
 		sfx_volume = cfg.get_value("audio", "sfx", 0.9)

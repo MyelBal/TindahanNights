@@ -254,11 +254,11 @@ func _ready() -> void:
 	_tutorial = TutorialUI.new()
 	add_child(_tutorial)
 	_hud.tutorial_pressed.connect(_open_tutorial)
-	_hud.solo_pressed.connect(_first_time.bind(_start_solo))
+	_hud.solo_pressed.connect(_first_time.bind(_start_solo_from_menu))
 	_hud.host_pressed.connect(_first_time.bind(_open_host_setup.bind(false)))
-	_hud.continue_solo_pressed.connect(_start_solo.bind(true))
+	_hud.continue_solo_pressed.connect(_start_solo_from_menu.bind(true))
 	_hud.continue_host_pressed.connect(_open_host_setup.bind(true))
-	_hud.join_pressed.connect(func(addr: String) -> void: _first_time(_start_join.bind(addr)))
+	_hud.join_pressed.connect(func(_addr: String) -> void: _first_time(_open_join_setup))
 	_hud.leave_pressed.connect(_leave.bind(""))
 	_pause = PauseMenu.new()
 	add_child(_pause)
@@ -291,7 +291,14 @@ func _ready() -> void:
 	Net.peer_joined.connect(_on_peer_joined)
 	Net.peer_left.connect(_on_peer_left)
 	Net.connected.connect(_on_connected)
-	Net.connection_failed.connect(func(reason: String) -> void: _leave(reason))
+	Net.connection_failed.connect(func(reason: String) -> void:
+		if _join_setup:   # still on the join screen: say why there, the player can fix the address
+			_end_loading()
+			_join_setup.visible = true
+			_join_setup.failed(reason)
+			_hud.set_menu_status(reason)
+		else:
+			_leave(reason))
 	Net.server_closed.connect(func() -> void: _leave("Your partner closed the game."))
 	var fps_layer := CanvasLayer.new()
 	fps_layer.layer = 5
@@ -1330,7 +1337,9 @@ func store_interact(kind: String, pid: String) -> void:
 			elif carrying == "":
 				GameState.request("take", [pid])
 		"crate":
-			if Catalog.info(pid).unlock_day <= int(s.day):
+			if carrying == pid:   # the same box back onto its shelf: lifting it is cancelled
+				GameState.request("put_back", [pid])
+			elif Catalog.info(pid).unlock_day <= int(s.day):
 				GameState.request("grab", [pid])
 		"tray":
 			var my_tray: Dictionary = WindowLines.view(s, Net.my_id()).tray
@@ -2027,7 +2036,10 @@ func _open_host_setup(continue_save: bool) -> void:
 	if _host_setup:
 		return
 	_host_setup = HostSetup.new()
-	_host_setup.start.connect(func(_mode: String, difficulty: String) -> void: _start_host(continue_save, difficulty))
+	_host_setup.player_name = Game.my_name
+	_host_setup.start.connect(func(_mode: String, difficulty: String) -> void:
+		Game.my_name = _host_setup.player_name
+		_start_host(continue_save, difficulty))
 	_host_setup.back.connect(_close_host_setup)
 	_hud.add_child(_host_setup)
 
@@ -2047,7 +2059,19 @@ func _start_host(continue_save := false, difficulty := "") -> void:
 		if _host_setup:
 			_host_setup.failed(why)
 		return
+	var from_screen := _host_setup != null
 	_close_host_setup()
+	if not from_screen:   # the --host test flag: straight in
+		_enter_host(continue_save, difficulty)
+		return
+	# From the host screen: the server is already up (the partner may join meanwhile); the store opens when the
+	# loading screen is done.
+	_begin_loading("Opening the store...")
+	_loading.finish("Ready! Your partner can join now.")
+	_loading.done.connect(_enter_host.bind(continue_save, difficulty), CONNECT_ONE_SHOT)
+
+
+func _enter_host(continue_save: bool, difficulty: String) -> void:
 	var ips := Net.local_addresses()
 	_enter_game("Hosting. Partner joins with  %s" % Net.describe_addresses(ips))
 	_add_player(1)
@@ -2056,18 +2080,85 @@ func _start_host(continue_save := false, difficulty := "") -> void:
 		GameState.touch()
 
 
+## The loading screen (LoadingScreen: a sunset diorama with tips, then a glimpse of the creatures) between the
+## menu and the game; one at a time. finish() on it starts the reveal; `done` opens the game.
+var _loading: LoadingScreen
+
+
+func _begin_loading(status: String) -> void:
+	if _loading:
+		_loading.status = status
+		return
+	_loading = LoadingScreen.new()
+	_loading.status = status
+	_loading.done.connect(_end_loading)
+	_hud.add_child(_loading)
+
+
+## The loading screen goes: its black fades away over whatever is under it (the game, or the join screen).
+func _end_loading() -> void:
+	if _loading:
+		_loading.dismiss()
+		_loading = null
+
+
+## Play solo from the title menu: through the loading screen (the --solo flag and tests go straight in).
+func _start_solo_from_menu(continue_save := false) -> void:
+	if _loading or _in_game:
+		return
+	_begin_loading("Opening the store...")
+	_loading.finish("")
+	_loading.done.connect(_start_solo.bind(continue_save), CONNECT_ONE_SHOT)
+
+
 func _start_join(text: String) -> void:
 	var a := Net.parse_address(text)
 	if not a.ok:
 		_hud.set_menu_status(a.error)
+		if _join_setup:
+			_join_setup.failed(a.error)
 		return
 	if Net.join(a.host, a.port) != OK:
 		_hud.set_menu_status("Could not start connection")
+		if _join_setup:
+			_join_setup.failed("Could not start the connection. Is the game already joined?")
 		return
 	_hud.set_menu_status("Connecting to %s ..." % a.host)
+	if _join_setup:   # the loading screen covers the wait for the host
+		_join_setup.visible = false
+		_begin_loading("Connecting to your partner...")
+
+
+## The join screen (JoinSetup: your name, the host's address) before joining; one at a time.
+var _join_setup: JoinSetup
+
+
+func _open_join_setup() -> void:
+	if _join_setup:
+		return
+	_join_setup = JoinSetup.new()
+	_join_setup.player_name = Game.my_name
+	_join_setup.address = Game.last_address
+	_join_setup.join.connect(func(address: String, player_name: String) -> void:
+		Game.my_name = player_name
+		Game.last_address = address
+		_start_join(address))
+	_join_setup.back.connect(_close_join_setup)
+	_hud.add_child(_join_setup)
+
+
+func _close_join_setup() -> void:
+	if _join_setup:
+		_join_setup.queue_free()
+		_join_setup = null
 
 
 func _on_connected() -> void:
+	_close_join_setup()
+	if _loading:   # joined from the join screen: the game opens when the loading screen is done
+		_loading.finish("Connected! Opening the store...")
+		_loading.done.connect(func() -> void: _enter_game("Connected to partner"), CONNECT_ONE_SHOT)
+		return
 	_enter_game("Connected to partner")
 
 
@@ -2103,6 +2194,8 @@ func _on_peer_left(id: int) -> void:
 
 func _leave(message: String) -> void:
 	Net.leave()
+	_end_loading()
+	_close_join_setup()
 	GameState.s = StoreRules.new_game()
 	_night.stop()
 	_apply_night(0.0)
@@ -2280,6 +2373,16 @@ func _run_test_flags() -> void:
 				GameState.s.memory.step = "done")
 	if _args.has("host-setup"):  # test flag: --host-setup opens the host screen over the title menu
 		get_tree().create_timer(1.5).timeout.connect(_open_host_setup.bind(false))
+	if _args.has("join-setup"):  # test flag: --join-setup opens the join screen over the title menu
+		get_tree().create_timer(1.5).timeout.connect(_open_join_setup)
+	if _args.has("loading"):  # test flag: --loading (with --shot=P.png): the menu's solo start through the loading
+		# screen, shots of the sunset (P_calm0/1), the turn (P_turn0/1) and the game after it (P_game)
+		get_tree().create_timer(1.0).timeout.connect(_start_solo_from_menu)
+		if _args.has("shot"):
+			var p := str(_args["shot"])
+			var turn := 1.0 + LoadingScreen.CALM_MIN
+			for k in [["calm0", 3.0], ["calm1", 6.2], ["turn0", turn + 0.35], ["turn1", turn + 1.3], ["game", turn + LoadingScreen.REVEAL_SEC + LoadingScreen.FADE_SEC + 1.2]]:
+				get_tree().create_timer(float(k[1])).timeout.connect(_save_shot.bind(p.replace(".png", "_%s.png" % k[0])))
 	if _args.has("solo"):
 		_start_solo()
 		if _args.has("day"):

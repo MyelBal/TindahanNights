@@ -7,6 +7,7 @@ extends TestCase
 func _screen() -> HostSetup:
 	var h := HostSetup.new()
 	h.addresses = PackedStringArray(["192.168.1.20", "100.80.1.2"])
+	h.player_name = "Bea"
 	h._ready()   # the test tree is not running, so build it by hand (as test_zombie_logic does)
 	return h
 
@@ -80,3 +81,20 @@ func test_the_minimap_clips_a_big_store_to_its_circle() -> void:
 		assert_true(p.distance_to(c) <= 90.5, "%s is inside the rim" % p)
 	var outside := PackedVector2Array([Vector2(300, 300), Vector2(320, 300), Vector2(320, 320)])
 	assert_eq(Ornate.clip_to_circle(outside, c, 90.0).size(), 0)
+
+
+func test_hosting_waits_for_a_name() -> void:
+	var h := HostSetup.new()
+	h.addresses = PackedStringArray(["192.168.1.20"])
+	h._ready()
+	var got := []
+	h.start.connect(func(m: String, d: String) -> void: got.append([m, d]))
+	assert_true(h._start_btn.disabled, "no name yet: Start hosting waits")
+	h._on_start()
+	assert_eq(got.size(), 0)
+	h._name_edit.text_changed.emit("  Bea  ")
+	assert_eq(h.player_name, "Bea")
+	assert_eq(h._start_btn.disabled, false)
+	h._on_start()
+	assert_eq(got.size(), 1)
+	h.free()

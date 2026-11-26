@@ -438,6 +438,20 @@ static func grab_crate(s: Dictionary, peer: int, pid: String) -> String:
 	return "ok"
 
 
+## Put the carried box back onto its bodega shelf, unopened (user: "i should be able to bring back the box to
+## its shelf if i wanna cancel lifting it up"). "ok"; "none" when not carrying (a second click does nothing);
+## "bad" when the click is on another product's shelf (the carried box stays in hand).
+static func put_back(s: Dictionary, peer: int, pid: String) -> String:
+	var carried: String = s.carrying.get(str(peer), "")
+	if carried == "":
+		return "none"
+	if carried != pid:
+		return "bad"
+	s.carrying.erase(str(peer))
+	mark_stocked(s, pid)   # the first-person box is pushed onto the shelf, not dropped
+	return "ok"
+
+
 ## Put the carried box's units onto the matching shelf.
 static func stock_shelf(s: Dictionary, peer: int, pid: String) -> int:
 	var carried: String = s.carrying.get(str(peer), "")

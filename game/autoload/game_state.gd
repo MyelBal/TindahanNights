@@ -223,7 +223,7 @@ func _request(action: String, args: Array) -> void:
 	if peer == 0:
 		peer = 1
 	var r := {}
-	if action in ["take", "return", "handover", "grab", "stock", "cash", "ewallet", "utang"]:
+	if action in ["take", "return", "handover", "grab", "put_back", "stock", "cash", "ewallet", "utang"]:
 		s.player_touch = s.clock  # the tindera waits while a player is working
 	# A player serves their own window (WindowLines.plan): the serving rules run on its line and tray.
 	var win := WindowLines.player_window(s, peer)
@@ -246,6 +246,9 @@ func _request(action: String, args: Array) -> void:
 			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_utang(s, bool(args[0])))
 		"grab":
 			r = {"result": StoreRules.grab_crate(s, peer, args[0]), "pid": args[0]}
+		"put_back":
+			var ok := args.size() == 1 and args[0] is String   # validated here: a peer sends this
+			r = {"result": StoreRules.put_back(s, peer, args[0]) if ok else "bad", "pid": args[0] if ok else ""}
 		"stock":
 			r = {"moved": StoreRules.stock_shelf(s, peer, args[0]), "pid": args[0]}
 			if int(r.moved) > 0:
