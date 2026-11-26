@@ -200,11 +200,14 @@ func _story_camera(shot: int, u: float) -> void:
 			cam.position = Vector3(-3.0 + u * 0.3, 3.2 + u * 0.22, -13.5 + u * 0.25)
 			cam.look_at(Vector3(2.2, 0.9, 3.0))
 		1:   # "Two keep it together": the couple and Queenchie side on, the sun beyond, easing in
-			cam.position = Vector3(3.3 - u * 0.09, 0.75, -1.65)
-			cam.look_at(Vector3(0.1, 0.35, -0.85))
+			# 4.5 m out: closer, her hair filled the frame and their heads were cut off.
+			cam.position = Vector3(4.6 - u * 0.12, 1.15, -2.5)
+			cam.look_at(Vector3(0.2, 0.7, -0.8))
 		2:   # "the neighbors come by": the store's window, suki at the counter, the two of them inside
-			cam.position = STORE_AT + Vector3(-2.9 + u * 0.16, 1.45, -4.3)
-			cam.look_at(STORE_AT + Vector3(0.0, 1.2, -1.0))
+			# High three-quarter, over the suki's heads (the voxel people stand ~2.5 m): at eye level their heads
+			# hid the window.
+			cam.position = STORE_AT + Vector3(4.4 - u * 0.15, 3.6, -6.2)
+			cam.look_at(STORE_AT + Vector3(-0.1, 1.4, -1.5))
 		3:   # "the two of them climb up here to watch the sun set": from up the hill behind them, a slow dolly
 			var k := minf(u / 7.0, 1.0)
 			cam.position = Vector3(sin(u * 0.12) * 0.7 + 0.6, 2.8 - k * 0.4, 7.5 - ease(k, 0.6) * 2.0)

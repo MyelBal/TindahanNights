@@ -2948,8 +2948,12 @@ func _run_test_flags() -> void:
 				GameState.request("build", [pad, "barracks"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
 					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
-				if _args.has("near-pad") and is_instance_valid(_me):   # stand by it so the shots frame its tanods
+				if _args.has("near-pad") and is_instance_valid(_me):   # stand by its tanods (on the lane) so the shots frame them
 					_me.teleport(_towers.pads[pad] + Vector3(3.5, 0, -3.5))
+					get_tree().create_timer(1.0).timeout.connect(func() -> void:
+						var tw := _towers.tower_at(pad)
+						if tw and tw._rally != Vector3.INF and is_instance_valid(_me):
+							_me.teleport(tw._rally - tw._rally_dir * 3.5 + Vector3(1.5, 0, 0)))
 				if _args.has("build-sel"):   # test flag: build mode with the barracks picked (pointer, grey range square)
 					set_build_mode(true)
 					_towers.select(pad)
