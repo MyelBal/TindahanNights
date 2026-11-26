@@ -227,6 +227,11 @@ func _request(action: String, args: Array) -> void:
 		s.player_touch = s.clock  # the tindera waits while a player is working
 	# A player serves their own window (WindowLines.plan): the serving rules run on its line and tray.
 	var win := WindowLines.player_window(s, peer)
+	if action in ["take", "return", "handover"] and win == 0 and StaffRules.serves_main(s):
+		# The tindera has the main window: nothing a player does there may mix into her order.
+		var pid: String = str(args[0]) if action != "handover" and not args.is_empty() else ""
+		_emit("result", {"action": action, "peer": peer, "result": "tindera", "pid": pid})
+		return
 	match action:
 		"take":
 			r = {"result": WindowLines.as_window(s, win, func() -> Variant: return StoreRules.take_item(s, args[0])), "pid": args[0]}

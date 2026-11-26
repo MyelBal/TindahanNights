@@ -71,16 +71,24 @@ func _fx_lv() -> int:
 	return 4 if level >= 3 and branch == "b" else level
 
 
+var _model: Node3D   # the tower's current form (TowerModels)
+
+
 func _set_level(lv: int, celebrate: bool) -> void:
 	level = lv
 	_st = TowerRules.stats(type, level, branch)
-	for c in get_children():
-		if c.name == "Model":
-			c.queue_free()
+	# Take the old form out of the tree now, not at the end of the frame: queue_free alone left it named
+	# "Model", so the new one became "Model2", and the next upgrade (looking for "Model") never freed it:
+	# the previous form stayed inside the new one (user: "when upgrading tower their previous form isnt
+	# replaced").
+	if _model and is_instance_valid(_model):
+		remove_child(_model)
+		_model.queue_free()
 	var r := TowerModels.build(type, level, branch)
 	var model: Node3D = r.root
 	model.name = "Model"
 	add_child(model)
+	_model = model
 	_head = r.head
 	_muzzle = r.muzzle
 	_barrel = r.get("barrel")

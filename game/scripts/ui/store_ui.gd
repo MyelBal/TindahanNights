@@ -314,7 +314,22 @@ func _refresh() -> void:
 	var ready: bool = not c.is_empty() and (store == null or store.front_ready(int(c.id)) or c.state != "waiting")
 	# (The register shows the name and the total, and its calculator would cover a long order's last lines.)
 	_order.visible = s.phase == "day" and ready and not _paying()
-	if not c.is_empty():
+	var hers := WindowLines.player_window(s, my_id) == 0 and StaffRules.serves_main(s)
+	if not c.is_empty() and hers:
+		# Her window: what she is doing, not an order for me.
+		var job: Dictionary = s.get("tindera_job", {})
+		var got := 0
+		for pid in job.get("got", {}):
+			got += int(job.got[pid])
+		var units := 0
+		for pid in c.order:
+			units += int(c.order[pid])
+		var t := "[b][color=#ffd166]%s[/color][/b] is serving [b]%s[/b]\n" % [StaffRules.STAFF.tindera.name, c.name]
+		t += ("Picking: %d of %d items" % [got, units]) if int(job.get("id", -1)) == int(c.id) else "Coming to the window..."
+		t += "\n[color=#c9b8d8]Click her to serve the window yourself.[/color]"
+		if _order_text.text != t:
+			_order_text.text = t
+	elif not c.is_empty():
 		var t := "[b][color=#ffd166]%s[/color][/b]\n" % c.name
 		for pid in c.order:
 			var want := int(c.order[pid])
@@ -493,9 +508,11 @@ func _on_event(name: String, data: Dictionary) -> void:
 			if int(data.peer) != my_id:
 				return
 			match data.action:
-				"take":
+				"take", "return":
 					if data.result == "empty":
 						toast("Sold out! Grab a box from the bodega.", RED)
+					elif data.result == "tindera":
+						toast(_tindera_hint(), CREAM)
 				"handover":
 					if data.result in ["paying", "exact", "sorry", "sorry_suki"]:
 						var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
@@ -510,6 +527,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("The shutter is down. Press G to open it.", CREAM)
 					elif data.result == "staff":
 						toast("Ate Lorna is already serving this customer.", CREAM)
+					elif data.result == "tindera":
+						toast(_tindera_hint(), CREAM)
 					elif data.result == "exact":
 						toast("Exact amount, no change needed. Ka-ching!", GREEN)
 					elif data.result == "sorry_suki":
@@ -848,6 +867,11 @@ func open_loadout() -> void:
 ## accessed anytime even at the day to manage load out"); not in memories, expeditions or the menu.
 func loadout_open() -> bool:
 	return str(GameState.s.phase) in ["day", "night", "dawn", "summary"]
+
+
+## The toast when a player tries to serve the tindera's window.
+func _tindera_hint() -> String:
+	return "%s has the window. Click her to serve it yourself." % StaffRules.STAFF.tindera.name
 
 
 func has_modal() -> bool:

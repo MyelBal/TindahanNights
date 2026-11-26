@@ -239,10 +239,24 @@ static func player_busy(s: Dictionary) -> bool:
 
 
 ## Click the tindera: she serves the window (on, the default) or stands aside so you serve (off).
-## Returns the new state.
+## Returns the new state. Switching her on hands her the window: what is on the player's tray goes back on
+## the shelves (she never takes over an order half picked by someone else).
 static func toggle_tindera(s: Dictionary) -> bool:
 	s["tindera_on"] = not tindera_on(s)
+	if s.tindera_on:
+		for pid in s.get("tray", {}):
+			s.shelf[pid] = int(s.shelf.get(pid, 0)) + int(s.tray[pid])
+		s.tray = {}
+	else:
+		_release(s)   # her basket back on the shelves: the order is yours now
 	return bool(s.tindera_on)
+
+
+## The main window is the tindera's alone: she is at work, on, and has no window of her own (the sari-sari
+## store's one window). The players at the main window then do not serve it (user: "when i buy tindera ...
+## why our orders get mixed i just let tindera do"): click her to take it back.
+static func serves_main(s: Dictionary) -> bool:
+	return working(s, "tindera") and tindera_on(s) and WindowLines.window_of(s, "tindera") < 0
 
 
 static func tindera_on(s: Dictionary) -> bool:
@@ -377,7 +391,7 @@ static func _tindera(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Ar
 	if job.is_empty():
 		# She serves whenever she is on (click her to switch), except an order you are already picking.
 		if c.is_empty() or c.state != "waiting" or c.get("claimed", false) or c.get("disguised", false) or int(s.cashier) != 0 \
-				or not s.tray.is_empty() or not tindera_on(s):
+				or not s.tray.is_empty() or not tindera_on(s) or float(c.get("walk", 0.0)) > 0.0:
 			s.serve_t = 0.0
 			return ev
 		s.serve_t = float(s.get("serve_t", 0.0)) + dt

@@ -250,3 +250,51 @@ func test_tindera_serves_the_first_customer_and_toggles_on_click() -> void:
 	assert_true(StaffRules.tindera_on(s), "on by default")
 	assert_eq(StaffRules.toggle_tindera(s), false, "click: you serve")
 	assert_eq(StaffRules.toggle_tindera(s), true, "click again: she serves")
+
+
+func test_at_one_window_the_tindera_has_it_alone_until_clicked_off() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	assert_true(not StaffRules.serves_main(s), "no tindera hired: the window is the player's")
+	s.staff = {"tindera": true}
+	assert_true(StaffRules.serves_main(s), "sari-sari, one window: hers")
+	StaffRules.toggle_tindera(s)
+	assert_true(not StaffRules.serves_main(s), "clicked off: the player serves")
+	s.store_tier = 2   # Dale: two windows, she gets window 2 of her own (with one player)
+	StaffRules.toggle_tindera(s)
+	assert_true(not StaffRules.serves_main(s), "with a window of her own she does not take the main one")
+
+
+func test_switching_her_on_puts_the_players_half_picked_tray_back() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	StaffRules.toggle_tindera(s)   # off: I pick
+	_waiting(s)
+	var before := int(s.shelf.kape)
+	StoreRules.take_item(s, "kape")
+	assert_eq(int(s.shelf.kape), before - 1)
+	StaffRules.toggle_tindera(s)   # on again: the window is hers, nothing of mine mixed in
+	assert_true(s.tray.is_empty())
+	assert_eq(int(s.shelf.kape), before)
+	var r := _rng()
+	for i in 140:
+		StaffRules.tick(s, 0.1, r)
+	assert_true(s.queue.is_empty(), "she served it from scratch")
+
+
+func test_switching_her_off_mid_order_gives_her_basket_back() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.staff = {"tindera": true}
+	s.spawn_timer = 999.0
+	_waiting(s)
+	var before := int(s.shelf.kape)
+	var r := _rng()
+	for i in 40:
+		StaffRules.tick(s, 0.1, r)
+	assert_true(int(s.shelf.kape) < before, "she picked one")
+	StaffRules.toggle_tindera(s)
+	assert_eq(int(s.shelf.kape), before, "back on the shelf")
+	assert_true(not bool(s.queue[0].get("claimed", false)), "the order is the player's now")
