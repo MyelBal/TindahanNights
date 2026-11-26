@@ -2777,6 +2777,8 @@ func _run_test_flags() -> void:
 					GameState.s.pets[pid].bond = 5
 					GameState.s.pets[pid]["acc"] = accs[maxi(0, PetRules.ORDER.find(pid)) % accs.size()]
 				GameState.touch())
+		if _args.has("pet-gallery"):  # test flag: every pet in every accessory, shot from the front and the side
+			get_tree().create_timer(2.0).timeout.connect(_pet_gallery.bind(str(_args.get("shot", "user://pets.png"))))
 		if _args.has("night-now"):  # test flag: skip the day and start the night right away
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
@@ -3505,6 +3507,58 @@ func _bot_client_wait() -> void:
 		if me:
 			me.bot = true
 			return
+
+
+## QA for #33 I ("QA that every accessory sits on every pet (no floating)"): one row a pet, one column an
+## accessory (the first bare), worn through PetActor._show_acc itself, on a stage high over the town so nothing
+## stands in front. Each pet's row is shot close from the front (`<shot>_<pet>_front.png`), then side-on
+## (`_side`), then from above and behind (`_back`).
+func _pet_gallery(shot: String) -> void:
+	var stage := Node3D.new()
+	add_child(stage)
+	stage.global_position = Vector3(0, 120, 0)
+	var ground := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	var gm := StandardMaterial3D.new()
+	gm.albedo_color = Color("6b8f4e")
+	pm.material = gm
+	ground.mesh = pm
+	stage.add_child(ground)
+	pm.size = Vector2(60, 12)
+	var accs: Array = [""] + PetRules.ACC_ORDER
+	var rows: Array = []   # [pet id, its six actors, the row's centre]
+	for row in PetRules.ORDER.size():
+		var centre := Vector3((row - 1.5) * 12.0, 0, 0)   # far apart: no other row behind the one shot
+		var actors: Array[PetActor] = []
+		for col in accs.size():
+			var p := PetActor.new()
+			p.showroom = true
+			stage.add_child(p)
+			p.setup(str(PetRules.ORDER[row]))
+			p.set_process(false)   # it would put back the accessory the save says
+			p.position = centre + Vector3((col - (accs.size() - 1) * 0.5) * 0.72, 0, 0)
+			if PetRules.COAT_PETS.has(p.pid):   # the model PetActor._process would build for this accessory
+				p._recoat("natural:%s" % PetAccModels.headband_shown(p.pid, true, str(accs[col])))
+			p._show_acc(str(accs[col]))
+			actors.append(p)
+		rows.append([str(PetRules.ORDER[row]), actors, centre])
+	var cam := Camera3D.new()
+	cam.fov = 40
+	stage.add_child(cam)
+	cam.make_current()
+	for c in get_children():
+		if c is CanvasLayer:
+			(c as CanvasLayer).visible = false
+	var t := 1.0
+	for r in rows:
+		for view in [["front", 0.0, Vector3(0, 0.9, 3.4)], ["side", PI * 0.5, Vector3(0, 0.9, 3.4)], ["back", PI, Vector3(0, 2.2, 2.6)]]:
+			get_tree().create_timer(t).timeout.connect(func() -> void:
+				for p in r[1]:
+					(p as PetActor).rotation.y = float(view[1])
+				cam.position = (r[2] as Vector3) + (view[2] as Vector3)
+				cam.look_at(stage.global_position + (r[2] as Vector3) + Vector3(0, 0.4, 0)))
+			get_tree().create_timer(t + 0.4).timeout.connect(_save_shot.bind(shot.replace(".png", "_%s_%s.png" % [r[0], view[0]])))
+			t += 0.6
 
 
 func _save_shot(path: String) -> void:

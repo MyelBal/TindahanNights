@@ -47,7 +47,6 @@ var _blink_t := 0.0
 var _shut_test := -1
 var _store_act := "wander"    # in the store: wander, nap, beg (paws up at a player), scratch (cat)
 var _zzz: Label3D
-var _acc_anchor := Vector3.ZERO   # top of the head (body space)
 var _dash_to := Vector3.ZERO
 var _heart: Label3D
 var _head: Node3D   # turns to look at the nearest player (or the treat), up to HEAD_YAW / HEAD_PITCH
@@ -183,7 +182,7 @@ func _process(delta: float) -> void:
 	var acc := PetRules.wearing(GameState.s, pid)
 	if acc != _acc_shown:
 		_show_acc(acc)
-	var look := "%s:%s" % [PetRules.coat(GameState.s, pid), PetRules.headband(GameState.s, pid) or pid != "queenchie"]
+	var look := "%s:%s" % [PetRules.coat(GameState.s, pid), PetAccModels.headband_shown(pid, PetRules.headband(GameState.s, pid), acc)]
 	if look != _coat_shown and PetRules.COAT_PETS.has(pid):
 		_recoat(look)
 	var g := PetRules.groom(GameState.s, pid)
@@ -551,8 +550,7 @@ func _nearest_player() -> Vector3:
 	return best
 
 
-## The accessory on the pet's head (or neck), rebuilt when it changes. Anchored at the top of the head,
-## found from the model's bounds (the head is the front, highest part).
+## The accessory on the pet's head (or neck), rebuilt when it changes; on the head node, so it turns with it.
 func _show_acc(acc: String) -> void:
 	_acc_shown = acc
 	var old := find_child("Acc", true, false)
@@ -560,30 +558,13 @@ func _show_acc(acc: String) -> void:
 		old.free()
 	if acc == "":
 		return
-	# Where things go: the shih tzus use their model's known head (ShihTzuModel: head centre voxel (0,16,8),
-	# eyes 6 voxels in front); other pets are measured from their mesh bounds.
-	var head_top := Vector3(0, 0.79, 0.18)   # above the fluff (0.71 sank into it)
-	var eyes := Vector3(0, 0.555, 0.53)      # just in front of the eye voxels (z 0.44-0.5)
-	var neck := Vector3(0, 0.36, 0.34)
-	if pid not in ["dog", "queenchie"]:
-		if _acc_anchor == Vector3.ZERO:
-			var top := 0.0
-			var front := 0.0
-			for mi in _body.find_children("*", "MeshInstance3D", true, false):
-				var bb: AABB = (mi as MeshInstance3D).get_aabb()
-				var t := (mi as Node3D).transform
-				top = maxf(top, t.origin.y + bb.end.y)
-				front = maxf(front, t.origin.z + bb.end.z)
-			_acc_anchor = Vector3(0, top, front)
-		head_top = Vector3(0, _acc_anchor.y, _acc_anchor.z - 0.12)
-		eyes = Vector3(0, _acc_anchor.y * 0.75, _acc_anchor.z + 0.01)
-		neck = Vector3(0, _acc_anchor.y * 0.5, _acc_anchor.z - 0.12)
+	var spot := PetAccModels.spot(pid, acc)
 	var n := PetAccModels.build(acc)
 	n.name = "Acc"
-	n.position = neck if acc == "bandana" else (eyes if acc == "sunnies" else head_top)
-	if _head:   # on the head, so it turns with it
-		if acc not in ["bandana", "sunnies"]:   # tuned in head space as they were (QA item #33 I checks them)
-			n.position -= _head.position
+	n.scale.x = float(spot.eyes_w)
+	n.position = spot.at
+	if _head:   # the head pivots at the neck: its children are placed relative to that pivot
+		n.position -= _head.position
 		_head.add_child(n)
 	else:
 		_body.add_child(n)

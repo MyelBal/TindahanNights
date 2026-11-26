@@ -4,6 +4,41 @@ extends RefCounted
 ## bandana, the eyes for the sunglasses). PetActor puts one on the pet; the pet panel pictures them (ModelThumb).
 
 
+const VOXEL := 0.0625   # PetActor.V
+## Where each accessory sits on Muning and Sisiw, in their body's voxels as PetActor._build lays them out (a
+## voxel spans [i, i+1]): on top of the head between the ears, centred on the eyes just in front of the face,
+## at the neck or chin; `eyes_w` widens the sunglasses to the eyes' spacing. (They were measured
+## from the mesh bounds, ears included, so the glasses sat over the forehead and the bandana on the crown:
+## #33 I QA with --pet-gallery.) The shih tzus' spots are their own (ACC_SPOTS_SHIHTZU).
+const ACC_SPOTS := {
+	# The cat's big head overhangs its body: the bandana is tied under the chin, where it shows from the front.
+	"cat": {"top": Vector3(0, 11.0, 5.5), "eyes": Vector3(0, 7.0, 9.15), "neck": Vector3(0, 3.5, 7.2), "eyes_w": 1.75},
+	"chick": {"top": Vector3(-0.5, 7.55, 0.4), "eyes": Vector3(-0.5, 6.5, 3.2), "neck": Vector3(-0.5, 4.2, 1.2), "eyes_w": 0.9},
+}
+## The shih tzus (ShihTzuModel, metres in body space): above the fluff (0.71 sank into it), just in front of
+## the eye voxels (z 0.44-0.5), round the neck.
+const ACC_SPOTS_SHIHTZU := {"top": Vector3(0, 0.79, 0.18), "eyes": Vector3(0, 0.555, 0.53), "neck": Vector3(0, 0.36, 0.34), "eyes_w": 1.0}
+
+
+## Accessories worn on top of the head, where Queenchie's heart headband sits.
+const TOP_ACCS := ["bow", "party_hat", "crown"]
+
+
+## Queenchie's heart headband shows when it is on and nothing else is worn on top of her head: a bow, hat or
+## crown cut through the heart (#33 I QA). Only her model has the heart; the others always build as they are.
+static func headband_shown(kind: String, headband_on: bool, acc: String) -> bool:
+	return kind != "queenchie" or (headband_on and acc not in TOP_ACCS)
+
+
+## Body-space spot (metres) and sunglasses width for `acc` on pet `kind`.
+static func spot(kind: String, acc: String) -> Dictionary:
+	var key := "neck" if acc == "bandana" else ("eyes" if acc == "sunnies" else "top")
+	if kind in ["dog", "queenchie"]:
+		return {"at": ACC_SPOTS_SHIHTZU[key], "eyes_w": 1.0}
+	var s: Dictionary = ACC_SPOTS.get(kind, ACC_SPOTS.chick)
+	return {"at": (s[key] as Vector3) * VOXEL, "eyes_w": float(s.eyes_w) if acc == "sunnies" else 1.0}
+
+
 static func build(acc: String) -> Node3D:
 	var n := Node3D.new()
 	match acc:
