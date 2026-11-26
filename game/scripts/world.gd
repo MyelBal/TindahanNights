@@ -2360,7 +2360,7 @@ func _run_test_flags() -> void:
 					_me._look_pitch = 0.05
 					_me.pat(p2))
 	if _args.has("zoom") or _args.has("yaw") or _args.has("pitch"):
-		_rig.set_view(float(_args.get("yaw", "0")), float(_args.get("pitch", "52")), float(_args.get("zoom", "23")))
+		_rig.set_view(float(_args.get("yaw", "0")), float(_args.get("pitch", "56")), float(_args.get("zoom", "23")))
 	if _args.has("fastday"):
 		GameState.speed = float(_args["fastday"])
 	if _args.has("look"):
