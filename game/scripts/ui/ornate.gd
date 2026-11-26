@@ -114,9 +114,25 @@ static func plaque(ci: CanvasItem, center: Vector2, text: String, size := 13) ->
 
 
 ## The parts of polygon `pts` inside the circle at `c` with radius `r` (0, 1 or more polygons): the round
-## minimap draws only these.
+## minimap draws only these. Slivers under MIN_AREA px² are dropped: a shape that only grazes the rim comes
+## back as a flat piece that draw_colored_polygon cannot triangulate (an engine ERROR every redraw).
+const MIN_AREA := 0.5
+
+
 static func clip_to_circle(pts: PackedVector2Array, c: Vector2, r: float) -> Array[PackedVector2Array]:
 	var circle := PackedVector2Array()
 	for i in 48:
 		circle.append(c + Vector2.from_angle(TAU * i / 48.0) * r)
-	return Geometry2D.intersect_polygons(pts, circle)
+	var out: Array[PackedVector2Array] = []
+	for part in Geometry2D.intersect_polygons(pts, circle):
+		if part.size() >= 3 and absf(area(part)) >= MIN_AREA:
+			out.append(part)
+	return out
+
+
+## Signed area (shoelace).
+static func area(pts: PackedVector2Array) -> float:
+	var a := 0.0
+	for i in pts.size():
+		a += pts[i].cross(pts[(i + 1) % pts.size()])
+	return a * 0.5

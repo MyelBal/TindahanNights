@@ -305,10 +305,10 @@ func _draw_lock() -> void:
 	_lock_hint("LOCKED  %s   [Tab] next target" % ("[Ctrl] release" if bool(player.get("fps")) else "release [Right mouse] to stop"), col)
 
 
-## Right-aligned just above the minimap (world.gd puts it 230 px square, 20 px in from the bottom-right corner):
-## along the bottom edge the longer third-person hint ran under the minimap.
+## Right-aligned just above the minimap (world.gd puts it 230 px square, 20 px in from the bottom-right corner;
+## its N marker pokes about 15 px above that): along the bottom edge the longer third-person hint ran under it.
 func _lock_hint(text: String, col: Color) -> void:
-	draw_string(get_theme_default_font(), Vector2(size.x - 620, size.y - 262), text, HORIZONTAL_ALIGNMENT_RIGHT, 600, 14, col)
+	draw_string(get_theme_default_font(), Vector2(size.x - 620, size.y - 274), text, HORIZONTAL_ALIGNMENT_RIGHT, 600, 14, col)
 
 
 func _key_badge(center_top: Vector2, key: String) -> void:

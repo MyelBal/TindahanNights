@@ -53,9 +53,18 @@ func _ready() -> void:
 	_panel.visible = false
 
 
+## Customers talk while the store is open: the day and closing time. The last ones leave as the night
+## falls, and their goodbye covered the build phase's banner at the top of the screen.
+static func shown_in(phase: String) -> bool:
+	return phase in ["day", "summary"]
+
+
 ## Show `text` spoken by `speaker`. Types out over the babble's length, holds, then fades out.
 func say(speaker: String, text: String, aswang := false, mood := "") -> void:
 	if text.strip_edges() == "":
+		return
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and not shown_in(str(gs.s.get("phase", ""))):
 		return
 	_name.text = speaker.to_upper()
 	_text.text = text
@@ -87,6 +96,14 @@ func say(speaker: String, text: String, aswang := false, mood := "") -> void:
 
 
 func _process(_d: float) -> void:
+	if _panel.visible:   # a goodbye said at closing time must not stay up into the night (it sat on its banner)
+		var gs := get_node_or_null("/root/GameState")
+		if gs != null and not shown_in(str(gs.s.get("phase", ""))):
+			if _tween:
+				_tween.kill()
+			_panel.visible = false
+			_shake = false
+			return
 	if _shake and _panel.visible:
 		_panel.position = _base_pos + Vector2(randf_range(-1.5, 1.5), randf_range(-1.0, 1.0))
 

@@ -83,6 +83,18 @@ func test_the_minimap_clips_a_big_store_to_its_circle() -> void:
 	assert_eq(Ornate.clip_to_circle(outside, c, 90.0).size(), 0)
 
 
+func test_the_minimap_drops_slivers_it_cannot_draw() -> void:
+	# A flat (zero-height) store rect, and one that only grazes the rim: nothing drawable comes back
+	# (draw_colored_polygon raised "triangulation failed" on such pieces).
+	var c := Vector2(100, 100)
+	var flat := PackedVector2Array([Vector2(60, 100), Vector2(140, 100), Vector2(140, 100), Vector2(60, 100)])
+	assert_eq(Ornate.clip_to_circle(flat, c, 90.0).size(), 0)
+	var graze := PackedVector2Array([Vector2(189.9, 90), Vector2(260, 90), Vector2(260, 110), Vector2(189.9, 110)])
+	for part in Ornate.clip_to_circle(graze, c, 90.0):
+		assert_true(absf(Ornate.area(part)) >= Ornate.MIN_AREA)
+	assert_almost(absf(Ornate.area(PackedVector2Array([Vector2.ZERO, Vector2(4, 0), Vector2(4, 3)]))), 6.0)
+
+
 func test_hosting_waits_for_a_name() -> void:
 	var h := HostSetup.new()
 	h.addresses = PackedStringArray(["192.168.1.20"])
