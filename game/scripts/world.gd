@@ -1496,6 +1496,9 @@ func _input(event: InputEvent) -> void:
 			GameState.request("speed")
 		elif event.keycode == KEY_O and is_instance_valid(_store_ui) and not _store_ui.has_modal():
 			_store_ui.open_loadout()   # the tower loadout screen (by day and in the build phase)
+		elif event.keycode == KEY_I and is_instance_valid(_store_ui) and not _in_memory:
+			_store_ui.toggle_inventory()   # the bag, any time
+			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_K and is_instance_valid(_me):
 			var held := str(GameState.s.get("treat_hold", {}).get(str(Net.my_id()), ""))
 			var order: Array = PetRules.TREAT_ORDER

@@ -120,15 +120,15 @@ func _ready() -> void:
 		if w and w.has_method("toggle_view"):
 			w.toggle_view())
 	add_child(_view)
-	# The tower loadout (the Armory screen: every tower, its animation per upgrade, the five slots) is open by
-	# day and in the build phase, not only from the dawn summary.
-	_loadout = UiKit.button("Armory  [O]", GOLD, "md")
+	# The bag (InventoryPanel): what the expeditions gave; the Armory opens from inside it (user: "that
+	# inventory should hold the button for armory so remove it from main screen"). O still opens the Armory.
+	_loadout = UiKit.button("Inventory  [I]", GOLD, "md")
 	_loadout.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_loadout.position = Vector2(-230, 204)
 	_loadout.custom_minimum_size = Vector2(200, 0)
 	_loadout.visible = false
 	_loadout.focus_mode = Control.FOCUS_NONE
-	_loadout.pressed.connect(open_loadout)
+	_loadout.pressed.connect(func() -> void: open_inventory())
 	add_child(_loadout)
 	_shut = UiKit.button("Shutter  [G]", Color("aeb6bf"), "md")
 	_shut.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
@@ -373,9 +373,10 @@ func _refresh() -> void:
 	if s.phase != "night":
 		_speed.visible = false
 		_skip.visible = false
-	# The button shows by day and in the build phase; O opens the armory mid-fight too, but the button stays off the fight HUD.
+	# The button shows by day, in the build phase and on expeditions; I opens the bag mid-fight too, but the
+	# button stays off the fight HUD.
 	var s_ph: String = GameState.s.phase
-	_loadout.visible = (s_ph == "day" or (s_ph == "night" and int(GameState.s.get("night", {}).get("prep", 0)) > 0)) and _modal_kind == ""
+	_loadout.visible = (s_ph in ["day", "expedition"] or (s_ph == "night" and int(GameState.s.get("night", {}).get("prep", 0)) > 0)) and _modal_kind == ""
 	var cw := get_tree().current_scene
 	_view.visible = s.phase in ["night", "expedition", "dawn"] and cw != null and cw.has_method("is_first_person") \
 		and not full_screen_open()
@@ -596,10 +597,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Treasure! +₱%d" % data.coins, GOLD)
 					var drop: Dictionary = data.get("drop", {})
 					if drop.get("kind", "") != "":
-						var rc: Color = LootRules.COLORS.get(drop.rarity, CREAM)
-						toast("%s!  %s" % [String(drop.rarity).to_upper(), LootRules.item_name(drop.id)], rc)
-						if drop.kind == "blueprint":
-							toast("Unlocked: " + LootRules.BLUEPRINTS[drop.id].unlocks, rc)
+						show_find(str(drop.id))
 				"vehicle_buy":
 					match str(data.result):
 						"ok": toast("New ride: %s! Press X outside to ride." % VehicleRules.VEHICLES[data.id].name, GREEN)
@@ -871,6 +869,48 @@ func open_loadout() -> void:
 	modal_changed.emit(true)
 
 
+## The bag (InventoryPanel), over the game. `highlight`: an item to make stand out (just found). Any time in
+## the game (user: "inventory that i can open anytime"), except a memory chapter.
+func open_inventory(highlight := "") -> void:
+	if str(GameState.s.phase) == "memory":
+		return
+	_close_modal()
+	_modal_kind = "inventory"
+	var ip := InventoryPanel.new()
+	ip.highlight = highlight if highlight != "" else _last_find
+	ip.armory_ok = loadout_open()
+	ip.closed.connect(_close_modal)
+	ip.armory.connect(open_loadout)
+	_modal = ip
+	add_child(_modal)
+	modal_changed.emit(true)
+
+
+## I: open the bag, or close it if it is the open panel.
+func toggle_inventory() -> void:
+	if _modal_kind == "inventory":
+		_close_modal()
+	elif _modal_kind == "":
+		open_inventory()
+
+
+var _last_find := ""   # the latest chest find: highlighted the next time the bag opens
+
+
+## A chest find, front and centre (ChestReveal) and marked in the bag.
+func show_find(id: String) -> void:
+	if not (LootRules.BLUEPRINTS.has(id) or LootRules.MATERIALS.has(id)):
+		return
+	_last_find = id
+	for c in get_children():
+		if c is ChestReveal:
+			c.queue_free()
+	var cr := ChestReveal.new()
+	cr.item = id
+	add_child(cr)
+	Snd.play(self, "evolve", null, -4.0)
+
+
 ## Whether the armory (tower loadout) may open now: any time in the store's day, night and dawn (user: "can be
 ## accessed anytime even at the day to manage load out"); not in memories, expeditions or the menu.
 func loadout_open() -> bool:
@@ -884,7 +924,7 @@ func _tindera_hint() -> String:
 
 ## A panel that covers the whole screen is open (not a payment, which leaves the store in view).
 func full_screen_open() -> bool:
-	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout"]
+	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout", "inventory"]
 
 
 func has_modal() -> bool:

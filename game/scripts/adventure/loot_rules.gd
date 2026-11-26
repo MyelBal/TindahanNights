@@ -102,3 +102,28 @@ static func item_name(id: String) -> String:
 	if BLUEPRINTS.has(id):
 		return BLUEPRINTS[id].name
 	return MATERIALS.get(id, {"name": id}).name
+
+
+## What a material is for, on its inventory card.
+const MATERIAL_USE := "Crafting material: the Garage builds rides from these."
+
+
+## The bag, for the inventory screen: every material held (with its count) and every blueprint found, rarest
+## first, then by name. Each row: {id, kind: "material"|"blueprint", name, rarity, count, text}.
+static func inventory(s: Dictionary) -> Array:
+	var out := []
+	var mats: Dictionary = s.get("materials", {})
+	for id in mats:
+		if MATERIALS.has(id) and int(mats[id]) > 0:
+			out.append({"id": id, "kind": "material", "name": MATERIALS[id].name, "rarity": MATERIALS[id].rarity,
+				"count": int(mats[id]), "text": MATERIAL_USE})
+	var bps: Dictionary = s.get("blueprints", {})
+	for id in bps:
+		if BLUEPRINTS.has(id) and bool(bps[id]):
+			out.append({"id": id, "kind": "blueprint", "name": BLUEPRINTS[id].name, "rarity": BLUEPRINTS[id].rarity,
+				"count": 1, "text": BLUEPRINTS[id].unlocks})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var ra := RARITIES.find(a.rarity)
+		var rb := RARITIES.find(b.rarity)
+		return ra > rb if ra != rb else str(a.name) < str(b.name))
+	return out

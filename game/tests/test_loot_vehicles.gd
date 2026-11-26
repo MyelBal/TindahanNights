@@ -69,3 +69,23 @@ func test_every_ride_has_wheels_and_a_back_seat() -> void:
 		assert_true(VehicleModels.wheels(r).size() >= 2, id)
 		assert_true(r.has_meta("back") and r.has_meta("seat_y"), id)
 		r.free()
+
+
+func test_the_inventory_lists_finds_rarest_first_with_counts() -> void:
+	var s := {"materials": {"scrap": 3, "moonstone": 1, "bamboo": 0}, "blueprints": {"bp_rifle": true, "bp_cluster": true, "bp_nope": true}}
+	var inv := LootRules.inventory(s)
+	var ids := inv.map(func(r): return r.id)
+	assert_eq(ids, ["bp_cluster", "moonstone", "bp_rifle", "scrap"])   # legendary, epic, rare, common
+	assert_eq(int(inv[3].count), 3)
+	assert_eq(str(inv[0].text), LootRules.BLUEPRINTS.bp_cluster.unlocks)
+	assert_eq(LootRules.inventory({}).size(), 0)
+
+
+func test_every_find_has_a_picture() -> void:
+	for id in LootRules.MATERIALS:
+		assert_eq(LootIcon.kind_of(id), id)
+	for id in LootRules.BLUEPRINTS:
+		assert_true(LootIcon.kind_of(id).begins_with("bp_"), id)
+	assert_eq(LootIcon.kind_of("bp_motor"), "bp_ride")
+	assert_eq(LootIcon.kind_of("bp_rifle"), "bp_gun")
+	assert_eq(LootIcon.kind_of("kape"), "")

@@ -175,7 +175,7 @@ const CONTROL_GROUPS := [
 	["Fight", "pistol", Color("ff8a5b"), [["Mouse", "Aim / look"], ["Left click", "Shoot / use"], ["R", "Reload"],
 		["1 - 4", "Switch gun"], ["Ctrl / Tab", "Lock on / next target"], ["V", "Walis sweep"], ["H", "Heal pulse"]]],
 	["Night & towers", "build", GOLD, [["N", "Start the night / call the next wave"], ["B", "Build mode"],
-		["1 - 5", "Pick a tower (in build mode)"], ["J", "Fight at 2x speed"], ["O", "Armory: towers, guns, gear"]]],
+		["1 - 5", "Pick a tower (in build mode)"], ["J", "Fight at 2x speed"], ["O", "Armory: towers, guns, gear"], ["I", "Inventory: chest finds (the Armory button is in it)"]]],
 	["Store & pets", "heart", Color("ff9cc2"), [["G", "Shutter the window"], ["C", "Call your pets"],
 		["Z", "Throw a ball (pets fetch, outside)"], ["K", "Hold up a pet treat"], ["P", "Pick up / put down a pet"],
 		["Right click", "Pet panel (in the store)"]]],
