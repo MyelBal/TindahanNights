@@ -27,8 +27,8 @@ the four agents of evil). The harbor town gets its own later, with the same mach
 | `fight` | The finale's ten waves, as now. | host |
 | `summon` | Night cleared on the finale: stage moves `fight -> summon` once (conditional transition, never twice). The night clock stops ("Dawn will not come"). Event `final_boss {lane, at}`. | host |
 | cutscene | About 24 s, the same on every peer from the event: letterbox, lights die, spotlights wake and sweep to the cave, rumble, the cave mouth bursts, Sitan walks out, speaks three lines, raises his arms: the sky bleeds red and the rot begins. Players cannot move; towers cannot fire at him. | all |
-| `awake` | Letterbox out, title card. Sitan is targetable and walks his lane to the store. His skills begin. | host |
-| `dawn` | He dies: the rot recedes, the sky clears to dawn, then the normal finale dawn (ending, Stay / Move on). If the store falls first, the night is lost as usual and the finale is tried again. | host |
+| `awake` | Letterbox out, title card, his bar. Sitan is targetable. He blinks in violet smoke in front of each standing neighbor's house (nearest first, 1.2 s, untargetable mid-blink) and smashes it; then blinks back to his cave mouth and walks his lane to the store. His skills begin; each cast roots him 2.5 s, staff raised (the window to hit him). | host |
+| `down` | He dies: his death scene (9.5 s, every peer): he kneels facing the camera and says his last line, light cracks out of him, he bursts, the rot heals and the sky clears, VICTORY; then the normal finale dawn (ending, Stay / Move on). If the store falls first, the night is lost as usual and the finale is tried again. | host |
 
 Sitan is spawned at the start of the cutscene (so every peer has the node to animate) with `untargetable` on:
 towers skip him, bullets pass through, skills wait. The host clears it at `awake`.
@@ -99,3 +99,8 @@ statuses everywhere. Events `tower_fx {pads, kind, sec}` apply statuses everywhe
 4. Sitan's model and walk; the cave breaking.
 5. The cutscene: camera, letterbox, spotlights, voice and subtitles, title card.
 6. The nightmare: sky, rot in the voxel and grass shaders, healing at dawn.
+7. (user, during the build) His bar, the house tour by blinks, casting roots him, the staff and his own
+   animations, the death scene. Balance: `test_a_strong_defense_beats_him_and_a_weak_one_does_not` uses
+   `FinalBossRules.fight_seconds` (blinks and smashing per house, the lane slowed by the cast stalls).
+
+All seven slices are done (2026-11-26).
