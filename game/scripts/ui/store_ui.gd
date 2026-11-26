@@ -814,9 +814,15 @@ func toast(text: String, color: Color) -> void:
 
 
 ## By day toasts sit under the top HUD. While a payment panel covers the middle the customer's subtitles move
-## up there, so the toasts go to the bottom middle instead (they piled onto the subtitles before).
+## up there, so the toasts go to the bottom middle instead (they piled onto the subtitles before). On an
+## expedition they go under the AMBUSH pill, which they covered.
 func _place_day_toasts() -> void:
-	_toasts.position.y = get_viewport().get_visible_rect().size.y - _toasts.size.y - 24.0 if _paying() else 90.0
+	if _paying():
+		_toasts.position.y = get_viewport().get_visible_rect().size.y - _toasts.size.y - 24.0
+	elif str(GameState.s.get("phase", "")) == "expedition":
+		_toasts.position.y = CombatHud.AMBUSH_TOP + CombatHud.AMBUSH_H + 8.0
+	else:
+		_toasts.position.y = 90.0
 
 
 ## A line wider than the column widens it to the right: keep the column centered on its real width.

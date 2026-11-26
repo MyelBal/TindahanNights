@@ -26,6 +26,9 @@ var _bar: Control
 var _store_trail := 1.0
 var _shake := 0.0
 var _last_store := -1
+## The expedition's AMBUSH pill, under the top row; StoreUi puts its toasts below it.
+const AMBUSH_TOP := 100.0
+const AMBUSH_H := 34.0
 var _floats: Array = []   # {text, pos, vel, t, color}
 var _last_money := -99999
 ## Redraw pacing: the HUD repaints at most REDRAW_HZ times a second, at once when a number it shows changes.
@@ -50,11 +53,13 @@ func money_float(delta_money: int) -> void:
 		return
 	var up := delta_money > 0
 	_floats.append({"text": ("+₱%d" if up else "-₱%d") % absi(delta_money), "pos": money_anchor() + Vector2(randf_range(-8, 8), 0),
-		"vel": Vector2(0, -38 if up else 70), "t": 1.4, "color": Color("9be38b") if up else Color("ff8a7a")})
+		"vel": Vector2(0, -16 if up else 70), "t": 1.4, "color": Color("9be38b") if up else Color("ff8a7a")})
 
 
+## Beside the money pill, not on it: the pill touches the top of the screen, and a "+₱" rising from its
+## middle went under it and off the screen.
 func money_anchor() -> Vector2:
-	return Vector2(size.x * 0.5 + 300, 44)
+	return Vector2(size.x * 0.5 + 420, 46)
 
 
 func _ready() -> void:
@@ -439,7 +444,7 @@ func _draw_forest_top() -> void:
 				near += 1
 	if near > 0:
 		var pulse := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.006))
-		var wr := Rect2(cx - 110, 100, 220, 34)
+		var wr := Rect2(cx - 110, AMBUSH_TOP, 220, AMBUSH_H)
 		draw_colored_polygon(Ornate.hex(wr), Color(RED, 0.85 * pulse))
 		draw_string(f, wr.position + Vector2(0, 24), "AMBUSH!  %d nearby" % near, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x, 17, CREAM)
 

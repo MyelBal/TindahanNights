@@ -580,7 +580,8 @@ func _picnic(at: Vector3) -> Node3D:
 	return root
 
 
-## An old tree with a heart carved in its trunk.
+## An old tree with a heart carved in its trunk. Its mesh uses the forest's shared material so it fades like
+## the other trees when it stands between the camera and a player (it hid the player whole).
 func _carved_tree(at: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.position = at
@@ -609,6 +610,7 @@ func _carved_tree(at: Vector3) -> Node3D:
 	for mesh in m.build_chunks(0.25, 4096):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		mi.material_override = mat
 		root.add_child(mi)
 	return root
 
@@ -658,6 +660,7 @@ func _branch_model(b: Dictionary) -> Node3D:
 	for mesh in m.build_chunks(0.25, 4096):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
+		mi.material_override = mat   # fades like the trees when it hides a player (a level 3 branch is two floors)
 		root.add_child(mi)
 	var board := Label3D.new()
 	board.text = str(b.name).to_upper()
