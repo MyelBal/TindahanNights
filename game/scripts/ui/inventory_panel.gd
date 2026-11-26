@@ -108,10 +108,13 @@ func _card(r: Dictionary) -> Control:
 	icon.id = r.id
 	icon.custom_minimum_size = Vector2(0, 104)
 	v.add_child(icon)
+	if r.kind == "material":
+		icon.add_child(_count_badge(int(r.count), rc))
 	var nm := UiKit.label(str(r.name), 18, CREAM, false, true)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(nm)
-	var tag := "%s %s" % [String(r.rarity).to_upper(), ("x%d" % int(r.count)) if r.kind == "material" else "BLUEPRINT"]
+	# The count lives in the corner badge (user: "dont use the rare x2 just leave the rarity there").
+	var tag := String(r.rarity).to_upper() + ("" if r.kind == "material" else " BLUEPRINT")
 	var rl := UiKit.label(tag, 14, rc, false)
 	rl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(rl)
@@ -123,6 +126,38 @@ func _card(r: Dictionary) -> Control:
 		fresh.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(fresh)
 	return p
+
+
+## How many of a material the couple holds, as a pill in the card's top-right corner: the number big in
+## cream over a dark plate framed in the rarity's colour, a small "x" before it.
+func _count_badge(count: int, rc: Color) -> Control:
+	var pill := PanelContainer.new()
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(rc.darkened(0.72), 0.95)
+	st.border_color = rc
+	st.set_border_width_all(2)
+	st.set_corner_radius_all(14)
+	st.content_margin_left = 10
+	st.content_margin_right = 11
+	st.content_margin_top = 1
+	st.content_margin_bottom = 2
+	st.shadow_color = Color(rc, 0.35)
+	st.shadow_size = 6
+	pill.add_theme_stylebox_override("panel", st)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 2)
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	pill.add_child(h)
+	var x := UiKit.label("x", 15, rc.lightened(0.25), false)
+	x.size_flags_vertical = Control.SIZE_SHRINK_END
+	h.add_child(x)
+	h.add_child(UiKit.label(str(count), 24, CREAM))
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pill.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	pill.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	pill.offset_top = -4.0
+	pill.offset_right = 2.0
+	return pill
 
 
 func _close() -> void:

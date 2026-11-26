@@ -70,7 +70,7 @@ func _draw() -> void:
 		return
 	var c := _card.position + _card.size * 0.5
 	var r := 320.0
-	draw_circle(c, r * 0.9, Color(0.05, 0.03, 0.08, 0.72))   # darken behind so the text reads on any scene
+	draw_circle(c, r * 0.9, Color(0.05, 0.03, 0.08, 0.9))   # darken behind so the text reads on any scene (0.72 let world labels show through)
 	for k in 12:   # a burst of light rays, turning slowly
 		var a := _t * 0.35 + TAU * k / 12.0
 		var d := Vector2(cos(a), sin(a))

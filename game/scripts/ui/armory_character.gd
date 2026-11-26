@@ -30,8 +30,14 @@ var _turn: Node3D             # the character, turning slowly
 var _fp_cam: Camera3D
 var _fp: FPArms
 var _fp_ready := false
-var _shown := ""              # "gun:level" in the hands right now
+var _shown := ""              # "gun:look" in the hands right now
 var _t := 0.0
+var _range: GunRange          # the night test range the picked gun fires at
+var _preview_lv := 1          # the gun level being previewed (the chips under the stage)
+var _lv_row: HBoxContainer
+var _arm: Node3D              # the third-person right arm, for the shot's kick
+var _arm_kick := 0.0
+var _tp_muzzle: Node3D
 
 
 func _ready() -> void:
@@ -82,6 +88,9 @@ func _ready() -> void:
 	svc.add_child(vp)
 	StaffDemo.tune_preview(svc, vp)
 	_build_stage(vp)
+	_lv_row = HBoxContainer.new()
+	_lv_row.add_theme_constant_override("separation", 8)
+	rv.add_child(_lv_row)
 	_info = UiKit.label("", 16, DIM, false, true)
 	rv.add_child(_info)
 	_action = HBoxContainer.new()
@@ -101,8 +110,13 @@ func _on_event(name: String, data: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	if _turn and not _first_person:
+	if _range:
+		_range.active = is_visible_in_tree()   # no shots (and no shot sounds) behind another tab or a closed armory
+	if _turn and not GunRules.GUNS.has(_pick):
 		_turn.rotation.y = sin(_t * 0.5) * 0.9
+	if is_instance_valid(_arm):
+		_arm_kick = maxf(0.0, _arm_kick - delta * 8.0)
+		_arm.rotation.x = -PI * 0.5 - _arm_kick * 0.18
 
 
 # ------------------------------------------------------------------ the list
@@ -145,8 +159,30 @@ func _refresh() -> void:
 	for i in _view_btns.size():
 		UiKit.paint(_view_btns[i], GOLD if (i == 1) == _first_person else Color("5a4a5f"), 12)
 		_view_btns[i].visible = GunRules.GUNS.has(_pick)
+	_level_chips(s)
 	_details(s)
 	_dress()
+
+
+## The level chips under the stage: pick one and the range fires that level's rounds and the stats show it.
+func _level_chips(s: Dictionary) -> void:
+	for c in _lv_row.get_children():
+		c.queue_free()
+	_lv_row.visible = GunRules.GUNS.has(_pick)
+	if not _lv_row.visible:
+		return
+	_lv_row.add_child(UiKit.label("Preview level", 15, DIM, false))
+	var owned_lv: int = int(s.guns[_pick].level) if s.guns.has(_pick) else 0
+	for lv in range(1, GunRules.MAX_LEVEL + 1):
+		var lk := GunRules.look(_pick, lv)
+		var text := "Lv%d" % lv + ((" " + str(lk.name)) if lk.has("name") else "") + ("  (yours)" if lv == owned_lv else "")
+		var b := UiKit.button(text, CREAM, "sm")
+		b.focus_mode = Control.FOCUS_NONE
+		UiKit.paint(b, GOLD if lv == _preview_lv else Color("5a4a5f"), 12)
+		b.pressed.connect(func() -> void:
+			_preview_lv = lv
+			_refresh())
+		_lv_row.add_child(b)
 
 
 func _tile(id: String, title: String, sub: String, owned: bool, pic: Control) -> Control:
@@ -178,6 +214,9 @@ func _tile(id: String, title: String, sub: String, owned: bool, pic: Control) ->
 		v.add_child(l)
 	b.pressed.connect(func() -> void:
 		_pick = id
+		if GunRules.GUNS.has(id):   # preview the level owned first; the chips show the others
+			var gs: Dictionary = GameState.s.guns
+			_preview_lv = int(gs[id].level) if gs.has(id) else 1
 		_refresh())
 	return b
 
@@ -232,13 +271,15 @@ func _details(s: Dictionary) -> void:
 		var g := _pick
 		var owned: bool = s.guns.has(g)
 		var lv: int = int(s.guns[g].level) if owned else 1
-		var st := GunRules.stats(g, lv)
 		_title.text = str(GunRules.GUNS[g].name) + (("  Lv%d" % lv) if owned else "")
-		var special := ""
-		if GunRules.MAX_LOOKS.has(g):
-			special = "  ·  at level %d: %s rounds" % [GunRules.MAX_LEVEL, GunRules.MAX_LOOKS[g].name]
-		_info.text = "DPS %d  ·  %d damage x%d  ·  %d rounds  ·  reload %.1f s%s%s" % [int(GunRules.dps(g, lv)), int(st.dmg),
-			int(st.pellets), int(st.mag), float(st.reload), ("  ·  pierces %d" % int(st.pierce)) if int(st.pierce) > 0 else "", special]
+		var head := "Level %d preview" % _preview_lv
+		if not owned:
+			head += "  (not owned yet)"
+		elif _preview_lv != lv:
+			head += "  (yours is level %d: the changes are in brackets)" % lv
+		else:
+			head += "  (your level)"
+		_info.text = head + "\n" + "  ·  ".join(GunRange.stat_lines(g, _preview_lv, lv if owned else 0))
 		if not owned:
 			var tag := GunRules.lock_tag(s, g)
 			if tag.begins_with("₱"):
@@ -293,16 +334,17 @@ func _build_stage(vp: SubViewport) -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color("1b1429")
+	e.background_color = Color("120e22")   # night: the rounds, flashes and the lantern carry the light
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	e.ambient_light_color = Color("9a8fc0")
-	e.ambient_light_energy = 0.9
+	e.ambient_light_color = Color("7a78b0")
+	e.ambient_light_energy = 0.6
 	e.glow_enabled = true
 	env.environment = e
 	_stage.add_child(env)
 	var key := DirectionalLight3D.new()
 	key.rotation_degrees = Vector3(-40, 30, 0)
-	key.light_energy = 1.1
+	key.light_color = Color("c8d2ff")   # moonlight
+	key.light_energy = 0.75
 	key.shadow_enabled = true
 	_stage.add_child(key)
 	StaffDemo.tune_light(e, key)
@@ -317,17 +359,20 @@ func _build_stage(vp: SubViewport) -> void:
 	disc.mesh = cm
 	disc.position.y = -0.05
 	_stage.add_child(disc)
+	var ground := StaffDemo._box(_stage, Vector3(2.0, -0.12, 0), Vector3(14, 0.1, 8), Color("24301f"))   # night grass
+	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_range = GunRange.new()
+	_stage.add_child(_range)
 	_turn = Node3D.new()
 	_stage.add_child(_turn)
 	_cam = Camera3D.new()
 	_cam.fov = 32.0
 	_stage.add_child(_cam)
-	_cam.position = Vector3(0.9, 1.35, 3.4)
-	_cam.look_at_from_position(_cam.position, Vector3(0, 0.85, 0))
-	_fp_cam = Camera3D.new()   # first person: the eyes, facing away from the stage at the empty night
+	_fp_cam = Camera3D.new()   # first person: the character's eyes, looking down the range at the dummy
 	_fp_cam.fov = 70.0
-	_fp_cam.position = Vector3(0, 1.55, -4.0)
 	_stage.add_child(_fp_cam)
+	# A step down the range from the third-person spot: at fov 70 the dummy reads at a gun's fighting distance.
+	_fp_cam.look_at_from_position(Vector3(1.0, 1.5, 0), _range.dummy_at + Vector3(0, 1.15, 0))
 	_fp = FPArms.new()
 	_fp_cam.add_child(_fp)
 
@@ -335,10 +380,30 @@ func _build_stage(vp: SubViewport) -> void:
 ## Dress the character for the pick: its look, the picked gun (or the best one owned) in hand, raised.
 func _dress() -> void:
 	var s: Dictionary = GameState.s
-	var g := _pick if GunRules.GUNS.has(_pick) else _best_gun(s)
+	var on_range := GunRules.GUNS.has(_pick)
+	var g := _pick if on_range else _best_gun(s)
+	var fp := _first_person and on_range
+	# Third person on the range: side on, the shooter left and the dummy right; else close on the character.
+	if on_range:
+		_cam.fov = 40.0
+		_cam.look_at_from_position(Vector3(1.7, 1.55, 4.9), Vector3(1.6, 0.95, 0))
+		_turn.rotation.y = PI * 0.5   # the model faces +Z: turn it to the dummy at +X
+	else:
+		_cam.fov = 32.0
+		_cam.look_at_from_position(Vector3(0.9, 1.35, 3.4), Vector3(0, 0.85, 0))
+	_cam.current = not fp
+	_fp_cam.current = fp
+	_fp.visible = fp     # the hands belong to the eyes' view only; seen from outside they hung behind the character
+	_turn.visible = not fp
+	_range.visible = on_range
+	_range.first_person = fp
+	_range.muzzle = _fp.muzzle_global if fp else _model_muzzle
+	_range.on_shot = _fp.kick if fp else _kick_arm
+	if _range.gun != g or _range.level != _preview_lv:
+		_range.gun = g
+		_range.level = _preview_lv
+		_range.reload_now()
 	var key := "%s:%s" % [g, Game.my_look]
-	_cam.current = not _first_person
-	_fp_cam.current = _first_person
 	if key == _shown:
 		return
 	_shown = key
@@ -352,13 +417,24 @@ func _dress() -> void:
 		for c in holder.get_children():
 			c.queue_free()
 		holder.add_child(_gun_mesh(g))
-	var arm := body.get_node_or_null("Torso/ArmR") as Node3D
-	if arm:
-		arm.rotation.x = -PI * 0.5   # aiming forward
+		_tp_muzzle = Node3D.new()
+		_tp_muzzle.position = Vector3(0, float(CharacterBuilder.gun_mesh(g, CharacterBuilder.LOOKS.him)[1]) * CharacterBuilder.V, 0)
+		holder.add_child(_tp_muzzle)
+	_arm = body.get_node_or_null("Torso/ArmR") as Node3D
+	if _arm:
+		_arm.rotation.x = -PI * 0.5   # aiming forward
 	if not _fp_ready:
 		_fp_ready = true
 		_fp.setup(look.skin, look.shirt)
 	_fp.set_combat(true, g, look)
+
+
+func _model_muzzle() -> Vector3:
+	return _tp_muzzle.global_position if is_instance_valid(_tp_muzzle) and _tp_muzzle.is_inside_tree() else Vector3.INF
+
+
+func _kick_arm() -> void:
+	_arm_kick = 1.0
 
 
 static func _best_gun(s: Dictionary) -> String:

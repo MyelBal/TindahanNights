@@ -2761,7 +2761,7 @@ func _run_test_flags() -> void:
 			var hi := int(_args["wreck-house"])
 			get_tree().create_timer(4.0).timeout.connect(func() -> void:
 				if is_instance_valid(_me):
-					_me.teleport(HouseRules.center(hi) + Vector3(0, 0, 11.0 if HouseRules.center(hi).z < 0 else -11.0))
+					_me.teleport(HouseRules.center(hi) + Vector3(0, 0, 5.0 if HouseRules.center(hi).z < 0 else -5.0))
 					_me.bot = false)
 			get_tree().create_timer(6.0).timeout.connect(func() -> void:
 				GameState.s.houses[str(hi)].hp = 0
@@ -2793,15 +2793,19 @@ func _run_test_flags() -> void:
 				lp.page = str(_args.get("armory-page", "towers"))   # test flag: --armory-page=character
 				layer.add_child(lp)
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-				if lp.page == "character":   # --loadout=GUN[,armor,kidlat] picks on the Character page, 6 s each
+				if lp.page == "character":   # --loadout=GUN[@LV][:fp][,armor,kidlat] picks on the Character page, 6 s each
 					for k in items.size():
 						get_tree().create_timer(6.0 * k).timeout.connect(func() -> void:
-							lp._char._pick = items[k].trim_suffix(":fp")   # a gun, armor, bolo or skill:ID
+							var it: PackedStringArray = items[k].trim_suffix(":fp").split("@")
+							lp._char._pick = it[0]   # a gun, armor, bolo or skill:ID
+							if it.size() > 1:
+								lp._char._preview_lv = int(it[1])   # the gun level the range previews
 							lp._char._first_person = items[k].ends_with(":fp")
 							lp._char.refresh())
 						if items.size() > 1 and _args.has("shot"):
-							get_tree().create_timer(6.0 * k + 5.0).timeout.connect(_save_shot.bind(
-								str(_args["shot"]).replace(".png", "_%s.png" % items[k].replace(":", ""))))
+							for j in 4:   # four frames 0.04 s apart: the rounds reach the dummy in under 0.1 s
+								get_tree().create_timer(6.0 * k + 5.0 + 0.04 * j).timeout.connect(_save_shot.bind(
+									str(_args["shot"]).replace(".png", "_%s_%d.png" % [items[k].replace(":", "").replace("@", "L"), j])))
 					return
 				for k in items.size():
 					var parts: PackedStringArray = items[k].split(":")
