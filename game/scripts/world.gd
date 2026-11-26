@@ -18,7 +18,7 @@ extends Node3D
 ##   --bench=S [--bench-at=S]        measure S s of frames, print a BENCH line (Bench), append to --bench-out
 ##   --recoil-log=S                  first person, trigger held 4 s from S; RECOIL lines (view kick, aim)
 ##   --fire-at=S                     trigger held 3 s from S in the current view
-##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters)
+##   --snap-log (--skip-prep)        online test: SNAPLOG each second (snapshots seen, night counters); NETIN on the host
 ##   --waves-at=S --watch-store       solo night: start the waves at S; STOREWATCH lines (creatures inside the store: 0)
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
 ##   --place=type:lv[:br],.. --place-near=X,Z   towers on the pads nearest X,Z (night, keep-prep)
@@ -3342,7 +3342,13 @@ func _run_test_flags() -> void:
 			var nt: Dictionary = g.get("night", {}) if g.get("night") is Dictionary else {}
 			print("SNAPLOG t=%.0f host=%s urgent=%d soft=%d phase=%s money=%d store=%d prep=%s left=%s next=%s" % [Time.get_ticks_msec() / 1000.0,
 				multiplayer.is_server(), GameState.snaps_urgent, GameState.snaps_soft, g.get("phase", ""), int(g.get("money", 0)),
-				int(g.get("store_hp", 0)), str(nt.get("prep", "-")), str(nt.get("left", "-")), str(nt.get("next_in", "-"))]))
+				int(g.get("store_hp", 0)), str(nt.get("prep", "-")), str(nt.get("left", "-")), str(nt.get("next_in", "-"))])
+			if multiplayer.is_server():   # netcode step 1: the joined players' inputs reaching the host
+				for p in _players.get_children():
+					if p is Player and p != _me:
+						print("NETIN peer=%s packets=%d taken=%d seq=%d move=%s buttons=%d" % [p.name, p.in_packets, p.in_taken,
+							p.in_last_seq, str(PlayerInput.move_of(p.in_latest)) if not p.in_latest.is_empty() else "-",
+							PlayerInput.buttons_of(p.in_latest) if not p.in_latest.is_empty() else 0]))
 	if _args.has("ride-log"):  # online test: each second, who rides, who sits behind whom, where, and HP
 		var tm := Timer.new()
 		tm.wait_time = 1.0

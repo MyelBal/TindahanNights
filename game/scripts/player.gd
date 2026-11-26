@@ -57,6 +57,15 @@ var sprinting := false
 var _last_carry := ""
 var heal_cd := 0.0
 var _dash_t := 0.0
+# Netcode step 1 (docs/NETCODE.md): this tick's controls, sent to the host by a joined player.
+var _in_move := Vector2.ZERO   # world-space move this tick (length <= 1)
+var _in_jump := false
+var _in_seq := 0               # owner: the last sequence number sent
+var _in_recent: Array = []     # owner: the last PlayerInput.REDUNDANCY inputs, resent with each packet
+var in_last_seq := 0           # host: the newest input taken from this player
+var in_latest: Array = []      # host: that input
+var in_taken := 0              # host: inputs taken (for NETIN lines)
+var in_packets := 0            # host: packets received
 ## "him" or "her". Set by the owning peer from its menu choice; synced so both see the same look.
 @export var look_id := "":
 	set(v):
@@ -222,6 +231,8 @@ func _physics_process(delta: float) -> void:
 	if is_multiplayer_authority():
 		_local_control(delta)
 		net_pos = global_position
+		if not multiplayer.is_server():
+			_send_input()
 	elif global_position.distance_to(net_pos) > SNAP_DIST:
 		global_position = net_pos
 		reset_physics_interpolation()
@@ -413,10 +424,12 @@ func _fps_control(delta: float) -> void:
 	# steps hopped automatically: the same moves as in third person.
 	sprinting = not bot and not locked and not ads and Input.is_action_pressed("dash") and input.length() > 0.1
 	var w := input.rotated(-_look_yaw) * (0.55 if ads else 1.0)   # slower while aiming down the sights
+	_in_move = w.limit_length(1.0)
 	var speed := FPS_SPEED * (PlayerMotion.SPRINT_MULT if sprinting else 1.0)
 	velocity.x = w.x * speed
 	velocity.z = w.y * speed
 	var jump := not locked and not bot and not held() and Input.is_action_just_pressed("jump")
+	_in_jump = jump
 	if not jump and input.length() > 0.1 and is_on_floor():
 		jump = _step_ahead(Vector3(w.x, 0, w.y).normalized())
 	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
@@ -631,6 +644,8 @@ func _partner_downed_near() -> Player:
 
 
 func _local_control(delta: float) -> void:
+	_in_move = Vector2.ZERO
+	_in_jump = false
 	var drv := _driver_node()
 	if drv:   # angkas: sitting behind the partner, carried along (seen from behind, not first person)
 		if fps_combat and get_tree().current_scene.has_method("_set_fps_combat"):
@@ -716,6 +731,8 @@ func _local_control(delta: float) -> void:
 	velocity.x = v.x
 	velocity.z = v.z
 	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
+	_in_move = input.limit_length(1.0)
+	_in_jump = jump
 	if jump and ride != "" and _vehicle_node:   # Space on a ride: ring the bell or honk instead
 		honk.rpc(str(_vehicle_node.get_meta("horn", "horn")))
 		jump = false
@@ -727,6 +744,40 @@ func _local_control(delta: float) -> void:
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
 	_weapons(delta)
+
+
+## A joined player: this tick's controls to the host, with the inputs before it repeated (a lost packet costs
+## nothing). Step 1 only sends and checks them; the host starts moving players from them in step 3.
+func _send_input() -> void:
+	var mp := multiplayer.multiplayer_peer
+	if mp == null or mp.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		return
+	var buttons := 0
+	if _in_jump: buttons |= PlayerInput.JUMP
+	if sprinting: buttons |= PlayerInput.SPRINT
+	if ads: buttons |= PlayerInput.ADS
+	if not locked and Input.is_action_pressed("shoot"): buttons |= PlayerInput.FIRE
+	if not locked and Input.is_action_pressed("interact"): buttons |= PlayerInput.INTERACT
+	_in_seq += 1
+	_in_recent.append(PlayerInput.pack(_in_seq, Engine.get_physics_frames(), _in_move, aim_yaw,
+		clampf(aim_pitch, -PlayerInput.PITCH_MAX, PlayerInput.PITCH_MAX), buttons))
+	if _in_recent.size() > PlayerInput.REDUNDANCY:
+		_in_recent.pop_front()
+	_net_input.rpc_id(1, _in_recent)
+
+
+## Host: a player's input packet. Only the player's own peer may send it (authz), and PlayerInput checks
+## every input at the boundary; anything else is dropped (fail closed). Untyped on purpose: a forged packet
+## of the wrong type must reach the check, not an engine error.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _net_input(packet) -> void:
+	if not multiplayer.is_server() or multiplayer.get_remote_sender_id() != name.to_int():
+		return
+	in_packets += 1
+	for a in PlayerInput.accept(packet, in_last_seq):
+		in_last_seq = PlayerInput.seq_of(a)
+		in_latest = a
+		in_taken += 1
 
 
 ## Guns, reload, melee, dash, heal and shooting along `_aim` (third person and combat first person).
