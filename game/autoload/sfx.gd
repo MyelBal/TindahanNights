@@ -184,6 +184,9 @@ func _build_sfx() -> void:
 	_streams.firework = _wav(_mix([_tone(90, 40, 0.35, "sine", 0.5), _tone(0, 0, 0.9, "noise", 0.18, 0.05, 0.8)]))
 	_streams.build = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.16]], "square", 0.25), _tone(110, 60, 0.2, "sine", 0.5)]))
 	_streams.evolve = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.08], [1319, 0.3]], "square", 0.25), _tone(1200, 3000, 0.6, "sine", 0.15)]))
+	# The final boss's cutscene: the ground groaning before the cave breaks; a searchlight's heavy switch.
+	_streams.rumble = _wav(_mix([_tone(42, 26, 2.6, "sine", 0.7, 0.5, 1.3), _tone(0, 0, 2.6, "noise", 0.16, 0.6, 1.2)]))
+	_streams.clunk = _wav(_mix([_tone(95, 55, 0.16, "square", 0.4, 0.001, 0.14), _tone(0, 0, 0.05, "noise", 0.45)]))
 	_streams.boom = _wav(_mix([_tone(160, 30, 0.5, "sine", 0.8, 0.001, 0.45), _tone(0, 0, 0.45, "noise", 0.5, 0.001, 0.4)]))
 	_streams.zap = _wav(_mix([_tone(2400, 600, 0.18, "saw", 0.3), _tone(0, 0, 0.15, "noise", 0.25)]))
 	_streams.magic = _wav(_mix([_tone(700, 1400, 0.22, "sine", 0.35), _tone(1050, 2100, 0.22, "tri", 0.2)]))
@@ -260,6 +263,81 @@ func babble(text: String, seed_value: int, aswang := false, at: Variant = null, 
 		_babble_cache[key] = st
 	_streams["_babble"] = st
 	play("_babble", at, 2.0 if aswang else -1.0, 0.0)
+
+
+## The final boss's voice: his lines are built on a worker thread when his cutscene starts (the screen is
+## dark then) and played by index when each is spoken. `dur` is each line's length in seconds.
+var _demon_lines: Array[AudioStreamWAV] = []
+var _demon_task := -1
+
+
+func demon_prepare(lines: Array, dur: float) -> void:
+	if _demon_task >= 0 or lines.is_empty():
+		return
+	_demon_lines.clear()
+	_demon_lines.resize(lines.size())
+	var text := lines.duplicate()
+	_demon_task = WorkerThreadPool.add_task(func() -> void:
+		for i in text.size():
+			_demon_ready.call_deferred(i, _demon_samples(str(text[i]), dur)))
+	_tasks.append(_demon_task)
+
+
+func _demon_ready(i: int, samples: PackedFloat32Array) -> void:
+	if i < _demon_lines.size():
+		_demon_lines[i] = _wav(samples)
+	if i == _demon_lines.size() - 1:
+		WorkerThreadPool.wait_for_task_completion(_demon_task)
+		_tasks.erase(_demon_task)
+		_demon_task = -1
+
+
+func demon(i: int) -> void:
+	if i < 0 or i >= _demon_lines.size() or _demon_lines[i] == null:
+		return
+	_streams["_demon"] = _demon_lines[i]
+	play("_demon", null, 6.0, 0.0)
+
+
+## Slow, deep and wrong: the babble's syllables stretched over `dur`, on a 50 Hz growl (a saw, a sine an
+## octave under it, breath noise) that sags at the end of every syllable, low-passed, over a sub drone,
+## with two echoes behind it as if from a cave.
+static func _demon_samples(text: String, dur: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int((dur + 0.9) * RATE))
+	var stretch := dur / Babble.duration(text, true)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(text)
+	for syl in Babble.plan(text, 7, true):
+		var start := int(float(syl.t) * stretch * RATE)
+		var n := int(float(syl.len) * stretch * RATE)
+		var f := 50.0 * lerpf(0.9, 1.12, clampf((float(syl.pitch) - 0.8) / 0.5, 0.0, 1.0))
+		var phase := 0.0
+		var lp := 0.0
+		for i in n:
+			if start + i >= out.size():
+				break
+			var k := float(i) / n
+			phase += f * (1.0 - 0.22 * k * k) / RATE
+			var saw := fmod(phase, 1.0) * 2.0 - 1.0
+			var x := saw * 0.55 + sin(phase * PI) * 0.6 + rng.randf_range(-0.3, 0.3)
+			lp += (x - lp) * 0.12
+			var env := minf(1.0, k / 0.15) * minf(1.0, (1.0 - k) / 0.4)
+			out[start + i] += lp * env * 0.9
+	for i in out.size():   # the drone under the whole line
+		var t := float(i) / RATE
+		out[i] += sin(t * TAU * 33.0) * 0.18 * minf(1.0, t / 0.4) * minf(1.0, (out.size() - i) / (0.5 * RATE))
+	var dry := out.duplicate()
+	for tap in [[0.23, 0.42], [0.47, 0.22]]:
+		var d := int(float(tap[0]) * RATE)
+		for i in range(d, out.size()):
+			out[i] += dry[i - d] * float(tap[1])
+	var peak := 0.001
+	for v in out:
+		peak = maxf(peak, absf(v))
+	for i in out.size():
+		out[i] = out[i] / peak * 0.92
+	return out
 
 
 func _babble_samples(text: String, seed_value: int, aswang: bool, voice := "") -> PackedFloat32Array:

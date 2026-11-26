@@ -90,6 +90,10 @@ var hunter := false
 var untargetable := false
 ## Host: stands where it is (the final boss waits in the cave, then stops to speak).
 var hold := false
+## Host: walking-speed multiplier (the final boss strides out of his cave faster than he fights).
+var stride := 1.0
+## Every peer: the final boss's cutscene pose: "speak", "raise" (arms up) or "" (none).
+var pose := ""
 var _ability_t := 0.0
 var _lunge := 0.0
 var _wp := 0
@@ -123,6 +127,7 @@ var _hops := false   # a Jiangshi: hops feet together (FolkloreModels.HOPPING)
 var _arm_r: Node3D
 var _leg_l: Node3D
 var _leg_r: Node3D
+var _staff: Node3D   # the final boss's staff (FolkloreModels "staff"): his own walk, strike and death
 var _mats: Array = []  # MeshInstance3D parts; hit flash via the voxel shader's `flash` instance uniform
 
 
@@ -424,7 +429,7 @@ func _host_step(delta: float) -> void:
 	if not in_range and dist > 0.01 and to_steer.length() > 0.01:
 		# Lurching gait: surges forward, then drags a step.
 		var lurch := 0.6 + 0.4 * absf(sin(_t * float(_s["speed"]) * 1.3))
-		var mult := (1.0 - maxf(_slow, _hit_slow)) * (0.0 if _frozen_t > 0.0 else 1.0) * (1.0 + _lunge * 2.2)
+		var mult := (1.0 - maxf(_slow, _hit_slow)) * (0.0 if _frozen_t > 0.0 else 1.0) * (1.0 + _lunge * 2.2) * stride
 		move = to_steer.normalized() * float(_s["speed"]) * lurch * mult
 		if _unstick_t > 0.0:
 			move = move.rotated(Vector3.UP, _unstick_side * 1.2)
@@ -802,10 +807,32 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0, zone := "") -
 @rpc("authority", "call_local", "reliable")
 func die(at: Vector3) -> void:
 	state = State.DEAD
+	if _staff:
+		_hand_over_corpse()
+		return
 	visible = false
 	Snd.play(self, "kill", at, -3.0)
 	_poof(at)
 	_coin_pop(at)
+
+
+## The final boss fell: his body leaves this node (freed in a moment) for the FinalScene, which plays his
+## death on it. With no scene (a test without one) it bursts like any boss.
+func _hand_over_corpse() -> void:
+	var fs := get_tree().get_first_node_in_group(&"final_scene")
+	if fs == null or _model == null:
+		visible = false
+		_poof(global_position)
+		return
+	var xf := _model.global_transform
+	var corpse := _model
+	remove_child(corpse)
+	fs.add_child(corpse)
+	corpse.global_transform = xf
+	_model = null
+	visible = false
+	fs.take_corpse(corpse, {"body": _body, "head": _head, "arm_l": _arm_l, "arm_r": _arm_r, "leg_l": _leg_l,
+		"leg_r": _leg_r, "staff": _staff, "meshes": _mats, "scale": float(_s["scale"])})
 
 
 ## The bounty: a few gold coins pop up out of it (DeathFx).
@@ -828,6 +855,9 @@ func _animate(delta: float) -> void:
 	var f := _t * (2.0 + speed * 1.6)
 	var k := clampf(delta * 10.0, 0.0, 1.0)
 
+	if _staff:
+		_animate_sitan(delta, k, f)
+		return
 	if flyer:
 		_animate_flyer(delta, k)
 	elif state == State.ATTACK:
@@ -880,6 +910,8 @@ func _animate(delta: float) -> void:
 			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.25 - sin(f * 0.5 + 1.0) * 0.12, k)
 		_body.rotation.x = lerpf(_body.rotation.x, 0.12, k)
 		_head.rotation.x = lerpf(_head.rotation.x, 0.0, k)
+		if pose != "" or _arm_l.rotation.z != 0.0:
+			_animate_pose(k)
 	# Hit recoil: a quick jolt backward that settles.
 	_recoil = move_toward(_recoil, 0.0, delta * 4.0)
 	_body.rotation.x -= _recoil * 0.35
@@ -915,6 +947,114 @@ var _lift_t := 0.0
 
 
 ## Manananggal: hovering, wings beat, body bobs; dives a little when attacking.
+## The final boss: no zombie arms. He walks heavy and upright, swinging his free arm, his staff planted
+## beside him each stride; he strikes by raising the staff overhead and slamming it down; he stands breathing
+## when he waits. Hits do not make him flinch or swell (user: "make him wont buldge in bullets"): only a
+## faint flash. The cutscene poses ("speak", "raise") override the arms.
+func _animate_sitan(delta: float, k: float, f: float) -> void:
+	var leg := 0.0
+	var arm_l := 0.05
+	var arm_r := -0.35
+	var staff := 0.35   # cancels the arm's tilt: the staff stands upright
+	var lean := 0.05 + sin(_t * 1.2) * 0.02
+	var head := 0.05 + sin(_t * 0.7) * 0.04
+	var rate := k * 0.5
+	if state == State.ATTACK and pose == "":
+		_atk_t += delta
+		var u := fmod(_atk_t - ATTACK_WINDUP + ATTACK_COOLDOWN * 4.0, ATTACK_COOLDOWN) / ATTACK_COOLDOWN
+		if _last_u > 0.8 and u < 0.2:
+			_slash_fx()
+			Snd.play(self, "thud", global_position, 2.0)
+		_last_u = u
+		rate = k * 1.6
+		if u < 0.14:          # the slam
+			var t := u / 0.14
+			arm_r = lerpf(-2.9, -0.75, ease(t, 0.3))
+			staff = lerpf(0.2, 1.35, t)
+			arm_l = lerpf(-1.1, 0.35, t)
+			lean = lerpf(-0.15, 0.35, t)
+			head = 0.3
+		elif u < 0.6:         # recover
+			var t := (u - 0.14) / 0.46
+			arm_r = lerpf(-0.75, -0.5, t)
+			staff = lerpf(1.35, 0.5, t)
+			arm_l = lerpf(0.35, -0.2, t)
+			lean = lerpf(0.35, 0.1, t)
+		else:                 # raise it overhead
+			var t := (u - 0.6) / 0.4
+			arm_r = lerpf(-0.5, -2.9, ease(t, 2.0))
+			staff = lerpf(0.5, 0.2, t)
+			arm_l = lerpf(-0.2, -1.1, t)
+			lean = lerpf(0.1, -0.15, t)
+			head = -0.2
+	else:
+		_atk_t = 0.0
+		_last_u = 0.0
+		if _moving:
+			var s := sin(f * 0.8)
+			leg = s * 0.42
+			arm_l = -s * 0.32
+			arm_r = -0.35 + s * 0.14
+			staff = 0.35 - s * 0.14
+			lean = 0.1
+	_leg_l.rotation.x = lerpf(_leg_l.rotation.x, leg, rate)
+	_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -leg, rate)
+	_body.rotation.x = lerpf(_body.rotation.x, lean, rate)
+	_body.rotation.z = sin(f * 0.4) * (0.05 if _moving else 0.015)
+	if pose != "" or _arm_l.rotation.z != 0.0:
+		_animate_pose(k)
+		_staff.rotation.x = lerpf(_staff.rotation.x, 0.0 if pose in ["raise", "cast"] else 0.35, k * 0.25)
+	else:
+		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l, rate)
+		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_r, rate)
+		_staff.rotation.x = lerpf(_staff.rotation.x, staff, rate)
+		_head.rotation.x = lerpf(_head.rotation.x, head, rate)
+	var sc: float = _s["scale"]
+	_model.position.y = 0.04 * sc * absf(sin(f * 0.8)) if _moving else lerpf(_model.position.y, 0.0, k)
+	_model.position.z = 0.0
+	_model.scale = Vector3.ONE * sc
+	_burn_fx(delta)
+	if _flash > 0.0:
+		_flash -= delta
+		for mi: MeshInstance3D in _mats:
+			mi.set_instance_shader_parameter("flash", 0.3 * clampf(_flash / FLASH_SEC, 0.0, 1.0))
+
+
+## The final boss in his cutscene: "speak" (arms low, head down at the town, nodding with the words),
+## "raise" (arms high and wide, head back), "cast" (his staff thrust up, the free hand out over the towers,
+## trembling with it); back to the walk when the pose clears.
+func _animate_pose(k: float) -> void:
+	var slow := k * 0.25
+	var arms_x := _arm_l.rotation.x
+	var arms_z := 0.0
+	var head := _head.rotation.x
+	if pose == "cast":
+		slow = k * 0.4
+		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -2.85 + sin(_t * 23.0) * 0.04, slow)
+		_arm_r.rotation.z = lerpf(_arm_r.rotation.z, 0.2, slow)
+		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -1.45, slow)
+		_arm_l.rotation.z = lerpf(_arm_l.rotation.z, -0.45, slow)
+		_head.rotation.x = lerpf(_head.rotation.x, -0.3, slow)
+		return
+	match pose:
+		"speak":
+			arms_x = -0.45
+			arms_z = 0.15
+			head = 0.14 + sin(_t * 5.0) * 0.05
+		"raise":
+			arms_x = -2.75
+			arms_z = 0.55
+			head = -0.4
+	_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arms_x, slow)
+	_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arms_x, slow)
+	_arm_l.rotation.z = lerpf(_arm_l.rotation.z, -arms_z, slow)
+	_arm_r.rotation.z = lerpf(_arm_r.rotation.z, arms_z, slow)
+	if pose == "" and absf(_arm_l.rotation.z) < 0.01:   # settled: stop posing
+		_arm_l.rotation.z = 0.0
+		_arm_r.rotation.z = 0.0
+	_head.rotation.x = lerpf(_head.rotation.x, head, slow)
+
+
 func _animate_flyer(delta: float, k: float) -> void:
 	var beat := sin(_t * 9.0)
 	_arm_l.rotation.z = -0.25 + beat * 0.7
@@ -988,8 +1128,9 @@ func _build_model() -> void:
 	_leg_l = r.leg_l
 	_leg_r = r.leg_r
 	_mats = r.meshes
+	_staff = r.get("staff")
 	FxShadows.trim(_model)   # Smooth graphics: creatures cast no shadow
-	if not flyer:
+	if not flyer and _staff == null:
 		_arm_l.rotation.x = -1.35
 		_arm_r.rotation.x = -1.25
 
@@ -1020,6 +1161,8 @@ func _fit_hitbox() -> void:
 func _build_hp_bar(sc: float) -> void:
 	if _hp_root:
 		_hp_root.queue_free()
+	if FinalBossRules.NAMES.has(type):
+		return   # the final boss's health is the FinalBossBar across the top of the screen
 	_hp_root = Node3D.new()
 	_hp_root.position = Vector3(0, 2.25 * sc + 0.2 + (HOVER + 0.4 if flyer else 0.0), 0)
 	add_child(_hp_root)

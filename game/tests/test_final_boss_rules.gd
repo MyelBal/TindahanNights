@@ -127,3 +127,79 @@ func test_the_final_boss_is_the_biggest_creature_and_has_his_own_model() -> void
 				gold += 1
 		assert_eq(gold, 0, "no gold boss crown: his own crown of thorns")
 		(r.model as Node3D).free()
+
+
+func test_his_house_tour_takes_every_standing_house_then_the_store() -> void:
+	var s := _finale()
+	var tour := FinalBossRules.house_tour(s, "south_w")
+	assert_eq(tour.size(), HouseRules.HOUSES.size(), "every neighbor's house")
+	var ids := []
+	for st in tour:
+		ids.append(int(st.id))
+		assert_true(int(st.wp) >= 0 and int(st.wp) < LaneMap.path("south_w").size())
+	ids.sort()
+	assert_eq(ids, range(HouseRules.HOUSES.size()), "each once")
+	var first := HouseRules.center(int(tour[0].id))
+	for id in HouseRules.HOUSES.size():
+		assert_true(_d(LaneMap.path("south_w")[0], first) <= _d(LaneMap.path("south_w")[0], HouseRules.center(id)) + 0.01, "nearest to his cave first")
+	s.houses[str(tour[0].id)].hp = 0
+	assert_eq(FinalBossRules.house_tour(s, "south_w").size(), HouseRules.HOUSES.size() - 1, "a ruin is skipped")
+	for id in HouseRules.HOUSES.size():
+		s.houses[str(id)].hp = 0
+	assert_eq(FinalBossRules.house_tour(s, "south_w"), [], "nothing left: straight to the store")
+
+
+func _d(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
+
+
+## User: "make sure that you strategically planned that this is possible to beat ... but requires really good
+## setup of towers and railguns". His HP at the finale against the damage a defense deals over his walk (house
+## tour, then the store): EXPOSE is the share of that time a tower has him in reach and is not stunned or
+## blighted. Two evolved railguns with support win; one railgun alone, or a row of level-2 turrets, do not.
+const EXPOSE := 0.5
+
+
+func test_a_strong_defense_beats_him_and_a_weak_one_does_not() -> void:
+	var s := _finale()
+	var zs: GDScript = load("res://scripts/zombie.gd")
+	var st: Dictionary = zs.STATS["boss_sitan"]
+	var house_sec := ceilf(float(HouseRules.HP) / float(st.dmg)) * float(zs.ATTACK_COOLDOWN)
+	var secs := FinalBossRules.fight_seconds(s, "south_w", float(st.speed), house_sec)
+	assert_true(secs > 60.0, "a long walk: time to fight him (%d s)" % int(secs))
+	var hp := FinalBossRules.hp(preload("res://scripts/wave_director.gd").hp_mult(24, 24), 1)
+	var parol := 1.0 + float(TowerRules.stats("parol", 3).buff)
+	var strong := (2.0 * TowerRules.dps("railgun", 3) + 2.0 * TowerRules.dps("turret", 3, "b") + TowerRules.dps("cannon", 3) \
+			+ TowerRules.dps("airfield", 3)) * parol * EXPOSE
+	var one_rail := TowerRules.dps("railgun", 3) * parol * EXPOSE
+	var turrets := 6.0 * TowerRules.dps("turret", 2) * EXPOSE
+	assert_true(strong * secs > hp, "a strong defense: %d dealt vs %d HP" % [int(strong * secs), hp])
+	assert_true(one_rail * secs < hp, "one railgun is not enough: %d vs %d" % [int(one_rail * secs), hp])
+	assert_true(turrets * secs < hp, "level-2 turrets are not enough: %d vs %d" % [int(turrets * secs), hp])
+
+
+func test_his_death_scene_runs_kneel_crack_burst_title_end() -> void:
+	assert_eq(FinalBossRules.death_beat_at(0.0), "kneel")
+	assert_eq(FinalBossRules.death_beat_at(3.2), "crack")
+	assert_eq(FinalBossRules.death_beat_at(5.0), "burst")
+	assert_eq(FinalBossRules.death_beat_at(7.0), "title")
+	assert_eq(FinalBossRules.death_beat_at(99.0), "end")
+	assert_true(float(FinalBossRules.DEATH_BEATS.burst) + FinalBossRules.HEAL_SEC <= float(FinalBossRules.DEATH_BEATS.end) + 0.01,
+			"the rot has healed before the dawn")
+	var lines := FinalBossRules.all_lines("boss_sitan")
+	assert_eq(lines.size(), FinalBossRules.LINES.boss_sitan.size() + 1, "his entrance lines, then his last")
+	assert_eq(lines[lines.size() - 1], FinalBossRules.DEATH_LINE.boss_sitan)
+
+
+func test_he_blinks_to_each_house_and_casting_roots_him() -> void:
+	var s := _finale()
+	var share := FinalBossRules.stall_share()
+	assert_true(share > 0.2 and share < 0.6, "casting roots him for a real share of his walk (%.2f)" % share)
+	var walk := FinalBossRules.walk_seconds(Array(LaneMap.path("south_w")), 0.8)
+	var all := FinalBossRules.fight_seconds(s, "south_w", 0.8, 2.0)
+	var n := FinalBossRules.house_tour(s, "south_w").size()
+	assert_almost(all, walk / (1.0 - share) + n * (FinalBossRules.BLINK_SEC + 2.0) + FinalBossRules.BLINK_SEC, 0.01,
+			"a blink and a smash per house, a blink home, then the lane")
+	for id in HouseRules.HOUSES.size():
+		s.houses[str(id)].hp = 0
+	assert_almost(FinalBossRules.fight_seconds(s, "south_w", 0.8, 2.0), walk / (1.0 - share), 0.01, "no house left: no blinks")

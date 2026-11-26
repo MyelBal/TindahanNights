@@ -15,9 +15,13 @@ uniform float base_dark = 0.8;
 // Graphics level 0..3 (GfxGlobals): Smooth (0) skips wind and bending past 15 m from the camera and the
 // backlight / AO tricks, which is most of the grass cost on integrated graphics.
 global uniform int gfx_level;
+// The final boss's rot (see voxel_body.gdshaderinc): blades inside it wilt and go dead brown.
+global uniform vec3 rot_origin;
+global uniform float rot_radius;
 
 varying float h;
 varying vec3 base;
+varying float rot;
 
 void vertex() {
 	h = clamp(UV.y, 0.0, 1.0);
@@ -42,11 +46,18 @@ void vertex() {
 			}
 		}
 	}
+	rot = 0.0;
+	if (rot_radius > 0.0) {
+		float d = distance(VERTEX.xz, rot_origin.xz) + sin(VERTEX.x * 0.37) * sin(VERTEX.z * 0.29) * 3.0;
+		rot = clamp((rot_radius - d) / 6.0, 0.0, 1.0);
+		VERTEX.y -= rot * h * h * 0.18;           // wilted: the tips sag
+		VERTEX.xz += vec2(0.7, 0.4) * rot * h * h * 0.12;
+	}
 	NORMAL = vec3(0.0, 1.0, 0.0);
 }
 
 void fragment() {
-	ALBEDO = base * mix(base_dark, tip_light, h);
+	ALBEDO = mix(base, vec3(0.075, 0.05, 0.035), rot * 0.85) * mix(base_dark, tip_light, h);
 	ROUGHNESS = 0.85;
 	if (gfx_level > 0) {
 		BACKLIGHT = vec3(0.25, 0.35, 0.1) * h;

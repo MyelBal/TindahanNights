@@ -32,7 +32,20 @@ const BEATS := {
 }
 const LINE_SEC := 3.5   # each line's share of the "speak" beat
 
-const HP_BASE := 9000   # Zombie STATS hp for boss_sitan, before the night's scaling
+## His death scene (seconds from his fall), the same on every peer: he sinks to his knees and says his last
+## line, light cracks out of him, he bursts, the rot heals and the sky clears, VICTORY, then the dawn.
+const DEATH_BEATS := {
+	"kneel": 0.0,    # letterbox in, his staff falls, he drops to his knees, his last words
+	"crack": 3.0,    # light splits him from inside, the ground shakes
+	"burst": 5.0,    # a white flash: he is gone; the rot starts to heal
+	"title": 6.5,    # VICTORY
+	"end": 9.5,      # the camera and controls are handed back; the host ends the night (dawn)
+}
+const DEATH_LINE := {"boss_sitan": "The dark... always... comes back."}
+
+## Tuned so only a strong defense wins (test_final_boss_rules: two evolved railguns with support beat him in
+## his walk, a row of level-2 turrets does not).
+const HP_BASE := 14000   # Zombie STATS hp for boss_sitan, before the night's scaling
 const HP_PER_PLAYER := 0.5   # each player past the first adds half again
 
 ## His skills. `r`: reach from him (m); `cd`: seconds between casts; `stun`/`blight`: seconds applied; `one`:
@@ -45,6 +58,14 @@ const SKILLS := {
 const SKILL_ORDER := ["gaze", "blight", "unmaking"]
 const FIRST_CAST := {"gaze": 4.0, "blight": 9.0, "unmaking": 16.0}   # seconds after awake
 const WARN := 1.0
+
+## User: "he will teleport or jump in front of these neighborhood to attack them then once all destroyed he
+## will then teleport right at his starting point to now walk straight to the store". A blink takes BLINK_SEC
+## (he sinks into smoke, is moved at the half, rises out of it): untargetable and still meanwhile.
+const BLINK_SEC := 1.2
+## User: "he can cast skills or spell but by doing so he is stalled and not moving for some time thats the
+## main chance to rig him up". Each cast roots him CAST_SEC (the warning second included).
+const CAST_SEC := 2.5
 
 ## Tower statuses: stunned towers do not fire; blighted ones deal BLIGHT_DMG of their damage at BLIGHT_RATE
 ## of their rate. A warded tower (just purified) shrugs both off.
@@ -60,11 +81,11 @@ const PURIFIERS := {
 const PURIFY_CD := [18.0, 13.0, 8.0]
 
 ## The rot: its front leaves the cave at ROT_SPEED m/s (ROT_EDGE m soft band) and stops at ROT_MAX; at
-## dawn it heals back in HEAL_SEC.
+## his death it heals back in HEAL_SEC, starting at the death scene's "burst".
 const ROT_SPEED := 3.0
 const ROT_EDGE := 6.0
 const ROT_MAX := 140.0
-const HEAL_SEC := 6.0
+const HEAL_SEC := 4.0
 
 
 ## The final boss of this town ("" when it has none).
@@ -106,6 +127,70 @@ static func pick_lane(last_boss_lane: String, open_lanes: Array) -> String:
 	return str(open_lanes[0]) if not open_lanes.is_empty() else "south_w"
 
 
+## His house tour (user: "sitan will destroy all neighbor first before going to the store"): every standing
+## neighbor's house, nearest first from his cave and then from each ruin, as [{id, wp, point}]: `wp` is his
+## lane's waypoint nearest the house (he walks the lane to it for the first one), `point` where he stands.
+static func house_tour(s: Dictionary, lane: String) -> Array:
+	HouseRules.ensure(s)
+	var p := LaneMap.path(lane)
+	var left := []
+	for id in HouseRules.HOUSES.size():
+		if HouseRules.hp(s, id) > 0:
+			left.append(id)
+	var out := []
+	var at: Vector3 = p[0]
+	while not left.is_empty():
+		var best := -1
+		var best_d := INF
+		for id in left:
+			var d := _flat_d2(at, HouseRules.center(id))
+			if d < best_d:
+				best_d = d
+				best = id
+		left.erase(best)
+		var wp := 0
+		var wd := INF
+		for i in p.size():
+			var d := _flat_d2(p[i], HouseRules.center(best))
+			if d < wd:
+				wd = d
+				wp = i
+		var from: Vector3 = p[wp] if out.is_empty() else at
+		var point := HouseRules.attack_point(best, from)
+		out.append({"id": best, "wp": wp, "point": point})
+		at = point
+	return out
+
+
+## The share of his walk he spends rooted casting: each skill roots him CAST_SEC once per cooldown.
+static func stall_share() -> float:
+	var k := 0.0
+	for sk in SKILL_ORDER:
+		k += CAST_SEC / float(SKILLS[sk].cd)
+	return minf(k, 0.9)
+
+
+## Seconds from his waking to the store: a blink and `house_sec` of smashing per house on his tour, a blink
+## back to his cave, then the whole lane at `speed`, slowed by the casts that root him.
+static func fight_seconds(s: Dictionary, lane: String, speed: float, house_sec: float) -> float:
+	var walk := walk_seconds(Array(LaneMap.path(lane)), speed) / (1.0 - stall_share())
+	var n := house_tour(s, lane).size()
+	if n > 0:
+		walk += float(n) * (BLINK_SEC + house_sec) + BLINK_SEC
+	return walk
+
+
+## Seconds he needs to walk `points` in order at `speed` m/s (his lurch averages LURCH of his speed).
+const LURCH := 0.8
+
+
+static func walk_seconds(points: Array, speed: float) -> float:
+	var d := 0.0
+	for i in range(1, points.size()):
+		d += sqrt(_flat_d2(points[i - 1], points[i]))
+	return d / maxf(0.01, speed * LURCH)
+
+
 ## His HP for `players` at the night's HP multiplier (one boss: never cut by the crowd cap).
 static func hp(night_mult: float, players: int) -> int:
 	return int(round(HP_BASE * night_mult * (1.0 + HP_PER_PLAYER * maxi(0, players - 1))))
@@ -121,6 +206,26 @@ static func beat_at(t: float) -> String:
 			best = b
 			best_t = bt
 	return best
+
+
+## Which beat of his death scene it is `t` seconds after he fell.
+static func death_beat_at(t: float) -> String:
+	var best := "kneel"
+	var best_t := -1.0
+	for b in DEATH_BEATS:
+		var bt := float(DEATH_BEATS[b])
+		if t >= bt and bt > best_t:
+			best = b
+			best_t = bt
+	return best
+
+
+## Every line he says, in order: his entrance lines, then his last (the voice is built for all of them at once).
+static func all_lines(boss: String) -> Array:
+	var out: Array = LINES.get(boss, []).duplicate()
+	if DEATH_LINE.has(boss):
+		out.append(DEATH_LINE[boss])
+	return out
 
 
 ## The line being spoken at `t` seconds of the cutscene (-1 for none).

@@ -13,6 +13,13 @@ instance uniform float flash = 0.0; // hit flash for creatures and players (0..1
 // see-through hole instead of the dithered one (no Bayer math per pixel). Medium and up are unchanged.
 global uniform int gfx_level;
 
+// The final boss's rot (FinalBossRules): everything within rot_radius of rot_origin (his cave) withers to a
+// dead grey-brown, a smouldering red seam at its front. Only the town's own material sets rot_ok (World), so
+// creatures, towers and players never rot. rot_radius 0 (every other night) costs one branch.
+global uniform vec3 rot_origin;
+global uniform float rot_radius;
+uniform float rot_ok = 0.0;
+
 varying vec3 world_pos;
 
 void vertex() {
@@ -38,6 +45,16 @@ void fragment() {
 	}
 	ALBEDO = mix(lin, vec3(1.0), flash);
 	ROUGHNESS = 0.9;
+	if (rot_radius > 0.0 && rot_ok > 0.0) {
+		// A ragged front: the distance wobbles a few metres so it creeps in fingers, not a perfect circle.
+		float d = distance(world_pos.xz, rot_origin.xz) + sin(world_pos.x * 0.37) * sin(world_pos.z * 0.29) * 3.0;
+		float k = clamp((rot_radius - d) / 6.0, 0.0, 1.0);
+		if (k > 0.0) {
+			float lum = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
+			ALBEDO = mix(ALBEDO, vec3(lum * 0.62 + 0.012, lum * 0.42, lum * 0.4), k);
+			EMISSION = vec3(0.55, 0.06, 0.02) * k * (1.0 - k) * 2.4;
+		}
+	}
 	if (world_pos.y > min_world_y) {
 		float aspect = VIEWPORT_SIZE.x / VIEWPORT_SIZE.y;
 		float depth = -VERTEX.z;

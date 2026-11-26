@@ -167,16 +167,18 @@ const TOWERS := {
 		],
 	},
 	# Railgun Laser: charges for `charge` seconds, then a beam for `beam` seconds that deals `dmg` per second
-	# and leaps to the next creature the moment one dies. The hardest tower to unlock.
+	# and leaps to the next creature the moment one dies. The hardest tower to unlock, and the strongest at
+	# every level (user: "make the dps of railgun lvl 1 and 2 and so on higher and make them fire for longer
+	# times ... its the most powerful weapon"): its beam outlasts its charge (test_tower_rules).
 	"railgun": {
 		"name": "Railgun Laser", "desc": "Charges, then a beam that leaps creature to creature until it must recharge.", "cost": 700,
 		"levels": [
-			{"dmg": 40, "rate": 1.0, "range": 13.0, "charge": 4.0, "beam": 2.6},
-			{"dmg": 70, "rate": 1.0, "range": 15.0, "charge": 3.4, "beam": 3.0, "cost": 650},
+			{"dmg": 120, "rate": 1.0, "range": 14.0, "charge": 2.5, "beam": 5.0},
+			{"dmg": 190, "rate": 1.0, "range": 16.0, "charge": 2.2, "beam": 6.0, "cost": 650},
 			# The strongest tower (user: "railgun should be the most powerful it has largest range and can clear a
 			# whole wave in one go if max even on night 10 but it will still struggle the more the night goes"):
 			# its lance pierces everything along its line out to the full range (test_tower_rules).
-			{"dmg": 270, "rate": 1.0, "range": 20.0, "charge": 3.0, "beam": 3.8, "arcs": true, "pierce": true, "cost": 1300, "evolve": "Storm Lance"},
+			{"dmg": 360, "rate": 1.0, "range": 20.0, "charge": 2.0, "beam": 7.0, "arcs": true, "pierce": true, "cost": 1300, "evolve": "Storm Lance"},
 		],
 	},
 	# Paputok Rack: Harbor town's Lunar New Year firecrackers. Each shot throws a lit string at the target that
@@ -233,7 +235,7 @@ const BRANCH_B := {
 		"blurb": "A heavy gunship: barrages of fast missiles that blow up the lane below."},
 	"paputok": {"dmg": 10, "rate": 0.9, "range": 11.0, "splash": 1.3, "pops": 12, "scatter": 2.8, "cost": 600, "evolve": "Judas Belt",
 		"blurb": "A belt of twelve firecrackers: pops all over the lane."},
-	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 3.2, "beam": 3.6, "split": 3, "pierce": true, "cost": 1300, "evolve": "Prism Array",
+	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 2.0, "beam": 6.5, "split": 3, "pierce": true, "cost": 1300, "evolve": "Prism Array",
 		"blurb": "Three piercing rays, each down its own line of creatures."},
 }
 const BLURB_A := {
@@ -327,8 +329,9 @@ static func dps(type: String, level: int, branch := "a") -> float:
 	if st.has("troops"):
 		return float(st.dmg) * float(st.rate) * float(st.troops)
 	if st.has("jets"):
-		# strafing: the jet is over creatures ~60% of the loop; a Bomber Wing volley is `missiles` shells
-		return float(st.dmg) * float(st.rate) * float(st.jets) * 0.6 * float(st.get("missiles", 1))
+		# A jet engages anything within AirRules.ENGAGE of it, so over a lane it fires ~90% of the loop;
+		# a Bomber Wing volley is `missiles` shells.
+		return float(st.dmg) * float(st.rate) * float(st.jets) * 0.9 * float(st.get("missiles", 1))
 	if st.has("beam"):   # beam damage per second, averaged over the charge
 		return float(st.dmg) * float(st.beam) / (float(st.beam) + float(st.charge)) * float(st.get("split", 1))
 	# The Cluster Bomb's bomblets each deal the bomb's damage too.
@@ -816,27 +819,48 @@ static func relayout(s: Dictionary) -> int:
 	return back
 
 
-## A built tower's reach in build mode: a grey dashed square (TowerManager draws it).
+## A built tower's reach in build mode: a grey dashed circle (user: "all range must be round and circle all
+## towers must be like that"); TowerManager draws it.
 const DASH := 0.45
 const DASH_GAP := 0.35
+const RING_SIDES := 96   # the circle as a polygon: fine enough that no dash shows a corner
 
 
-## The dashes of a square 2r wide centred on the origin (on the ground plane): [from, to] pairs, each at most
-## `dash` long with `gap` between, running round all four sides.
+## The dashes of a circle of radius `r` round the origin (on the ground plane): [from, to] pairs.
 static func range_dashes(r: float, dash := DASH, gap := DASH_GAP) -> Array:
+	if r <= 0.0:
+		return []
+	var pts := []
+	for i in RING_SIDES:
+		var a := TAU * float(i) / float(RING_SIDES)
+		pts.append(Vector3(cos(a) * r, 0.0, sin(a) * r))
+	return outline_dashes(pts, dash, gap)
+
+
+## The dashes along the closed outline `pts` (ground plane): [from, to] pairs, `dash` of line then `gap` of
+## none, all the way round. A dash crossing a corner of the outline comes out as two pieces.
+static func outline_dashes(pts: Array, dash := DASH, gap := DASH_GAP) -> Array:
 	var out := []
-	if r <= 0.0 or dash <= 0.0:
+	if pts.size() < 2 or dash <= 0.0:
 		return out
-	var corners := [Vector3(-r, 0, -r), Vector3(r, 0, -r), Vector3(r, 0, r), Vector3(-r, 0, r)]
-	for k in 4:
-		var a: Vector3 = corners[k]
-		var b: Vector3 = corners[(k + 1) % 4]
+	var phase := 0.0   # metres into the current dash + gap cycle
+	for i in pts.size():
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[(i + 1) % pts.size()]
 		var side := a.distance_to(b)
+		if side <= 0.0:
+			continue
 		var dir := (b - a) / side
 		var t := 0.0
 		while t < side:
-			out.append([a + dir * t, a + dir * minf(t + dash, side)])
-			t += dash + gap
+			var step: float
+			if phase < dash:
+				step = minf(dash - phase, side - t)
+				out.append([a + dir * t, a + dir * (t + step)])
+			else:
+				step = minf(dash + gap - phase, side - t)
+			t += step
+			phase = fmod(phase + step, dash + gap)
 	return out
 
 

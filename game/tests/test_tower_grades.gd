@@ -63,16 +63,33 @@ func test_the_bomber_wing_fires_a_barrage_of_missiles() -> void:
 	assert_eq(TowerRules.barrage_spots(aim, 1, 1.4).size(), 1)
 
 
-func test_the_range_outline_is_a_dashed_square_round_the_tower() -> void:
+func test_the_range_outline_is_a_dashed_circle_round_the_tower() -> void:
 	var segs := TowerRules.range_dashes(4.0)
-	assert_true(segs.size() >= 4 * 5, "several dashes a side")
+	var lit := 0.0
 	for seg in segs:
 		var a: Vector3 = seg[0]
 		var b: Vector3 = seg[1]
 		assert_true(a.distance_to(b) <= TowerRules.DASH + 0.001, "no dash longer than DASH")
-		assert_true(absf(a.x) >= 3.999 or absf(a.z) >= 3.999, "every dash on the square's edge")
+		assert_almost(Vector2(a.x, a.z).length(), 4.0, 0.01, "every dash on the circle")
+		assert_almost(Vector2(b.x, b.z).length(), 4.0, 0.01, "every dash on the circle")
 		assert_almost(a.y, 0.0)
+		lit += a.distance_to(b)
+	var share := TowerRules.DASH / (TowerRules.DASH + TowerRules.DASH_GAP)
+	assert_almost(lit / (TAU * 4.0), share, 0.03, "dashed, not solid: about DASH of every DASH + GAP")
 	assert_eq(TowerRules.range_dashes(0.0).size(), 0)
+
+
+func test_the_air_base_outline_is_its_jets_figure_eight() -> void:
+	var a := 10.0
+	var segs := TowerRules.outline_dashes(AirRules.loop_points(a))
+	assert_true(segs.size() > 30, "dashed all along the loop")
+	var crosses_middle := false
+	for seg in segs:
+		var p: Vector3 = seg[0]
+		assert_true(absf(p.x) <= a + 0.01, "inside the loop's width")
+		if absf(p.x) < 0.5 and absf(p.z) < 0.5:
+			crosses_middle = true
+	assert_true(crosses_middle, "the two lobes cross over the pad")
 
 
 func test_a_tanod_swings_his_kali_overhead_then_strikes() -> void:

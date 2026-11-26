@@ -124,6 +124,7 @@ func _ready() -> void:
 	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
 	if chunk:
 		_voxel_mat = chunk.mesh.surface_get_material(0)
+		_voxel_mat.set_shader_parameter("rot_ok", 1.0)   # the town withers in the final boss's rot (FinalScene)
 	if not OS.get_cmdline_user_args().has("--no-outskirts"):
 		var outskirts := Outskirts.new()
 		outskirts.material = _voxel_mat
@@ -463,6 +464,28 @@ func _apply_night(t: float) -> void:
 
 
 var _dusk_amount := 0.0
+var _nm_base := {}   # the night look under the nightmare (taken when it starts, put back when it ends)
+
+
+## The final boss's nightmare (0 = the ordinary night, 1 = a blood-red sky, red fog, a red moon, washed-out
+## colors). FinalScene drives it: up when he raises his arms, down as the rot heals.
+func nightmare(k: float) -> void:
+	var sun := get_node("Sun") as DirectionalLight3D
+	if _nm_base.is_empty():
+		if k <= 0.0:
+			return
+		_nm_base = {"top": _sky_mat.sky_top_color, "hor": _sky_mat.sky_horizon_color, "gnd": _sky_mat.ground_horizon_color,
+			"fog": _env.volumetric_fog_albedo, "dens": _env.volumetric_fog_density, "sun": sun.light_color, "sat": _env.adjustment_saturation}
+	var b := _nm_base
+	_sky_mat.sky_top_color = (b.top as Color).lerp(Color("1c0204"), k)
+	_sky_mat.sky_horizon_color = (b.hor as Color).lerp(Color("7a0e0a"), k)
+	_sky_mat.ground_horizon_color = (b.gnd as Color).lerp(Color("2a0505"), k)
+	_env.volumetric_fog_albedo = (b.fog as Color).lerp(Color("8a1410"), k)
+	_env.volumetric_fog_density = lerpf(float(b.dens), 0.026, k)
+	sun.light_color = (b.sun as Color).lerp(Color("b86a58"), k)
+	_env.adjustment_saturation = lerpf(float(b.sat), 0.62, k)
+	if k <= 0.0:
+		_nm_base.clear()
 var _hitstop := 0.0   # real seconds of hit-stop left
 
 
@@ -628,6 +651,7 @@ func _purify_test(lv: int) -> void:
 
 
 var _final_test_t := 0.0
+var _final_scene: FinalScene
 
 
 ## Test flag --final-boss (host): make tonight the finale, skip the build phase and the waves, and summon the
@@ -1260,6 +1284,21 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		get_tree().root.get_node("Game").open_capsule_view()
 	if name == "pet_trick":
 		_store.pet_trick(str(_data.get("pid", "")), str(_data.get("trick", "")))
+	if name == "final_boss":   # the finale's final boss: his entrance (the host holds him until it ends)
+		if is_instance_valid(_final_scene):
+			_final_scene.queue_free()
+		_final_scene = FinalScene.new()
+		_final_scene.world = self
+		_final_scene.boss_type = str(_data.get("boss", ""))
+		_final_scene.lane = str(_data.get("lane", ""))
+		add_child(_final_scene)
+	if name == "boss_skill" and is_instance_valid(_final_scene):
+		_final_scene.warn(str(_data.get("skill", "")), Vector3(float(_data.get("x", 0.0)), 0.0, float(_data.get("z", 0.0))), float(_data.get("r", 0.0)))
+	if name == "final_blink" and is_instance_valid(_final_scene):
+		_final_scene.blink(Vector3(float(_data.get("fx", 0.0)), 0.0, float(_data.get("fz", 0.0))),
+				Vector3(float(_data.get("tx", 0.0)), 0.0, float(_data.get("tz", 0.0))))
+	if name == "final_down" and is_instance_valid(_final_scene):
+		_final_scene.end()
 	if name == "boss_arrive":
 		# The boss theme cuts in over a sting; the night theme comes back when the last boss is down.
 		_bosses_out += 1
@@ -1495,8 +1534,9 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 	var ray_due := _see_t <= 0.0
 	if ray_due:
 		_see_t = 0.05
-	# First person (store hours or the optional night/forest view): no x-ray, you are the camera.
-	var first := _fps_on or _fps_combat
+	# First person (store hours or the optional night/forest view): no x-ray, you are the camera. Nor while
+	# another camera renders (a cutscene): the hole would be cut where the player sits on the rig's screen.
+	var first := _fps_on or _fps_combat or get_viewport().get_camera_3d() != cam
 	for k in 2:
 		if first:
 			_hide_strength[k] = 0.0
@@ -3076,11 +3116,19 @@ func _run_test_flags() -> void:
 					s.blueprints["bp_bomber"] = true
 				var order: Array = range(_towers.pads.size())
 				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(3, 0, 6)) < (_towers.pads[y] as Vector3).distance_to(Vector3(3, 0, 6)))
+				order = order.filter(func(i: int) -> bool: return TowerRules.fits(i, "airfield") and TowerRules.pad_usable(s, i))   # its strip needs room
 				var pad: int = order[0]
 				GameState.request("build", [pad, "airfield"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
 					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
-				GameState.request("skip_prep"))
+				if _args.has("air-select"):   # and select it (build mode: leaving it drops the pick) with the wave
+					# under way: each jet's reach follows under it
+					GameState.request("skip_prep")
+					get_tree().create_timer(2.0).timeout.connect(func() -> void:
+						set_build_mode(true)
+						_towers.select(pad))
+				else:
+					GameState.request("skip_prep"))
 		if _args.has("garage"):  # test flag: own the Jeepney Garage at level N (b = Monster Jeep) beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
 				var s := GameState.s

@@ -13,6 +13,7 @@ var selected_pad := -1
 var _towers := {}      # pad -> Tower
 var _markers: Array[MeshInstance3D] = []
 var _ring: Node3D
+var _jet_rings: Array[Node3D] = []   # the selected Air Base's jets: each one's reach, under it as it flies
 var _t := 0.0
 var _marker_a: Array[float] = []   # the alpha last written to each pad marker's material
 
@@ -68,6 +69,7 @@ func setup(pad_positions: PackedVector3Array, lot_from := -1, roof_from := -1) -
 
 func _process(delta: float) -> void:
 	_t += delta
+	_follow_jets()
 	var night: bool = GameState.s.phase in ["night", "dawn"]
 	for i in _markers.size():
 		var free := not _towers.has(i)
@@ -145,37 +147,68 @@ func _update_ring() -> void:
 	var r := float(TowerRules.stats(t.type, int(t.level), TowerRules.branch_of(t)).range)
 	_ring.visible = true
 	_ring.position = pads[selected_pad] + Vector3(0, 0.08, 0)
-	if not is_equal_approx(float(_ring.get_meta("r", -1.0)), r):
-		_dash_square(_ring, r)
+	# The Air Base shoots from under its jets, not from its pad (user: "remove the outer range ... just add
+	# below their path like the infinity"): its outline is the jets' figure-eight; their reach rides under them.
+	var key := "%s:%.2f" % ["loop" if t.type == "airfield" else "ring", r]
+	if str(_ring.get_meta("key", "")) != key:
+		_ring.set_meta("key", key)
+		_dash_mesh(_ring, TowerRules.outline_dashes(AirRules.loop_points(r)) if t.type == "airfield" else TowerRules.range_dashes(r))
 
 
-## The selected tower's reach: a thin grey dashed square (user: "display their range in a dotted line but
-## rectangular lines just grey ... that doesnt distract the battlefield"), redrawn when the range changes.
+## The selected Air Base: a dashed circle of AirRules.ENGAGE under each jet, following it round the loop
+## (user: "when i click it i should see its range below the plane/s moving as well").
+func _follow_jets() -> void:
+	var tw: Tower = _towers.get(selected_pad) if selected_pad >= 0 else null
+	var jets: Array = tw.jets() if is_instance_valid(tw) and tw.type == "airfield" else []
+	while _jet_rings.size() < jets.size():
+		var r := Node3D.new()
+		add_child(r)
+		_dash_mesh(r, TowerRules.range_dashes(AirRules.ENGAGE), JET_REACH_COLOR)   # sky blue: not the grey path
+		_jet_rings.append(r)
+	for i in _jet_rings.size():
+		var on := i < jets.size() and is_instance_valid(jets[i])
+		_jet_rings[i].visible = on
+		if on:
+			var p: Vector3 = (jets[i] as Node3D).global_position
+			_jet_rings[i].global_position = Vector3(p.x, 0.1, p.z)
+
+
+## The selected tower's reach: a thin grey dashed circle (user: "display their range in a dotted line ...
+## just grey ... that doesnt distract the battlefield"), redrawn when the range changes.
 func _make_range_ring() -> Node3D:
 	return Node3D.new()
 
 
-func _dash_square(root: Node3D, r: float) -> void:
+## Draw `segs` ([from, to] pairs on the ground) under `root` as thin flat grey strips, all in one mesh.
+const RANGE_COLOR := Color(0.86, 0.86, 0.86, 0.55)
+const JET_REACH_COLOR := Color(0.55, 0.8, 1.0, 0.7)
+
+
+func _dash_mesh(root: Node3D, segs: Array, color := RANGE_COLOR) -> void:
 	for c in root.get_children():
 		c.queue_free()
-	root.set_meta("r", r)
+	if segs.is_empty():
+		return
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half := 0.035
+	for seg in segs:
+		var a: Vector3 = seg[0]
+		var b: Vector3 = seg[1]
+		var side := (b - a).cross(Vector3.UP).normalized() * half
+		for p in [a - side, a + side, b + side, a - side, b + side, b - side]:
+			st.add_vertex(p)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(0.86, 0.86, 0.86, 0.55)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.albedo_color = color
 	m.no_depth_test = true
-	for seg in TowerRules.range_dashes(r):
-		var a: Vector3 = seg[0]
-		var b: Vector3 = seg[1]
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		var along := b - a
-		bm.size = Vector3(maxf(absf(along.x), 0.05), 0.02, maxf(absf(along.z), 0.05))
-		bm.material = m
-		mi.mesh = bm
-		mi.position = (a + b) * 0.5
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 
 
 ## A stone pad disc like the town's (outer ring darker), for pads on the store's lot.

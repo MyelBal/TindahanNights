@@ -399,7 +399,8 @@ func _refresh() -> void:
 		var enemies := w.get_node_or_null("Enemies") if w else null
 		if enemies:
 			for e in enemies.get_children():
-				if String(e.get("type")).begins_with("boss") and e.visible and e.health:
+				# (the final boss has his own bar: FinalBossBar)
+				if String(e.get("type")).begins_with("boss") and e.visible and e.health and not FinalBossRules.NAMES.has(String(e.get("type"))):
 					var f := float(e.health.hp) / float(e.health.max_hp)
 					var segs := clampi(int(round(f * 16.0)), 0, 16)
 					boss_line = "%s  %s" % [FolkloreModels.display_name(e.type).to_upper(), "█".repeat(segs) + "░".repeat(16 - segs)]
@@ -433,6 +434,9 @@ func _refresh() -> void:
 		else:   # the fight: Call next wave joins the right-hand buttons (Speed, view), off the middle of the screen
 			_skip.global_position = Vector2(_speed.global_position.x + _speed.size.x - _skip.size.x, _speed.global_position.y + 108.0)
 			_toasts.position.y = _night_hud.position.y + _night_hud.size.y + 12.0
+			var fb := get_tree().get_first_node_in_group(&"final_boss_bar") as Control
+			if fb and fb.is_visible_in_tree():   # the final boss's bar hangs under the HUD: toasts go below it
+				_toasts.position.y = maxf(_toasts.position.y, fb.position.y + fb.size.y + 4.0)
 	elif _modal_kind.begins_with("summary"):
 		_update_summary_shop()
 

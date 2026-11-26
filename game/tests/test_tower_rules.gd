@@ -300,7 +300,10 @@ func test_lock_tag_says_what_stands_in_the_way() -> void:
 
 ## The user's bar for the railgun: at max (Storm Lance) one beam kills every kind of creature in night 10's last,
 ## toughest wave at a PureG store (elites and bosses aside), and it struggles later: by night 15 a Kapre outlasts it.
-func test_a_max_storm_lance_clears_night_10s_last_wave_but_not_night_15s() -> void:
+# User: "can clear a whole wave in one go if max even on night 10 but it will still struggle the more the
+# night goes"; later: "make the dps of railgun ... higher and make them fire for longer times". With the longer
+# beam the struggle starts past the barangay's finale: by night 30 a Kapre outlasts one beam.
+func test_a_max_storm_lance_clears_night_10s_last_wave_but_not_night_30s() -> void:
 	var wd := preload("res://scripts/wave_director.gd")
 	var zs: Dictionary = preload("res://scripts/zombie.gd").STATS
 	var st := TowerRules.stats("railgun", 3, "a")
@@ -310,8 +313,8 @@ func test_a_max_storm_lance_clears_night_10s_last_wave_but_not_night_15s() -> vo
 	for kind in ["walker", "runner", "duwende", "flyer", "santelmo", "sigbin", "brute"]:
 		var hp := float(zs[kind].hp) * wd.hp_mult(10, 3) * wd.wave_mult(10) * pureg
 		assert_true(one_beam >= hp, "night 10 %s: %d hp, one beam %d" % [kind, int(hp), int(one_beam)])
-	var brute15 := float(zs.brute.hp) * wd.hp_mult(15, 3) * wd.wave_mult(10) * pureg
-	assert_true(one_beam < brute15, "night 15: a Kapre (%d hp) outlasts one beam (%d)" % [int(brute15), int(one_beam)])
+	var brute30 := float(zs.brute.hp) * wd.hp_mult(30, 3) * wd.wave_mult(10) * pureg
+	assert_true(one_beam < brute30, "night 30: a Kapre (%d hp) outlasts one beam (%d)" % [int(brute30), int(one_beam)])
 	for t in TowerRules.ALL:   # and nothing reaches farther
 		if t != "railgun":
 			for br in ["a", "b"]:
@@ -335,3 +338,18 @@ func test_sumpit_sniper_reaches_far_and_hits_hard() -> void:
 	assert_true(int(sn.dmg) >= 200, "one dart takes a big bite (%d)" % int(sn.dmg))
 	assert_true(float(sn.dmg) * float(sn.rate) >= float(gat.dmg) * float(gat.rate), "and out-damages the gatling")
 	assert_true(float(sn.range) < float(TowerRules.stats("railgun", 3).range), "the railgun keeps the longest reach")
+
+
+## User: "make the dps of railgun lvl 1 and 2 and so on higher and make them fire for longer times ... its the
+## most powerful weapon": at every level its DPS tops every other line's at that level (either evolve branch),
+## and its beam lasts longer than its charge.
+func test_railgun_out_damages_every_tower_at_every_level() -> void:
+	for lv in [1, 2, 3]:
+		var rail := TowerRules.dps("railgun", lv, "a")
+		var st := TowerRules.stats("railgun", lv, "a")
+		assert_true(float(st.beam) > float(st.charge), "level %d fires longer than it charges" % lv)
+		for t in TowerRules.ALL:
+			if t == "railgun":
+				continue
+			for br in (["a", "b"] if lv == 3 else ["a"]):
+				assert_true(rail > TowerRules.dps(t, lv, br), "railgun L%d %d vs %s %s %d" % [lv, int(rail), t, br, int(TowerRules.dps(t, lv, br))])

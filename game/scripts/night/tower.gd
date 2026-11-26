@@ -1057,7 +1057,13 @@ func _fly(delta: float) -> void:
 			j.rotate_object_local(Vector3(0, 0, 1), clampf(-dir.normalized().cross(Vector3.UP).y * 3.0, -0.7, 0.7))
 
 
-## Host: each jet hits a creature under it (strafe) or, as the Bomber Wing, drops a bomb on it.
+## Every peer: this Air Base's jets (TowerManager draws each one's reach under it while selected).
+func jets() -> Array:
+	return _jets
+
+
+## Host: each jet hits the nearest creature within its reach (AirRules.ENGAGE) or, as the Bomber Wing,
+## fires a missile barrage at it.
 func _air_host() -> void:
 	if _cd > 0.0:
 		return
@@ -1066,9 +1072,11 @@ func _air_host() -> void:
 	for j in _jets:
 		var under: Vector3 = (j as Node3D).global_position
 		var best: Node3D = null
-		var bd := AirRules.STRAFE
+		var bd := INF
 		for e in enemies:
 			if not _alive(e): continue   # killed earlier this frame (the snapshot is shared)
+			if not AirRules.in_reach(under, (e as Node3D).global_position):
+				continue
 			var d := Vector2((e as Node3D).global_position.x - under.x, (e as Node3D).global_position.z - under.z).length()
 			if d < bd:
 				bd = d

@@ -624,6 +624,24 @@ static func _sitan() -> Dictionary:
 		var x := -4 + i * 1 + (i % 2)
 		_fill(h, Vector3i(x, 10, -1 + (i % 3)), Vector3i(x, 12 + (i % 3) * 2, -1 + (i % 3)), obsidian)
 	_attach(r, r.head, h)
+	# His staff: a long bone shaft with a horned skull on top, held in the right hand (its own pivot, so the
+	# animation can keep it upright while the arm swings, raise it overhead and slam it down).
+	r.staff = _pivot(r.arm_r, Vector3(0, -20, 2))
+	var st := VoxelMesher.new()
+	_fill(st, Vector3i(-1, -7, -1), Vector3i(0, 22, 0), bone.darkened(0.3), 0.25, 48)     # the shaft, to the ground
+	for y in [-2, 6, 14]:                                                                  # sinew bindings
+		_fill(st, Vector3i(-1, y, -1), Vector3i(0, y + 1, 0), trim)
+	_fill(st, Vector3i(-3, 23, -3), Vector3i(2, 28, 2), bone, 0.15, 49)                   # the skull
+	_fill(st, Vector3i(-2, 21, -2), Vector3i(1, 22, 1), bone.darkened(0.2))               # its jaw
+	_fill(st, Vector3i(-2, 25, 3), Vector3i(-1, 26, 3), Color("0a0608"))                  # eye sockets
+	_fill(st, Vector3i(0, 25, 3), Vector3i(1, 26, 3), Color("0a0608"))
+	for sx in [-1, 1]:                                                                     # little curled horns
+		_fill(st, Vector3i(sx * 3, 27, 0), Vector3i(sx * 4, 29, 0), bone.darkened(0.15))
+		_fill(st, Vector3i(sx * 4, 30, -1), Vector3i(sx * 4, 31, -1), bone.darkened(0.25))
+	_attach(r, r.staff, st)
+	_glow(r.staff, Vector3(-1.5, 25.5, 3.6), Vector3(1.6, 1.6, 0.4), Color("b44bff"), 9.0)   # its eyes burn violet
+	_glow(r.staff, Vector3(0.5, 25.5, 3.6), Vector3(1.6, 1.6, 0.4), Color("b44bff"), 9.0)
+	_glow(r.staff, Vector3(-0.5, 32.5, 0.0), Vector3(2.5, 2.5, 2.5), Color("7a2cff"), 5.0)   # a wisp over it
 	_glow(r.head, Vector3(-1.5, 5.5, 4.3), Vector3(2.6, 2.6, 0.4), Color("ff1a1a"), 8.0)   # eyes, deep in the sockets
 	_glow(r.head, Vector3(1.5, 5.5, 4.3), Vector3(2.6, 2.6, 0.4), Color("ff1a1a"), 8.0)
 	_glow(r.head, Vector3(0.0, -1.5, 4.3), Vector3(4.0, 0.8, 0.4), ember, 3.0)

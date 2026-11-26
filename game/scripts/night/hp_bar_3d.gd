@@ -4,6 +4,9 @@ extends Node3D
 ## optional name over it (user: "HP bar of the neighbor houses ... the vehicles ... the tanods ... with label
 ## how much is left like 100/100"). Always faces the camera and draws over walls, like the creatures' bars.
 
+## Its own render layer: a cutscene camera (FinalScene) leaves it out, so no "150/150" floats over the shot.
+const LAYER := 1 << 19
+
 var _w := 1.0
 var _fg: MeshInstance3D
 var _label: Label3D
@@ -30,6 +33,7 @@ func setup(width: float, title := "", px := 0.006) -> HpBar3D:
 	_label.outline_render_priority = 1
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_label.position = Vector3(0, h * 0.5 + 0.05, 0)
+	_label.layers = LAYER
 	add_child(_label)
 	return self
 
@@ -63,6 +67,7 @@ func set_hp(hp: int, max_hp: int) -> void:
 
 func _quad(size: Vector2, c: Color, priority: int) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
+	mi.layers = LAYER
 	var q := QuadMesh.new()
 	q.size = size
 	var m := StandardMaterial3D.new()

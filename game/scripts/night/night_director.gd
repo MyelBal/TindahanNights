@@ -18,6 +18,11 @@ static var LOG := OS.get_cmdline_user_args().has("--log")
 var _last_boss_lane := ""   # the cave the last sub-boss came out of: the final boss breaks out of it
 var _final: Node3D          # the final boss (host), once summoned
 var _final_t := 0.0         # seconds since the summon (the cutscene's clock on the host)
+var _tour: Array = []       # the houses he still means to smash, in order (FinalBossRules.house_tour)
+var _final_lane := ""
+var _fight_t := 0.0         # seconds since he woke (host)
+var _stall_until := 0.0     # he stands rooted, casting, until _fight_t reaches this
+var _blink := {}            # his blink under way: {"t", "to", "face", "moved"}
 var _skill_cd := {}         # his skills: seconds to the next cast
 var _skill_warn := {}       # and those warned, landing when this reaches 0
 
@@ -336,11 +341,72 @@ func _spawn_final(boss: String, lane: String) -> Node3D:
 	z.hp_mult = float(FinalBossRules.hp(_hp_mult, int(_pending.get("players", 1)))) / float(z.STATS[boss].hp)   # the zombie script has no class_name: its constants through the instance
 	z.untargetable = true
 	z.hold = true
+	var town := -CaveMouth.out_dir(lane)
+	z.rotation.y = atan2(town.x, town.z)   # he waits facing the town (a held creature does not turn)
 	z.killed.connect(_on_final_killed)
-	z.hit_store.connect(_on_hit_store.bind(z))
 	z.set_meta("lane", lane)
+	_final_lane = lane
+	_tour = FinalBossRules.house_tour(GameState.s, lane)
+	_wire_final(z)
 	enemies.add_child(z, true)
 	return z
+
+
+## Host: blink him in front of the next standing house of his tour, or, when none is left, back to his cave
+## mouth to walk his lane to the store (no blink if he never toured: he is already on it).
+func _final_next(z: Node3D) -> void:
+	_wire_final(z)   # a fallen house rewires its raiders to the plain store handler (_retarget_store)
+	while not _tour.is_empty():
+		var stop: Dictionary = _tour.pop_front()
+		var id := int(stop.id)
+		if HouseRules.hp(GameState.s, id) <= 0:
+			continue
+		var c := HouseRules.center(id)
+		var at: Vector3 = stop.point
+		var out := Vector3(at.x - c.x, 0.0, at.z - c.z).normalized()
+		z.set_meta("house", id)
+		z.path = PackedVector3Array()
+		z._wp = 0
+		z.store_pos = at
+		_blink_to(z, at + out * 1.2, c)   # a step back from the wall: he strides in to strike
+		return
+	z.remove_meta("house")
+	if not z.has_meta("toured"):
+		return
+	var lp := LaneMap.path(_final_lane)
+	z.path = lp.slice(0, lp.size() - 1)
+	z._wp = 0
+	z.store_pos = lp[lp.size() - 1]
+	_blink_to(z, CaveMouth.spawn_point(_final_lane), lp[mini(1, lp.size() - 1)])
+
+
+## Host: his strikes go to _on_final_hit (his tour's house, else the store), never the plain handlers.
+func _wire_final(z: Node) -> void:
+	for c in z.hit_store.get_connections():
+		z.hit_store.disconnect(c.callable)
+	z.hit_store.connect(_on_final_hit.bind(z))
+
+
+## Host: start a blink to `to` (every peer plays its smoke from "final_blink"); _final_tick moves him.
+func _blink_to(z: Node3D, to: Vector3, face: Vector3) -> void:
+	z.set_meta("toured", true)
+	z.untargetable = true
+	_blink = {"t": 0.0, "to": to, "face": face, "moved": false}
+	var from := z.global_position
+	GameState.host_event("final_blink", {"fx": from.x, "fz": from.z, "tx": to.x, "tz": to.z})
+	if LOG:
+		print("FINAL blink %s -> %s" % [from, to])
+
+
+## Host: he hit what he stands at: a house on his tour (the next one once it falls) or the store.
+func _on_final_hit(dmg: int, z: Node) -> void:
+	if not z.has_meta("house"):
+		_on_hit_store(dmg, z)
+		return
+	var id := int(z.get_meta("house"))
+	_on_hit_house(dmg, id, z)   # when it falls, every raider on it turns to the store: he goes on with his tour
+	if HouseRules.hp(GameState.s, id) <= 0:
+		_final_next(z)
 
 
 ## Host, while he is out: the cutscene's beats (he waits in the cave, walks out, stops to speak), then the
@@ -350,11 +416,17 @@ func _final_tick(delta: float) -> void:
 	if st == "summon":
 		_final_t += delta
 		if is_instance_valid(_final):
-			_final.hold = FinalBossRules.beat_at(_final_t) != "emerge"
+			var out := FinalBossRules.beat_at(_final_t) == "emerge"
+			_final.hold = not out
+			_final.stride = 3.0 if out else 1.0
 		if _final_t >= float(FinalBossRules.BEATS.awake) and FinalBossRules.advance(GameState.s, "summon", "awake"):
 			if is_instance_valid(_final):
 				_final.untargetable = false
 				_final.hold = false
+				_final.stride = 1.0
+				_fight_t = 0.0
+				_stall_until = 0.0
+				_final_next(_final)
 			for k in FinalBossRules.SKILL_ORDER:
 				_skill_cd[k] = float(FinalBossRules.FIRST_CAST[k])
 			GameState.touch()
@@ -364,6 +436,9 @@ func _final_tick(delta: float) -> void:
 		return
 	if not is_instance_valid(_final) or towers == null:
 		return
+	_fight_t += delta
+	_tick_blink(delta)
+	_final.hold = not _blink.is_empty() or _fight_t < _stall_until
 	for k in FinalBossRules.SKILL_ORDER:
 		if _skill_warn.has(k):
 			_skill_warn[k] = float(_skill_warn[k]) - delta
@@ -374,12 +449,32 @@ func _final_tick(delta: float) -> void:
 				if LOG:
 					print("FINAL %s from %s hit %s" % [k, _final.global_position, hit])
 			continue
+		if not _blink.is_empty():
+			continue   # no casting mid-blink: the cooldown waits
 		_skill_cd[k] = float(_skill_cd.get(k, 0.0)) - delta
 		if float(_skill_cd[k]) <= 0.0:
 			_skill_cd[k] = float(FinalBossRules.SKILLS[k].cd)
 			_skill_warn[k] = FinalBossRules.WARN
+			_stall_until = maxf(_stall_until, _fight_t + FinalBossRules.CAST_SEC)
 			var at := _final.global_position
 			GameState.host_event("boss_skill", {"skill": k, "x": at.x, "z": at.z, "r": float(FinalBossRules.SKILLS[k].r)})
+
+
+## Host: his blink. At its half he is moved (a little above the ground: he settles once it ends), turned to
+## what he came for; at its end he can be hit again.
+func _tick_blink(delta: float) -> void:
+	if _blink.is_empty():
+		return
+	_blink.t = float(_blink.t) + delta
+	if not _blink.moved and float(_blink.t) >= FinalBossRules.BLINK_SEC * 0.5:
+		_blink.moved = true
+		var to: Vector3 = _blink.to
+		_final.global_position = Vector3(to.x, maxf(to.y, 0.0) + 0.2, to.z)
+		var f: Vector3 = (_blink.face as Vector3) - to
+		_final.rotation.y = atan2(f.x, f.z)
+	if float(_blink.t) >= FinalBossRules.BLINK_SEC:
+		_blink.clear()
+		_final.untargetable = false
 
 
 ## Host: the final boss fell. The rot heals back while his body breaks apart, then dawn.
@@ -388,10 +483,10 @@ func _on_final_killed(type: String, by: int) -> void:
 	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
 	if FinalBossRules.advance(GameState.s, "awake", "down"):
 		if LOG:
-			print("FINAL down; dawn in %.0f s" % FinalBossRules.HEAL_SEC)
+			print("FINAL down; dawn in %.1f s" % float(FinalBossRules.DEATH_BEATS.end))
 		GameState.touch()
 		GameState.host_event("final_down", {"boss": type})
-		get_tree().create_timer(FinalBossRules.HEAL_SEC).timeout.connect(_finish)
+		get_tree().create_timer(float(FinalBossRules.DEATH_BEATS.end)).timeout.connect(_finish)
 
 
 ## Test flag --final-boss (host): end the waves now and summon the final boss (the act must be the finale).
