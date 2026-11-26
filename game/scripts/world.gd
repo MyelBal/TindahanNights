@@ -2653,6 +2653,14 @@ func _run_test_flags() -> void:
 					var pet := find_child("Pet_" + str(_args["carry-pet"]), true, false) as Node3D
 					if pet:
 						print("PET %s at %s clear=%s" % [str(_args["carry-pet"]), str(pet.position.snapped(Vector3.ONE * 0.01)), str(StoreNav.clear_at(pet.position, StoreNav.PET_R))]))
+		if _args.has("inv"):  # test flag: sample finds, the bag open at 3.5 s (bp_cluster NEW), a chest reveal at 7 s
+			get_tree().create_timer(3.5).timeout.connect(func() -> void:
+				GameState.s["materials"] = {"scrap": 4, "bamboo": 2, "anting": 1, "moonstone": 1, "diwata_tear": 1}
+				GameState.s["blueprints"] = {"bp_cluster": true, "bp_rifle": true, "bp_motor": true, "bp_thorn": true}
+				_store_ui.open_inventory("bp_cluster"))
+			get_tree().create_timer(7.0).timeout.connect(func() -> void:
+				_store_ui.toggle_inventory()
+				_store_ui.show_find("diwata_tear"))
 		if _args.has("carry-pet") and _args.has("shot"):  # test: pick up a pet, shot, put it on the counter, shot
 			var cp := str(_args["carry-pet"])
 			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("pet_pick", [cp]))
