@@ -60,6 +60,7 @@ var _dash_t := 0.0
 # Netcode step 1 (docs/NETCODE.md): this tick's controls, sent to the host by a joined player.
 var _in_move := Vector2.ZERO   # world-space move this tick (length <= 1)
 var _in_jump := false
+var _in_sprint := false        # sprint that counts this tick (not on a ride)
 var _in_seq := 0               # owner: the last sequence number sent
 var _in_recent: Array = []     # owner: the last PlayerInput.REDUNDANCY inputs, resent with each packet
 var in_last_seq := 0           # host: the newest input taken from this player
@@ -425,15 +426,9 @@ func _fps_control(delta: float) -> void:
 	sprinting = not bot and not locked and not ads and Input.is_action_pressed("dash") and input.length() > 0.1
 	var w := input.rotated(-_look_yaw) * (0.55 if ads else 1.0)   # slower while aiming down the sights
 	_in_move = w.limit_length(1.0)
-	var speed := FPS_SPEED * (PlayerMotion.SPRINT_MULT if sprinting else 1.0)
-	velocity.x = w.x * speed
-	velocity.z = w.y * speed
-	var jump := not locked and not bot and not held() and Input.is_action_just_pressed("jump")
-	_in_jump = jump
-	if not jump and input.length() > 0.1 and is_on_floor():
-		jump = _step_ahead(Vector3(w.x, 0, w.y).normalized())
-	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
-	move_and_slide()
+	_in_sprint = sprinting
+	_in_jump = not locked and not bot and not held() and Input.is_action_just_pressed("jump")
+	_apply_input(_move_input(), FPS_SPEED, delta)
 	moving = input.length() > 0.1
 	aim_yaw = _look_yaw + PI
 	_kick = GunRules.recover(_kick, delta)
@@ -646,6 +641,7 @@ func _partner_downed_near() -> Player:
 func _local_control(delta: float) -> void:
 	_in_move = Vector2.ZERO
 	_in_jump = false
+	_in_sprint = false
 	var drv := _driver_node()
 	if drv:   # angkas: sitting behind the partner, carried along (seen from behind, not first person)
 		if fps_combat and get_tree().current_scene.has_method("_set_fps_combat"):
@@ -727,23 +723,34 @@ func _local_control(delta: float) -> void:
 	sprinting = not bot and not locked and Input.is_action_pressed("dash") and input.length() > 0.1
 	var ride := _ride_id()
 	_show_vehicle(ride)
-	var v := PlayerMotion.compute_velocity(input, SPEED * VehicleRules.speed(ride) * (PlayerMotion.SPRINT_MULT if sprinting and ride == "" else 1.0))
-	velocity.x = v.x
-	velocity.z = v.z
-	var jump := not locked and not bot and Input.is_action_just_pressed("jump")
 	_in_move = input.limit_length(1.0)
-	_in_jump = jump
-	if jump and ride != "" and _vehicle_node:   # Space on a ride: ring the bell or honk instead
+	_in_sprint = sprinting and ride == ""   # a ride goes at its own speed
+	_in_jump = not locked and not bot and Input.is_action_just_pressed("jump")
+	if _in_jump and ride != "" and _vehicle_node:   # Space on a ride: ring the bell or honk instead
 		honk.rpc(str(_vehicle_node.get_meta("horn", "horn")))
-		jump = false
-	if not jump and input.length() > 0.1 and is_on_floor():
-		jump = _step_ahead(Vector3(v.x, 0, v.z).normalized())
-	velocity.y = PlayerMotion.vertical(velocity.y, is_on_floor(), jump, GRAVITY, delta)
-	move_and_slide()
+		_in_jump = false
+	_apply_input(_move_input(), SPEED * VehicleRules.speed(ride), delta)
 	moving = input.length() > 0.1
 	_update_aim()
 	aim_yaw = atan2(_aim.x, _aim.z)
 	_weapons(delta)
+
+
+## This tick's movement as an input (move, sprint, jump): what the body steps on, here and (step 3) on the host.
+func _move_input() -> Array:
+	var buttons := (PlayerInput.JUMP if _in_jump else 0) | (PlayerInput.SPRINT if _in_sprint else 0)
+	return PlayerInput.pack(0, 0, _in_move, aim_yaw, 0.0, buttons)
+
+
+## One physics step of the body from one input (netcode step 2): the single movement path, so the host
+## simulating a player and the player predicting itself move the same way. `base_speed` is the walking
+## speed of the view or ride; a small step ahead is hopped automatically.
+func _apply_input(inp: Array, base_speed: float, delta: float) -> void:
+	var move := PlayerInput.move_of(inp)
+	var jump := (PlayerInput.buttons_of(inp) & PlayerInput.JUMP) != 0
+	var hop := not jump and move.length() > 0.1 and is_on_floor() and _step_ahead(Vector3(move.x, 0, move.y).normalized())
+	velocity = PlayerMotion.step(velocity, inp, base_speed, is_on_floor(), hop, GRAVITY, delta)
+	move_and_slide()
 
 
 ## A joined player: this tick's controls to the host, with the inputs before it repeated (a lost packet costs
@@ -754,7 +761,7 @@ func _send_input() -> void:
 		return
 	var buttons := 0
 	if _in_jump: buttons |= PlayerInput.JUMP
-	if sprinting: buttons |= PlayerInput.SPRINT
+	if _in_sprint: buttons |= PlayerInput.SPRINT
 	if ads: buttons |= PlayerInput.ADS
 	if not locked and Input.is_action_pressed("shoot"): buttons |= PlayerInput.FIRE
 	if not locked and Input.is_action_pressed("interact"): buttons |= PlayerInput.INTERACT

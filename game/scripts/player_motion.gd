@@ -26,6 +26,16 @@ static func compute_velocity(input: Vector2, speed: float) -> Vector3:
 	return Vector3(v.x, 0.0, v.y) * speed
 
 
+## A body's velocity after one physics step on one PlayerInput (netcode step 2): walk (or sprint) along its
+## world-space move, jump on its jump button or an automatic `hop` over a small step, fall otherwise. The one
+## rule for the owner, the host and replays, so they all agree.
+static func step(vel: Vector3, inp: Array, base_speed: float, on_floor: bool, hop: bool, gravity: float, delta: float) -> Vector3:
+	var b := PlayerInput.buttons_of(inp)
+	var h := compute_velocity(PlayerInput.move_of(inp), base_speed * (SPRINT_MULT if (b & PlayerInput.SPRINT) != 0 else 1.0))
+	var vy := vertical(vel.y, on_floor, (b & PlayerInput.JUMP) != 0 or hop, gravity, delta)
+	return Vector3(h.x, vy, h.z)
+
+
 ## Flat (y = 0) unit direction from `from` to `target`; `fallback` when they overlap on the ground plane.
 static func aim_direction(from: Vector3, target: Vector3, fallback: Vector3) -> Vector3:
 	var d := Vector3(target.x - from.x, 0.0, target.z - from.z)
