@@ -245,6 +245,7 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		"walk": WALK_IN_SEC,
 	}
 	s.next_id += 1
+	_note_demand(s, order, avail)
 	if rng.randf() < disguise_chance(int(s.day)) or bool(s.get("force_aswang", false)):
 		s.force_aswang = false
 		c.disguised = true
@@ -469,6 +470,121 @@ static func net_today(s: Dictionary) -> int:
 	return s.log.sales + s.log.tips - s.log.lost_change
 
 
+# ------------------------------------------------------------------ sales, demand and the bulk order
+# (user: "when store closes how much per item is sold what is the demand ... manager ... bulk purchase")
+
+## The most crates one product may take in a single bulk order.
+const MAX_BULK_CRATES := 10
+## Tomorrow's want = today's demand times this (a little ahead of the day).
+const PLAN_AHEAD := 1.2
+## Bulk order ids remembered, so a resent order is not bought twice.
+const BULK_IDS_KEPT := 20
+
+
+## Every customer's order counts as demand (s.log.asked). A product that is out of stock is never ordered,
+## so each customer also names one product in turn (no randomness: the day's rolls stay the same); if it is
+## not on sale right now, that one unit counts as demand the store missed.
+static func _note_demand(s: Dictionary, order: Dictionary, avail: Array) -> void:
+	if not s.has("log"):
+		return
+	var asked: Dictionary = s.log.get("asked", {})
+	for pid in order:
+		asked[pid] = int(asked.get(pid, 0)) + int(order[pid])
+	var all := Catalog.unlocked(int(s.day), int(s.get("store_tier", 1)))
+	var n := int(s.log.get("customers", 0))
+	s.log.customers = n + 1
+	if not all.is_empty():
+		var want: String = all[n % all.size()]
+		if not avail.has(want):
+			asked[want] = int(asked.get(want, 0)) + 1
+	s.log.asked = asked
+
+
+## Products that can be ordered now: on sale today or tomorrow, and the store is big enough for them.
+static func orderable(s: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	for pid in Catalog.ORDER:
+		var info: Dictionary = Catalog.info(pid)
+		if int(info.unlock_day) <= int(s.day) + 1 and Catalog.tier_of(pid) <= int(s.get("store_tier", 1)):
+			out.append(pid)
+	return out
+
+
+## Today's sales report, one row per orderable product, the most wanted first: sold, asked (demand),
+## missed (wanted but not sold: sold out, or customers who left), and stock on hand (shelf + bodega).
+static func sales_report(s: Dictionary) -> Array:
+	var lg: Dictionary = s.get("log", {})
+	var rows := []
+	for pid in orderable(s):
+		var sold := int(lg.get("sold", {}).get(pid, 0))
+		var asked := maxi(sold, int(lg.get("asked", {}).get(pid, 0)))
+		rows.append({"pid": pid, "name": str(Catalog.info(pid).name), "sold": sold, "asked": asked,
+			"missed": asked - sold, "stock": int(s.shelf.get(pid, 0)) + int(s.bodega.get(pid, 0))})
+	rows.sort_custom(func(a, b): return a.asked > b.asked or (a.asked == b.asked and a.pid < b.pid))
+	return rows
+
+
+## The suggested order (the manager's, when one works): crates for each product so that stock on hand
+## covers today's demand plus PLAN_AHEAD, never more than MAX_BULK_CRATES each. Products nobody asked for
+## get none (a new product's free starter crate arrives on its own).
+static func restock_plan(s: Dictionary) -> Dictionary:
+	var plan := {}
+	for row in sales_report(s):
+		var short := int(ceil(int(row.asked) * PLAN_AHEAD)) - int(row.stock)
+		if short > 0:
+			plan[row.pid] = mini(MAX_BULK_CRATES, int(ceil(float(short) / Catalog.CRATE_UNITS)))
+	return plan
+
+
+## What a bulk order costs (0 for an empty or invalid one).
+static func bulk_cost(s: Dictionary, order: Dictionary) -> int:
+	if not _bulk_valid(s, order):
+		return 0
+	var total := 0
+	for pid in order:
+		total += crate_cost(s, pid, int(order[pid]))
+	return total
+
+
+## Buy a whole order of crates at once: {pid: crates}. "ok", "dup" (this order id was already bought:
+## nothing charged), "bad" (an unknown product, one not on sale, or a count outside 0..MAX_BULK_CRATES:
+## nothing bought), "empty", or "money" (short: nothing bought). All or nothing.
+static func bulk_order(s: Dictionary, order_id: String, order: Dictionary) -> String:
+	if order_id == "":
+		return "bad"
+	var done: Array = s.get("bulk_ids", [])
+	if done.has(order_id):
+		return "dup"
+	if not _bulk_valid(s, order):
+		return "bad"
+	var total := bulk_cost(s, order)
+	if total <= 0:
+		return "empty"
+	if total > int(s.money):
+		return "money"
+	for pid in order:
+		if int(order[pid]) > 0:
+			s.money = int(s.money) - crate_cost(s, pid, int(order[pid]))
+			s.bodega[pid] = int(s.bodega.get(pid, 0)) + Catalog.CRATE_UNITS * int(order[pid])
+	done.append(order_id)
+	while done.size() > BULK_IDS_KEPT:
+		done.pop_front()
+	s.bulk_ids = done
+	return "ok"
+
+
+## Fail closed: every key a product on sale, every count a whole number from 0 to MAX_BULK_CRATES.
+static func _bulk_valid(s: Dictionary, order: Dictionary) -> bool:
+	var ok := orderable(s)
+	for pid in order:
+		if not (pid is String) or not ok.has(pid):
+			return false
+		var n = order[pid]
+		if not (n is int) or int(n) < 0 or int(n) > MAX_BULK_CRATES:
+			return false
+	return true
+
+
 static func next_day(s: Dictionary) -> void:
 	s.day += 1
 	s.date.d += 1
@@ -483,6 +599,10 @@ static func next_day(s: Dictionary) -> void:
 static func _finish_sale(s: Dictionary, c: Dictionary) -> int:
 	s.tray = {}
 	s.log.served += 1
+	var sold: Dictionary = s.log.get("sold", {})
+	for pid in c.get("order", {}):
+		sold[pid] = int(sold.get(pid, 0)) + int(c.order[pid])
+	s.log.sold = sold
 	var wait: float = (s.clock - float(c.served_at)) * DAY_SECONDS
 	var mood := float(c.patience) / float(c.max_patience)
 	var tip := 0

@@ -1,11 +1,11 @@
 class_name LoadoutPanel
 extends Control
-## The armory: the only place towers are unlocked (O any time in the store's day, night and dawn, or the dawn
+## The armory, in two pages (Towers, Character). Towers: the only place towers are unlocked (O any time in the store's day, night and dawn, or the dawn
 ## summary's Towers card). Top: the five slots you bring to the night (keys 1-5); click one to pick it. Left:
 ## every tower line, owned or locked. Right: the chosen tower in a live diorama (TowerDemo), its evolution tree
 ## (EvoTree: Level 1, Level 2, then Evolve A or B; click a form to preview it) with the picked form's power,
 ## range, cost and effects, and the buttons to put it in the picked slot, take it out, unlock it, or buy its
-## blueprint.
+## blueprint. Character (ArmoryCharacter): guns, armor, gear and skills, with the character holding them.
 
 signal closed
 
@@ -33,6 +33,11 @@ var _demo: TowerDemo
 ## A purchase sent to the host and not answered yet ("" when none): its button stays disabled so a double click
 ## cannot send it twice (the host's rules are idempotent too: a second unlock answers "owned").
 var _pending := ""
+## Which page shows: "towers" or "character" (set before adding the panel to open on a page).
+var page := "towers"
+var _towers_page: VBoxContainer
+var _char: ArmoryCharacter
+var _page_btns := {}
 
 
 func _ready() -> void:
@@ -57,7 +62,7 @@ func _ready() -> void:
 	var ht := VBoxContainer.new()
 	ht.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ht.add_child(UiKit.label("Armory", 36, GOLD))
-	ht.add_child(UiKit.label("Unlock towers and pick the five you bring to the night (keys 1-5). Pick a slot, then a tower.", 16, DIM, false))
+	ht.add_child(UiKit.label("Towers: unlock them and pick the five you bring to the night (keys 1-5). Character: guns, armor and gear.", 16, DIM, false))
 	head.add_child(ht)
 	_status = UiKit.label("", 16, GREEN, false)
 	_status.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -67,15 +72,31 @@ func _ready() -> void:
 	close.pressed.connect(_close)
 	head.add_child(close)
 	main.add_child(head)
+	var pages := HBoxContainer.new()
+	pages.add_theme_constant_override("separation", 10)
+	for pg in [["towers", "Towers", "build"], ["character", "Character", "pistol"]]:
+		var pb := UiKit.button(pg[1], CREAM, "md")
+		UiKit.add_icon(pb, pg[2])
+		pb.focus_mode = Control.FOCUS_NONE
+		pb.pressed.connect(func() -> void: show_page(pg[0]))
+		_page_btns[pg[0]] = pb
+		pages.add_child(pb)
+	main.add_child(pages)
+	_towers_page = VBoxContainer.new()
+	_towers_page.add_theme_constant_override("separation", 14)
+	_towers_page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	main.add_child(_towers_page)
+	_char = ArmoryCharacter.new()
+	main.add_child(_char)
 	# The five slots.
 	_slots_row = HBoxContainer.new()
 	_slots_row.add_theme_constant_override("separation", 12)
-	main.add_child(_slots_row)
+	_towers_page.add_child(_slots_row)
 	# Body: towers on the left, details on the right.
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 18)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(body)
+	_towers_page.add_child(body)
 	var left := UiKit.panel(GOLD, Color(PLUM, 0.96), 14)
 	left.custom_minimum_size.x = 470
 	body.add_child(left)
@@ -146,6 +167,27 @@ func _ready() -> void:
 	GameState.changed.connect(_on_state_changed)
 	GameState.event.connect(_on_event)
 	_refresh()
+	show_page(page)
+
+
+## Show the Towers or the Character page.
+func show_page(p: String) -> void:
+	page = p if p in ["towers", "character"] else "towers"
+	_towers_page.visible = page == "towers"
+	_char.visible = page == "character"
+	for k in _page_btns:
+		var b: Button = _page_btns[k]
+		UiKit.paint(b, GOLD if k == page else Color("5a4a5f"), 16)
+		for st in ["normal", "hover", "pressed", "disabled", "focus"]:  # room for the icon, as the closing tabs
+			var sb := b.get_theme_stylebox(st)
+			if sb:
+				sb.content_margin_left = 44.0
+		for c in b.get_children():
+			if c is UiKit.IconRect:
+				c.color = UiKit.ink_for(GOLD if k == page else Color("5a4a5f"))
+				c.queue_redraw()
+	if page == "character":
+		_char.refresh()
 
 
 ## The host answered my unlock or blueprint purchase: the buttons may be used again (a refusal, such as not
@@ -178,6 +220,8 @@ var _sig := ""
 
 func _on_state_changed() -> void:
 	var s := GameState.s
+	if page == "character":
+		_char.refresh()
 	var sig := var_to_str([s.get("money"), s.get("day"), TowerRules.loadout(s), s.get("tower_owned", []), s.get("blueprints", {}), s.get("towers_v")])
 	if sig != _sig:
 		_sig = sig

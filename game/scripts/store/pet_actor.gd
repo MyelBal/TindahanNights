@@ -885,6 +885,17 @@ static func _mesh(parent: Node3D, m: VoxelMesher) -> void:
 
 
 ## [body Node3D, tail Node3D]. Faces +Z.
+## A round voxel blob: every voxel whose centre lies inside the ellipsoid (`r` radii), in two colors
+## mixed in a fixed pattern so it reads fluffy.
+static func _ball(m: VoxelMesher, center: Vector3, r: Vector3, c: Color, c2: Color) -> void:
+	for x in range(floori(center.x - r.x), ceili(center.x + r.x)):
+		for y in range(floori(center.y - r.y), ceili(center.y + r.y)):
+			for z in range(floori(center.z - r.z), ceili(center.z + r.z)):
+				var d := (Vector3(x, y, z) + Vector3.ONE * 0.5 - center) / r
+				if d.length_squared() <= 1.0:
+					m.add(Vector3i(x, y, z), c2 if (x + 2 * y + 3 * z) % 5 == 0 else c)
+
+
 static func _build(kind: String) -> Array:
 	# Queenchie and Queenie (the couple's real shih tzus) use the detailed fine-voxel model.
 	if kind == "queenchie" or kind == "dog":
@@ -897,23 +908,44 @@ static func _build(kind: String) -> Array:
 	var neck := Vector3.ZERO
 	match kind:
 		"cat":
+			# Muning, chibi: a big round head on a small body, big shiny eyes, blush, a white muzzle and socks,
+			# pink inner ears, a tabby tail with a curled tip (user: "polish the other pets make them cuter").
 			var fur := Color("e8954a")
 			var stripe := Color("c46f2a")
-			_fill(m, Vector3i(-2, 2, -4), Vector3i(1, 5, 3), fur)
-			for z in [-3, -1, 1]:
+			var cream := Color("fbf1e0")
+			var pink := Color("ff9fb0")
+			_fill(m, Vector3i(-2, 2, -3), Vector3i(1, 5, 2), fur)                 # body
+			_fill(m, Vector3i(-1, 2, 2), Vector3i(0, 4, 2), cream)                # chest
+			for z in [-2, 0]:
 				_fill(m, Vector3i(-2, 5, z), Vector3i(1, 5, z), stripe)
-			for p in [Vector3i(-2, 0, -4), Vector3i(1, 0, -4), Vector3i(-2, 0, 2), Vector3i(1, 0, 2)]:
-				_fill(m, p, p + Vector3i(0, 1, 0), fur)
-			_fill(h, Vector3i(-3, 4, 3), Vector3i(2, 8, 7), fur)
-			_fill(h, Vector3i(-3, 9, 4), Vector3i(-2, 10, 5), fur)
-			_fill(h, Vector3i(1, 9, 4), Vector3i(2, 10, 5), fur)
-			h.add(Vector3i(-2, 7, 8), Color("2a1d17"))
-			h.add(Vector3i(1, 7, 8), Color("2a1d17"))
-			h.add(Vector3i(-1, 5, 8), Color("ff8fa3"))
-			_fill(h, Vector3i(-1, 5, 7), Vector3i(0, 5, 7), Color("f6efe2"))
-			neck = Vector3(0, 5, 3)
-			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 6, 0), stripe)
-			tail.position = Vector3(0, 5, -4) * V
+			for p in [Vector3i(-2, 0, -3), Vector3i(1, 0, -3), Vector3i(-2, 0, 1), Vector3i(1, 0, 1)]:
+				m.add(p, cream)                                                    # white socks
+				m.add(p + Vector3i(0, 1, 0), fur)
+			_fill(h, Vector3i(-4, 4, 2), Vector3i(3, 10, 8), fur)                 # big round head
+			for c in [Vector3i(-4, 4, 2), Vector3i(3, 4, 2), Vector3i(-4, 10, 2), Vector3i(3, 10, 2),
+					Vector3i(-4, 4, 8), Vector3i(3, 4, 8), Vector3i(-4, 10, 8), Vector3i(3, 10, 8)]:
+				h.add(c, stripe.lerp(fur, 0.5))                                    # softened corners
+			for x in [-1, 0]:
+				_fill(h, Vector3i(x, 10, 3), Vector3i(x, 10, 6), stripe)          # tabby marks on top
+			for side in [-1, 1]:
+				var x0 := -4 if side < 0 else 1                                    # ears: 3 wide, then 2, then 1
+				_fill(h, Vector3i(x0, 11, 4), Vector3i(x0 + 2, 11, 5), fur)
+				_fill(h, Vector3i(x0 + (0 if side < 0 else 1), 12, 4), Vector3i(x0 + (1 if side < 0 else 2), 12, 5), fur)
+				h.add(Vector3i(x0 if side < 0 else x0 + 2, 13, 4), fur)
+				h.add(Vector3i(x0 + 1, 11, 5), pink)                               # inner ear
+			for ex in [-3, 1]:                                                     # 2x2 eyes with a glint
+				_fill(h, Vector3i(ex, 6, 8), Vector3i(ex + 1, 7, 8), Color("2a1d17"))
+				h.add(Vector3i(ex, 7, 8), Color.WHITE)
+			_fill(h, Vector3i(-1, 4, 8), Vector3i(0, 5, 9), cream)                # muzzle
+			_fill(h, Vector3i(-1, 5, 9), Vector3i(0, 5, 9), pink)                 # nose
+			h.add(Vector3i(-4, 5, 8), pink)                                        # blush
+			h.add(Vector3i(3, 5, 8), pink)
+			neck = Vector3(0, 5, 2)
+			for k in 6:
+				t.add(Vector3i(0, k, 0), stripe if k % 2 == 0 else fur)
+			t.add(Vector3i(0, 6, 1), stripe)                                       # curled tip
+			t.add(Vector3i(0, 6, 2), cream)
+			tail.position = Vector3(0, 5, -3) * V
 		"dog", "queenchie":
 			# Shih tzu: long fluffy coat, round flat face, big dark eyes, little tongue, heart headband,
 			# harness (Queenchie: light golden with a red harness; Queenie: dark charcoal with a lime one).
@@ -945,16 +977,25 @@ static func _build(kind: String) -> Array:
 			_fill(t, Vector3i(-1, 3, 0), Vector3i(1, 4, 1), fur2)
 			tail.position = Vector3(0, 6, -4) * V
 		_:
+			# Sisiw, chibi: a round fluffy body, a round head with a tuft, big eyes with a glint, blush cheeks,
+			# little wings and orange feet.
 			var y := Color("ffd84a")
-			_fill(m, Vector3i(-2, 1, -2), Vector3i(2, 5, 2), y)
-			_fill(h, Vector3i(-2, 5, 0), Vector3i(1, 8, 3), y)
-			_fill(h, Vector3i(-1, 6, 4), Vector3i(0, 6, 5), Color("f29b20"))
-			h.add(Vector3i(-2, 7, 4), Color("1f1712"))
-			h.add(Vector3i(1, 7, 4), Color("1f1712"))
+			var y2 := Color("ffe680")
+			_ball(m, Vector3(-0.5, 3.2, 0.0), Vector3(3.0, 2.6, 2.6), y, y2)     # body
+			_ball(h, Vector3(-0.5, 7.4, 1.5), Vector3(2.6, 2.5, 2.5), y, y2)     # head
+			h.add(Vector3i(-1, 10, 1), y)                                          # tuft
+			h.add(Vector3i(0, 10, 1), y2)
+			h.add(Vector3i(-1, 11, 1), y2)
+			for ex in [-2, 1]:
+				h.add(Vector3i(ex, 7, 4), Color("1f1712"))                         # eyes, a glint on top
+				h.add(Vector3i(ex, 8, 4), Color.WHITE)
+			_fill(h, Vector3i(-1, 6, 4), Vector3i(0, 6, 5), Color("f29b20"))       # beak
+			h.add(Vector3i(-3, 6, 3), Color("ffa0a8"))                             # blush
+			h.add(Vector3i(2, 6, 3), Color("ffa0a8"))
 			neck = Vector3(0, 5, 1)
-			_fill(m, Vector3i(-1, 0, 0), Vector3i(-1, 0, 1), Color("f29b20"))
+			_fill(m, Vector3i(-2, 0, 0), Vector3i(-2, 0, 1), Color("f29b20"))      # feet
 			_fill(m, Vector3i(1, 0, 0), Vector3i(1, 0, 1), Color("f29b20"))
-			_fill(m, Vector3i(-3, 3, -1), Vector3i(-3, 4, 1), Color("f2c230"))
+			_fill(m, Vector3i(-4, 3, -1), Vector3i(-4, 4, 1), Color("f2c230"))     # wings
 			_fill(m, Vector3i(3, 3, -1), Vector3i(3, 4, 1), Color("f2c230"))
 			tail = null
 	_mesh(body, m)
@@ -971,8 +1012,10 @@ static func _build(kind: String) -> Array:
 	body.add_child(head)
 	# Eyelids over each eye (hidden until a blink or sleep): [voxel center of the eye's front, lid color].
 	var lids: Array = []
-	var eyes: Array = [[Vector3(-1.5, 7.5, 9.0), Vector3(1.5, 7.5, 9.0), Color("e8954a")]] if kind == "cat" else 		[[Vector3(-1.5, 7.5, 5.0), Vector3(1.5, 7.5, 5.0), Color("ffd84a")]]
+	# [left eye front centre, right, lid color, lid size]: the cat's eyes are 2x2, the chick's 1x2 (dark under a glint).
+	var eyes: Array = [[Vector3(-2.0, 7.0, 9.0), Vector3(2.0, 7.0, 9.0), Color("e8954a"), Vector3(2.2, 2.2, 0.4)]] if kind == "cat" \
+		else [[Vector3(-1.5, 8.0, 5.0), Vector3(1.5, 8.0, 5.0), Color("ffd84a"), Vector3(1.2, 2.2, 0.4)]]
 	for e in eyes:
 		for k in 2:
-			lids.append(PetEyes.lid(hm, e[k], Vector3(1.2, 1.2, 0.4), V, e[2]))
+			lids.append(PetEyes.lid(hm, e[k], e[3], V, e[2]))
 	return [body, tail, head, lids]

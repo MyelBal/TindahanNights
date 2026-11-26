@@ -44,7 +44,7 @@ static func look(gun: String, level: int) -> Dictionary:
 	return LOOKS.get(gun, LOOKS.pistol)
 
 
-## Armor: damage reduction per tier (0 = none). Bought under Guns & gear at dawn, shared by the couple.
+## Armor: damage reduction per tier (0 = none). Bought in the armory's Character page, shared by the couple.
 const ARMOR := [
 	{"name": "No armor", "cost": 0, "reduce": 0.0},
 	{"name": "Barong vest", "cost": 300, "reduce": 0.15},
@@ -182,8 +182,12 @@ static func hit_slow(dmg: int, max_hp: int, resist: float) -> float:
 	return clampf((0.12 + share * 1.6) * clampf(resist, 0.0, 1.2), 0.0, 0.65)
 
 
-static func armor_up(s: Dictionary) -> String:
+## Up one armor tier, from the tier the buyer saw (`from`): a repeated click finds the tier moved on and answers
+## "stale", charging nothing. "ok", "stale", "max" or "money".
+static func armor_up(s: Dictionary, from: int) -> String:
 	var t := int(s.get("armor", 0))
+	if from != t:
+		return "stale"
 	if t >= ARMOR.size() - 1:
 		return "max"
 	var cost := int(ARMOR[t + 1].cost)
@@ -254,10 +258,14 @@ static func buy(s: Dictionary, gun: String) -> String:
 	return "ok"
 
 
-static func upgrade(s: Dictionary, gun: String) -> String:
+## Up one level, from the level the buyer saw (`from`): a repeated click answers "stale" and charges nothing.
+## "ok", "stale", "none" (not owned), "max" or "money".
+static func upgrade(s: Dictionary, gun: String, from: int) -> String:
 	if not s.guns.has(gun):
 		return "none"
 	var lv := int(s.guns[gun].level)
+	if from != lv:
+		return "stale"
 	var cost := upgrade_cost(gun, lv)
 	if cost < 0:
 		return "max"

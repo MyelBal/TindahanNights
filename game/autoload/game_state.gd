@@ -252,6 +252,9 @@ func _request(action: String, args: Array) -> void:
 				StoreRules.mark_stocked(s, args[0])
 		"buy":
 			r = {"result": StoreRules.buy_crates(s, args[0], int(args[1])), "pid": args[0]}
+		"bulk_order":   # [order id (one per click of Place order), {pid: crates}]
+			var ok_args := args.size() == 2 and args[0] is String and args[1] is Dictionary
+			r = {"id": args[0] if ok_args else "", "result": StoreRules.bulk_order(s, args[0], args[1]) if ok_args else "bad"}
 		"continue":
 			_advance_phase()
 			r = {"phase": s.phase}
@@ -375,9 +378,12 @@ func _request(action: String, args: Array) -> void:
 		"gun_buy":
 			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}
 		"armor_up":
-			r = {"result": GunRules.armor_up(s), "tier": int(s.get("armor", 0))}
+			# [tier seen]: required, so a double click upgrades once (fail closed without it)
+			r = {"result": GunRules.armor_up(s, int(args[0])) if args.size() == 1 and args[0] is int else "bad", "tier": int(s.get("armor", 0))}
 		"gun_up":
-			r = {"result": GunRules.upgrade(s, args[0]), "gun": args[0]}
+			# [gun, level seen]: required, so a double click upgrades once (fail closed without it)
+			var ok_up := args.size() == 2 and args[0] is String and args[1] is int
+			r = {"result": GunRules.upgrade(s, args[0], int(args[1])) if ok_up else "bad", "gun": args[0] if ok_up else ""}
 		"skip_prep":
 			var w := get_tree().current_scene
 			if w and w.has_method("skip_prep"):

@@ -31,7 +31,10 @@ func _init() -> void:
 			if not name.begins_with("test_"):
 				continue
 			var t: TestCase = script.new()
+			t.tree = self
 			t.call(name)
+			if t.asserts == 0:
+				t.failures.append("no assertion ran (a runtime error stopped it before its first check?)")
 			if t.failures.is_empty():
 				passed += 1
 				print("PASS ", f, "::", name)

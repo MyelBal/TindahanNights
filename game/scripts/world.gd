@@ -613,7 +613,7 @@ func _hotbar_slot(i: int) -> void:
 				_store_ui.toast("%s: find its blueprint in an expedition chest first." % nm, Color("fff4d6"))
 			else:
 				var need: String = GunRules.NEEDS.get(g, "")
-				_store_ui.toast("%s: %s (closing time, Guns & gear)." % [nm,
+				_store_ui.toast("%s: %s (armory, Character)." % [nm,
 					("buy the %s first" % GunRules.GUNS[need].name) if tag.begins_with("Needs") else "sold for " + tag], Color("fff4d6"))
 			return
 		_me.switch_gun(g)
@@ -2533,8 +2533,19 @@ func _run_test_flags() -> void:
 				layer.layer = 60
 				add_child(layer)
 				var lp := LoadoutPanel.new()
+				lp.page = str(_args.get("armory-page", "towers"))   # test flag: --armory-page=character
 				layer.add_child(lp)
 				Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+				if lp.page == "character":   # --loadout=GUN[,armor,kidlat] picks on the Character page, 6 s each
+					for k in items.size():
+						get_tree().create_timer(6.0 * k).timeout.connect(func() -> void:
+							lp._char._pick = items[k].split(":")[0]
+							lp._char._first_person = items[k].ends_with(":fp")
+							lp._char.refresh())
+						if items.size() > 1 and _args.has("shot"):
+							get_tree().create_timer(6.0 * k + 5.0).timeout.connect(_save_shot.bind(
+								str(_args["shot"]).replace(".png", "_%s.png" % items[k].replace(":", ""))))
+					return
 				for k in items.size():
 					var parts: PackedStringArray = items[k].split(":")
 					get_tree().create_timer(6.0 * k).timeout.connect(func() -> void:
@@ -2948,7 +2959,7 @@ func _storebot(delta: float) -> void:
 	if s.phase == "summary" and _args.has("autopay") and not _args.has("hold"):
 		GameState.request("continue")
 		return
-	# Test flags for the closing screen: --summary-tab=<restock|store|armory|garage>, --summary-buy (one box).
+	# Test flags for the closing screen: --summary-tab=<restock|store|garage>, --summary-buy (one box).
 	if s.phase == "summary" and _store_ui._modal is SummaryScreen:
 		var sc: SummaryScreen = _store_ui._modal
 		if _args.has("summary-tab") and sc._tab != str(_args["summary-tab"]):

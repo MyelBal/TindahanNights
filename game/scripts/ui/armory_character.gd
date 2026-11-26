@@ -1,0 +1,350 @@
+class_name ArmoryCharacter
+extends HBoxContainer
+## The armory's Character page (user: "In armory theres also a tab for the character in use ... retire this
+## guns and gear"). Left: everything the character carries, as pictures: guns (their real models, at the level
+## owned), armor, and gear and skills (bolo, tsinelas, Kidlat). Right: the character in a little stage holding
+## the picked gun (Third person, turning slowly) or seen from the eyes (First person), what the pick does, and
+## the one button that buys or upgrades it. Every purchase goes through GameState with what the buyer saw
+## (the level, the tier), so a double click buys once.
+
+const PLUM := Color("2b1d2e")
+const CARD := Color("3a2a3f")
+const CREAM := Color("fff4d6")
+const DIM := Color("c9bfa8")
+const GOLD := Color("ffd166")
+const ROSE := Color("ff7aa8")
+const GREEN := Color("7ee081")
+const GEAR := ["bolo", "tsinelas", "kidlat"]
+
+var _pick := "pistol"         # a gun id, "armor", or a GEAR id
+var _first_person := false
+var _pending := false         # a purchase sent and not answered yet: its button stays dead
+var _list: VBoxContainer
+var _title: Label
+var _info: Label
+var _action: HBoxContainer
+var _view_btns: Array[Button] = []
+var _stage: Node3D            # the preview world's root
+var _cam: Camera3D
+var _turn: Node3D             # the character, turning slowly
+var _fp_cam: Camera3D
+var _fp: FPArms
+var _fp_ready := false
+var _shown := ""              # "gun:level" in the hands right now
+var _t := 0.0
+
+
+func _ready() -> void:
+	add_theme_constant_override("separation", 18)
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var left := UiKit.panel(GOLD, Color(PLUM, 0.96), 14)
+	left.custom_minimum_size.x = 470
+	add_child(left)
+	var lv := VBoxContainer.new()
+	lv.add_theme_constant_override("separation", 8)
+	left.add_child(lv)
+	lv.add_child(UiKit.label("Gear", 20, CREAM))
+	var sc := ScrollContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	lv.add_child(sc)
+	_list = VBoxContainer.new()
+	_list.add_theme_constant_override("separation", 6)
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(_list)
+	var right := UiKit.panel(ROSE, Color(PLUM, 0.96), 14)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	add_child(right)
+	var rv := VBoxContainer.new()
+	rv.add_theme_constant_override("separation", 8)
+	right.add_child(rv)
+	var top := HBoxContainer.new()
+	_title = UiKit.label("", 26, GOLD)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_title)
+	for i in 2:
+		var b := UiKit.button("Third person" if i == 0 else "First person", CREAM, "sm")
+		b.focus_mode = Control.FOCUS_NONE
+		b.pressed.connect(func() -> void:
+			_first_person = i == 1
+			_refresh())
+		_view_btns.append(b)
+		top.add_child(b)
+	rv.add_child(top)
+	var svc := SubViewportContainer.new()
+	svc.stretch = true
+	svc.custom_minimum_size = Vector2(380, 300)
+	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rv.add_child(svc)
+	var vp := SubViewport.new()
+	vp.own_world_3d = true
+	vp.msaa_3d = Viewport.MSAA_2X
+	svc.add_child(vp)
+	StaffDemo.tune_preview(svc, vp)
+	_build_stage(vp)
+	_info = UiKit.label("", 16, DIM, false, true)
+	rv.add_child(_info)
+	_action = HBoxContainer.new()
+	_action.add_theme_constant_override("separation", 10)
+	rv.add_child(_action)
+	GameState.event.connect(_on_event)
+
+
+## The host answered my purchase: the buttons work again.
+func _on_event(name: String, data: Dictionary) -> void:
+	if name != "result" or int(data.get("peer", 0)) != Net.my_id() \
+			or not str(data.get("action", "")) in ["gun_buy", "gun_up", "armor_up", "melee_buy"]:
+		return
+	_pending = false
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	if _turn and not _first_person:
+		_turn.rotation.y = sin(_t * 0.5) * 0.9
+
+
+# ------------------------------------------------------------------ the list
+
+## Rebuild the page from the state (the armory calls this when the state changes and when it is shown).
+func refresh() -> void:
+	_refresh()
+
+
+func _refresh() -> void:
+	if _list == null:
+		return
+	var s: Dictionary = GameState.s
+	for c in _list.get_children():
+		c.queue_free()
+	_list.add_child(UiKit.label("Guns", 15, DIM, false))
+	for g in GunRules.ORDER:
+		var owned: bool = s.guns.has(g)
+		var lv: int = int(s.guns[g].level) if owned else 1
+		var sub := ("Level %d  ·  DPS %d" % [lv, int(GunRules.dps(g, lv))]) if owned else GunRules.lock_tag(s, g)
+		_list.add_child(_tile(g, str(GunRules.GUNS[g].name), sub, owned, _gun_thumb(g)))
+	_list.add_child(UiKit.label("Armor", 15, DIM, false))
+	var at := int(s.get("armor", 0))
+	_list.add_child(_tile("armor", str(GunRules.ARMOR[at].name), "-%d%% damage taken" % int(float(GunRules.ARMOR[at].reduce) * 100),
+		at > 0, _icon("heal")))
+	_list.add_child(UiKit.label("Gear and skills", 15, DIM, false))
+	var mo: Array = s.get("melee_owned", [])
+	for id in GEAR:
+		var info := _gear(id)
+		_list.add_child(_tile(id, str(info.name), "Owned" if mo.has(id) else "₱%d" % int(info.cost), mo.has(id), _icon(id)))
+	for i in _view_btns.size():
+		UiKit.paint(_view_btns[i], GOLD if (i == 1) == _first_person else Color("5a4a5f"), 12)
+		_view_btns[i].visible = GunRules.GUNS.has(_pick)
+	_details(s)
+	_dress()
+
+
+func _tile(id: String, title: String, sub: String, owned: bool, pic: Control) -> Control:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 64)
+	var on := id == _pick
+	UiKit.paint(b, ROSE if on else (CARD if owned else Color("2a2230")), 8)
+	var h := HBoxContainer.new()
+	h.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 8
+	h.offset_right = -8
+	h.add_theme_constant_override("separation", 12)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	pic.custom_minimum_size = Vector2(72, 52)
+	pic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(pic)
+	var v := VBoxContainer.new()
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_theme_constant_override("separation", 0)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(v)
+	for line in [[title, 17, PLUM if on else (CREAM if owned else DIM)], [sub, 13, PLUM.lightened(0.15) if on else (GOLD if owned else DIM)]]:
+		var l := UiKit.label(str(line[0]), int(line[1]), line[2], false)
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	b.pressed.connect(func() -> void:
+		_pick = id
+		_refresh())
+	return b
+
+
+## A gun's picture: its real voxel model, lying on its side.
+func _gun_thumb(g: String) -> Control:
+	return ModelThumb.new().setup("gun:" + g, func() -> Node3D:
+		var n := Node3D.new()
+		var m := _gun_mesh(g)
+		m.rotation.z = -PI * 0.5   # barrel along -Y: lay it down, pointing left
+		n.add_child(m)
+		return n)
+
+
+func _icon(kind: String) -> Control:
+	var ic := UiKit.IconRect.new()
+	ic.kind = kind
+	ic.color = GOLD
+	return ic
+
+
+static func _gear(id: String) -> Dictionary:
+	return GunRules.MELEES.get(id, GunRules.KIDLAT if id == "kidlat" else GunRules.TSINELAS)
+
+
+# ------------------------------------------------------------------ details and the buy button
+
+func _details(s: Dictionary) -> void:
+	for c in _action.get_children():
+		c.queue_free()
+	var money := int(s.money)
+	if GunRules.GUNS.has(_pick):
+		var g := _pick
+		var owned: bool = s.guns.has(g)
+		var lv: int = int(s.guns[g].level) if owned else 1
+		var st := GunRules.stats(g, lv)
+		_title.text = str(GunRules.GUNS[g].name) + (("  Lv%d" % lv) if owned else "")
+		var special := ""
+		if GunRules.MAX_LOOKS.has(g):
+			special = "  ·  at level %d: %s rounds" % [GunRules.MAX_LEVEL, GunRules.MAX_LOOKS[g].name]
+		_info.text = "DPS %d  ·  %d damage x%d  ·  %d rounds  ·  reload %.1f s%s%s" % [int(GunRules.dps(g, lv)), int(st.dmg),
+			int(st.pellets), int(st.mag), float(st.reload), ("  ·  pierces %d" % int(st.pierce)) if int(st.pierce) > 0 else "", special]
+		if not owned:
+			var tag := GunRules.lock_tag(s, g)
+			if tag.begins_with("₱"):
+				_buy("Buy  ₱%d" % int(GunRules.GUNS[g].cost), int(GunRules.GUNS[g].cost), money, "gun_buy", [g])
+			else:
+				_action.add_child(UiKit.label("Needs its blueprint (expedition chests)" if tag == "Blueprint" else tag, 16, ROSE, false))
+		elif GunRules.upgrade_cost(g, lv) > 0:
+			_buy("Upgrade to Lv%d  ₱%d" % [lv + 1, GunRules.upgrade_cost(g, lv)], GunRules.upgrade_cost(g, lv), money, "gun_up", [g, lv])
+		else:
+			_action.add_child(UiKit.label("Max level", 16, GREEN, false))
+	elif _pick == "armor":
+		var at := int(s.get("armor", 0))
+		_title.text = "Armor: " + str(GunRules.ARMOR[at].name)
+		_info.text = "Takes %d%% less damage from creatures. Shared by the couple." % int(float(GunRules.ARMOR[at].reduce) * 100)
+		if at < GunRules.ARMOR.size() - 1:
+			var nx: Dictionary = GunRules.ARMOR[at + 1]
+			_buy("%s (-%d%%)  ₱%d" % [nx.name, int(float(nx.reduce) * 100), int(nx.cost)], int(nx.cost), money, "armor_up", [at])
+		else:
+			_action.add_child(UiKit.label("Best armor", 16, GREEN, false))
+	else:
+		var info := _gear(_pick)
+		_title.text = str(info.name)
+		_info.text = {"bolo": "Ipo-ipo (V): %d damage to everything within %.1f m, knocks back." % [int(info.get("dmg", 0)), float(info.get("range", 0.0))],
+			"tsinelas": "Throw (G): %d damage and a stun; %d slippers that come back." % [int(info.get("dmg", 0)), int(info.get("charges", 0))],
+			"kidlat": "Skill (L): lightning strikes a creature for %d and leaps to %d more, every %d s." % [int(info.get("dmg", 0)), int(info.get("chain", 0)), int(info.get("cd", 0))]}.get(_pick, "")
+		if (s.get("melee_owned", []) as Array).has(_pick):
+			_action.add_child(UiKit.label("Owned", 16, GREEN, false))
+		else:
+			_buy("Buy  ₱%d" % int(info.cost), int(info.cost), money, "melee_buy", [_pick])
+
+
+## The one purchase button: dead while a purchase is in flight or money is short.
+func _buy(text: String, price: int, money: int, action: String, args: Array) -> void:
+	var b := UiKit.button(text, GOLD if money >= price else Color("5a4a5f"), "md")
+	b.disabled = money < price or _pending
+	if money < price:
+		b.tooltip_text = "Need ₱%d more" % (price - money)
+	b.pressed.connect(func() -> void:
+		if _pending:
+			return
+		_pending = true
+		b.disabled = true
+		GameState.request(action, args))
+	_action.add_child(b)
+
+
+# ------------------------------------------------------------------ the preview stage
+
+func _build_stage(vp: SubViewport) -> void:
+	_stage = Node3D.new()
+	vp.add_child(_stage)
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	e.background_mode = Environment.BG_COLOR
+	e.background_color = Color("1b1429")
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	e.ambient_light_color = Color("9a8fc0")
+	e.ambient_light_energy = 0.9
+	e.glow_enabled = true
+	env.environment = e
+	_stage.add_child(env)
+	var key := DirectionalLight3D.new()
+	key.rotation_degrees = Vector3(-40, 30, 0)
+	key.light_energy = 1.1
+	key.shadow_enabled = true
+	_stage.add_child(key)
+	StaffDemo.tune_light(e, key)
+	var disc := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.1
+	cm.bottom_radius = 1.15
+	cm.height = 0.1
+	var dm := StandardMaterial3D.new()
+	dm.albedo_color = Color("3a2a3f")
+	cm.material = dm
+	disc.mesh = cm
+	disc.position.y = -0.05
+	_stage.add_child(disc)
+	_turn = Node3D.new()
+	_stage.add_child(_turn)
+	_cam = Camera3D.new()
+	_cam.fov = 32.0
+	_stage.add_child(_cam)
+	_cam.position = Vector3(0.9, 1.35, 3.4)
+	_cam.look_at_from_position(_cam.position, Vector3(0, 0.85, 0))
+	_fp_cam = Camera3D.new()   # first person: the eyes, facing away from the stage at the empty night
+	_fp_cam.fov = 70.0
+	_fp_cam.position = Vector3(0, 1.55, -4.0)
+	_stage.add_child(_fp_cam)
+	_fp = FPArms.new()
+	_fp_cam.add_child(_fp)
+
+
+## Dress the character for the pick: its look, the picked gun (or the best one owned) in hand, raised.
+func _dress() -> void:
+	var s: Dictionary = GameState.s
+	var g := _pick if GunRules.GUNS.has(_pick) else _best_gun(s)
+	var key := "%s:%s" % [g, Game.my_look]
+	_cam.current = not _first_person
+	_fp_cam.current = _first_person
+	if key == _shown:
+		return
+	_shown = key
+	for c in _turn.get_children():
+		c.queue_free()
+	var look: Dictionary = CharacterBuilder.LOOKS.get(Game.my_look, CharacterBuilder.LOOKS.him)
+	var body := CharacterBuilder.build_look(look)
+	_turn.add_child(body)
+	var holder := body.get_node_or_null("Torso/ArmR/Gun") as Node3D
+	if holder:
+		for c in holder.get_children():
+			c.queue_free()
+		holder.add_child(_gun_mesh(g))
+	var arm := body.get_node_or_null("Torso/ArmR") as Node3D
+	if arm:
+		arm.rotation.x = -PI * 0.5   # aiming forward
+	if not _fp_ready:
+		_fp_ready = true
+		_fp.setup(look.skin, look.shirt)
+	_fp.set_combat(true, g, look)
+
+
+static func _best_gun(s: Dictionary) -> String:
+	var best := "pistol"
+	for g in GunRules.ORDER:
+		if s.guns.has(g):
+			best = g
+	return best
+
+
+## The gun's voxel model as the hands hold it (barrel along -Y).
+static func _gun_mesh(g: String) -> MeshInstance3D:
+	var look: Dictionary = CharacterBuilder.LOOKS.him
+	var r := CharacterBuilder.gun_mesh(g, look)
+	var mi := MeshInstance3D.new()
+	mi.mesh = CharacterBuilder.merge_chunks((r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096))
+	return mi

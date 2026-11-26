@@ -157,7 +157,7 @@ func test_a_death_bursts_releases_its_wisp_and_drops_coins() -> void:
 	# The armory's creatures die with the same DeathFx as the night's (user: "they dont show kill animation
 	# their ghost and such").
 	var host := Node3D.new()
-	(Engine.get_main_loop() as SceneTree).root.add_child(host)   # effects are placed in world space
+	tree.root.add_child(host)   # effects are placed in world space
 	DeathFx.poof(host, Vector3(1, 0, 2), 0.0, 1.0, [Color.RED, Color.BLUE], false)
 	var bits := host.get_child_count()
 	assert_true(bits >= 10 + 4 + 1 + 1 + 6, "bits, wisp, flash and dust: %d" % bits)

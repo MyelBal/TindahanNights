@@ -27,10 +27,12 @@ func test_buy_and_upgrade_spend_money() -> void:
 	assert_eq(GunRules.buy(s, "pistol"), "owned")
 	assert_eq(GunRules.buy(s, "shotgun"), "ok")
 	assert_eq(s.money, 550)
-	assert_eq(GunRules.upgrade(s, "shotgun"), "ok")
+	assert_eq(GunRules.upgrade(s, "shotgun", 1), "ok")
 	assert_eq(s.money, 290)
-	assert_eq(GunRules.upgrade(s, "shotgun"), "money")
-	assert_eq(GunRules.upgrade(s, "rifle"), "none")
+	assert_eq(GunRules.upgrade(s, "shotgun", 1), "stale", "the same click again: nothing charged")
+	assert_eq(s.money, 290)
+	assert_eq(GunRules.upgrade(s, "shotgun", 2), "money")
+	assert_eq(GunRules.upgrade(s, "rifle", 1), "none")
 
 
 func test_shotgun_pellets_scatter_over_a_round_cone() -> void:
@@ -86,9 +88,11 @@ func test_ipo_ipo_hits_all_around_with_a_wide_reach() -> void:
 func test_armor_tiers_reduce_damage() -> void:
 	var s := {"money": 400, "armor": 0}
 	assert_eq(GunRules.reduced(20, 0), 20)
-	assert_eq(GunRules.armor_up(s), "ok")
+	assert_eq(GunRules.armor_up(s, 0), "ok")
 	assert_eq(GunRules.reduced(20, s.armor), 17)
-	assert_eq(GunRules.armor_up(s), "money")
+	assert_eq(GunRules.armor_up(s, 0), "stale", "a double click buys one tier")
+	assert_eq(int(s.money), 100)
+	assert_eq(GunRules.armor_up(s, 1), "money")
 	assert_eq(GunRules.reduced(1, 3), 1)
 
 

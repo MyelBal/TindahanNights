@@ -13,8 +13,8 @@ const DIM := Color("c9bfa8")
 const GOLD := Color("ffd166")
 const GREEN := Color("7ee081")
 const RED := Color("ff6b6b")
-const TABS := [["restock", "Restock", "build"], ["store", "Store & staff", "gear"], ["armory", "Guns & gear", "pistol"],
-	["garage", "Garage", "map"]]
+## Guns, armor, gear and towers are bought in the armory (the Armory button opens it on its Character page).
+const TABS := [["restock", "Restock", "build"], ["store", "Store & staff", "gear"], ["garage", "Garage", "map"]]
 
 var _tab := "restock"
 var _tab_btns := {}
@@ -24,6 +24,13 @@ var _wallet_shown := -1
 var _wallet_tw: Tween
 var _wallet_box: Control
 var _rep_label: Label
+## The restock order being edited ({pid: crates}), filled from StoreRules.restock_plan once a day.
+var _order := {}
+var _order_day := -1
+## One id per Place order intent: a resend replays it (the host answers "dup"), it never buys twice.
+var _order_id := ""
+var _order_pending := false
+var _order_msg := ""
 
 
 func _ready() -> void:
@@ -50,6 +57,24 @@ func _ready() -> void:
 	main.add_child(_bottom_bar())
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
+	GameState.event.connect(_on_event)
+	refresh()
+
+
+## The host answered my bulk order: the button works again; a done order clears the id for the next one.
+func _on_event(name: String, data: Dictionary) -> void:
+	if name != "result" or str(data.get("action", "")) != "bulk_order" or int(data.get("peer", 0)) != Net.my_id():
+		return
+	_order_pending = false
+	match str(data.get("result", "")):
+		"ok", "dup":
+			_order_id = ""
+			_order = StoreRules.restock_plan(GameState.s)
+			_order_msg = "Ordered. The boxes are in the bodega."
+		"money":
+			_order_msg = "Not enough money for that order."
+		_:
+			_order_msg = "Nothing to order."
 	refresh()
 
 
@@ -243,6 +268,11 @@ func _shop() -> Control:
 			refresh())
 		_tab_btns[t[0]] = b
 		tabs.add_child(b)
+	var armory := UiKit.button("Armory", Color("ff9cc2"), "md")
+	UiKit.add_icon(armory, "pistol")
+	armory.tooltip_text = "Guns, armor, gear and towers"
+	armory.pressed.connect(func() -> void: open_loadout("character"))
+	tabs.add_child(armory)
 	v.add_child(tabs)
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -274,12 +304,12 @@ func refresh() -> void:
 				c.queue_redraw()
 	for c in _body.get_children():
 		c.queue_free()
+	_body.columns = 1 if _tab == "restock" else 2
 	match _tab:
 		"restock":
-			_restock_cards(s)
+			_body.add_child(_sales_panel(s))
 			_treat_cards(s)
 		"store": _store_cards(s)
-		"armory": _armory_cards(s)
 		"garage": _garage_cards(s)
 
 
@@ -296,16 +326,114 @@ func _treat_cards(s: Dictionary) -> void:
 			"Buy  ₱%d" % (int(info.price) * 5), int(info.price) * 5, func() -> void: GameState.request("buy_treat", [kind, 5])))
 
 
-func _restock_cards(s: Dictionary) -> void:
-	for pid in Catalog.ORDER:
-		var info: Dictionary = Catalog.info(pid)
-		if int(info.unlock_day) > int(s.day) + 1 or Catalog.tier_of(pid) > int(s.get("store_tier", 1)):
-			continue   # not yet, or the store is not big enough for it
-		var cost: int = StoreRules.crate_cost(s, pid)
-		var soon := int(info.unlock_day) > int(s.day)
-		var sub := "Bodega %d  ·  Shelf %d" % [int(s.bodega.get(pid, 0)), int(s.shelf.get(pid, 0))]
-		_body.add_child(_card(info.colors[0], "", info.name + ("   NEW tomorrow" if soon else ""), sub,
-			"+1 box  ₱%d" % cost, cost, func() -> void: GameState.request("buy", [pid, 1])))
+## Today's sales per item (sold, wanted, missed, in stock) beside the order for tomorrow: the manager's
+## suggestion when she works (else the store's), each line editable, placed as one bulk order.
+func _sales_panel(s: Dictionary) -> Control:
+	if _order_day != int(s.day):
+		_order_day = int(s.day)
+		_order = StoreRules.restock_plan(s)
+		_order_id = ""
+		_order_msg = ""
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _box(CARD, Color(CREAM, 0.06), 1, 14, 16))
+	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	p.add_child(v)
+	var manager := StaffRules.working(s, "manager")
+	var head := HBoxContainer.new()
+	var title := _l("Today's sales and tomorrow's order", 20, CREAM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(title)
+	head.add_child(_l("Ma'am Cora's suggestion" if manager else "Suggested from today's demand", 14, GOLD if manager else DIM))
+	v.add_child(head)
+	var grid := GridContainer.new()
+	grid.columns = 6
+	grid.add_theme_constant_override("h_separation", 16)
+	grid.add_theme_constant_override("v_separation", 6)
+	v.add_child(grid)
+	for h in ["Item", "Sold", "Wanted", "Missed", "In stock", "Order (boxes)"]:
+		grid.add_child(_l(h, 13, DIM))
+	for row in StoreRules.sales_report(s):
+		var pid: String = row.pid
+		var name_row := HBoxContainer.new()
+		name_row.add_theme_constant_override("separation", 8)
+		name_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var sw := ColorRect.new()
+		sw.color = Catalog.info(pid).colors[0]
+		sw.custom_minimum_size = Vector2(16, 16)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		name_row.add_child(sw)
+		var soon := int(Catalog.info(pid).unlock_day) > int(s.day)
+		name_row.add_child(_l(str(row.name) + ("  (new tomorrow)" if soon else ""), 16, CREAM))
+		grid.add_child(name_row)
+		grid.add_child(_l(str(row.sold), 16, CREAM))
+		grid.add_child(_l(str(row.asked), 16, CREAM))
+		grid.add_child(_l(str(row.missed), 16, RED if int(row.missed) > 0 else DIM))
+		grid.add_child(_l(str(row.stock), 16, RED if int(row.stock) < int(row.asked) else CREAM))
+		grid.add_child(_stepper(pid))
+	var total := StoreRules.bulk_cost(s, _clean_order())
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 12)
+	var reset := UiKit.button("Use suggestion", Color("5a4a5f"), "sm")
+	reset.pressed.connect(func() -> void:
+		_order = StoreRules.restock_plan(GameState.s)
+		refresh())
+	foot.add_child(reset)
+	var msg := _l(_order_msg if _order_msg != "" else ("Order total  ₱%d" % total), 16, GOLD if _order_msg == "" else CREAM)
+	msg.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	msg.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	msg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	foot.add_child(msg)
+	var afford := total > 0 and total <= int(s.money)
+	var place := UiKit.button("Place order  ₱%d" % total, GOLD if afford else Color("5a4a5f"), "md")
+	place.disabled = not afford or _order_pending
+	if total > int(s.money):
+		place.tooltip_text = "Need ₱%d more" % (total - int(s.money))
+	place.pressed.connect(func() -> void:
+		if _order_pending:   # one order in flight at a time
+			return
+		_order_pending = true
+		place.disabled = true
+		if _order_id == "":
+			_order_id = "%d-%d-%d" % [Net.my_id(), Time.get_ticks_usec(), randi()]
+		_order_msg = ""
+		GameState.request("bulk_order", [_order_id, _clean_order()]))
+	foot.add_child(place)
+	v.add_child(foot)
+	return p
+
+
+## One product's crates in the order: - n + (0 to StoreRules.MAX_BULK_CRATES). Editing starts a new order.
+func _stepper(pid: String) -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var n := int(_order.get(pid, 0))
+	for d in [-1, 1]:
+		var b := UiKit.button("-" if d < 0 else "+", Color("5a4a5f"), "sm")
+		b.custom_minimum_size = Vector2(40, 0)
+		b.disabled = (d < 0 and n <= 0) or (d > 0 and n >= StoreRules.MAX_BULK_CRATES) or _order_pending
+		b.pressed.connect(func() -> void:
+			_order[pid] = clampi(n + d, 0, StoreRules.MAX_BULK_CRATES)
+			_order_id = ""
+			_order_msg = ""
+			refresh())
+		h.add_child(b)
+		if d < 0:
+			var l := _l(str(n), 18, GOLD if n > 0 else DIM)
+			l.custom_minimum_size.x = 28
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			h.add_child(l)
+	return h
+
+
+## The order as sent: only lines with crates.
+func _clean_order() -> Dictionary:
+	var out := {}
+	for pid in _order:
+		if int(_order[pid]) > 0:
+			out[pid] = int(_order[pid])
+	return out
 
 
 func _store_cards(s: Dictionary) -> void:
@@ -354,57 +482,12 @@ func open_staff() -> void:
 	add_child(sp)
 
 
-## The armory (LoadoutPanel): slots, every tower with a live preview, unlocks and blueprints.
-func open_loadout() -> void:
+## The armory (LoadoutPanel) on a page: "towers" (slots, every tower, unlocks) or "character" (guns, armor, gear).
+func open_loadout(page := "towers") -> void:
 	var lp := LoadoutPanel.new()
+	lp.page = page
 	lp.closed.connect(refresh)
 	add_child(lp)
-
-
-func _armory_cards(s: Dictionary) -> void:
-	# Towers are unlocked and picked in the armory screen (also O any time), not sold here.
-	var lo := TowerRules.loadout(s)
-	var locked: Array = TowerRules.ALL.filter(func(t): return not TowerRules.owned(s, t))
-	var ahead := ("   ·   %d still locked, next: %s (%s)" % [locked.size(), TowerRules.TOWERS[locked[0]].name, TowerRules.lock_tag(s, locked[0])]) \
-		if not locked.is_empty() else "   ·   all unlocked"
-	_body.add_child(_card(GOLD, "build", "Towers", "Loadout: " + "  ".join(lo.map(func(t): return "%d %s" % [lo.find(t) + 1, TowerRules.TOWERS[t].name]))
-		+ ahead, "Open the armory", 0, open_loadout))
-	var at := int(s.get("armor", 0))
-	var cur: Dictionary = GunRules.ARMOR[at]
-	if at < GunRules.ARMOR.size() - 1:
-		var nx: Dictionary = GunRules.ARMOR[at + 1]
-		_body.add_child(_card(CREAM, "heal", "Armor: " + str(cur.name), "Next: %s (-%d%% damage)" % [nx.name, int(nx.reduce * 100)],
-			"Upgrade  ₱%d" % int(nx.cost), int(nx.cost), func() -> void: GameState.request("armor_up")))
-	else:
-		_body.add_child(_card(CREAM, "heal", "Armor: " + str(cur.name), "Best armor", "", -1, Callable()))
-	var mo: Array = s.get("melee_owned", [])
-	for id in ["bolo", "tsinelas", "kidlat"]:
-		var info: Dictionary = GunRules.MELEES.get(id, GunRules.KIDLAT if id == "kidlat" else GunRules.TSINELAS)
-		var sub := ("Ipo-ipo (V): %d damage to everything within %.1f m, knocks back" % [int(info.dmg), float(info.range)]) if id == "bolo" else \
-			(("Throw (G): %d damage and a stun, %d slippers that come back" % [int(info.dmg), int(info.charges)]) if id == "tsinelas" else \
-			("Skill (L): lightning strikes the nearest creature for %d and leaps to %d more, every %d s" % [int(info.dmg), int(info.chain), int(info.cd)]))
-		if mo.has(id):
-			_body.add_child(_card(CREAM, id, str(info.name), sub, "Owned", -1, Callable()))
-		else:
-			_body.add_child(_card(CREAM, id, str(info.name), sub, "Buy  ₱%d" % int(info.cost), int(info.cost),
-				func() -> void: GameState.request("melee_buy", [id])))
-	for g in GunRules.ORDER:
-		var owned: bool = s.guns.has(g)
-		var lv: int = int(s.guns[g].level) if owned else 0
-		var name: String = GunRules.GUNS[g].name + (("  Lv%d" % lv) if owned else "")
-		var sub := "DPS %d" % int(GunRules.dps(g, maxi(lv, 1)))
-		if not owned and not GunRules.has_blueprint(s, g):
-			_body.add_child(_card(CREAM, g, name, "Needs its blueprint (expedition chests)", "", -1, Callable()))
-		elif not owned and GunRules.NEEDS.has(g) and not s.guns.has(GunRules.NEEDS[g]):
-			_body.add_child(_card(CREAM, g, name, "Full auto, the best gun. Own the %s first" % GunRules.GUNS[GunRules.NEEDS[g]].name, "", -1, Callable()))
-		elif not owned:
-			var c: int = GunRules.GUNS[g].cost
-			_body.add_child(_card(CREAM, g, name, sub, "Buy  ₱%d" % c, c, func() -> void: GameState.request("gun_buy", [g])))
-		elif GunRules.upgrade_cost(g, lv) > 0:
-			var c2 := GunRules.upgrade_cost(g, lv)
-			_body.add_child(_card(CREAM, g, name, sub, "Upgrade  ₱%d" % c2, c2, func() -> void: GameState.request("gun_up", [g])))
-		else:
-			_body.add_child(_card(CREAM, g, name, sub + "  ·  max level", "", -1, Callable()))
 
 
 func _garage_cards(s: Dictionary) -> void:
