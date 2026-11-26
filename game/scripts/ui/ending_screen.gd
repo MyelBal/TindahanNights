@@ -140,8 +140,11 @@ func _close() -> void:
 	tw.tween_callback(queue_free)
 
 
+## Centered in the column. A wrapping label fills the width instead (shrunk to its minimum it would be
+## zero wide and wrap one letter per line) and centers its text.
 func _centered(c: Control) -> Control:
-	c.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var wraps := c is Label and (c as Label).autowrap_mode != TextServer.AUTOWRAP_OFF
+	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL if wraps else Control.SIZE_SHRINK_CENTER
 	if c is Label:
 		(c as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	return c
@@ -182,8 +185,8 @@ func _draw() -> void:
 		var a := 0.55 + 0.45 * sin(_t * 2.2 + float(l[3]))
 		draw_circle(p, float(l[2]) * 2.6, Color(l[1], 0.12 * a))
 		draw_circle(p, float(l[2]), Color(l[1], a))
-	for i in 5:   # parol stars hanging from the top
-		var c := Vector2(w * (0.1 + 0.2 * i), h * (0.1 + 0.04 * (i % 2)))
+	for i in 4:   # parol stars hanging from the top, two each side of the title
+		var c := Vector2(w * [0.07, 0.2, 0.8, 0.93][i], h * (0.1 + 0.04 * (i % 2)))
 		draw_line(Vector2(c.x, 0), c, Color(CREAM, 0.4), 2.0)
 		_star(c, 26.0 + 4.0 * (i % 2), [GOLD, ROSE, Color("7df9ff")][i % 3], 0.75 + 0.25 * sin(_t * 1.5 + i))
 	var ground := h - 120.0
