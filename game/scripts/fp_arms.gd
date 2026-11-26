@@ -9,6 +9,12 @@ const REST_R := Vector3(0.26, -0.62, -0.42)
 const CARRY_L := Vector3(-0.15, -0.37, -0.48)
 const CARRY_R := Vector3(0.15, -0.37, -0.48)
 const BOX_AT := Vector3(0, -0.36, -0.56)
+## Holding a pet: both arms reach forward and turn in, the hands cupped under it (user: "when picking up pet
+## there should be arms and hand extending and carrying them"). PetActor.HELD_AT puts the pet on them.
+const PET_L := Vector3(-0.17, -0.55, -0.42)
+const PET_R := Vector3(0.17, -0.55, -0.42)
+const PET_TURN := 0.5
+var _pet := false
 
 var _l: Node3D
 var _r: Node3D
@@ -164,6 +170,23 @@ func set_carry(pid: String, into_shelf := false) -> void:
 		tw.tween_property(_r, "position", REST_R, 0.25)
 
 
+## Holding a pet (true) or not: the arms reach out and cradle it, or go back to rest.
+func set_pet(on: bool) -> void:
+	if _l == null or on == _pet or _carry != "":
+		return
+	_pet = on
+	var tw := _new_hand_tween().set_parallel(true)
+	for arm in [[_l, PET_L, REST_L, -1.0], [_r, PET_R, REST_R, 1.0]]:
+		var a: Node3D = arm[0]
+		var side: float = arm[3]
+		tw.tween_property(a, "position", arm[1] if on else arm[2], 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_property(a, "rotation", Vector3(0.3, PET_TURN * side, 0.25 * side) if on else Vector3(0.12, -0.18 * side, 0), 0.3)
+
+
+func holding_pet() -> bool:
+	return _pet
+
+
 ## Combat first person on/off, with the equipped gun (rebuilt when it changes).
 func set_combat(on: bool, gun_id: String, look: Dictionary) -> void:
 	if on and gun_id != _gun_id:
@@ -267,6 +290,10 @@ func _process(delta: float) -> void:
 		_box.position.y = BOX_AT.y + bob
 		_l.position.y = CARRY_L.y + bob
 		_r.position.y = CARRY_R.y + bob
+	elif _pet and not (_hand_tw and _hand_tw.is_running()):
+		var bob := sin(Time.get_ticks_msec() * 0.006) * 0.005
+		_l.position.y = PET_L.y + bob
+		_r.position.y = PET_R.y + bob
 
 
 ## The hands' resting x while a box is carried (tests: both hands hug the box, the same distance from its middle).

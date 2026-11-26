@@ -274,6 +274,7 @@ func _process(delta: float) -> void:
 ## Held in a player's arms (follows them, in front at chest height), or just put down somewhere (sits there a
 ## while, then hops down to the floor and carries on). True while that takes over this frame.
 const PERCH_HIGH := 40.0    # s a pet stays where it was put up high (shelf, counter, box)
+const HELD_AT := Vector3(0, -0.66, -0.78)   # in first person: where a held pet sits, from the camera (on the hands)
 const PERCH_FLOOR := 8.0    # s it sits where it was put on the floor
 func _carried_frame(delta: float) -> bool:
 	var s: Dictionary = GameState.s
@@ -284,15 +285,27 @@ func _carried_frame(delta: float) -> bool:
 		if p:
 			var yaw: float = p.get("aim_yaw") if p.get("aim_yaw") != null else 0.0
 			var fwd := Vector3(sin(yaw), 0, cos(yaw))
-			var reach := 1.0
+			var cam = p.get("fps_cam")
+			if bool(p.get("fps")) and p.is_multiplayer_authority() and cam is Camera3D:
+				# My own pet, in first person: on my hands, in view, facing me (FPArms.PET_L / PET_R).
+				var ct := (cam as Camera3D).global_transform
+				global_position = ct * HELD_AT
+				var back := ct.basis.z
+				rotation = Vector3(0, atan2(back.x, back.z), 0)
+				_body.position.y = sin(_t * 3.0) * 0.01
+				if _tail:
+					_tail.rotation.z = sin(_t * 14.0) * 0.6
+				_route.clear()
+				return true
+			var reach := 0.6
 			if is_inside_tree():   # held closer when a shelf or wall is right ahead, never inside it
 				var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3(0, 0.62, 0), p.global_position + Vector3(0, 0.62, 0) + fwd * 1.4, 1)
 				if p is CollisionObject3D:
 					q.exclude = [(p as CollisionObject3D).get_rid()]
 				var hit := get_world_3d().direct_space_state.intersect_ray(q)
 				if not hit.is_empty():
-					reach = clampf(p.global_position.distance_to(Vector3(hit.position.x, p.global_position.y, hit.position.z)) - 0.42, 0.35, 1.0)
-			global_position = p.global_position + fwd * reach + Vector3(0, 0.62, 0)   # in view, face visible
+					reach = clampf(p.global_position.distance_to(Vector3(hit.position.x, p.global_position.y, hit.position.z)) - 0.42, 0.35, 0.6)
+			global_position = p.global_position + fwd * reach + Vector3(0, 0.72, 0)   # on the holder's outstretched arms
 			rotation.y = yaw + PI   # looking up at whoever holds them
 			_body.position.y = sin(_t * 3.0) * 0.01
 			if _tail:

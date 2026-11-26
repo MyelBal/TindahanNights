@@ -295,31 +295,71 @@ func _pet_carry_key() -> void:
 	if gs == null:
 		return
 	if PetRules.carrying(gs.s, name.to_int()) != "":
-		var from := fps_cam.global_position
-		var to := from - fps_cam.global_transform.basis.z * 3.0
-		var q := PhysicsRayQueryParameters3D.create(from, to, 1)
-		q.exclude = [get_rid()]
-		var space := get_world_3d().direct_space_state
-		var hit := space.intersect_ray(q)
-		var at: Vector3 = hit.position if not hit.is_empty() else Vector3(to.x, 0.0, to.z)
-		if not hit.is_empty() and Vector3(hit.normal).y < 0.5:
-			# The side of a shelf, counter or rack: put it on top of that solid if the top is within reach.
-			var probe_x: Vector3 = Vector3(hit.position) - Vector3(hit.normal) * 0.18
-			var down := PhysicsRayQueryParameters3D.create(Vector3(probe_x.x, 2.6, probe_x.z), Vector3(probe_x.x, -0.1, probe_x.z), 1)
-			down.exclude = [get_rid()]
-			var top := space.intersect_ray(down)
-			if not top.is_empty() and Vector3(top.normal).y > 0.5 and float(top.position.y) <= 2.45:
-				at = top.position
-			else:   # a wall: on the floor in front instead
-				at = global_position + (-fps_cam.global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 0.8
-				at.y = 0.0
-		elif hit.is_empty():
-			at.y = 0.0
-		if at.y < 0.05:   # on the floor: where the whole pet fits, clear of shelves and the counter
-			at = StoreNav.free_floor(at, StoreNav.PET_R, global_position)
+		var at := _pet_drop_spot()
 		gs.request("pet_drop", [at.x, at.y, at.z])
 	elif hovered_kind == "pet":
 		gs.request("pet_pick", [hovered_pid])
+
+
+## Where P puts the held pet down: the top of the shelf, counter or rack you look at (or the side of one, if
+## its top is in reach), else the free floor where you look. The gold ring shows it before you press P (user:
+## "i still cant find it easy to place them on over things").
+func _pet_drop_spot() -> Vector3:
+	var from := fps_cam.global_position
+	var to := from - fps_cam.global_transform.basis.z * 3.5
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+	q.exclude = [get_rid()]
+	var space := get_world_3d().direct_space_state
+	var hit := space.intersect_ray(q)
+	var at: Vector3 = hit.position if not hit.is_empty() else Vector3(to.x, 0.0, to.z)
+	if not hit.is_empty() and Vector3(hit.normal).y < 0.5:
+		# The side of a shelf, counter or rack: put it on top of that solid if the top is within reach.
+		var probe_x: Vector3 = Vector3(hit.position) - Vector3(hit.normal) * 0.18
+		var down := PhysicsRayQueryParameters3D.create(Vector3(probe_x.x, 2.6, probe_x.z), Vector3(probe_x.x, -0.1, probe_x.z), 1)
+		down.exclude = [get_rid()]
+		var top := space.intersect_ray(down)
+		if not top.is_empty() and Vector3(top.normal).y > 0.5 and float(top.position.y) <= 2.45:
+			at = top.position
+		else:   # a wall: on the floor in front instead
+			at = global_position + (-fps_cam.global_transform.basis.z * Vector3(1, 0, 1)).normalized() * 0.8
+			at.y = 0.0
+	elif hit.is_empty():
+		at.y = 0.0
+	if at.y < 0.05:   # on the floor: where the whole pet fits, clear of shelves and the counter
+		at = StoreNav.free_floor(at, StoreNav.PET_R, global_position)
+	return at
+
+
+var _drop_ring: MeshInstance3D
+var _pet_was := ""   # the pet I held last frame
+var _ring_t := 0.0
+
+
+## The gold ring on the spot a held pet would go (INF hides it). Local player only.
+func _show_drop_ring(at: Vector3) -> void:
+	if at == Vector3.INF:
+		if _drop_ring:
+			_drop_ring.visible = false
+		return
+	if _drop_ring == null:
+		_drop_ring = MeshInstance3D.new()
+		var tm := TorusMesh.new()
+		tm.inner_radius = 0.17
+		tm.outer_radius = 0.23
+		tm.rings = 24
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(1.0, 0.82, 0.4, 0.85)
+		tm.material = m
+		_drop_ring.mesh = tm
+		_drop_ring.scale = Vector3(1, 0.15, 1)
+		_drop_ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		get_parent().add_child(_drop_ring)
+	_drop_ring.visible = true
+	_drop_ring.global_position = at + Vector3(0, 0.03, 0)
+	var k := 1.0 + sin(_t * 6.0) * 0.08   # a gentle pulse so it reads as "here"
+	_drop_ring.scale = Vector3(k, 0.15, k)
 
 
 func _use() -> void:
@@ -381,6 +421,15 @@ func _fps_control(delta: float) -> void:
 		var carry: String = gs.s.get("carrying", {}).get(name, "") if gs else ""
 		fp_arms.set_carry(carry, carry == "" and _last_carry != "" and gs.s.get("last_stock", "") == _last_carry)
 		_last_carry = carry
+		var pet := PetRules.carrying(gs.s, name.to_int()) if gs else ""
+		fp_arms.set_pet(pet != "")
+		if pet != _pet_was:   # picked up or put down: the prompt changes even if what I look at did not
+			_pet_was = pet
+			hovered_changed.emit(hovered_kind, hovered_pid)
+		_ring_t -= delta
+		if pet == "" or _ring_t <= 0.0:   # the spot search is a few rays and a floor scan: 10 times a second is plenty
+			_ring_t = 0.1
+			_show_drop_ring(_pet_drop_spot() if pet != "" else Vector3.INF)
 	fps_cam.position.y = EYE_HEIGHT + absf(sin(_t * 9.0)) * 0.025 * float(moving) + _react_motion.x
 	_still_t = 0.0 if moving else _still_t + delta
 	if not fps_combat:
@@ -1162,6 +1211,9 @@ func _animate(delta: float) -> void:
 		arm_r.rotation.x = lerpf(-0.2, -2.05 + sin(_t * 10.0) * 0.14, reach_in)
 		arm_r.rotation.z = lerpf(0.0, 0.3 + sin(_t * 10.0) * 0.18, reach_in)
 		arm_r.position.z = 0.0
+	if gs and PetRules.carrying(gs.s, name.to_int()) != "":   # both arms out under the pet held in front
+		arm_l.rotation = Vector3(-1.2, 0, 0.35)
+		arm_r.rotation = Vector3(-1.2, 0, -0.35)
 	var head := torso.get_node("Head") as Node3D
 	head.rotation.z = -s * 0.05 * _walk
 	head.rotation.x = -0.05 * _walk - (aim_pitch * 0.6 if not store_hours else 0.0)   # looks up and down with the aim

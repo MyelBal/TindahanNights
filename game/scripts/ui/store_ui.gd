@@ -224,6 +224,10 @@ func show_store(on: bool) -> void:
 
 func set_hover(kind: String, pid: String) -> void:
 	var s := GameState.s
+	var held := PetRules.carrying(s, my_id)
+	if held != "":   # holding a pet: the one thing to say is how to put it down
+		_prompt.text = "[P] Put %s down on the gold ring (look at a shelf or the counter to set it up there)" % PetRules.display_name(s, held)
+		return
 	var carrying: String = s.carrying.get(str(my_id), "")
 	match kind:
 		"shelf":
