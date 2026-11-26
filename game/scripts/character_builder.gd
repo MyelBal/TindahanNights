@@ -257,6 +257,14 @@ static func _head(l: Dictionary) -> VoxelMesher:
 			m.add(Vector3i(x, 12, 0), hair)  # spikes
 			m.add(Vector3i(x + 1, 12, -2), hair)
 			m.add(Vector3i(x, 12, -4), hair)
+	if l.get("cap", null) is Color:
+		# A cap (the tanods'): crown over the hair, brim out over the eyes, a small gold badge.
+		var cap: Color = l.cap
+		_fill(m, Vector3i(-7, 10, -6), Vector3i(6, 13, 6), cap)
+		_fill(m, Vector3i(-6, 10, 7), Vector3i(5, 10, 9), Color(cap).darkened(0.25))
+		_fill(m, Vector3i(-1, 11, 7), Vector3i(0, 12, 7), Color("e8c45a"))
+	if l.get("mustache", false):
+		_fill(m, Vector3i(-3, 3, 6), Vector3i(2, 3, 6), l.hair)
 	if l.get("clip", false):
 		m.add(Vector3i(4, 9, 6), Color("fbf6ec"))  # little pearl hair clip
 		m.add(Vector3i(5, 9, 6), Color("fbf6ec"))

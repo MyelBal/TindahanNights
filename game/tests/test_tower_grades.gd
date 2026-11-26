@@ -73,3 +73,20 @@ func test_the_range_outline_is_a_dashed_square_round_the_tower() -> void:
 		assert_true(absf(a.x) >= 3.999 or absf(a.z) >= 3.999, "every dash on the square's edge")
 		assert_almost(a.y, 0.0)
 	assert_eq(TowerRules.range_dashes(0.0).size(), 0)
+
+
+func test_a_tanod_swings_his_kali_overhead_then_strikes() -> void:
+	assert_almost(TowerRules.kali_swing(0.0), TowerRules.KALI_GUARD)
+	var top := TowerRules.kali_swing(TowerRules.KALI_WINDUP)
+	assert_almost(top, TowerRules.KALI_RAISE)
+	assert_true(top < -PI * 0.75, "wound up over the head")
+	var hit := TowerRules.kali_swing(TowerRules.KALI_WINDUP + TowerRules.KALI_SNAP)
+	assert_almost(hit, TowerRules.KALI_STRIKE)
+	assert_true(hit > -PI * 0.5, "the blow comes down in front")
+	assert_almost(TowerRules.kali_swing(0.999), TowerRules.KALI_GUARD, 0.01)
+	assert_almost(TowerRules.kali_swing(1.25), TowerRules.kali_swing(0.25))
+	var prev := TowerRules.kali_swing(TowerRules.KALI_WINDUP)
+	for i in range(1, 6):   # the strike only ever moves down: no wobble mid-blow
+		var now := TowerRules.kali_swing(TowerRules.KALI_WINDUP + TowerRules.KALI_SNAP * i / 5.0)
+		assert_true(now > prev)
+		prev = now

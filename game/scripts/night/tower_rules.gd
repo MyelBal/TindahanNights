@@ -838,3 +838,24 @@ static func range_dashes(r: float, dash := DASH, gap := DASH_GAP) -> Array:
 			out.append([a + dir * t, a + dir * minf(t + dash, side)])
 			t += dash + gap
 	return out
+
+
+## A tanod's kali (rattan stick) swing, as the striking arm's rotation.x for the moment `p` (0..1) of one
+## swing; a swing lasts one attack (1 / rate). Wind up over the head (the stick back over the shoulder),
+## snap down onto the creature, ease back to guard (user: "they should also attack properly swinging their
+## stick"). Arm angles: -PI/2 points the arm forward, -PI straight up.
+const KALI_GUARD := -1.0
+const KALI_RAISE := -2.8
+const KALI_STRIKE := -0.55
+const KALI_WINDUP := 0.4    # share of the swing spent winding up
+const KALI_SNAP := 0.12     # the strike itself: fast
+
+
+static func kali_swing(p: float) -> float:
+	var q := fposmod(p, 1.0)
+	if q < KALI_WINDUP:
+		return lerpf(KALI_GUARD, KALI_RAISE, smoothstep(0.0, 1.0, q / KALI_WINDUP))
+	if q < KALI_WINDUP + KALI_SNAP:
+		var k := (q - KALI_WINDUP) / KALI_SNAP
+		return lerpf(KALI_RAISE, KALI_STRIKE, k * k)   # accelerates into the blow
+	return lerpf(KALI_STRIKE, KALI_GUARD, smoothstep(0.0, 1.0, (q - KALI_WINDUP - KALI_SNAP) / (1.0 - KALI_WINDUP - KALI_SNAP)))

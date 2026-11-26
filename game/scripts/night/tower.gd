@@ -855,10 +855,31 @@ func _troops_show(delta: float) -> void:
 	if _rally == Vector3.INF or Engine.get_process_frames() % 60 == 0:
 		_rally = _rally_point()
 	while _troops.size() < n:
+		# Barangay tanods: men in white shirts, navy caps, some with a mustache, a rattan kali stick in the
+		# right hand (user: "tanods should look like tanod males with stick or what you call kali stick").
 		var look := CharacterBuilder.random_look(pad * 31 + _troops.size() * 7)
 		look.shirt = Color("f4f4f4")
+		look.trim = Color("1f2a4a")
+		look.long_hair = false
+		look.skirt = false
+		look.cap = Color("1f2a4a")
+		look.mustache = _troops.size() % 2 == 0
 		var m := CharacterBuilder.build_look(look)
 		m.scale = Vector3.ONE * 0.95
+		var stick := MeshInstance3D.new()
+		var sc := CylinderMesh.new()
+		sc.top_radius = 0.022
+		sc.bottom_radius = 0.026
+		sc.height = 0.62
+		sc.radial_segments = 6
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color("9a6a32")
+		sc.material = sm
+		stick.mesh = sc
+		stick.rotation.x = PI * 0.5   # out of the fist along +Z: up and forward as the arm rises
+		stick.position = Vector3(0, 0, 0.24)
+		stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.get_node("Torso/ArmR/Gun").add_child(stick)
 		var t := Node3D.new()
 		t.add_child(m)
 		var vest := MeshInstance3D.new()   # a TANOD vest
@@ -910,8 +931,14 @@ func _troops_show(delta: float) -> void:
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(face.x, face.z), 1.0 - exp(-10.0 * delta))
 		var model := node.get_child(0) as Node3D
 		var arm := model.get_node_or_null("Torso/ArmR") as Node3D
+		var off := model.get_node_or_null("Torso/ArmL") as Node3D
 		if arm:
-			arm.rotation.x = -1.6 + 0.9 * absf(sin(_t * 8.0)) if tr.has("fight") else 0.0
+			# One swing per attack; each tanod a little out of step so the squad does not chop in unison.
+			var fighting: bool = tr.has("fight")
+			var swing := TowerRules.kali_swing(_t * float(_st.rate) + float(tr.slot) * 0.37) if fighting else -0.35
+			arm.rotation.x = swing if fighting else lerpf(arm.rotation.x, swing, 1.0 - exp(-8.0 * delta))
+			if off:
+				off.rotation.x = lerpf(off.rotation.x, -0.7 if fighting else 0.0, 1.0 - exp(-8.0 * delta))   # guard hand up
 
 
 ## Host: tanods fight the nearest creature within 1.6 m of their post (creatures stop for them: they are in
@@ -1208,6 +1235,12 @@ func _fence_show() -> void:
 				sp.rotation.x = PI * 0.5
 				sp.position = Vector3(i * 0.34, 0.7, 0.3)
 				_fence.add_child(sp)
+		# Its health over it, like the tanods and the vehicles (user: "the barricade should have health bar").
+		var bar := HpBar3D.new().setup(2.2, "", 0.0045)
+		bar.name = "Bar"
+		bar.position = Vector3(0, 1.75, 0)
+		_fence.add_child(bar)
+		bar.set_hp(int(_st.hp), int(_st.hp))
 		_fx_add(_fence)
 	_fence.global_position = _rally
 	_fence.rotation.y = atan2(_rally_dir.x, _rally_dir.z)   # spikes face down the lane, toward the entrance
@@ -1224,6 +1257,7 @@ func _fence_host(delta: float) -> void:
 		if _fence_down <= 0.0:
 			_fence.set_meta("hp", int(_st.hp))
 			_send(&"fence_state", [true])
+			_send(&"fence_hp", [int(_st.hp)])
 		return
 	var hp := int(_fence.get_meta("hp", 0))
 	if hp <= 0:
@@ -1232,6 +1266,7 @@ func _fence_host(delta: float) -> void:
 		return
 	if hp < _fence_hp_seen:
 		_send(&"fx", ["blockhit", _fence.global_position, _fence.global_position, 0])
+		_send(&"fence_hp", [hp])
 	_thorn_cd -= delta
 	if int(_st.dmg) > 0 and hp < _fence_hp_seen and _thorn_cd <= 0.0:
 		_thorn_cd = 1.0
@@ -1240,6 +1275,14 @@ func _fence_host(delta: float) -> void:
 			if not e.flyer and (e as Node3D).global_position.distance_to(_fence.global_position) < 1.8:
 				_hit(e, int(_st.dmg), (e as Node3D).global_position + Vector3(0, 0.9, 0))
 	_fence_hp_seen = hp
+
+
+## Every peer: the fence's health bar.
+@rpc("authority", "call_local", "reliable")
+func fence_hp(hp: int) -> void:
+	var bar := _fence.get_node_or_null("Bar") as HpBar3D if _fence else null
+	if bar:
+		bar.set_hp(hp, int(_st.hp))
 
 
 ## Every peer: the fence breaks (splinters) or stands again (a little dust).
