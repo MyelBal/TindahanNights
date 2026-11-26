@@ -34,7 +34,7 @@ func test_the_host_screen_lists_each_address_with_a_copy_button() -> void:
 	for b in h.find_children("*", "Button", true, false):
 		if (b as Button).text == "Copy":
 			copies += 1
-	assert_eq(copies, 2)
+	assert_eq(copies, 3, "two addresses and the invite code")
 	assert_true(shown.contains("Same Wi-Fi   192.168.1.20"))
 	assert_true(shown.contains("Tailscale   100.80.1.2"))
 	h.free()
@@ -98,3 +98,66 @@ func test_hosting_waits_for_a_name() -> void:
 	h._on_start()
 	assert_eq(got.size(), 1)
 	h.free()
+
+
+func _shown(h: HostSetup) -> String:
+	var out := ""
+	for n in h.find_children("*", "Label", true, false):
+		out += (n as Label).text + "\n"
+	return out
+
+
+func test_the_host_screen_shows_the_invite_code_once_the_router_opens() -> void:
+	var h := _screen()
+	h.set_online({"state": "checking"}, "")
+	assert_true(_shown(h).contains("Asking your router"))
+	assert_eq(h._code_row.visible, false, "no code row while asking")
+	h.set_online({"state": "open", "external_ip": "203.0.113.7"}, "K7QM-2D9X-4HRT-0BCA")
+	assert_true(h._code_row.visible)
+	assert_true(_shown(h).contains("Invite code   K7QM-2D9X-4HRT-0BCA"))
+	assert_true(_shown(h).contains("Send this code"))
+	h.free()
+
+
+func test_every_router_answer_says_what_to_do() -> void:
+	for state in ["cgnat", "no_router"]:
+		var msg := HostSetup.online_message(state, false)
+		assert_true(msg.contains("Tailscale"), state)
+	assert_true(HostSetup.online_message("refused", true).contains("forward UDP port 7777"))
+	assert_true(HostSetup.online_message("refused", true).contains("send the code"))
+	assert_eq(HostSetup.online_message("refused", false).contains("send the code"), false)
+	assert_true(HostSetup.online_message("martian", false).contains("Could not check"), "unknown fails closed")
+	var h := _screen()
+	h.set_online({"state": "cgnat", "external_ip": "100.72.1.9"}, "")
+	assert_eq(h._code_row.visible, false, "no code behind CGNAT")
+	h.free()
+
+
+func test_virtual_adapters_fold_behind_a_button_but_tailscale_stays_out() -> void:
+	var h := HostSetup.new()
+	h.addresses = PackedStringArray(["192.168.1.20", "192.168.112.1", "100.80.1.2", "172.20.0.1"])
+	h.player_name = "Bea"
+	h._ready()
+	var toggle: Button = null
+	for b in h.find_children("*", "Button", true, false):
+		if (b as Button).text.begins_with("Show other adapters"):
+			toggle = b
+	assert_true(toggle != null)
+	assert_eq(toggle.text, "Show other adapters (2)")
+	var visible_rows := []
+	for n in h.find_children("*", "Label", true, false):
+		if (n as Label).text.contains("   ") and _shown_up(n):
+			visible_rows.append((n as Label).text)
+	assert_eq(visible_rows, ["Same Wi-Fi   192.168.1.20", "Tailscale   100.80.1.2"])
+	toggle.pressed.emit()
+	assert_eq(toggle.text, "Hide other adapters")
+	h.free()
+
+
+## Visible as far as its own ancestors go (the test tree is not running, so is_visible_in_tree() is false).
+func _shown_up(n: Node) -> bool:
+	while n != null:
+		if n is CanvasItem and not (n as CanvasItem).visible:
+			return false
+		n = n.get_parent()
+	return true

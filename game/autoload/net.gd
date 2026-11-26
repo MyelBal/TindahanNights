@@ -7,11 +7,26 @@ signal connection_failed(reason: String)
 signal peer_joined(id: int)
 signal peer_left(id: int)
 signal server_closed
+## The internet check the Host screen started has an answer: read `online` and invite_code().
+signal online_changed
 
 const DEFAULT_PORT := 7777
 const MAX_PLAYERS := 2
-const JOIN_TIMEOUT_SEC := 5.0
+const JOIN_TIMEOUT_SEC := 8.0   # over the internet the first handshake can take a few round trips
+const AUTH_TIMEOUT_SEC := 4.0   # a connection that never sends its secret is dropped after this
+## The first byte of every join message: a different build's message is refused instead of misread.
+const AUTH_VERSION := 1
 
+## This hosting's room secret (in the invite code), made fresh each time the Host screen opens.
+var secret := PackedByteArray()
+## The router's answer for playing online (PortOpener): {} before the Host screen asks, {state: "checking"}
+## while it asks, then {state, external_ip}.
+var online := {}
+var _opener: PortOpener
+var _closing: Array[PortOpener] = []   # closed openers still working in the background (PortOpener.busy)
+var _guard := JoinGuard.new()
+var _join_secret := PackedByteArray()
+var _join_by_code := false
 var _join_timer: SceneTreeTimer
 
 
@@ -19,8 +34,20 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(func(id: int) -> void: peer_joined.emit(id))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: peer_left.emit(id))
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.connection_failed.connect(func() -> void: _fail("Could not reach host"))
+	multiplayer.connection_failed.connect(func() -> void: _fail(_unreachable()))
 	multiplayer.server_disconnected.connect(_on_server_closed)
+	(multiplayer as SceneMultiplayer).peer_authenticating.connect(_on_authenticating)
+
+
+## Quitting while hosting online: take the port down before the process ends (blocking is fine here).
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_PREDELETE:
+		if _opener != null:
+			_closing.append(_opener)
+			_opener = null
+		for o in _closing:
+			o.shutdown()
+		_closing.clear()
 
 
 ## Parses "host", "host:port". Returns {ok, host, port, error}.
@@ -48,22 +75,76 @@ static func parse_address(text: String) -> Dictionary:
 	return out
 
 
+## What the join box holds: an invite code (online, with the room secret) or a plain address (same Wi-Fi or
+## Tailscale). {ok, host, port, secret, error, code}.
+static func parse_join(text: String) -> Dictionary:
+	var r := InviteCode.parse(text) if InviteCode.looks_like(text) else parse_address(text)
+	r["code"] = InviteCode.looks_like(text)
+	if not r.has("secret"):
+		r["secret"] = PackedByteArray()
+	return r
+
+
+## The Host screen opened: make this hosting's secret and ask the router to open the port (PortOpener,
+## in the background; online_changed when it answers). `fake`: the --upnp-fake test flag's state.
+func prepare_online(fake := "") -> void:
+	if _opener != null:
+		return   # already asking or open: one router request per Host screen
+	secret = Crypto.new().generate_random_bytes(InviteCode.SECRET_LEN)
+	online = {"state": "checking"}
+	_opener = PortOpener.new()
+	_opener.done.connect(func(result: Dictionary) -> void:
+		online = result
+		online_changed.emit())
+	_opener.start(DEFAULT_PORT, fake)
+
+
+## Hosting is over (or the Host screen was closed): the port goes back down and the code stops working.
+func close_online() -> void:
+	if _opener != null:
+		_opener.close()
+		_closing.append(_opener)
+		_opener = null
+	_closing = _closing.filter(func(o: PortOpener) -> bool: return o.busy())
+	online = {}
+	secret = PackedByteArray()
+
+
+## The code to send the partner, or "" when the internet cannot reach this PC. "refused" still gets one: the
+## router would not open the port itself, but one forwarded by hand (the Host screen says how) works.
+func invite_code() -> String:
+	if not str(online.get("state", "")) in ["open", "refused"]:
+		return ""
+	return InviteCode.make(str(online.external_ip), DEFAULT_PORT, secret)
+
+
 func host(port: int = DEFAULT_PORT) -> Error:
-	leave()
+	_drop_peer()
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_PLAYERS - 1)
 	if err != OK:
 		return err
+	var sm := multiplayer as SceneMultiplayer
+	sm.auth_callback = _host_auth
+	sm.auth_timeout = AUTH_TIMEOUT_SEC
 	multiplayer.multiplayer_peer = peer
 	return OK
 
 
-func join(address: String, port: int = DEFAULT_PORT) -> Error:
-	leave()
+## `join_secret`: the room secret from an invite code; empty for a plain-address join.
+func join(address: String, port: int = DEFAULT_PORT, join_secret := PackedByteArray()) -> Error:
+	_drop_peer()
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
 		return err
+	_join_secret = join_secret
+	_join_by_code = not join_secret.is_empty()
+	var sm := multiplayer as SceneMultiplayer
+	# Set on the joining side too: without it Godot lets the connection through unchecked and the host,
+	# waiting for the secret, drops it.
+	sm.auth_callback = func(_id: int, _data: PackedByteArray) -> void: pass
+	sm.auth_timeout = AUTH_TIMEOUT_SEC
 	multiplayer.multiplayer_peer = peer
 	_join_timer = get_tree().create_timer(JOIN_TIMEOUT_SEC)
 	_join_timer.timeout.connect(_on_join_timeout.bind(_join_timer))
@@ -77,11 +158,58 @@ func solo() -> void:
 
 
 func leave() -> void:
+	_drop_peer()
+	close_online()
+
+
+## The connection goes; the open port stays (host() calls this first, after the Host screen opened it).
+func _drop_peer() -> void:
 	_join_timer = null
 	var p := multiplayer.multiplayer_peer
 	if p != null and not (p is OfflineMultiplayerPeer):
 		p.close()
+	(multiplayer as SceneMultiplayer).auth_callback = Callable()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+
+## Both sides: a connection is being checked. The joining side sends its secret and is done; the host turns
+## away an address that failed too often at once, and otherwise waits for the secret (_host_auth).
+func _on_authenticating(id: int) -> void:
+	var sm := multiplayer as SceneMultiplayer
+	if not multiplayer.is_server():
+		var msg := PackedByteArray([AUTH_VERSION])
+		msg.append_array(_join_secret)
+		sm.send_auth(id, msg)
+		sm.complete_auth(id)
+		return
+	if _guard.blocked(_remote_ip(id), Time.get_ticks_msec() / 1000.0):
+		sm.disconnect_peer(id)
+
+
+## Host: the joining partner's message ([AUTH_VERSION] + secret). In, or dropped (JoinGuard counts it).
+func _host_auth(id: int, data: PackedByteArray) -> void:
+	var sm := multiplayer as SceneMultiplayer
+	var ok := data.size() >= 1 and data[0] == AUTH_VERSION \
+		and _guard.admits(_remote_ip(id), data.slice(1), secret, Time.get_ticks_msec() / 1000.0)
+	if ok:
+		sm.complete_auth(id)
+	else:
+		sm.disconnect_peer(id)
+
+
+## "" when it cannot be read: JoinGuard treats that as outside the home network (fail closed).
+func _remote_ip(id: int) -> String:
+	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if p == null:
+		return ""
+	var pp := p.get_peer(id)
+	return pp.get_remote_address() if pp != null else ""
+
+
+func _unreachable() -> String:
+	if _join_by_code:
+		return "Could not reach your partner. Ask them for a fresh code (it changes each time they host) and check their Host screen says \"Open to the internet\"."
+	return "Could not reach the host (timed out). Same Wi-Fi? On the host PC: network set to Private, and Tindahan Nights allowed in the firewall."
 
 
 func is_host() -> bool:
@@ -180,7 +308,7 @@ func _on_join_timeout(timer: SceneTreeTimer) -> void:
 		return
 	if multiplayer.multiplayer_peer is ENetMultiplayerPeer \
 			and multiplayer.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
-		_fail("Could not reach the host (timed out). Same Wi-Fi? On the host PC: network set to Private, and Tindahan Nights allowed in the firewall.")
+		_fail(_unreachable())
 
 
 func _fail(reason: String) -> void:

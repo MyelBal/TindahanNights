@@ -1,7 +1,7 @@
 class_name JoinSetup
 extends Control
 ## The join screen, between the title menu's Join button and the game (user: "it will be prompted to ask when
-## she click join"): your name (NameRules) and the host's address. Join emits `join` once; the button holds
+## she click join"): your name (NameRules) and the host's invite code (online) or address (same Wi-Fi, Tailscale). Join emits `join` once; the button holds
 ## until the world answers (failed() lets the player try again). Back emits `back`.
 
 signal join(address: String, player_name: String)
@@ -38,8 +38,8 @@ func _ready() -> void:
 	col.add_child(_heading("Your name (your partner sees it over your head)"))
 	_name_edit = _field(player_name, "Your name", NameRules.MAX_LEN)
 	col.add_child(_name_edit)
-	col.add_child(_heading("Host's address (on their Host screen, with a Copy button)"))
-	_addr_edit = _field(address, "e.g. 192.168.1.20", 64)
+	col.add_child(_heading("Invite code or address (on their Host screen, with a Copy button)"))
+	_addr_edit = _field(address, "e.g. K7QM-2D9X-4HRT-0BCA or 192.168.1.20", 64)
 	col.add_child(_addr_edit)
 	_note = UiKit.label("", 16, UiKit.CREAM.darkened(0.15), false, true)
 	col.add_child(_note)
@@ -74,7 +74,7 @@ func _refresh() -> void:
 	if not has_name:
 		_note.text = "Type your name first."
 	elif not has_addr:
-		_note.text = "Paste the address your partner sent you."
+		_note.text = "Paste the invite code or address your partner sent you."
 	else:
 		_note.text = ""
 	_note.add_theme_color_override("font_color", UiKit.CREAM.darkened(0.15))

@@ -5,11 +5,15 @@ extends Control
 ## difficulty, and this PC's addresses with a Copy button each, so the partner can be sent the right one
 ## before the game starts (it used to sit in a corner of the game, over the minimap, and could not be copied).
 ## Start hosting emits `start` once (the button holds until the world answers); Back emits `back`.
+## Play online (user: "making this available online not just LAN"): the router's answer (Net.online) and the
+## invite code to copy, or what to do when the router cannot open the game to the internet (set_online).
 
 signal start(mode: String, difficulty: String)
 signal back
 
 const ROSE := Color("ff7aa8")
+## Room kept above and below the panel (its own margins and shadow, and some air): past this it scrolls.
+const FIT_MARGIN := 120.0
 ## Net's static helpers (addresses), through its script so this screen also loads without the autoload.
 const NetScript := preload("res://autoload/net.gd")
 
@@ -30,6 +34,14 @@ var _mode_group := ButtonGroup.new()
 var _diff_group := ButtonGroup.new()
 var _diff_note: Label
 var _copied: Label
+## Set before it enters the tree, then through set_online(): Net.online ({state, external_ip}) and the code.
+var online := {}
+var invite_code := ""
+var _online_note: Label
+var _code_row: HBoxContainer
+var _code_label: Label
+var _scroll: ScrollContainer
+var _col: VBoxContainer
 
 
 func _ready() -> void:
@@ -45,9 +57,15 @@ func _ready() -> void:
 	var panel := UiKit.panel(UiKit.GOLD, Color(UiKit.PLUM, 0.96), 26)
 	panel.custom_minimum_size = Vector2(720, 0)
 	center.add_child(panel)
+	# Taller than the screen (other adapters unfolded) scrolls inside the panel instead of running off it.
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(_scroll)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 12)
-	panel.add_child(col)
+	_col = col
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_theme_constant_override("separation", 10)
+	_scroll.add_child(col)
 	col.add_child(UiKit.label("Host a game", 34, UiKit.GOLD))
 	# The host's own name, shown to the partner over their head (NameRules).
 	col.add_child(_heading("Your name (your partner sees it over your head)"))
@@ -92,12 +110,45 @@ func _ready() -> void:
 	var ips := addresses if not addresses.is_empty() else NetScript.local_addresses()
 	if ips.is_empty():
 		col.add_child(UiKit.label("No network found. Connect this PC to Wi-Fi first.", 18, ROSE))
-	# The first is this PC's real Wi-Fi/Ethernet address (Net.pick_lan); the rest are other adapters (WSL,
-	# Hyper-V, VPN), which look the same but a partner usually cannot reach: smaller, under their own heading.
+	# The first is this PC's real Wi-Fi/Ethernet address (Net.pick_lan), and a Tailscale one is what a partner in
+	# another house types when the router cannot open the game. The rest are virtual adapters (WSL, Hyper-V),
+	# which look the same but a partner usually cannot reach: folded behind a button so the screen fits.
+	var others: PackedStringArray = []
 	for i in ips.size():
-		if i == 1:
-			col.add_child(_heading("Other adapters (only if the one above does not connect)"))
-		col.add_child(_address_row(ips[i], 24 if i == 0 else 17))
+		if i == 0 or NetScript.address_kind(ips[i]) == "tailscale":
+			col.add_child(_address_row(ips[i], 24 if i == 0 else 20))
+		else:
+			others.append(ips[i])
+	if not others.is_empty():
+		var fold := VBoxContainer.new()
+		fold.visible = false
+		fold.add_child(_heading("Other adapters (only if the one above does not connect)"))
+		for ip in others:
+			fold.add_child(_address_row(ip, 17))
+		var show_text := "Show other adapters (%d)" % others.size()
+		var toggle := UiKit.button(show_text, UiKit.CREAM, "sm")
+		toggle.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		toggle.pressed.connect(func() -> void:
+			fold.visible = not fold.visible
+			toggle.text = "Hide other adapters" if fold.visible else show_text)
+		col.add_child(toggle)
+		col.add_child(fold)
+
+	col.add_child(_heading("Play online (your partner is in another house)"))
+	_code_row = HBoxContainer.new()
+	_code_row.add_theme_constant_override("separation", 12)
+	_code_label = UiKit.label("", 24, UiKit.CREAM)
+	_code_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_row.add_child(_code_label)
+	var copy_code := UiKit.button("Copy", Color("7ee081"), "md")
+	copy_code.pressed.connect(func() -> void:
+		if invite_code != "":
+			_copy(invite_code))
+	_code_row.add_child(copy_code)
+	col.add_child(_code_row)
+	_online_note = UiKit.label("", 16, UiKit.CREAM.darkened(0.15), false, true)
+	col.add_child(_online_note)
+	_refresh_online()
 	_copied = UiKit.label("", 16, Color("7ee081"))
 	col.add_child(_copied)
 	col.add_child(UiKit.label("On this PC: the Wi-Fi network set to Private, and Tindahan Nights allowed in the firewall when Windows asks. Port %d." % NetScript.DEFAULT_PORT,
@@ -116,8 +167,50 @@ func _ready() -> void:
 	_start_btn.pressed.connect(_on_start)
 	buttons.add_child(_start_btn)
 	_refresh_start()
+	col.minimum_size_changed.connect(_fit)
+	_fit()
 	if is_inside_tree() and not NameRules.ok(player_name):
 		_name_edit.grab_focus.call_deferred()
+
+
+## As tall as the content, up to the screen less FIT_MARGIN; past that the content scrolls. A ScrollContainer
+## takes no height from its content, so it is set here whenever the content's size changes.
+func _fit() -> void:
+	var room := get_viewport_rect().size.y - FIT_MARGIN if is_inside_tree() else INF
+	_scroll.custom_minimum_size.y = minf(_col.get_combined_minimum_size().y, room)
+
+
+## The router answered (or the code changed): show the code, or why there is none and what to do.
+func set_online(info: Dictionary, code: String) -> void:
+	online = info
+	invite_code = code
+	_refresh_online()
+
+
+func _refresh_online() -> void:
+	if _online_note == null:
+		return   # not built yet: _ready() shows what was set
+	_code_row.visible = invite_code != ""
+	_code_label.text = "Invite code   %s" % invite_code
+	_online_note.text = online_message(str(online.get("state", "")), invite_code != "")
+
+
+## What the Host screen says for each router answer (PortOpener states). Unknown states read as "could not
+## check" rather than promising a code that will not work.
+static func online_message(state: String, has_code: bool) -> String:
+	match state:
+		"checking":
+			return "Asking your router to open the game to the internet..."
+		"open":
+			return "Send this code to your partner; they paste it in Join. It changes every time you host."
+		"refused":
+			var how := "In the router's settings, forward UDP port %d to this PC" % NetScript.DEFAULT_PORT
+			return ("Your router would not open the game by itself. %s, then send the code. Or use Tailscale." % how) 				if has_code else ("Your router would not open the game by itself. %s, or use Tailscale." % how)
+		"cgnat":
+			return "Your internet provider shares one address with other homes, so a partner outside cannot reach " 				+ "this PC directly. Use Tailscale: you both install it and sign in to the same account, then your " 				+ "partner types your Tailscale address."
+		"no_router":
+			return "Your router did not answer (UPnP may be off in its settings). Turn UPnP on and host again, " 				+ "or use Tailscale. Same Wi-Fi works either way."
+	return "Could not check the internet connection. Same Wi-Fi and Tailscale still work."
 
 
 ## Hosting needs a name: the button waits for one.

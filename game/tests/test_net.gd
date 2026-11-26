@@ -60,3 +60,28 @@ func test_the_wifi_address_wins_over_virtual_adapters() -> void:
 	assert_eq(NetScript.pick_lan([{"friendly": "Ethernet", "addresses": ["10.0.0.4"]}, {"friendly": "VirtualBox Host-Only", "addresses": ["192.168.56.1"]}]), "10.0.0.4")
 	assert_eq(NetScript.pick_lan([{"friendly": "vEthernet (Default Switch)", "addresses": ["192.168.112.1"]}]), "", "only virtual adapters: none")
 	assert_eq(NetScript.pick_lan([]), "")
+
+
+func test_parse_join_takes_an_invite_code() -> void:
+	var code := InviteCode.make("203.0.113.7", 7777, PackedByteArray([1, 2, 3, 4]))
+	var r: Dictionary = NetScript.parse_join(code)
+	assert_true(r.ok)
+	assert_true(r.code)
+	assert_eq(r.host, "203.0.113.7")
+	assert_eq(r.port, 7777)
+	assert_eq(r.secret, PackedByteArray([1, 2, 3, 4]))
+
+
+func test_parse_join_takes_a_plain_address_without_a_secret() -> void:
+	var r: Dictionary = NetScript.parse_join("192.168.1.20:9000")
+	assert_true(r.ok)
+	assert_eq(r.code, false)
+	assert_eq(r.host, "192.168.1.20")
+	assert_eq(r.port, 9000)
+	assert_eq(r.secret, PackedByteArray())
+
+
+func test_parse_join_rejects_a_broken_code() -> void:
+	var r: Dictionary = NetScript.parse_join("K7QM-2D9X-4HRT-0BC#")
+	assert_eq(r.ok, false)
+	assert_true(str(r.error) != "")

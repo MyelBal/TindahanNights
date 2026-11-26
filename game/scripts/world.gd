@@ -308,6 +308,7 @@ func _ready() -> void:
 		else:
 			_leave(reason))
 	Net.server_closed.connect(func() -> void: _leave("Your partner closed the game."))
+	Net.online_changed.connect(_on_online_changed)   # a method: it disconnects itself when the world reloads
 	var fps_layer := CanvasLayer.new()
 	fps_layer.layer = 5
 	_fps_label = Label.new()
@@ -2243,8 +2244,20 @@ func _open_host_setup(continue_save: bool) -> void:
 	_host_setup.start.connect(func(_mode: String, difficulty: String) -> void:
 		Game.my_name = _host_setup.player_name
 		_start_host(continue_save, difficulty))
-	_host_setup.back.connect(_close_host_setup)
+	_host_setup.back.connect(func() -> void:
+		Net.close_online()   # not hosting after all: the port goes back down
+		_close_host_setup())
+	# The router is asked while the host picks a mode, so the code is usually ready by Start hosting.
+	Net.prepare_online(str(_args.get("upnp-fake", "")))
+	_host_setup.online = Net.online
+	_host_setup.invite_code = Net.invite_code()
 	_hud.add_child(_host_setup)
+
+
+## The router answered the Host screen's question: show the invite code (or why there is none).
+func _on_online_changed() -> void:
+	if _host_setup:
+		_host_setup.set_online(Net.online, Net.invite_code())
 
 
 func _close_host_setup() -> void:
@@ -2276,7 +2289,8 @@ func _start_host(continue_save := false, difficulty := "") -> void:
 
 func _enter_host(continue_save: bool, difficulty: String) -> void:
 	var ips := Net.local_addresses()
-	_enter_game("Hosting. Partner joins with  %s" % Net.describe_addresses(ips))
+	var code := Net.invite_code()
+	_enter_game("Hosting. Partner joins with  %s%s" % [("invite code %s   " % code) if code != "" else "", Net.describe_addresses(ips)])
 	_add_player(1)
 	GameState.begin(continue_save)
 	if difficulty != "" and DifficultyRules.set_level(GameState.s, difficulty) == "ok":
@@ -2322,18 +2336,18 @@ func _start_solo_from_menu(continue_save := false) -> void:
 
 
 func _start_join(text: String) -> void:
-	var a := Net.parse_address(text)
+	var a := Net.parse_join(text)
 	if not a.ok:
 		_hud.set_menu_status(a.error)
 		if _join_setup:
 			_join_setup.failed(a.error)
 		return
-	if Net.join(a.host, a.port) != OK:
+	if Net.join(a.host, a.port, a.secret) != OK:
 		_hud.set_menu_status("Could not start connection")
 		if _join_setup:
 			_join_setup.failed("Could not start the connection. Is the game already joined?")
 		return
-	_hud.set_menu_status("Connecting to %s ..." % a.host)
+	_hud.set_menu_status("Connecting to your partner..." if a.code else "Connecting to %s ..." % a.host)
 	if _join_setup:   # the loading screen covers the wait for the host
 		_join_setup.visible = false
 		_begin_loading("Connecting to your partner...")
@@ -2456,6 +2470,9 @@ func _parse_args() -> void:
 		Engine.max_fps = 60
 		if not _args.has("hq") and not _args.has("quality"):
 			_args["quality"] = str(GraphicsQuality.MEDIUM)   # test runs: lighter, close to the old low mode
+	# A test launch never asks the user's real router to open a port (--upnp-fake=open|cgnat|no_router|refused).
+	if (testing or _args.has("host-setup")) and not _args.has("upnp-fake"):
+		_args["upnp-fake"] = "no_router"
 
 
 var _house_bars: Array[HpBar3D] = []
