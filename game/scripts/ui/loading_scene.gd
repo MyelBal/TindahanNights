@@ -23,6 +23,24 @@ const MOBS := [
 	["boss_aswang", Vector3(-4.6, 0.0, 13.0), 0.2],
 ]
 
+## The horde behind the hill (user: "more exposure to many mobs like other mobs the sigbin"), hidden until the
+## turn, then marching down toward the store: [kind, position].
+const HORDE := [
+	["sigbin", Vector3(-5.2, 0.0, 15.0)], ["runner", Vector3(-3.6, 0.0, 17.5)], ["duwende", Vector3(-1.8, 0.0, 16.0)],
+	["walker", Vector3(0.4, 0.0, 18.0)], ["santelmo", Vector3(-0.6, 1.8, 15.2)], ["sigbin", Vector3(2.4, 0.0, 16.4)],
+	["walker", Vector3(4.0, 0.0, 19.0)], ["brute", Vector3(6.5, 0.0, 20.5)], ["runner", Vector3(5.2, 0.0, 16.8)],
+	["duwende", Vector3(-6.4, 0.0, 19.2)], ["flyer", Vector3(3.0, 3.6, 19.5)], ["walker", Vector3(-4.4, 0.0, 21.0)],
+	["sigbin", Vector3(7.4, 0.0, 17.6)], ["santelmo", Vector3(-7.6, 1.6, 17.0)], ["boss", Vector3(0.0, 0.0, 23.0)],
+]
+const HORDE_SPEED := 0.9
+## The reveal's shots (seconds into it): the hill, then the horde marching past, then the horde coming down.
+const REVEAL_CUTS := [1.7, 3.6]
+## The sari-sari store on the hill behind the couple, its front (and serving window) toward the sea (-Z).
+const STORE_AT := Vector3(5.6, 0.0, 3.6)
+## How far below its place the lunging face starts: it pops up into the frame, then rushes.
+const POP_DROP := 1.3
+const POP_SEC := 0.2
+
 ## Where the one that lunges stands (off to the side, out of every other shot) until lunge().
 const LUNGE_AT := Vector3(30.0, 0.0, 10.0)
 ## How far from the lens its face starts, and how close it gets before the cut (metres).
@@ -51,6 +69,9 @@ var _birds: Array[Dictionary] = []
 var _leaves: Array[Node3D] = []
 var _her: Node3D
 var _dog_tail: Node3D
+var _horde: Array[Dictionary] = []
+var _shot := 0          # the story shot (LoadingScreen.set_shot): one per story line
+var _shot_t := 0.0      # seconds into it
 var _rng := RandomNumberGenerator.new()
 
 
@@ -64,7 +85,9 @@ func _ready() -> void:
 	_sky_lanterns(16)
 	_birds_make(6)
 	_hill_behind()
+	_store_on_hill()
 	_creatures()
+	_horde_make()
 	_lunger_make()
 	cam = Camera3D.new()
 	cam.fov = 46.0
@@ -107,9 +130,17 @@ func scare() -> void:
 		l.visible = false
 	for m in _mobs:
 		(m.node as Node3D).visible = true
+	for h in _horde:
+		(h.node as Node3D).visible = true
 	for l in _mob_lights:
 		l.visible = true
 	_flash.light_energy = 3.0
+
+
+## The story shot to show: `i` (0..4, one per story line) at `u` seconds into it.
+func set_shot(i: int, u: float) -> void:
+	_shot = i
+	_shot_t = u
 
 
 ## The end: the camera cuts to the lone Aswang, which laughs and rushes the lens (LoadingScreen cuts to black).
@@ -135,12 +166,20 @@ func _place_camera() -> void:
 		cam.look_at(_lunge_head + shake * 0.3)
 		return
 	if not scared:
-		# From up the hill behind them: grass, the two small on the edge, the sea far below, the sun at the upper
-		# third; a slow dolly toward them, drifting a little side to side.
-		var k := minf(_t / 16.0, 1.0)
-		var pos := Vector3(sin(_t * 0.12) * 0.7 + 0.6, 2.8 - k * 0.4, 7.5 - ease(k, 0.6) * 2.0)
-		cam.position = pos
-		cam.look_at(Vector3(-0.2, 0.0, -12.0))
+		_story_camera(_shot, _shot_t)
+		return
+	if _scare_t >= float(REVEAL_CUTS[1]):
+		# Over the store's roof, up the hill: the whole horde pouring down toward it.
+		var u := _scare_t - float(REVEAL_CUTS[1])
+		cam.position = STORE_AT + Vector3(1.2, 5.2 + u * 0.35, -2.6 - u * 0.5)
+		cam.look_at(Vector3(-0.5, 0.6, 14.0 - u * HORDE_SPEED))
+		return
+	if _scare_t >= float(REVEAL_CUTS[0]):
+		# Low on the hillside, tracking past the marching ranks: a sigbin right by the lens first.
+		var v := (_scare_t - float(REVEAL_CUTS[0])) / (float(REVEAL_CUTS[1]) - float(REVEAL_CUTS[0]))
+		var z := lerpf(15.5, 18.5, v) - _scare_t * HORDE_SPEED
+		cam.position = Vector3(-7.8, 0.55, z)
+		cam.look_at(Vector3(0.0, 1.1, z + 2.2))
 		return
 	# Whip round (0.22 s) to the hill, then a slow push toward the Kapre, the frame shaking.
 	var w := ease(clampf(_scare_t / 0.22, 0.0, 1.0), 0.4)
@@ -151,6 +190,29 @@ func _place_camera() -> void:
 	var shake := Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-1, 1), 0) * 0.05 * maxf(0.0, 1.0 - _scare_t * 0.6)
 	var look := from.lerp(to, w) if w < 1.0 else to
 	cam.look_at(look + shake)
+
+
+## The five story shots, one per line (user: "add other scenes for more stories to tell not add more
+## dialogue"). `u`: seconds into the shot.
+func _story_camera(shot: int, u: float) -> void:
+	match shot:
+		0:   # "On a hill above the sea ... a little sari-sari store": from over the water, rising, the hill and its store
+			cam.position = Vector3(-3.0 + u * 0.3, 3.2 + u * 0.22, -13.5 + u * 0.25)
+			cam.look_at(Vector3(2.2, 0.9, 3.0))
+		1:   # "Two keep it together": the couple and Queenchie side on, the sun beyond, easing in
+			cam.position = Vector3(3.3 - u * 0.09, 0.75, -1.65)
+			cam.look_at(Vector3(0.1, 0.35, -0.85))
+		2:   # "the neighbors come by": the store's window, suki at the counter, the two of them inside
+			cam.position = STORE_AT + Vector3(-2.9 + u * 0.16, 1.45, -4.3)
+			cam.look_at(STORE_AT + Vector3(0.0, 1.2, -1.0))
+		3:   # "the two of them climb up here to watch the sun set": from up the hill behind them, a slow dolly
+			var k := minf(u / 7.0, 1.0)
+			cam.position = Vector3(sin(u * 0.12) * 0.7 + 0.6, 2.8 - k * 0.4, 7.5 - ease(k, 0.6) * 2.0)
+			cam.look_at(Vector3(-0.2, 0.0, -12.0))
+		_:   # "a small life ... worth keeping": pulling back and up, the lanterns rising past
+			var k := minf(u / 6.0, 1.0)
+			cam.position = Vector3(0.8, 2.2 + ease(k, 0.7) * 5.5, 5.0 + ease(k, 0.7) * 7.0)
+			cam.look_at(Vector3(0.0, 0.0, -18.0))
 
 
 # ------------------------------------------------------------------ the world
@@ -359,6 +421,92 @@ func _hill_behind() -> void:
 	_vox(m, Vector3.ZERO).scale = Vector3.ONE * 2.0
 
 
+## The store on the hill: walls round a lit room, the serving window toward the sea with its counter and a
+## striped awning, shelves of goods inside, "him" at the shelves and "her" at the window, two suki outside.
+func _store_on_hill() -> void:
+	var b := STORE_AT
+	var wall := Color("efe3c8")
+	var wood := Color("7a5134")
+	for part in [[Vector3(0, 1.3, 1.27), Vector3(3.4, 2.6, 0.06)], [Vector3(-1.67, 1.3, 0), Vector3(0.06, 2.6, 2.6)],
+			[Vector3(1.67, 1.3, 0), Vector3(0.06, 2.6, 2.6)], [Vector3(0, 0.42, -1.27), Vector3(3.4, 0.84, 0.06)],
+			[Vector3(0, 2.2, -1.27), Vector3(3.4, 0.8, 0.06)], [Vector3(-1.45, 1.32, -1.27), Vector3(0.5, 0.96, 0.06)],
+			[Vector3(1.45, 1.32, -1.27), Vector3(0.5, 0.96, 0.06)]]:
+		_box(b + part[0], part[1], wall)
+	_box(b + Vector3(0, 0.02, 0), Vector3(3.4, 0.04, 2.6), Color("b89a72"))   # floor
+	var roof := _box(b + Vector3(0, 2.7, 0.05), Vector3(3.9, 0.16, 3.1), Color("b5452f"))
+	roof.rotation.x = -0.08
+	_box(b + Vector3(0, 0.88, -1.4), Vector3(2.6, 0.06, 0.32), wood)   # the counter
+	for i in 7:   # the awning: red and white stripes, tilted out over the window
+		var s := _box(b + Vector3(-1.5 + i * 0.5, 1.98, -1.72), Vector3(0.5, 0.05, 0.95), Color("d8352f") if i % 2 == 0 else Color("f4efe6"))
+		s.rotation.x = 0.32
+	for y in [0.9, 1.35, 1.8]:   # shelves of goods along the back wall
+		_box(b + Vector3(0, y, 1.08), Vector3(2.9, 0.04, 0.3), wood)
+		for k in 11:
+			var c: Color = [Color("ff6b5a"), Color("ffd166"), Color("5fb0ff"), Color("7ee081"), Color("ff9ad5"), Color("f29b5b")][(k + int(y * 10)) % 6]
+			_box(b + Vector3(-1.3 + k * 0.26, y + 0.1, 1.06), Vector3(0.16, 0.18, 0.14), c)
+	var bulb := _sphere(b + Vector3(0, 2.25, 0), 0.08, Color("ffd9a0"), 4.0)
+	bulb.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var lamp := OmniLight3D.new()
+	lamp.light_color = Color("ffcf8a")
+	lamp.light_energy = 1.8
+	lamp.omni_range = 4.5
+	lamp.position = b + Vector3(0, 2.0, -0.2)
+	add_child(lamp)
+	_warm.append(lamp)
+	var board := Label3D.new()
+	board.text = "SARI-SARI STORE"
+	board.font_size = 56
+	board.pixel_size = 0.0055
+	board.outline_size = 10
+	board.modulate = Color("ffd166")
+	board.outline_modulate = Color("3a1c12")
+	board.position = b + Vector3(0, 2.32, -1.31)
+	board.rotation.y = PI   # reads from the sea side
+	add_child(board)
+	_standing(CharacterBuilder.LOOKS["her"], b + Vector3(0.3, 0, -0.75), PI)    # at the window, facing out
+	_standing(CharacterBuilder.LOOKS["him"], b + Vector3(-0.9, 0, 0.55), 0.0)   # at the shelves
+	_standing(CharacterBuilder.random_look(11), b + Vector3(-0.45, 0, -2.0), 0.0)   # suki at the counter
+	_standing(CharacterBuilder.random_look(23), b + Vector3(0.75, 0, -2.45), -0.25)
+
+
+func _standing(look: Dictionary, at: Vector3, yaw: float) -> Node3D:
+	var p := CharacterBuilder.build_look(look)
+	var gun := p.get_node_or_null("Torso/ArmR/Gun")
+	if gun:
+		gun.visible = false
+	p.position = at
+	p.rotation.y = yaw
+	add_child(p)
+	Cine.add_face(p, look.skin)
+	return p
+
+
+## The horde: hidden until the turn, then marching down the hill (arms out, heads twitching, red eyes).
+func _horde_make() -> void:
+	var stats: Dictionary = load("res://scripts/zombie.gd").STATS
+	for i in HORDE.size():
+		var d: Array = HORDE[i]
+		var r := FolkloreModels.build(str(d[0]))
+		var n: Node3D = r.model
+		n.position = d[1]
+		n.rotation.y = PI + _rng.randf_range(-0.25, 0.25)   # down the hill, toward the store
+		n.scale = Vector3.ONE * float(stats.get(str(d[0]), {}).get("scale", 1.0)) * 1.1
+		n.visible = false
+		add_child(n)
+		if not str(d[0]) in FolkloreModels.FLYING:
+			r.arm_l.rotation.x = -1.3
+			r.arm_r.rotation.x = -1.15
+		_horde.append({"node": n, "r": r, "base": d[1], "ph": _rng.randf() * TAU, "fly": str(d[0]) in FolkloreModels.FLYING})
+		if i % 5 == 0:   # a few red glows among them (not one per creature: the loading screen stays light)
+			var glow := OmniLight3D.new()
+			glow.light_color = Color("ff2418")
+			glow.light_energy = 2.4
+			glow.omni_range = 5.0
+			glow.position = Vector3(0, 0.4, -1.0)
+			glow.visible = true
+			n.add_child(glow)
+
+
 ## The creatures, hidden until the turn: arms out, lit red from below, eyes burning.
 func _creatures() -> void:
 	var stats: Dictionary = load("res://scripts/zombie.gd").STATS
@@ -484,6 +632,21 @@ func _animate(delta: float) -> void:
 		(m.r.head as Node3D).rotation.z = sin(_t * 23.0 + float(m.ph)) * 0.12 * float(int(_t * 3.0 + i) % 2)
 	for l in _mob_lights:
 		l.light_energy = 2.6 + sin(_t * 31.0) * 0.6
+	for h in _horde:   # marching down the hill, the walkers' legs swinging, the flyers bobbing
+		var n: Node3D = h.node
+		var base: Vector3 = h.base
+		var ph: float = h.ph
+		n.position = base + Vector3(0, 0, -_scare_t * HORDE_SPEED)
+		if h.fly:
+			n.position.y = base.y + sin(_t * 5.0 + ph) * 0.2
+			h.r.arm_l.rotation.z = -0.6 + sin(_t * 14.0 + ph) * 0.5
+			h.r.arm_r.rotation.z = 0.6 - sin(_t * 14.0 + ph) * 0.5
+		else:
+			var stride := sin(_t * 7.0 + ph)
+			h.r.leg_l.rotation.x = stride * 0.55
+			h.r.leg_r.rotation.x = -stride * 0.55
+			n.position.y = absf(stride) * 0.05
+		(h.r.head as Node3D).rotation.z = sin(_t * 19.0 + ph) * 0.1 * float(int(_t * 2.5 + ph) % 2)
 	if _lunge_t >= 0.0:
 		_animate_lunge()
 
@@ -494,7 +657,9 @@ func _animate_lunge() -> void:
 	var p := clampf(_lunge_t / LoadingScreen.LUNGE_SEC, 0.0, 1.0)
 	var n: Node3D = _lunger.model
 	var ha := absf(sin(_lunge_t * 15.0))   # one "ha" per half cycle
-	n.position = LUNGE_AT + Vector3(0, ha * 0.05, -(LUNGE_FROM - LUNGE_TO) * pow(p, 2.4))
+	# It pops up from below the frame first (user: "then the aswang pops up and jumpscares through the camera").
+	var pop := 1.0 - ease(clampf(_lunge_t / POP_SEC, 0.0, 1.0), 0.35)
+	n.position = LUNGE_AT + Vector3(0, ha * 0.05 - POP_DROP * pop, -(LUNGE_FROM - LUNGE_TO) * pow(p, 2.4))
 	(_lunger.head as Node3D).rotation.x = -0.28 * ha * (1.0 - p * 0.6)
 	(_lunger.head as Node3D).rotation.z = sin(_lunge_t * 9.0) * 0.08
 	(_lunger.body as Node3D).rotation.x = 0.08 + sin(_lunge_t * 15.0) * 0.03   # hunched, shaking with it

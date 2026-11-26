@@ -2389,8 +2389,12 @@ func _run_test_flags() -> void:
 			var turn := 1.0 + LoadingScreen.CALM_MIN
 			var lunge := turn + LoadingScreen.REVEAL_SEC
 			var game := lunge + LoadingScreen.LUNGE_SEC + LoadingScreen.BLACK_SEC
-			for k in [["calm0", 3.0], ["calm1", 9.0], ["calm2", 16.0], ["turn0", turn + 0.35], ["lunge0", lunge + 0.5],
-					["lunge1", lunge + LoadingScreen.LUNGE_SEC - 0.08], ["game0", game + 0.5], ["game1", game + 1.6]]:
+			var shots := []
+			for i in LoadingScreen.STORY.size():   # the middle of each story shot
+				shots.append(["calm%d" % i, 1.0 + LoadingScreen.line_start(i) + float(LoadingScreen.STORY_SPAN[i]) * 0.55])
+			shots.append_array([["turn0", turn + 0.6], ["turn1", turn + 2.6], ["turn2", turn + 4.6], ["lunge0", lunge + 0.18],
+					["lunge1", lunge + LoadingScreen.LUNGE_SEC - 0.08], ["game0", game + 0.5]])
+			for k in shots:
 				get_tree().create_timer(float(k[1])).timeout.connect(_save_shot.bind(p.replace(".png", "_%s.png" % k[0])))
 	if _args.has("solo"):
 		_start_solo()

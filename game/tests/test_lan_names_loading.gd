@@ -69,18 +69,35 @@ func test_the_loading_screen_turns_only_when_ready_and_after_the_calm_part() -> 
 
 
 func test_the_story_runs_its_whole_length_unless_skipped() -> void:
-	assert_almost(LoadingScreen.CALM_MIN, LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * LoadingScreen.STORY.size())
+	assert_eq(LoadingScreen.STORY_SPAN.size(), LoadingScreen.STORY.size(), "a span per line")
+	assert_almost(LoadingScreen.CALM_MIN, LoadingScreen.line_start(LoadingScreen.STORY.size()))
 	assert_eq(LoadingScreen.story_at(0.1).index, -1, "the sunset alone first")
-	var first := LoadingScreen.story_at(LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * 0.5)
+	var first := LoadingScreen.story_at(LoadingScreen.STORY_LEAD + 3.0)
 	assert_eq(first.index, 0)
 	assert_almost(first.alpha, 1.0)
-	assert_eq(LoadingScreen.story_at(LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * 1.5).index, 1)
-	var last := LoadingScreen.STORY_LEAD + LoadingScreen.STORY_SEC * (LoadingScreen.STORY.size() - 0.5)
+	assert_almost(first.local, 3.0)
+	assert_eq(LoadingScreen.story_at(LoadingScreen.line_start(1) + 0.5).index, 1)
+	var last := LoadingScreen.line_start(LoadingScreen.STORY.size() - 1) + 1.0
 	assert_eq(LoadingScreen.story_at(last).index, LoadingScreen.STORY.size() - 1, "the last line is shown")
 	assert_eq(LoadingScreen.story_at(LoadingScreen.CALM_MIN + 0.1).index, -1, "and then no more")
 	# Skipping: the story's time becomes "now", but the turn still plays in full.
 	assert_eq(LoadingScreen.phase(5.0, 0.5, 4.9), "reveal", "skipped at 4.9 s: the turn starts")
 	assert_eq(LoadingScreen.phase(5.0, 6.0, 4.9), "calm", "skipped before the game is ready: still waits for it")
+
+
+func test_every_story_line_stays_long_enough_to_read() -> void:
+	for i in LoadingScreen.STORY.size():
+		var held: float = float(LoadingScreen.STORY_SPAN[i]) - LoadingScreen.STORY_EASE * 2.0
+		assert_true(held >= 4.5, "line %d is fully up 4.5 s or more" % i)
+		assert_true(str(LoadingScreen.STORY[i]).length() / held <= 17.0, "line %d reads at 17 characters a second or slower" % i)
+
+
+func test_the_frame_dips_to_black_only_at_the_cuts_between_shots() -> void:
+	var cut := LoadingScreen.line_start(2)
+	assert_almost(LoadingScreen.cut_dip(cut), 1.0)
+	assert_almost(LoadingScreen.cut_dip(cut + LoadingScreen.CUT_DIP), 0.0)
+	assert_almost(LoadingScreen.cut_dip(LoadingScreen.line_start(1) + 3.0), 0.0, 0.001)
+	assert_almost(LoadingScreen.cut_dip(LoadingScreen.STORY_LEAD), 0.0, 0.001)   # the first line opens from the fade-in, not a cut
 
 
 func test_the_iris_opens_softly_from_closed_to_full() -> void:

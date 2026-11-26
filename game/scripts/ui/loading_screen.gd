@@ -15,9 +15,12 @@ extends Control
 signal done
 
 const STORY_LEAD := 0.7    # seconds of the plain sunset before the first story line
-const STORY_SEC := 3.4     # each story line, in and out
+## How long each story line stays, in and out: long enough to read twice (user: "some are too fast i cant
+## read the subtitles"), about 15 characters a second at most. Each line is its own shot of the diorama.
+const STORY_SPAN := [6.4, 6.6, 7.6, 6.6, 5.8]
 const STORY_EASE := 0.6    # its rise in and drift out
-const REVEAL_SEC := 1.7    # the glimpse of the creatures on the hill
+const CUT_DIP := 0.32      # the dip to black between two shots (seconds each side of the cut)
+const REVEAL_SEC := 5.4    # the creatures: on the hill, the horde marching, the horde pouring down (LoadingScene)
 const LUNGE_SEC := 1.35    # one of them, laughing, pushing its face into the camera
 const BLACK_SEC := 0.5     # the cut to black before the game
 const IRIS_SEC := 1.15     # dismiss(): the black opens as a circle over the game
@@ -48,8 +51,9 @@ const TIPS := [
 	"The memories open as the nights go by.",
 ]
 const TURN_LINE := "...but when the sun goes down, they come."
-## The story's full length: the turn never comes sooner unless the player skips.
-const CALM_MIN := STORY_LEAD + STORY_SEC * 5   # STORY.size() lines (a const cannot call size())
+## The story's full length: the turn never comes sooner unless the player skips (the sum of STORY_SPAN; a
+## const cannot loop).
+const CALM_MIN := STORY_LEAD + 6.4 + 6.6 + 7.6 + 6.6 + 5.8
 
 var status := ""
 var scene: LoadingScene
@@ -109,13 +113,31 @@ static func tip_at(t: float, first := 0) -> Dictionary:
 	return {"index": (first + int(c.n)) % TIPS.size(), "alpha": c.alpha, "rise": c.rise}
 
 
-## The story line on screen at `t`: {index into STORY (-1 before the first and after the last), alpha, rise}.
+## When story line `i` comes in (seconds from the start).
+static func line_start(i: int) -> float:
+	var at := STORY_LEAD
+	for k in mini(i, STORY_SPAN.size()):
+		at += float(STORY_SPAN[k])
+	return at
+
+
+## The story line on screen at `t`: {index into STORY (-1 before the first and after the last), alpha, rise,
+## local (seconds into that line)}.
 static func story_at(t: float) -> Dictionary:
-	var local := t - STORY_LEAD
-	if local < 0.0 or local >= STORY_SEC * STORY.size():
-		return {"index": -1, "alpha": 0.0, "rise": 0.0}
-	var c := _cycle(local, STORY_SEC, STORY_EASE)
-	return {"index": int(c.n), "alpha": c.alpha, "rise": c.rise}
+	for i in STORY_SPAN.size():
+		var local := t - line_start(i)
+		if local >= 0.0 and local < float(STORY_SPAN[i]):
+			var c := _cycle(local, float(STORY_SPAN[i]), STORY_EASE)
+			return {"index": i, "alpha": c.alpha, "rise": c.rise, "local": local}
+	return {"index": -1, "alpha": 0.0, "rise": 0.0, "local": 0.0}
+
+
+## How black the frame is at `t` for the cut between two story shots: 1 right at a cut, 0 away from it.
+static func cut_dip(t: float) -> float:
+	var k := 0.0
+	for i in range(1, STORY_SPAN.size()):
+		k = maxf(k, 1.0 - absf(t - line_start(i)) / CUT_DIP)
+	return clampf(k, 0.0, 1.0)
 
 
 ## The iris opening on the game, `k` 0..1 through it: the hole's radius as a share of the half diagonal
@@ -204,6 +226,13 @@ func _process(delta: float) -> void:
 	_t += delta
 	var ph := phase(_t, _ready_at, _calm_min)
 	var sfx := get_node_or_null("/root/Sfx")
+	if ph == "calm":   # each story line is its own shot; before the first, the first; after the last, the last
+		var st := story_at(_t)
+		var last := STORY_SPAN.size() - 1
+		if int(st.index) >= 0:
+			scene.set_shot(int(st.index), float(st.local))
+		else:
+			scene.set_shot(0 if _t < STORY_LEAD else last, _t - (STORY_LEAD if _t < STORY_LEAD else line_start(last)))
 	if ph == "reveal" and not scene.scared:
 		scene.scare()
 		if sfx:
@@ -247,6 +276,9 @@ func _draw_overlay() -> void:
 	_overlay.draw_rect(Rect2(0, 0, w, bar), INK)
 	_overlay.draw_rect(Rect2(0, h - bar, w, bar), INK)
 	if ph == "calm":
+		var dip := cut_dip(_t)   # under the bars and the text: a cut between two shots
+		if dip > 0.0:
+			_overlay.draw_rect(Rect2(0, bar, w, h - bar * 2.0), Color(0, 0, 0, dip))
 		_draw_calm(font, w, h, bar)
 	else:
 		_draw_turn(font, w, h, bar, since)
