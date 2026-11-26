@@ -92,6 +92,13 @@ func test_the_iris_opens_softly_from_closed_to_full() -> void:
 	assert_almost(LoadingScreen.iris(2.0), 1.0)
 
 
+func test_only_space_and_enter_skip() -> void:
+	assert_true(LoadingScreen.is_skip_key(KEY_SPACE))
+	assert_true(LoadingScreen.is_skip_key(KEY_ENTER))
+	assert_true(not LoadingScreen.is_skip_key(KEY_ESCAPE), "Esc does not skip")
+	assert_true(not LoadingScreen.is_skip_key(KEY_W))
+
+
 func test_skipping_mid_turn_changes_nothing() -> void:
 	var s := LoadingScreen.new()
 	s.set("_t", 3.0)

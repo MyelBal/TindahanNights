@@ -170,11 +170,18 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
-func _unhandled_key_input(event: InputEvent) -> void:
-	if _leaving < 0.0 and event.is_pressed() and not event.is_echo() \
-			and (event as InputEventKey).keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
+## Every key stops here while the screen is up: Space on a title button still holding focus underneath would
+## otherwise press it (Host, Join...) behind the loading screen. Space and Enter skip the story.
+func _input(event: InputEvent) -> void:
+	if _leaving >= 0.0 or not event is InputEventKey:
+		return
+	if event.is_pressed() and not event.is_echo() and is_skip_key((event as InputEventKey).keycode):
 		skip()
-		get_viewport().set_input_as_handled()
+	get_viewport().set_input_as_handled()
+
+
+static func is_skip_key(keycode: Key) -> bool:
+	return keycode in [KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]
 
 
 ## After `done`: the black opens as an iris over the game, then this frees itself.
