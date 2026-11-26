@@ -263,6 +263,11 @@ class Reticle:
 		queue_redraw()
 
 	func _draw() -> void:
+		# Never in a story scene or while building (user: "why the crosshair is here remove it its story mode",
+		# "in build mode ... only use the normal cursor"), whatever turned the reticle on.
+		var sc := get_tree().current_scene
+		if sc and (bool(sc.get("_in_memory")) or bool(sc.get("_build_mode"))):
+			return
 		# First person shoots at the centre of the view; third person at the mouse.
 		var p := get_viewport().get_mouse_position()
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:

@@ -618,7 +618,6 @@ var _holo: Node3D
 var _holo_type := ""
 var _holo_pad := -1
 var _holo_mat: StandardMaterial3D
-var _last_holo := ""            # the tower last held as a hologram: build mode opens with it again
 var _fps_before_build := false  # build mode stepped out of first person: go back to it when building ends
 
 
@@ -672,7 +671,6 @@ func _set_holo(type: String) -> void:
 	_store_ui.combat.selected_tower = type
 	if type == "":
 		return
-	_last_holo = type
 	_holo = TowerModels.build(type, 1).root
 	if _holo_mat == null:
 		_holo_mat = StandardMaterial3D.new()
@@ -1230,7 +1228,7 @@ func _apply_phase(move: bool) -> void:
 			if _fps_on:   # already in first person (the store was rebuilt around me): turn now
 				_me.set_fps(true, face)
 	_store_ui.show_store(true)
-	_hud.set_reticle(not day)
+	_hud.set_reticle(not day and not _build_mode and not _in_memory)   # nights open in build mode: the pointer
 	_store.set_pet_mode([] if day else _players.get_children())
 	var phase: String = GameState.s.phase
 	if day or phase == "dawn":
@@ -1456,8 +1454,8 @@ func set_build_mode(on: bool) -> void:
 		_me.build_mode = _build_mode
 	_hud.set_reticle(not _build_mode and not _fps_on)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
-	if _build_mode and _holo_type == "":
-		_set_holo(_default_holo())
+	# No hologram picked for the player (user: "dont equip hologram of a tower i will click pods ... myself"):
+	# a pad clicked, or a hotbar slot, chooses one.
 	if not _build_mode:
 		_towers.select(-1)
 		_set_holo("")
@@ -1465,17 +1463,6 @@ func set_build_mode(on: bool) -> void:
 			_fps_before_build = false
 			_set_fps_combat(true, true)
 	_store_ui.show_mode(_build_mode, GameState.s.phase == "night")
-
-
-## The hologram build mode opens with: the tower held last, else the first one in the loadout I can afford.
-func _default_holo() -> String:
-	var lo := TowerRules.loadout(GameState.s)
-	if _last_holo in lo:
-		return _last_holo
-	for t in lo:
-		if int(GameState.s.money) >= TowerRules.build_cost(t):
-			return t
-	return "" if lo.is_empty() else str(lo[0])
 
 
 func _input(event: InputEvent) -> void:

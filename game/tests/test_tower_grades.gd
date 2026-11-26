@@ -61,3 +61,15 @@ func test_the_bomber_wing_fires_a_barrage_of_missiles() -> void:
 	assert_true(spots[1].distance_to(spots[2]) > 1.0, "the missiles fan out")
 	assert_eq(TowerRules.barrage_spots(aim, 0, 1.4).size(), 0)
 	assert_eq(TowerRules.barrage_spots(aim, 1, 1.4).size(), 1)
+
+
+func test_the_range_outline_is_a_dashed_square_round_the_tower() -> void:
+	var segs := TowerRules.range_dashes(4.0)
+	assert_true(segs.size() >= 4 * 5, "several dashes a side")
+	for seg in segs:
+		var a: Vector3 = seg[0]
+		var b: Vector3 = seg[1]
+		assert_true(a.distance_to(b) <= TowerRules.DASH + 0.001, "no dash longer than DASH")
+		assert_true(absf(a.x) >= 3.999 or absf(a.z) >= 3.999, "every dash on the square's edge")
+		assert_almost(a.y, 0.0)
+	assert_eq(TowerRules.range_dashes(0.0).size(), 0)

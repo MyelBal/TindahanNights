@@ -122,39 +122,37 @@ func _update_ring() -> void:
 	var r := float(TowerRules.stats(t.type, int(t.level), TowerRules.branch_of(t)).range)
 	_ring.visible = true
 	_ring.position = pads[selected_pad] + Vector3(0, 0.08, 0)
-	_ring.scale = Vector3(r, 1, r)
+	if not is_equal_approx(float(_ring.get_meta("r", -1.0)), r):
+		_dash_square(_ring, r)
 
 
+## The selected tower's reach: a thin grey dashed square (user: "display their range in a dotted line but
+## rectangular lines just grey ... that doesnt distract the battlefield"), redrawn when the range changes.
 func _make_range_ring() -> Node3D:
-	var root := Node3D.new()
-	var disc := MeshInstance3D.new()
-	var cm := CylinderMesh.new()
-	cm.top_radius = 1.0
-	cm.bottom_radius = 1.0
-	cm.height = 0.02
+	return Node3D.new()
+
+
+func _dash_square(root: Node3D, r: float) -> void:
+	for c in root.get_children():
+		c.queue_free()
+	root.set_meta("r", r)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(1.0, 0.85, 0.4, 0.12)
+	m.albedo_color = Color(0.86, 0.86, 0.86, 0.55)
 	m.no_depth_test = true
-	cm.material = m
-	disc.mesh = cm
-	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(disc)
-	var edge := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.97
-	tm.outer_radius = 1.0
-	var em := StandardMaterial3D.new()
-	em.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	em.albedo_color = Color("ffd166")
-	em.no_depth_test = true
-	tm.material = em
-	edge.mesh = tm
-	edge.scale = Vector3(1, 0.05, 1)
-	edge.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(edge)
-	return root
+	for seg in TowerRules.range_dashes(r):
+		var a: Vector3 = seg[0]
+		var b: Vector3 = seg[1]
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var along := b - a
+		bm.size = Vector3(maxf(absf(along.x), 0.05), 0.02, maxf(absf(along.z), 0.05))
+		bm.material = m
+		mi.mesh = bm
+		mi.position = (a + b) * 0.5
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
 
 
 ## A stone pad disc like the town's (outer ring darker), for pads on the store's lot.

@@ -192,7 +192,7 @@ func _process(_d: float) -> void:
 	combat.visible = (night or exped) and is_instance_valid(player)
 	combat.expedition = exped
 	combat.player = player if is_instance_valid(player) else null
-	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"]
+	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"] and not bool(get_tree().current_scene.get("_in_memory"))
 	_prompt.visible = not night
 	# (The old text block of the hidden HP label, its gun list and its per-frame color override, is gone: the
 	# graphic CombatHud replaced it and it was never shown, but it was rebuilt every frame of every night.)

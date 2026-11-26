@@ -239,7 +239,13 @@ func _process(delta: float) -> void:
 	if type == "airfield":
 		_fly(delta)
 	if type == "barracks":
-		_troops_show(delta)
+		if _is_night():
+			_troops_show(delta)
+		elif not _troops.is_empty():
+			_clear_troops()
+	if type == "garage" and not _is_night() and not _vehicles.is_empty():
+		_exit_tree_vehicles()   # a vehicle still out when the night ended
+		_vehicles.clear()
 	if type == "bakod":
 		_fence_show()
 	if type == "lechon" and _muzzle:   # the pig turns on its spit
@@ -797,6 +803,24 @@ func _vehicle_model(lv: int) -> Node3D:
 	light.position = Vector3(0, 0.6, 1.4)
 	body.add_child(light)
 	return root
+
+
+## The tanods go home when the night ends (user: "tanods ... get stuck and bugged out even on morning, clean
+## them up when night is over"): every peer drops them and their lamp; the next night musters them again.
+func _clear_troops() -> void:
+	for tr in _troops:
+		if is_instance_valid(tr.node):
+			(tr.node as Node3D).queue_free()
+	_troops.clear()
+	if _lamp and is_instance_valid(_lamp):
+		_lamp.queue_free()
+	_lamp = null
+	_rally = Vector3.INF
+
+
+## Night (or the armory's stage, always a night): the tanods, vehicles and lamps only exist then.
+func _is_night() -> bool:
+	return stage != null or str(GameState.s.get("phase", "")) == "night"
 
 
 func _exit_tree_vehicles() -> void:

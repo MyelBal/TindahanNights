@@ -814,3 +814,27 @@ static func relayout(s: Dictionary) -> int:
 		s.money = int(s.get("money", 0)) + back
 		s["relayout_refund"] = back
 	return back
+
+
+## A built tower's reach in build mode: a grey dashed square (TowerManager draws it).
+const DASH := 0.45
+const DASH_GAP := 0.35
+
+
+## The dashes of a square 2r wide centred on the origin (on the ground plane): [from, to] pairs, each at most
+## `dash` long with `gap` between, running round all four sides.
+static func range_dashes(r: float, dash := DASH, gap := DASH_GAP) -> Array:
+	var out := []
+	if r <= 0.0 or dash <= 0.0:
+		return out
+	var corners := [Vector3(-r, 0, -r), Vector3(r, 0, -r), Vector3(r, 0, r), Vector3(-r, 0, r)]
+	for k in 4:
+		var a: Vector3 = corners[k]
+		var b: Vector3 = corners[(k + 1) % 4]
+		var side := a.distance_to(b)
+		var dir := (b - a) / side
+		var t := 0.0
+		while t < side:
+			out.append([a + dir * t, a + dir * minf(t + dash, side)])
+			t += dash + gap
+	return out
