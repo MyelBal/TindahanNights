@@ -110,8 +110,7 @@ func _node(type: String, i: int, row: Dictionary, on: bool, locked: bool) -> But
 	v.add_theme_constant_override("separation", 0)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.add_child(v)
-	var thumb := TowerThumb.new()
-	thumb.setup(type, int(row.level), str(row.branch))
+	var thumb := ModelThumb.tower(type, int(row.level), str(row.branch))
 	thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	thumb.custom_minimum_size = Vector2(0, 24)
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE

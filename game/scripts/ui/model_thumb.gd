@@ -1,38 +1,41 @@
-class_name TowerThumb
+class_name ModelThumb
 extends TextureRect
-## A tower form's picture (its real voxel model, rendered once): the evolution tree's node icons. Each
-## type/level/branch is rendered once in a small throwaway SubViewport, then kept as a plain texture for the
-## rest of the session, so reopening the armory or clicking around the tree renders nothing new.
+## A picture of a 3D model, rendered once: the evolution tree's tower forms, the pet panel's accessories.
+## Each key is rendered once in a small throwaway SubViewport, then kept as a plain texture for the rest of
+## the session, so reopening a panel or clicking around renders nothing new.
 
 const PX := 160
-static var _cache := {}   # "type:level:branch" -> Texture2D
+static var _cache := {}   # key -> Texture2D
 
 var _key := ""
-var _type := ""
-var _level := 1
-var _branch := "a"
+var _build: Callable      # () -> Node3D: the model to picture
 
 
-func setup(type: String, level: int, branch := "a") -> void:
-	_type = type
-	_level = level
-	_branch = branch
-	_key = "%s:%d:%s" % [type, level, branch]
+## A tower form (TowerModels) at a level and branch.
+static func tower(type: String, level: int, branch := "a") -> ModelThumb:
+	return ModelThumb.new().setup("tower:%s:%d:%s" % [type, level, branch],
+		func() -> Node3D: return TowerModels.build(type, level, branch).root)
+
+
+func setup(key: String, build: Callable) -> ModelThumb:
+	_key = key
+	_build = build
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	texture = _cache.get(_key)
+	return self
 
 
 func _ready() -> void:
 	if texture == null and _key != "" and DisplayServer.get_name() != "headless":
-		_request(get_tree(), _type, _level, _branch, _key)
+		_request(get_tree(), _key, _build)
 		set_process(true)
 	else:
 		set_process(false)
 
 
 ## Picks up its picture once the render lands (the render belongs to the tree's root, not to this node, so
-## closing the armory mid-render frees nothing that is still being drawn).
+## closing the panel mid-render frees nothing that is still being drawn).
 func _process(_delta: float) -> void:
 	if _cache.has(_key):
 		texture = _cache[_key]
@@ -42,7 +45,7 @@ func _process(_delta: float) -> void:
 static var _pending := {}   # keys being rendered right now
 
 
-static func _request(tree: SceneTree, type: String, level: int, branch: String, key: String) -> void:
+static func _request(tree: SceneTree, key: String, build: Callable) -> void:
 	if _cache.has(key) or _pending.has(key):
 		return
 	_pending[key] = true
@@ -63,14 +66,14 @@ static func _request(tree: SceneTree, type: String, level: int, branch: String, 
 	sun.rotation_degrees = Vector3(-45, 35, 0)
 	sun.light_energy = 1.2
 	vp.add_child(sun)
-	var model: Node3D = TowerModels.build(type, level, branch).root
+	var model: Node3D = build.call()
 	vp.add_child(model)
 	# Frame the whole model, seen from the front and a little above.
 	var box := FolkloreModels.mesh_box(model)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	vp.add_child(cam)
-	var radius := maxf(0.5, box.size.length() * 0.5)
+	var radius := maxf(0.05, box.size.length() * 0.5)
 	var dist := radius / sin(deg_to_rad(cam.fov * 0.5)) * 0.92
 	var center := box.get_center()
 	var eye := center + Vector3(0.55, 0.45, 1.0).normalized() * dist

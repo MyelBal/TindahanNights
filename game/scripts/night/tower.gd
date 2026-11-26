@@ -1215,7 +1215,7 @@ func _bell_host() -> void:
 		e.apply_status("freeze", 0.0, float(_st.stun))
 		var d := int(round(int(_st.dmg) * _boost))
 		dealt += d
-		e.apply_hit(d, TowerRules.shooter_id(pad), global_position)
+		e.apply_hit(d, TowerRules.shooter_id(pad), e.aim_point())   # the number shows on the creature
 		# Thrown back down its lane: the whole way for its first `repels` rings here, then only a nudge.
 		var id: int = e.get_instance_id()
 		var n := int(_thrown.get(id, 0))

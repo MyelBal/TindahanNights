@@ -18,7 +18,7 @@ var mode := "store"
 ## A copy in the pet panel's showroom: shows accessories, grooming, pose and tricks; never walks.
 var showroom := false
 var _groom_shown := ""
-var _coat_shown := "natural"
+var _coat_shown := "natural:true"   # "coat:headband" the model was built with
 var _trick_t := 0.0
 var follow_target: Node3D
 var _bark_cd := 3.0
@@ -100,10 +100,12 @@ func setup(kind: String) -> void:
 	_goal = position
 
 
-## Rebuild the shih tzu's model in a new coat color (accessories are put back on next frame).
-func _recoat(cs: String) -> void:
-	_coat_shown = cs
-	var r := ShihTzuModel.build("queenchie" if pid == "queenchie" else "queenie", cs)
+## Rebuild the shih tzu's model in a new coat color, with or without the headband (accessories are put back
+## on next frame). `look` is "coat:headband" (see _process).
+func _recoat(look: String) -> void:
+	_coat_shown = look
+	var parts := look.split(":")
+	var r := ShihTzuModel.build("queenchie" if pid == "queenchie" else "queenie", parts[0], parts.size() < 2 or parts[1] == "true")
 	var tr := _body.transform
 	_body.free()
 	_body = r[0]
@@ -181,9 +183,9 @@ func _process(delta: float) -> void:
 	var acc := PetRules.wearing(GameState.s, pid)
 	if acc != _acc_shown:
 		_show_acc(acc)
-	var cs := PetRules.coat(GameState.s, pid)
-	if cs != _coat_shown and PetRules.COAT_PETS.has(pid):
-		_recoat(cs)
+	var look := "%s:%s" % [PetRules.coat(GameState.s, pid), PetRules.headband(GameState.s, pid) or pid != "queenchie"]
+	if look != _coat_shown and PetRules.COAT_PETS.has(pid):
+		_recoat(look)
 	var g := PetRules.groom(GameState.s, pid)
 	if g != _groom_shown:   # the grooming cut: the whole pet a little slimmer, rounder or fluffier
 		_groom_shown = g
@@ -271,6 +273,8 @@ func _process(delta: float) -> void:
 
 ## Held in a player's arms (follows them, in front at chest height), or just put down somewhere (sits there a
 ## while, then hops down to the floor and carries on). True while that takes over this frame.
+const PERCH_HIGH := 40.0    # s a pet stays where it was put up high (shelf, counter, box)
+const PERCH_FLOOR := 8.0    # s it sits where it was put on the floor
 func _carried_frame(delta: float) -> bool:
 	var s: Dictionary = GameState.s
 	var holder = s.get("pet_carry", {}).get(pid, null)
@@ -300,7 +304,7 @@ func _carried_frame(delta: float) -> bool:
 		_placed_n = int(place.n)
 		var pp: Array = place.pos
 		global_position = Vector3(float(pp[0]), float(pp[1]), float(pp[2]))
-		_perched = 8.0
+		_perched = PERCH_HIGH if global_position.y > 0.05 else PERCH_FLOOR
 		_goal = position
 		_route.clear()
 		var near := _nearest_player()
@@ -309,7 +313,10 @@ func _carried_frame(delta: float) -> bool:
 		love()
 	if _perched > 0.0:
 		_perched -= delta
-		_body.scale = Vector3(1.0, 0.92, 1.0)
+		# Up on a shelf or the counter it settles in and lies down after a few seconds (user: "put down the pets
+		# on anywhere like shelves, counter"); on the floor it only sits a moment.
+		var settled := position.y > 0.05 and _perched < PERCH_HIGH - 5.0
+		_body.scale = Vector3(1.05, 0.72, 1.08) if settled else Vector3(1.0, 0.92, 1.0)
 		if _perched <= 0.0:
 			_body.scale = Vector3.ONE
 			if position.y > 0.05:   # hop down off the counter or shelf
@@ -558,61 +565,15 @@ func _show_acc(acc: String) -> void:
 		head_top = Vector3(0, _acc_anchor.y, _acc_anchor.z - 0.12)
 		eyes = Vector3(0, _acc_anchor.y * 0.75, _acc_anchor.z + 0.01)
 		neck = Vector3(0, _acc_anchor.y * 0.5, _acc_anchor.z - 0.12)
-	var n := Node3D.new()
+	var n := PetAccModels.build(acc)
 	n.name = "Acc"
-	n.position = head_top
+	n.position = neck if acc == "bandana" else (eyes if acc == "sunnies" else head_top)
 	if _head:   # on the head, so it turns with it
-		n.position = head_top - _head.position
+		if acc not in ["bandana", "sunnies"]:   # tuned in head space as they were (QA item #33 I checks them)
+			n.position -= _head.position
 		_head.add_child(n)
 	else:
 		_body.add_child(n)
-	match acc:
-		"bow":
-			_acc_box(n, Vector3(-0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))
-			_acc_box(n, Vector3(0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))
-			_acc_box(n, Vector3(0, 0.03, 0), Vector3(0.04, 0.05, 0.06), Color("e85d8f"))
-		"bandana":
-			n.position = neck
-			_acc_box(n, Vector3.ZERO, Vector3(0.34, 0.06, 0.18), Color("d8352f"))
-			_acc_box(n, Vector3(0, -0.06, 0.08), Vector3(0.14, 0.08, 0.04), Color("d8352f"))
-			_acc_box(n, Vector3(0.05, 0.0, 0.092), Vector3(0.02, 0.02, 0.01), Color("fff4d6"))
-		"sunnies":
-			n.position = eyes
-			_acc_box(n, Vector3(-0.07, 0, 0), Vector3(0.1, 0.06, 0.02), Color("1a1a20"))
-			_acc_box(n, Vector3(0.07, 0, 0), Vector3(0.1, 0.06, 0.02), Color("1a1a20"))
-			_acc_box(n, Vector3(0, 0.015, 0), Vector3(0.05, 0.015, 0.02), Color("1a1a20"))
-			for gx in [-0.095, 0.045]:   # a white glint on each lens (they vanish against Queenie's black fur)
-				_acc_box(n, Vector3(gx, 0.014, 0.012), Vector3(0.025, 0.018, 0.005), Color("f4f8ff"))
-		"party_hat":
-			var cone := MeshInstance3D.new()
-			var cm := CylinderMesh.new()
-			cm.top_radius = 0.0
-			cm.bottom_radius = 0.08
-			cm.height = 0.2
-			cone.mesh = cm
-			var mat := StandardMaterial3D.new()
-			mat.albedo_color = Color("4f7fd0")
-			cone.material_override = mat
-			cone.position = Vector3(0, 0.1, 0)
-			n.add_child(cone)
-			_acc_box(n, Vector3(0, 0.215, 0), Vector3(0.04, 0.04, 0.04), Color("ffd166"))
-		"crown":
-			_acc_box(n, Vector3(0, 0.02, 0), Vector3(0.18, 0.04, 0.12), Color("f2c94c"))
-			for px in [-0.07, 0.0, 0.07]:
-				_acc_box(n, Vector3(px, 0.065, 0), Vector3(0.03, 0.05, 0.03), Color("f2c94c"))
-			_acc_box(n, Vector3(0, 0.03, 0.062), Vector3(0.03, 0.03, 0.01), Color("e8433d"))
-
-
-func _acc_box(parent: Node3D, pos: Vector3, size: Vector3, c: Color) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = size
-	mi.mesh = bm
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = c
-	mi.material_override = mat
-	mi.position = pos
-	parent.add_child(mi)
 
 
 ## Outside the store: keep up while the owner moves; when the owner stands still, wander nearby on its own

@@ -40,7 +40,8 @@ static func skinned(which: String, skin: String) -> Dictionary:
 	return c
 
 
-static func build(which: String, skin := "natural") -> Array:
+## `headband`: false takes Queenchie's red heart headband off (the other shih tzu has none).
+static func build(which: String, skin := "natural", headband := true) -> Array:
 	var c: Dictionary = skinned(which, skin)
 	var body := Node3D.new()
 	var tail := Node3D.new()
@@ -90,7 +91,7 @@ static func build(which: String, skin := "natural") -> Array:
 		h.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 6), Color.WHITE)
 	_fill(h, Vector3i(-1, int(mz.y) - 3, int(mz.z) + 1), Vector3i(0, int(mz.y) - 2, int(mz.z) + 1), Color("ff8fa8"))
 	# Queenchie's red heart headband over the top-knot.
-	if c.headband:
+	if c.headband and headband:
 		var hb := hc + Vector3(0, 8.5, -1.0)
 		for x in range(-8, 9):
 			var y := int(hb.y - 1.5 - absf(x) * 0.35)

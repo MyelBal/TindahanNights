@@ -151,3 +151,18 @@ func test_every_hitbox_covers_the_whole_model_head_included() -> void:
 		assert_true(col.position.y - cap.height * 0.5 <= model.position.y + 0.1, "%s: hitbox reaches its feet" % kind)
 		bare.free()
 		z.free()
+
+
+func test_a_death_bursts_releases_its_wisp_and_drops_coins() -> void:
+	# The armory's creatures die with the same DeathFx as the night's (user: "they dont show kill animation
+	# their ghost and such").
+	var host := Node3D.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(host)   # effects are placed in world space
+	DeathFx.poof(host, Vector3(1, 0, 2), 0.0, 1.0, [Color.RED, Color.BLUE], false)
+	var bits := host.get_child_count()
+	assert_true(bits >= 10 + 4 + 1 + 1 + 6, "bits, wisp, flash and dust: %d" % bits)
+	var lights := host.find_children("*", "OmniLight3D", false, false)
+	assert_eq(lights.size(), 1, "one flash of light")
+	DeathFx.coin_pop(host, Vector3(1, 0, 2), 0.0, true)
+	assert_eq(host.get_child_count() - bits, 8, "a boss drops eight coins")
+	host.free()

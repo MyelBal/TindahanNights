@@ -299,6 +299,20 @@ const COAT_SKINS := {
 const COAT_ORDER := ["natural", "sunkissed", "cocoa", "snow", "berry"]
 ## Pets that have coat colors (the shih tzus).
 const COAT_PETS := ["queenchie", "dog"]
+## Queenchie's red heart headband is part of her model; it can come off (user: "red heart on her head").
+const HEADBAND_PETS := ["queenchie"]
+
+
+static func headband(s: Dictionary, pid: String) -> bool:
+	return HEADBAND_PETS.has(pid) and bool(s.get("pets", {}).get(pid, {}).get("headband", true))
+
+
+## "ok", or "none" (no such pet, or one without the headband).
+static func set_headband(s: Dictionary, pid: String, on: bool) -> String:
+	if not s.get("pets", {}).has(pid) or not HEADBAND_PETS.has(pid):
+		return "none"
+	s.pets[pid]["headband"] = on
+	return "ok"
 
 
 static func coat(s: Dictionary, pid: String) -> String:

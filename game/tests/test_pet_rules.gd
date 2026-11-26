@@ -188,3 +188,27 @@ func test_cat_and_chick_get_lost_and_can_be_rescued() -> void:
 	var a := ExpeditionRules.stray_pos("cat")
 	assert_eq(a, ExpeditionRules.stray_pos("cat"), "the same clearing every time")
 	assert_true(Vector2(a.x, a.z).length() > ExpeditionRules.CHUNK, "out in the forest, not at the portal")
+
+
+func test_queenchies_heart_headband_comes_off_and_back_on() -> void:
+	var s := StoreRules.new_game()
+	s["pets"] = s.get("pets", {})
+	s.pets["queenchie"] = {"bond": 0}
+	s.pets["dog"] = {"bond": 0}
+	assert_true(PetRules.headband(s, "queenchie"), "she wears it by default")
+	assert_eq(PetRules.set_headband(s, "queenchie", false), "ok")
+	assert_true(not PetRules.headband(s, "queenchie"), "off")
+	assert_eq(PetRules.set_headband(s, "queenchie", true), "ok")
+	assert_true(PetRules.headband(s, "queenchie"), "back on")
+	assert_eq(PetRules.set_headband(s, "dog", true), "none", "Queenie has no headband")
+	assert_true(not PetRules.headband(s, "dog"))
+	assert_eq(PetRules.set_headband(s, "ghost", true), "none")
+
+
+func test_every_accessory_builds_a_small_model_at_its_anchor() -> void:
+	for a in PetRules.ACC_ORDER:
+		var n := PetAccModels.build(a)
+		var box := FolkloreModels.mesh_box(n)
+		assert_true(box.size.length() > 0.05 and box.size.length() < 0.6, "%s is accessory-sized: %s" % [a, box.size])
+		assert_true(box.get_center().length() < 0.2, "%s sits on its anchor" % a)
+		n.free()

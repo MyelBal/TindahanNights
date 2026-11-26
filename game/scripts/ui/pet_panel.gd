@@ -202,13 +202,24 @@ func _refresh() -> void:
 		c.queue_free()
 	match _tab:
 		"acc":
+			# A picture of each accessory (its real model), not just its name (user: "use image of the accessory
+			# instead of text").
 			var wearing := PetRules.wearing(s, pid)
-			_body_box.add_child(_choice("No accessory", wearing == "", true, "", func() -> void: GameState.request("pet_acc", [pid, ""])))
+			var grid := GridContainer.new()
+			grid.columns = 3
+			grid.add_theme_constant_override("h_separation", 10)
+			grid.add_theme_constant_override("v_separation", 10)
+			grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_body_box.add_child(grid)
+			grid.add_child(_acc_tile("", "None", wearing == "", true, ""))
 			for a in PetRules.ACC_ORDER:
 				var info: Dictionary = PetRules.ACCESSORIES[a]
 				var open := PetRules.unlocked_acc(s, pid).has(a)
-				_body_box.add_child(_choice(info.name, wearing == a, open, "" if open else "bond %d" % int(info.bond),
-					func() -> void: GameState.request("pet_acc", [pid, a])))
+				grid.add_child(_acc_tile(a, str(info.name), wearing == a, open, "" if open else "Bond %d" % int(info.bond)))
+			if PetRules.HEADBAND_PETS.has(pid):
+				var on := PetRules.headband(s, pid)
+				_body_box.add_child(_choice("Red heart headband: " + ("on" if on else "off"), on, true, "",
+					func() -> void: GameState.request("pet_headband", [pid, not on])))
 		"pose":
 			for p in PetRules.POSES:
 				_body_box.add_child(_choice(PetRules.POSE_NAMES[p], PetRules.pose(s, pid) == p, true, "",
@@ -248,6 +259,44 @@ func _refresh() -> void:
 					var cneed := int(PetRules.COAT_SKINS[coat_id].bond)
 					_body_box.add_child(_choice(PetRules.COAT_SKINS[coat_id].name, PetRules.coat(s, pid) == coat_id, bnd >= cneed,
 						"" if bnd >= cneed else "bond %d" % cneed, func() -> void: GameState.request("pet_coat", [pid, coat_id])))
+
+
+## One accessory as a picture tile: its model, its name, and why it is locked. Click to put it on.
+func _acc_tile(acc: String, label: String, on: bool, open: bool, why: String) -> Control:
+	var b := Button.new()
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 132)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.disabled = not open
+	b.tooltip_text = label if open else "%s (%s)" % [label, why]
+	UiKit.paint(b, GOLD if on else Color("3a2a3f"), 6)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 6
+	v.offset_bottom = -6
+	v.add_theme_constant_override("separation", 2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var pic: Control
+	if acc == "":
+		pic = UiKit.label("-", 40, PLUM if on else Color(CREAM, 0.5), false)
+		(pic as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		(pic as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	else:
+		pic = ModelThumb.new().setup("acc:" + acc, func() -> Node3D: return PetAccModels.build(acc))
+		pic.modulate = Color.WHITE if open else Color(1, 1, 1, 0.35)
+	pic.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(pic)
+	for line in [[label, 16, PLUM if on else CREAM], [why, 13, ROSE]]:
+		if str(line[0]) == "":
+			continue
+		var l := UiKit.label(str(line[0]), int(line[1]), line[2], false)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	b.pressed.connect(func() -> void: GameState.request("pet_acc", [pid, acc]))
+	return b
 
 
 func _choice(label: String, on: bool, open: bool, why: String, cb: Callable) -> Control:

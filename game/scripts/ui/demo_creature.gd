@@ -134,7 +134,7 @@ func _tick_status(delta: float) -> void:
 	_burn_pop -= delta
 	if _burn_shown > 0 and _burn_pop <= 0.0:
 		_burn_pop = BURN_POP
-		_popup(str(_burn_shown), global_position + Vector3(0, 1.2, 0), Color("ffa24a"))
+		_popup(str(_burn_shown), aim_point() + Vector3(0, 0.3, 0), Color("ffa24a"))
 		_burn_shown = 0
 
 
@@ -151,7 +151,7 @@ func apply_hit(amount: int, _shooter: int, at: Vector3, knock := false, _zone :=
 	_hit_t = 1.0
 	if knock:
 		_knock = maxf(_knock, sqrt(2.0 * Z.KNOCK_DECAY * 0.6 * float(_s.knock)))
-	_popup(str(amount), at)
+	_popup(str(amount), at if at.distance_to(aim_point()) < 1.6 else aim_point())   # on the body, never the tower
 	if health.take_damage(amount):
 		_fall()
 
@@ -181,11 +181,18 @@ func knock_back(meters: float, _from: Vector3) -> void:
 	_knock = sqrt(2.0 * Z.KNOCK_DECAY * meters)
 
 
+## Dies like a night creature: the burst of bits, the spirit wisp and the coins (DeathFx), and the kill sound.
 func _fall() -> void:
 	visible = false
 	_respawn_t = RESPAWN_SEC
 	for f in _flames:
 		f.visible = false
+	var host := get_parent()
+	var boss := type.begins_with("boss")
+	var shirt: Color = Z.SHIRTS.get(type, Z.SHIRTS["walker"])
+	DeathFx.poof(host, global_position, global_position.y, float(_s.scale), [Z.SKIN, Z.SKIN_DARK, shirt, Z.PANTS, Z.SKIN], boss)
+	DeathFx.coin_pop(host, global_position, global_position.y, boss)
+	Snd.play(self, "kill", null, -11.0)
 
 
 func _popup(text: String, at: Vector3, c := Color("fff4d6")) -> void:

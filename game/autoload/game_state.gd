@@ -302,6 +302,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"id": args[0], "result": GunRules.buy_extra(s, str(args[0]))}
 		"pet_coat":
 			r = {"pid": args[0], "result": PetRules.set_coat(s, args[0], str(args[1]))}
+		"pet_headband":   # only a real bool turns it on (fail closed: anything else takes it off)
+			r = {"pid": args[0], "result": PetRules.set_headband(s, str(args[0]), args.size() > 1 and args[1] is bool and bool(args[1]))}
 		"pet_groom":
 			r = {"pid": args[0], "result": PetRules.set_groom(s, args[0], str(args[1]))}
 		"pet_trick":

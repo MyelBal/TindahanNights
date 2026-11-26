@@ -2561,6 +2561,10 @@ func _run_test_flags() -> void:
 				_store_ui.open_pet_panel(pp)
 				if _args.has("pet-coat"):   # test flag: --pet-coat=snow|cocoa|sunkissed|berry
 					GameState.request("pet_coat", [pp, str(_args["pet-coat"])])
+				if _args.has("pet-acc"):   # test flag: --pet-acc=bow|bandana|sunnies|party_hat|crown
+					GameState.request("pet_acc", [pp, str(_args["pet-acc"])])
+				if _args.has("pet-headband"):   # test flag: --pet-headband=off takes Queenchie's heart off
+					GameState.request("pet_headband", [pp, str(_args["pet-headband"]) == "on"])
 				if _args.has("pet-tab") and _store_ui._modal is PetPanel:
 					_store_ui._modal._tab = str(_args["pet-tab"])
 					_store_ui._modal._refresh())
