@@ -180,6 +180,8 @@ func _build_sfx() -> void:
 	_streams.error = _wav(_seq([[220, 0.08], [180, 0.14]], "square", 0.3))
 	_streams.take = _wav(_tone(600, 750, 0.05, "tri", 0.35))
 	_streams.thud = _wav(_mix([_tone(120, 50, 0.18, "sine", 0.7), _tone(0, 0, 0.06, "noise", 0.2)]))
+	# A far firework: a low boom and a long soft crackle (Noche Buena, chapter 6).
+	_streams.firework = _wav(_mix([_tone(90, 40, 0.35, "sine", 0.5), _tone(0, 0, 0.9, "noise", 0.18, 0.05, 0.8)]))
 	_streams.build = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.16]], "square", 0.25), _tone(110, 60, 0.2, "sine", 0.5)]))
 	_streams.evolve = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.08], [1319, 0.3]], "square", 0.25), _tone(1200, 3000, 0.6, "sine", 0.15)]))
 	_streams.boom = _wav(_mix([_tone(160, 30, 0.5, "sine", 0.8, 0.001, 0.45), _tone(0, 0, 0.45, "noise", 0.5, 0.001, 0.4)]))

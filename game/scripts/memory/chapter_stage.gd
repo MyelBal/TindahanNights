@@ -13,11 +13,11 @@ const BASE := Vector3(600, 0, 0)
 const INDOORS := ["online_class", "classroom", "classroom_rain", "her_home", "her_home_movie", "her_home_evening", "cinema", "mall"]
 ## Places that are built (each gets its own spot far from the town).
 const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate", "film_court", "house_gate",
-	"her_home", "cinema", "mall", "food_court", "capsule_garden"]
+	"her_home", "cinema", "mall", "food_court", "capsule_garden", "noche_buena"]
 ## Every set name a chapter script may use; some reuse a place in another mood (GEOM).
 const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate",
 	"classroom_rain", "school_gate_rain", "film_court", "house_gate",
-	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court", "capsule_garden"]
+	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court", "capsule_garden", "noche_buena"]
 const GEOM := {"classroom_rain": "classroom", "school_gate_rain": "school_gate", "her_home_movie": "her_home",
 	"her_home_evening": "her_home"}
 ## Sets that reuse a place but have their own light (the rest light like their place).
@@ -162,6 +162,8 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 			_pose_food(o, kind, m, speaker)
 		"capsule_garden":
 			_pose_garden(o, kind, m, speaker)
+		"noche_buena":
+			_pose_noche(o, kind, m, speaker, delta)
 	_pose_prop(o, str(b.get("prop", "")), m)
 	Cine.keep_apart(her, him)
 	_converse(m, b, kind, speaker, delta)
@@ -505,6 +507,350 @@ func _pose_food(o: Vector3, kind: String, m: Dictionary, speaker: String) -> voi
 		_shot(o + from, who.position + Vector3(0, 0.95, 0))
 	else:
 		_shot(o + Vector3(3.3, 2.0, 1.6), o + Vector3(0, 0.8, 0))
+
+
+# ---- chapter 6: Noche Buena (user: "change the christmas eve scene make it different from the monthsarry
+# show me what you got just go all in"): a barangay street at midnight under giant parols, the church lit
+# for the Misa de Gallo, a bibingka and puto bumbong stall steaming, a belen, carolers with tansan
+# tambourines, a set Noche Buena table and the tree; they light the big parol together and the sky
+# answers with fireworks.
+
+var _parols: Array[Dictionary] = []     # {node, mats: [StandardMaterial3D], base: Color, ph}
+var _big_parol: Dictionary = {}         # the one over the table they light together
+var _carolers: Array[Node3D] = []
+var _steam: CPUParticles3D
+var _fw_t := 0.0                        # seconds to the next firework
+var _fw_rng := RandomNumberGenerator.new()
+
+
+## A star lantern: five glowing points round a bright heart, a ring, two paper tails. Its own materials, so
+## it can blink and change colour like the Pampanga lanterns.
+func _parol(parent: Node3D, pos: Vector3, size: float, base: Color) -> Dictionary:
+	var root := Node3D.new()
+	root.position = pos
+	parent.add_child(root)
+	var mats: Array = []
+	for k in 5:
+		var arm := Node3D.new()
+		arm.rotation.z = TAU * k / 5.0
+		root.add_child(arm)
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(size * 0.22, size * 0.62, size * 0.08)
+		mi.mesh = bm
+		mi.position = Vector3(0, size * 0.34, 0)
+		var mat := _own_glow(base, 2.4)
+		mi.material_override = mat
+		mats.append(mat)
+		arm.add_child(mi)
+	var heart := MeshInstance3D.new()
+	var hm := BoxMesh.new()
+	hm.size = Vector3(size * 0.36, size * 0.36, size * 0.1)
+	heart.mesh = hm
+	heart.rotation.z = PI * 0.25
+	var hmat := _own_glow(Color("fff1c0"), 3.5)
+	heart.material_override = hmat
+	mats.append(hmat)
+	root.add_child(heart)
+	for a in 20:   # the ring
+		var ang := TAU * a / 20.0
+		_box(root, Vector3(cos(ang), sin(ang), 0) * size * 0.72, Vector3(size * 0.06, size * 0.06, size * 0.05), Color("f4e2b0"), 1.2)
+	for side in [-1.0, 1.0]:   # the tails
+		_box(root, Vector3(side * size * 0.12, -size * 1.05, 0), Vector3(size * 0.07, size * 0.7, size * 0.02), base.lightened(0.3), 1.0)
+	var l := OmniLight3D.new()
+	l.light_color = base
+	l.light_energy = 1.4 * size
+	l.omni_range = 3.5 + size * 2.0
+	root.add_child(l)
+	return {"node": root, "mats": mats, "base": base, "ph": _fw_rng.randf() * TAU, "light": l}
+
+
+func _own_glow(c: Color, glow: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.emission_enabled = true
+	m.emission = c
+	m.emission_energy_multiplier = glow
+	return m
+
+
+func _build_noche(n: Node3D, o: Vector3) -> void:
+	_fw_rng.seed = 1224
+	# The street, sidewalks and the plaza in front of the church.
+	_span(n, o + Vector3(-14, -0.1, -12), o + Vector3(14, 0, 8), Color("2c2d36"))
+	for side in [-1, 1]:
+		_span(n, o + Vector3(-14, 0, 4.5 * side - 0.9), o + Vector3(14, 0.12, 4.5 * side + 0.9), Color("8a857c"))
+	_span(n, o + Vector3(-6, 0, -12), o + Vector3(6, 0.08, -6.5), Color("9a948a"))
+	# The church: a white facade with a bell tower, the door open and warm, a rose window, outline lights.
+	var wall := Color("ece4d2")
+	_span(n, o + Vector3(-5, 0, -12), o + Vector3(5, 7.5, -11.2), wall)
+	_span(n, o + Vector3(-1.6, 7.5, -12), o + Vector3(1.6, 12.5, -11.3), wall)   # bell tower
+	_span(n, o + Vector3(-0.7, 10.0, -11.29), o + Vector3(0.7, 11.6, -11.25), Color("2a1e14"))   # the bell's arch
+	_box(n, o + Vector3(0, 10.5, -11.2), Vector3(0.6, 0.6, 0.2), Color("c9a24a"), 0.8)   # the bell
+	_span(n, o + Vector3(-1.2, 0, -11.19), o + Vector3(1.2, 3.4, -11.12), Color("ffcf7a"), 2.6)   # the open door, lit
+	_lamp(n, o + Vector3(0, 2.0, -10.4), Color("ffc070"), 2.2, 9.0)
+	for i in 12:   # the rose window
+		var ang := TAU * i / 12.0
+		_box(n, o + Vector3(cos(ang) * 0.75, 5.4 + sin(ang) * 0.75, -11.12), Vector3(0.36, 0.36, 0.05),
+			[Color("ff5a5a"), Color("5fb0ff"), Color("ffd166"), Color("7ee081")][i % 4], 2.2)
+	_box(n, o + Vector3(0, 5.4, -11.11), Vector3(0.5, 0.5, 0.05), Color("fff1c0"), 3.0)
+	for i in 34:   # bulbs along the roofline
+		var u := float(i) / 33.0
+		_box(n, o + Vector3(lerpf(-5.0, 5.0, u), 7.55, -11.15), Vector3(0.1, 0.1, 0.1), [Color("fff0c0"), Color("ff6b6b"), Color("7ee081")][i % 3], 4.0)
+	_parol(n, o + Vector3(0, 13.6, -11.2), 1.4, Color("ffd166"))   # the star over the tower
+	# Houses down both sides, capiz windows glowing, a parol in each.
+	for i in 6:
+		var x := -12.0 + i * 4.8
+		for side in [-1.0, 1.0]:
+			if absf(x) < 4.0 and side < 0:
+				continue   # the church plaza stays open
+			var z: float = 7.6 * side
+			var h := 3.6 + float((i * 3 + int(side + 1)) % 3) * 0.6
+			_span(n, o + Vector3(x - 2.0, 0, z - 1.2), o + Vector3(x + 2.0, h, z + 1.2), [Color("d8c7a6"), Color("c9d6c2"), Color("e4c2a8")][i % 3])
+			_span(n, o + Vector3(x - 2.2, h, z - 1.4), o + Vector3(x + 2.2, h + 0.25, z + 1.4), Color("7a3a2a"))
+			for wx in [-1.0, 1.0]:
+				_box(n, o + Vector3(x + wx, 1.9, z - 1.22 * side), Vector3(0.9, 0.9, 0.05), Color("ffe2a0"), 1.6)
+			_parols.append(_parol(n, o + Vector3(x, 2.9, z - 1.4 * side), 0.45,
+				[Color("ff5a7a"), Color("5fb0ff"), Color("ffd166"), Color("7ee081"), Color("c37bff")][(i + int(side + 1)) % 5]))
+	# Giant parols on wires across the street, and zigzag string lights.
+	for i in 5:
+		var x := -8.0 + i * 4.0
+		_span(n, o + Vector3(x - 0.02, 4.9, -7.0), o + Vector3(x + 0.02, 4.92, 7.0), Color("1a1a1a"))
+		_parols.append(_parol(n, o + Vector3(x, 4.2, -0.5 + (i % 2) * 1.2), 0.9,
+			[Color("ff4d5e"), Color("ffd166"), Color("5fb0ff"), Color("7ee081"), Color("ff9ad5")][i]))
+	for row in 3:
+		var z0 := -5.0 + row * 4.5
+		for i in 40:
+			var u := float(i) / 39.0
+			var y := 5.2 - sin(u * PI * 3.0) * 0.35
+			_box(n, o + Vector3(lerpf(-13.0, 13.0, u), y, z0), Vector3(0.08, 0.08, 0.08), [Color("fff0c0"), Color("ff6b8a"), Color("8fd0ff"), Color("ffd166")][(i + row) % 4], 4.0)
+	# The bibingka and puto bumbong stall: a counter, clay ovens glowing with coals, steam, a sign, a vendor.
+	var st := o + Vector3(-7.0, 0, -3.6)
+	_span(n, st + Vector3(-1.6, 0, -0.5), st + Vector3(1.6, 0.9, 0.5), Color("8a5a3a"))
+	_span(n, st + Vector3(-1.8, 2.2, -0.9), st + Vector3(1.8, 2.3, 0.9), Color("d8352f"))
+	for px in [-1.6, 1.6]:
+		_span(n, st + Vector3(px - 0.05, 0, -0.85), st + Vector3(px + 0.05, 2.2, -0.75), Color("5a3b26"))
+	for ox in [-0.8, 0.0, 0.8]:
+		_box(n, st + Vector3(ox, 1.05, 0.1), Vector3(0.5, 0.3, 0.5), Color("a0522d"))
+		_box(n, st + Vector3(ox, 1.22, 0.1), Vector3(0.42, 0.05, 0.42), Color("ff6a1a"), 3.0)   # coals
+		_box(n, st + Vector3(ox, 1.28, 0.1), Vector3(0.36, 0.04, 0.36), Color("3f7a32"))       # banana leaf
+	_lamp(n, st + Vector3(0, 1.6, 0.6), Color("ff9a4a"), 1.6, 4.5)
+	_sign(n, st + Vector3(0, 2.6, 0.95), "BIBINGKA  •  PUTO BUMBONG", 40, Color("ffd166"))
+	_steam = CPUParticles3D.new()
+	_steam.amount = 40
+	_steam.lifetime = 2.6
+	_steam.direction = Vector3.UP
+	_steam.spread = 18.0
+	_steam.initial_velocity_min = 0.3
+	_steam.initial_velocity_max = 0.7
+	_steam.gravity = Vector3(0.05, 0.12, 0)
+	_steam.scale_amount_min = 0.35
+	_steam.scale_amount_max = 0.8
+	_steam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_steam.emission_box_extents = Vector3(0.9, 0.05, 0.25)
+	var q := QuadMesh.new()
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.albedo_color = Color(1, 1, 1, 0.16)
+	q.material = sm
+	_steam.mesh = q
+	_steam.position = st + Vector3(0, 1.35, 0.1)
+	n.add_child(_steam)
+	# The belen: a little stable with the family round a glowing manger, the star over it.
+	var bl := o + Vector3(7.2, 0, -3.8)
+	_span(n, bl + Vector3(-1.4, 0, -0.9), bl + Vector3(1.4, 0.15, 0.9), Color("b89a6a"))
+	for px in [-1.3, 1.3]:
+		_span(n, bl + Vector3(px - 0.07, 0, -0.8), bl + Vector3(px + 0.07, 1.9, -0.66), Color("6b4a2a"))
+	var roof := _span(n, bl + Vector3(-1.6, 1.9, -1.0), bl + Vector3(1.6, 2.0, 0.6), Color("c9a86a"))
+	roof.rotation.x = 0.25
+	_box(n, bl + Vector3(0, 0.35, 0), Vector3(0.6, 0.3, 0.35), Color("8a5a3a"))
+	_box(n, bl + Vector3(0, 0.52, 0), Vector3(0.4, 0.06, 0.2), Color("fff1c0"), 3.0)   # the child's light
+	_lamp(n, bl + Vector3(0, 0.9, 0.4), Color("fff0c0"), 1.0, 3.0)
+	for fig in [[Vector3(-0.75, 0, 0.1), Color("3f5fa8")], [Vector3(0.75, 0, 0.1), Color("7a5a3a")]]:
+		_box(n, bl + fig[0] + Vector3(0, 0.45, 0), Vector3(0.36, 0.9, 0.3), fig[1])
+		_box(n, bl + fig[0] + Vector3(0, 1.02, 0), Vector3(0.26, 0.26, 0.26), Color("d49d74"))
+	for ax in [-1.9, 1.9]:
+		_box(n, bl + Vector3(ax, 0.3, 0.6), Vector3(0.6, 0.45, 0.3), Color("e9e2d6"))   # sheep
+	_parol(n, bl + Vector3(0, 3.0, -0.2), 0.6, Color("fff1a0"))
+	# The Noche Buena table: white cloth, a red runner, hamon, queso de bola, spaghetti, fruit salad, bibingka,
+	# leche flan, candles; two chairs; the tree beside it with its star.
+	var tb := o + Vector3(0, 0, 2.2)
+	_span(n, tb + Vector3(-1.5, 0.74, -0.55), tb + Vector3(1.5, 0.8, 0.55), Color("f8f4ea"))
+	_span(n, tb + Vector3(-1.5, 0.8, -0.14), tb + Vector3(1.5, 0.81, 0.14), Color("c42a2a"))
+	for lx in [-1.4, 1.4]:
+		for lz in [-0.45, 0.45]:
+			_span(n, tb + Vector3(lx - 0.04, 0, lz - 0.04), tb + Vector3(lx + 0.04, 0.74, lz + 0.04), Color("6b4a2a"))
+	_box(n, tb + Vector3(-0.9, 0.92, 0), Vector3(0.42, 0.22, 0.3), Color("d98a6a"))              # hamon
+	_box(n, tb + Vector3(-0.9, 1.04, 0), Vector3(0.3, 0.03, 0.2), Color("b5452f"))              # its glaze
+	var queso := _box(n, tb + Vector3(-0.3, 0.95, 0.12), Vector3(0.26, 0.26, 0.26), Color("e02a2a"))   # queso de bola
+	queso.rotation = Vector3(0.4, 0.6, 0.2)
+	_box(n, tb + Vector3(0.25, 0.85, -0.12), Vector3(0.36, 0.06, 0.36), Color("f4f1ea"))         # spaghetti plate
+	_box(n, tb + Vector3(0.25, 0.9, -0.12), Vector3(0.28, 0.06, 0.28), Color("e8572a"))
+	_box(n, tb + Vector3(0.8, 0.9, 0.12), Vector3(0.3, 0.14, 0.3), Color("f4e8c0"))             # fruit salad
+	_box(n, tb + Vector3(0.8, 0.98, 0.12), Vector3(0.24, 0.03, 0.24), Color("ffd166"))
+	_box(n, tb + Vector3(1.25, 0.86, -0.1), Vector3(0.26, 0.06, 0.26), Color("e8b04a"))         # leche flan
+	_box(n, tb + Vector3(-1.3, 0.86, 0.2), Vector3(0.24, 0.05, 0.24), Color("c98a3a"))          # bibingka
+	for cx in [-0.55, 0.55]:
+		_box(n, tb + Vector3(cx, 0.95, 0.32), Vector3(0.04, 0.22, 0.04), Color("fff4d6"))
+		_box(n, tb + Vector3(cx, 1.09, 0.32), Vector3(0.03, 0.05, 0.03), Color("ffcf6a"), 5.0)
+	_lamp(n, tb + Vector3(0, 1.3, 0.3), Color("ffcf8a"), 1.4, 3.5)
+	for cz in [-0.9, 0.9]:   # chairs
+		_span(n, tb + Vector3(-0.25, 0.42, cz - 0.22), tb + Vector3(0.25, 0.47, cz + 0.22), Color("8a5a3a"))
+	var tr := o + Vector3(2.8, 0, 2.6)
+	for k in 5:   # the tree in tiers, ornaments, the star
+		var w := 1.5 - k * 0.27
+		_box(n, tr + Vector3(0, 0.45 + k * 0.42, 0), Vector3(w, 0.45, w), Color("2f6b3a").darkened(0.05 * k))
+		for a in 4:
+			var ang := TAU * a / 4.0 + k * 0.7
+			_box(n, tr + Vector3(cos(ang) * w * 0.52, 0.4 + k * 0.42, sin(ang) * w * 0.52), Vector3(0.1, 0.1, 0.1),
+				[Color("ff4d5e"), Color("ffd166"), Color("5fb0ff")][(a + k) % 3], 2.5)
+	_box(n, tr + Vector3(0, 0.12, 0), Vector3(0.25, 0.25, 0.25), Color("6b4a2a"))
+	_box(n, tr + Vector3(0.5, 0.15, 0.4), Vector3(0.3, 0.3, 0.3), Color("c42a2a"))   # gifts
+	_box(n, tr + Vector3(-0.45, 0.12, 0.45), Vector3(0.25, 0.25, 0.25), Color("2a7ac4"))
+	_parol(n, tr + Vector3(0, 2.75, 0), 0.32, Color("ffe27a"))
+	# The big parol over the table: dark until they light it together.
+	_big_parol = _parol(n, tb + Vector3(0, 3.3, -0.2), 1.2, Color("ff4d5e"))
+	# Carolers: three kids with tansan tambourines and a drum.
+	for i in 3:
+		var kid_look := CharacterBuilder.random_look(1225 + i * 13)
+		var kid := CharacterBuilder.build_look(kid_look)
+		kid.scale = Vector3.ONE * 0.72
+		kid.position = o + Vector3(-3.6 + i * 0.7, 0, 3.4 + (i % 2) * 0.3)
+		kid.rotation.y = PI * 0.9
+		_box(kid.get_node("Torso/ArmR"), Vector3(0, -0.5, 0.1), Vector3(0.22, 0.22, 0.05), Color("b9bec8"), 0.3)   # tambourine
+		n.add_child(kid)
+		Cine.add_face(kid, kid_look.skin)
+		_carolers.append(kid)
+	# The night sky: stars, and a moon over the church.
+	_box(n, o + Vector3(-16, 22, -50), Vector3(4, 4, 0.4), Color("fff4d6"), 2.2)
+	for i in 70:
+		_box(n, o + Vector3(_fw_rng.randf_range(-70, 70), _fw_rng.randf_range(14, 42), -55), Vector3(0.16, 0.16, 0.1), Color("fffaf0"), 3.0)
+
+
+## A firework: a burst of sparks in one colour (or two) high over the street, a flash of its light.
+func _firework(at: Vector3) -> void:
+	var c: Color = [Color("ff4d5e"), Color("ffd166"), Color("5fb0ff"), Color("7ee081"), Color("ff9ad5"), Color("c37bff")][_fw_rng.randi() % 6]
+	var p := CPUParticles3D.new()
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.amount = 90
+	p.lifetime = 1.8
+	p.direction = Vector3.UP
+	p.spread = 180.0
+	p.initial_velocity_min = 5.0
+	p.initial_velocity_max = 7.0
+	p.gravity = Vector3(0, -3.0, 0)
+	p.damping_min = 1.5
+	p.damping_max = 2.5
+	p.scale_amount_min = 0.08
+	p.scale_amount_max = 0.16
+	var q := QuadMesh.new()
+	q.material = _own_glow(c, 6.0)
+	(q.material as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	(q.material as StandardMaterial3D).billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	p.mesh = q
+	var ramp := Gradient.new()
+	ramp.set_color(0, Color(1, 1, 1, 1))
+	ramp.set_color(1, Color(1, 1, 1, 0))
+	p.color_ramp = ramp
+	p.position = at
+	add_child(p)
+	p.emitting = true
+	var l := OmniLight3D.new()
+	l.light_color = c
+	l.light_energy = 6.0
+	l.omni_range = 30.0
+	l.position = at
+	add_child(l)
+	var tw := create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.9)
+	tw.tween_callback(l.queue_free)
+	get_tree().create_timer(2.4).timeout.connect(p.queue_free)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx:
+		sfx.play("firework", null, -12.0, 0.25)
+
+
+func _pose_noche(o: Vector3, kind: String, m: Dictionary, speaker: String, delta: float) -> void:
+	var beat_i := int(m.get("beat", 0)) - _set_beat
+	var t := float(m.get("t", 0.0))
+	# The parols blink and turn colour, each in its own time.
+	for p in _parols:
+		var k := 0.5 + 0.5 * sin(_t * 2.2 + float(p.ph))
+		var col: Color = (p.base as Color).lerp(Color("fff1c0"), 0.25 * k)
+		for mat in p.mats:
+			(mat as StandardMaterial3D).emission_energy_multiplier = 1.6 + 1.6 * k
+			(mat as StandardMaterial3D).emission = col
+	# The big parol: dark until they light it (beat 2 meter), then bright and slowly turning its colours.
+	var lit := 1.0 if beat_i >= 3 else (float(m.get("meter", 0.0)) if beat_i == 2 else 0.0)
+	var mats: Array = _big_parol.mats
+	for i in mats.size():
+		var on := clampf(lit * float(mats.size()) - float(i), 0.0, 1.0)   # point by point, the heart last
+		var hue := fposmod(_t * 0.05 + i * 0.13, 1.0)
+		var c := Color.from_hsv(hue, 0.65, 1.0) if lit >= 1.0 else Color("ff4d5e")
+		(mats[i] as StandardMaterial3D).emission_energy_multiplier = 0.05 + on * 4.0
+		(mats[i] as StandardMaterial3D).emission = c
+	(_big_parol.light as OmniLight3D).light_energy = lit * 2.6
+	(_big_parol.node as Node3D).rotation.z = sin(_t * 0.6) * 0.06
+	# Carolers sing (heads and tambourines bob).
+	for i in _carolers.size():
+		var kid := _carolers[i]
+		var b := sin(_t * 7.0 + i * 1.3)
+		(kid.get_node("Torso/ArmR") as Node3D).rotation.x = -1.4 + b * 0.35
+		(kid.get_node("Torso/Head") as Node3D).rotation.z = b * 0.08
+		kid.position.y = absf(b) * 0.04
+	# The dogs at the table, tails going.
+	_dog_play(_dogs[0], o + Vector3(-1.9, 0, 3.4), 0, 0.5)
+	_dog_play(_dogs[1], o + Vector3(1.6, 0, 3.6), 1, 0.45)
+	# Fireworks from the moment the big parol is lit.
+	if lit >= 1.0:
+		_fw_t -= delta
+		if _fw_t <= 0.0:
+			_fw_t = _fw_rng.randf_range(0.35, 1.0)
+			_firework(o + Vector3(_fw_rng.randf_range(-14, 14), _fw_rng.randf_range(13, 22), _fw_rng.randf_range(-26, -12)))
+	match beat_i:
+		0:   # walking in under the parols, hand in hand, from the corner toward the table
+			var w := minf(1.0, t / 9.0)
+			_stand_at(her, o + Vector3(lerpf(-11.0, -1.6, w) - 0.32, 0, 1.0), PI * 0.5)
+			_stand_at(him, o + Vector3(lerpf(-11.0, -1.6, w) + 0.32, 0, 1.2), PI * 0.5)
+			if w < 1.0:
+				_walk_cycle(her, 1.0, 0.0)
+				_walk_cycle(him, 1.0, PI)
+			(her.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-0.25, 0, -0.35)
+			(him.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-0.25, 0, 0.35)
+			# High over the street, craning down to them as the parols pass overhead.
+			_shot(o + Vector3(lerpf(-2.0, -6.5, w), lerpf(9.0, 2.0, w), lerpf(9.0, 5.5, w)), her.position.lerp(him.position, 0.5) + Vector3(0, 1.0, 0))
+		1, 2:   # under the big parol, face to face
+			_stand_at(her, o + Vector3(-0.42, 0, 1.0), PI * 0.5)
+			_stand_at(him, o + Vector3(0.42, 0, 1.0), -PI * 0.5)
+			if beat_i == 2:   # both reach up to light it
+				var r := float(m.get("meter", 0.0))
+				(her.get_node("Torso/ArmR") as Node3D).rotation.x = -1.6 - r * 1.0
+				(him.get_node("Torso/ArmL") as Node3D).rotation.x = -1.6 - r * 1.0
+				_shot(o + Vector3(0.3, 1.1, 4.6), o + Vector3(0, 2.4 + r * 0.6, 1.0))
+			elif kind == "dialogue" and speaker != "":
+				var who := her if speaker == "her" else him
+				var from := Vector3(1.8, 1.5, 3.2) if speaker == "her" else Vector3(-1.8, 1.5, 3.2)
+				_shot(o + from, who.position + Vector3(0, 0.95, 0))
+			else:
+				_shot(o + Vector3(0, 1.4, 4.2), o + Vector3(0, 1.1, 1.0))
+		3:   # at the table, the fireworks behind them
+			_sit(her, o + Vector3(0, 0, 2.2 - 0.9), 0.0)
+			_sit(him, o + Vector3(0, 0, 2.2 + 0.9), PI)
+			(her.get_node("Torso/Head") as Node3D).rotation.y = -0.2
+			if kind == "dialogue" and speaker != "":
+				var who := her if speaker == "her" else him
+				var from := Vector3(1.4, 1.5, 4.8) if speaker == "her" else Vector3(1.4, 1.5, -0.6)
+				_shot(o + from, who.position + Vector3(0, 0.95, 0))
+			else:
+				_shot(o + Vector3(3.6, 1.6, 2.2), o + Vector3(0, 1.0, 2.2))
+		_:   # pulling up and back over the whole street, the sky full of fireworks
+			_sit(her, o + Vector3(-0.3, 0, 2.2 - 0.9), 0.0)
+			_sit(him, o + Vector3(0.3, 0, 2.2 + 0.9), PI)
+			var up := minf(1.0, t / 10.0)
+			_shot(o + Vector3(0.5, 2.0 + up * 9.0, 7.0 + up * 9.0), o + Vector3(0, 2.5 + up * 6.0, -6.0))
 
 
 # ---- chapter 5: Happy Monthsarry
@@ -897,6 +1243,14 @@ func _light_for(set_name: String) -> void:
 			sun = Color("ffb070")
 			energy = 1.2
 			rot = Vector3(-12, -60, 0)
+		"noche_buena":
+			bg = Color("0b0f2a")
+			amb = Color("6a5aa8")
+			sun = Color("b8c4ff")
+			energy = 0.28
+			amb_e = 0.32
+			rot = Vector3(-40, 160, 0)
+			fog = 0.005
 		"capsule_garden":
 			bg = Color("161a3a")
 			amb = Color("5a64a8")
@@ -1053,9 +1407,10 @@ func _ensure_built() -> void:
 	_build_mall(_sets.mall, origin("mall"))
 	_build_food_court(_sets.food_court, origin("food_court"))
 	_build_garden(_sets.capsule_garden, origin("capsule_garden"))
+	_build_noche(_sets.noche_buena, origin("noche_buena"))
 	for i in PLACES.size():
 		var place: String = PLACES[i]
-		var night := place in ["alley_gate", "capsule_garden"]
+		var night := place in ["alley_gate", "capsule_garden", "noche_buena"]
 		(_sets[place] as Node3D).add_child(CineScenery.make(origin(place), {
 			"ground": Color("7fa85a") if not night else Color("3a4a3a"),
 			"road": {"axis": "x", "at": -27.0, "len": 120.0}, "cars": 7, "night": night,

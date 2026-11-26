@@ -1,20 +1,21 @@
 {
-  "_note": "PLACEHOLDER (2026-11-24), not a real memory yet: a short Christmas Eve wish for the future, so the story does not stop after chapter 5. It claims nothing about the past. Replace it with your next real memory (same format as chapters 2-4: speaker is him or her; narration has no speaker), no code changes needed. Sets used: capsule_garden (rooftop at night, fairy lights, the pets). Props: \"prop\": \"lantern\" (held, rising with the hold) and \"lantern_sky\" (drifting up).",
+  "_note": "PLACEHOLDER (2026-11-24, restaged 2026-11-26 on its own set), not a real memory yet: a Christmas Eve wish for the future that claims nothing about the past. Set: noche_buena (a barangay street at midnight under giant parols: the church lit for the Misa de Gallo, a bibingka stall, a belen, carolers, the Noche Buena table and tree). Beat 3 (together) lights the big parol over the table; fireworks follow. Replace it with your next real memory (same format as chapters 2-4), no code changes needed.",
   "title": "Memory 6",
   "subtitle": "Noche Buena",
   "unlock_after_night": 6,
   "reward_money": 600,
   "beats": [
     {
-      "set": "capsule_garden",
+      "set": "noche_buena",
       "kind": "narrate",
       "lines": [
-        "Christmas Eve.",
-        "The store is closed. The town is quiet. Somewhere, a parol is blinking."
-      ]
+        "Christmas Eve. The store is closed, and the whole barangay is out under the parols.",
+        "Bibingka on the coals, carolers at every gate, the church doors open for the midnight mass."
+      ],
+      "sec": 4.5
     },
     {
-      "set": "capsule_garden",
+      "set": "noche_buena",
       "kind": "dialogue",
       "lines": [
         {
@@ -36,17 +37,16 @@
       ]
     },
     {
-      "set": "capsule_garden",
+      "set": "noche_buena",
       "kind": "together",
       "sec": 3.0,
-      "prompt": "Light the lantern together. Both hold F.",
+      "prompt": "Light the big parol together. Both hold F.",
       "lines": [
-        "We let the lantern go and watched it until it was just another star."
-      ],
-      "prop": "lantern"
+        "The parol lights up, point by point, and the sky answers."
+      ]
     },
     {
-      "set": "capsule_garden",
+      "set": "noche_buena",
       "kind": "dialogue",
       "lines": [
         {
@@ -61,18 +61,16 @@
           "speaker": "her",
           "text": "...Then I'll just stay until it does."
         }
-      ],
-      "prop": "lantern_sky"
+      ]
     },
     {
-      "set": "capsule_garden",
+      "set": "noche_buena",
       "kind": "narrate",
       "sec": 5.0,
       "lines": [
         "To every night we defend, and every morning we open the store together.",
         "To many more Christmases."
-      ],
-      "prop": "lantern_sky"
+      ]
     }
   ]
 }

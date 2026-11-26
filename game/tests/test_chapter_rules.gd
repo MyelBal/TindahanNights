@@ -157,3 +157,19 @@ func test_square_crop_is_square() -> void:
 	var img := Image.create(120, 60, false, Image.FORMAT_RGBA8)
 	var sq := ChapterStage._square(img, 40)
 	assert_eq(sq.get_size(), Vector2i(40, 40))
+
+
+func test_christmas_eve_has_its_own_street_not_the_monthsarry_garden() -> void:
+	var all := ChapterRules.load_all()
+	var eve: Dictionary = all[6]
+	var garden_sets := {}
+	for b in all[5].beats:
+		garden_sets[str(b.set)] = true
+	var lights_parol := false
+	for b in eve.beats:
+		assert_eq(str(b.set), "noche_buena")
+		assert_true(not garden_sets.has(str(b.set)), "no chapter 5 set in chapter 6")
+		if str(b.kind) == "together":
+			lights_parol = str(b.get("prompt", "")).to_lower().contains("parol")
+	assert_true(lights_parol, "they light the big parol together")
+	assert_true(str(eve.get("_note", "")).begins_with("PLACEHOLDER"), "still marked a placeholder")
