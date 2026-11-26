@@ -24,6 +24,15 @@ const STATS := {
 	"duwende": {"hp": 20, "speed": 4.8, "dmg": 4, "scale": 0.75, "knock": 1.4, "reach": 0.9},
 	"santelmo": {"hp": 45, "speed": 3.9, "dmg": 9, "scale": 0.9, "knock": 0.9, "reach": 1.1},
 	"sigbin": {"hp": 150, "speed": 3.0, "dmg": 14, "scale": 1.1, "knock": 0.45, "reach": 1.1},
+	# Harbor town (TownRules.ROSTER swaps the barangay's kinds for these, role for role).
+	"pontianak": {"hp": 58, "speed": 2.4, "dmg": 9, "scale": 1.0, "knock": 0.9, "reach": 1.05},
+	"toyol": {"hp": 22, "speed": 5.0, "dmg": 4, "scale": 0.75, "knock": 1.4, "reach": 0.9},
+	"jiangshi": {"hp": 190, "speed": 1.9, "dmg": 18, "scale": 1.2, "knock": 0.3, "reach": 1.2},
+	"penanggalan": {"hp": 70, "speed": 3.4, "dmg": 10, "scale": 1.1, "knock": 0.7, "reach": 1.2},
+	"krasue": {"hp": 50, "speed": 3.9, "dmg": 9, "scale": 1.0, "knock": 0.9, "reach": 1.1},
+	"boss_jiangshi": {"hp": 1000, "speed": 1.7, "dmg": 28, "scale": 2.2, "knock": 0.05, "reach": 1.7},
+	"boss_penanggalan": {"hp": 750, "speed": 2.3, "dmg": 22, "scale": 2.0, "knock": 0.1, "reach": 1.5},
+	"boss_pontianak": {"hp": 1300, "speed": 1.9, "dmg": 30, "scale": 2.4, "knock": 0.05, "reach": 1.8},
 }
 ## Flyers (Manananggal) hover this high and fly straight over houses to the store.
 const HOVER := 1.5
@@ -104,6 +113,7 @@ var _model: Node3D
 var _body: Node3D
 var _head: Node3D
 var _arm_l: Node3D
+var _hops := false   # a Jiangshi: hops feet together (FolkloreModels.HOPPING)
 var _arm_r: Node3D
 var _leg_l: Node3D
 var _leg_r: Node3D
@@ -274,6 +284,7 @@ func _set_type(v: String) -> void:
 func _apply_type() -> void:
 	_s = stats(type)
 	flyer = type in FolkloreModels.FLYING
+	_hops = type in FolkloreModels.HOPPING
 	if flyer:
 		collision_mask = 0  # passes over houses, trees and fences
 	if elite:
@@ -581,12 +592,12 @@ func _boss_ability(delta: float) -> void:
 	if _ability_t > 0.0:
 		return
 	match type:
-		"boss_aswang":
+		"boss_aswang", "boss_penanggalan", "boss_pontianak":
 			_ability_t = 5.0
 			_lunge = 1.0
 			_roar.rpc("lunge")
-		"boss_kapre", "boss":
-			_ability_t = 7.0 if type == "boss_kapre" else 9.0
+		"boss_kapre", "boss", "boss_jiangshi":   # the Jiangshi Elder's slam is a landing hop
+			_ability_t = 7.0 if type != "boss" else 9.0
 			for p in _player_nodes():
 				if p.global_position.distance_to(global_position) < 3.5 and p.has_method("apply_damage"):
 					p.apply_damage(int(_s.dmg * 0.6))
@@ -812,11 +823,17 @@ func _animate(delta: float) -> void:
 		_last_u = 0.0
 		_model.position.z = lerpf(_model.position.z, 0.0, k)
 		var amp := 0.55 if _moving else 0.0
-		# One stiff leg drags behind: the shuffle.
-		_leg_l.rotation.x = lerpf(_leg_l.rotation.x, sin(f) * amp, k)
-		_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -sin(f) * amp * 0.45, k)
-		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -1.35 + sin(f * 0.5) * 0.12, k)
-		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.25 - sin(f * 0.5 + 1.0) * 0.12, k)
+		if _hops:   # feet together, arms straight out; the hop itself is below
+			_leg_l.rotation.x = lerpf(_leg_l.rotation.x, 0.0, k)
+			_leg_r.rotation.x = lerpf(_leg_r.rotation.x, 0.0, k)
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -1.55, k)
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.55, k)
+		else:
+			# One stiff leg drags behind: the shuffle.
+			_leg_l.rotation.x = lerpf(_leg_l.rotation.x, sin(f) * amp, k)
+			_leg_r.rotation.x = lerpf(_leg_r.rotation.x, -sin(f) * amp * 0.45, k)
+			_arm_l.rotation.x = lerpf(_arm_l.rotation.x, -1.35 + sin(f * 0.5) * 0.12, k)
+			_arm_r.rotation.x = lerpf(_arm_r.rotation.x, -1.25 - sin(f * 0.5 + 1.0) * 0.12, k)
 		_body.rotation.x = lerpf(_body.rotation.x, 0.12, k)
 		_head.rotation.x = lerpf(_head.rotation.x, 0.0, k)
 	# Hit recoil: a quick jolt backward that settles.
@@ -826,7 +843,8 @@ func _animate(delta: float) -> void:
 	if not flyer:
 		_body.rotation.z = sin(f * 0.5) * (0.14 if _moving else 0.05)
 		_head.rotation.z = 0.22 + sin(_t * 1.7) * 0.08
-		_model.position.y = absf(sin(f)) * 0.07 if _moving else lerpf(_model.position.y, 0.0, k)
+		var bob := (0.32 if _hops else 0.07) * absf(sin(f * (0.5 if _hops else 1.0)))
+		_model.position.y = bob if _moving else lerpf(_model.position.y, 0.0, k)
 
 	var sc: float = _s["scale"]
 	_burn_fx(delta)
@@ -947,6 +965,8 @@ func _fit_hitbox() -> void:
 	var box := FolkloreModels.mesh_box(_model)
 	if box.size.y <= 0.1:
 		return
+	if not flyer and box.position.y > 0.0:   # a walker that floats (the Penanggalan Mother): hittable down to the ground
+		box = box.merge(AABB(Vector3(box.position.x, 0.0, box.position.z), Vector3.ZERO))
 	cap.height = maxf(box.size.y, cap.radius * 2.0 + 0.1)
 	var mid := box.position.y + box.size.y * 0.5   # in the model's own space
 	_hit_off = mid

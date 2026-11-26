@@ -6,9 +6,14 @@ extends RefCounted
 
 const V := 0.0625
 const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "flyer": "Manananggal",
-	"duwende": "Duwende", "santelmo": "Santelmo", "sigbin": "Sigbin"}
+	"duwende": "Duwende", "santelmo": "Santelmo", "sigbin": "Sigbin",
+	# Harbor town (TownRules): the harbor's own folklore.
+	"pontianak": "Pontianak", "toyol": "Toyol", "jiangshi": "Jiangshi", "penanggalan": "Penanggalan", "krasue": "Krasue",
+	"boss_jiangshi": "Jiangshi Elder", "boss_penanggalan": "Penanggalan Mother", "boss_pontianak": "Pontianak Queen"}
 ## Creatures that fly straight over houses to the store (no lane, hovering).
-const FLYING := ["flyer", "santelmo"]
+const FLYING := ["flyer", "santelmo", "penanggalan", "krasue"]
+## Creatures that hop with their feet together and arms held out (Zombie's walk).
+const HOPPING := ["jiangshi", "boss_jiangshi"]
 
 
 static func display_name(type: String) -> String:
@@ -25,9 +30,14 @@ static func build(type: String) -> Dictionary:
 		"duwende": r = _duwende()
 		"santelmo": r = _santelmo()
 		"sigbin": r = _sigbin()
+		"pontianak", "boss_pontianak": r = _pontianak()
+		"toyol": r = _toyol()
+		"jiangshi", "boss_jiangshi": r = _jiangshi()
+		"penanggalan", "boss_penanggalan": r = _penanggalan()
+		"krasue": r = _krasue()
 		_: r = _aswang()
 	if type.begins_with("boss"):
-		_crown(r.head, Color("ffd166") if type != "boss_aswang" else Color("ff3b6b"))
+		_crown(r.head, Color("ff3b6b") if type in ["boss_aswang", "boss_pontianak"] else Color("ffd166"))
 	return r
 
 
@@ -298,6 +308,156 @@ static func _tiyanak() -> Dictionary:
 	_attach(r, r.head, h)
 	_glow(r.head, Vector3(-2.5, 5.5, 6.15), Vector3(2.2, 2.2, 0.4), Color("ff2d2d"), 4.0)
 	_glow(r.head, Vector3(2.5, 5.5, 6.15), Vector3(2.2, 2.2, 0.4), Color("ff2d2d"), 4.0)
+	return r
+
+
+# ------------------------------------------------------------------ Harbor town
+
+## Pontianak (harbor walker): a tall pale woman in a long white dress, black hair to the knees, long nails.
+static func _pontianak() -> Dictionary:
+	var skin := Color("d8d2c8")
+	var dress := Color("e9e4da")
+	var hair := Color("0d0b0e")
+	var r := _rig(8, 2.0, 11, 5.5)
+	for leg in [r.leg_l, r.leg_r]:   # the dress hides the legs down to bare feet
+		_attach(r, leg, _limb(r, leg, 4, 8, 4, dress, dress.darkened(0.12), 7, 0.1))
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-5, 0, -3), Vector3i(4, 11, 2), dress, 0.12, 51)
+	for p in [Vector3i(-2, 6, 2), Vector3i(1, 3, 2), Vector3i(3, 8, 2)]:
+		t.add(p + Vector3i(0, 0, 1), Color("7a1a22"))   # old blood stains
+	_attach(r, r.body, t)
+	for arm in [r.arm_l, r.arm_r]:
+		var a := _limb(r, arm, 3, 11, 3, dress, skin, 4)
+		for x in [-1, 0, 1]:
+			_fill(a, Vector3i(x, -14, 1), Vector3i(x, -12, 1), Color("2b2326"))   # long dark nails
+		_attach(r, arm, a)
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 9, 3), skin)
+	_fill(h, Vector3i(-1, 1, 3), Vector3i(0, 2, 3), Color("3a0d12"))
+	_fill(h, Vector3i(-5, 8, -5), Vector3i(4, 10, 4), hair, 0.15, 52)
+	_fill(h, Vector3i(-5, -16, -5), Vector3i(4, 9, -5), hair, 0.15, 53)   # down her back to the knees
+	_fill(h, Vector3i(-5, -10, -4), Vector3i(-5, 9, 3), hair, 0.15, 54)
+	_fill(h, Vector3i(4, -10, -4), Vector3i(4, 9, 3), hair, 0.15, 55)
+	for x in [-4, -3, 2, 3]:
+		_fill(h, Vector3i(x, -6, 4), Vector3i(x, 8, 4), hair)   # strands over the face
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 5.5, 4.15), Vector3(1.4, 0.8, 0.4), Color("ff3b3b"))
+	_glow(r.head, Vector3(1.5, 5.5, 4.15), Vector3(1.4, 0.8, 0.4), Color("ff3b3b"))
+	return r
+
+
+## Toyol (harbor swarm): a small grey-green imp child, bald with a big head, pointed ears and red eyes.
+static func _toyol() -> Dictionary:
+	var skin := Color("7f9a7a")
+	var r := _rig(3, 1.5, 5, 3.5)
+	for leg in [r.leg_l, r.leg_r]:
+		_attach(r, leg, _limb(r, leg, 2, 3, 2, skin, skin.darkened(0.15), 1))
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-3, 0, -2), Vector3i(2, 5, 2), skin, 0.15, 61)
+	_fill(t, Vector3i(-3, 0, -2), Vector3i(2, 1, 2), Color("4a2f24"))   # loincloth
+	_attach(r, r.body, t)
+	_attach(r, r.arm_l, _limb(r, r.arm_l, 2, 4, 2, skin, skin.darkened(0.1), 1))
+	_attach(r, r.arm_r, _limb(r, r.arm_r, 2, 4, 2, skin, skin.darkened(0.1), 1))
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 7, 3), skin)
+	_fill(h, Vector3i(-6, 3, -1), Vector3i(-5, 6, 0), skin)   # pointed ears
+	_fill(h, Vector3i(4, 3, -1), Vector3i(5, 6, 0), skin)
+	h.add(Vector3i(-6, 7, -1), skin)
+	h.add(Vector3i(5, 7, -1), skin)
+	_fill(h, Vector3i(-2, 1, 4), Vector3i(1, 1, 4), Color("2a0c10"))   # grin
+	h.add(Vector3i(-1, 1, 4), Color("f2efe6"))
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 4.5, 4.15), Vector3(1.6, 1.6, 0.4), Color("ff2d2d"), 3.0)
+	_glow(r.head, Vector3(1.5, 4.5, 4.15), Vector3(1.6, 1.6, 0.4), Color("ff2d2d"), 3.0)
+	return r
+
+
+## Jiangshi (harbor brute): the hopping corpse in an old official's robe and square hat, grey-green skin,
+## a yellow paper talisman over the face; it hops with its arms held straight out (Zombie: HOPPING).
+static func _jiangshi() -> Dictionary:
+	var skin := Color("8fa08a")
+	var robe := Color("1f3b4d")
+	var trim := Color("c9a24a")
+	var r := _rig(8, 2.0, 11, 6.0)
+	for leg in [r.leg_l, r.leg_r]:
+		_attach(r, leg, _limb(r, leg, 4, 8, 4, robe, Color("15151a"), 6, 0.1))
+	var t := VoxelMesher.new()
+	_fill(t, Vector3i(-5, 0, -3), Vector3i(4, 11, 2), robe, 0.15, 71)
+	_fill(t, Vector3i(-5, 0, -3), Vector3i(4, 0, 2), trim)                 # hem
+	_fill(t, Vector3i(-3, 4, 3), Vector3i(2, 8, 3), Color("a3322b"))       # embroidered square
+	_fill(t, Vector3i(-2, 5, 3), Vector3i(1, 7, 3), trim)
+	_attach(r, r.body, t)
+	for arm in [r.arm_l, r.arm_r]:
+		_attach(r, arm, _limb(r, arm, 4, 11, 4, robe, skin, 3, 0.1))     # wide sleeves, bare hands
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 8, 3), skin)
+	_fill(h, Vector3i(-5, 9, -5), Vector3i(4, 9, 4), Color("15151a"))      # hat brim
+	_fill(h, Vector3i(-4, 10, -4), Vector3i(3, 12, 3), Color("15151a"))
+	_fill(h, Vector3i(-1, 13, -1), Vector3i(0, 13, 0), Color("c0392b"))     # red bobble
+	_fill(h, Vector3i(-1, 2, 4), Vector3i(0, 9, 4), Color("f2d25a"))       # the talisman, from the brim down the face
+	for y in [3, 5, 7]:
+		_fill(h, Vector3i(-1, y, 5), Vector3i(0, y, 5), Color("b0201a"))   # its red writing
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-3.0, 5.0, 4.15), Vector3(1.0, 0.8, 0.4), Color("c8ff5a"), 2.5)
+	_glow(r.head, Vector3(2.0, 5.0, 4.15), Vector3(1.0, 0.8, 0.4), Color("c8ff5a"), 2.5)
+	return r
+
+
+## Penanggalan (harbor flyer): a flying woman's head with long hair and her entrails trailing below.
+static func _penanggalan() -> Dictionary:
+	var skin := Color("c9b29c")
+	var hair := Color("0f0c10")
+	var gut := Color("8c1f2e")
+	var r := _rig(0, 0.0, 4, 0.0)
+	r.body.position.y += 11 * V   # the entrails hang clear of the ground (the boss walks; the others hover)
+	var t := VoxelMesher.new()
+	for i in 5:   # entrails hanging in loops under the head
+		var x := -3 + i * 1.5
+		for y in range(-10 + (i % 3) * 2, 0):
+			t.add(Vector3i(int(x), y, (y + i) % 3 - 1), gut if (y + i) % 4 != 0 else gut.lightened(0.25))
+	_fill(t, Vector3i(-2, 0, -2), Vector3i(1, 3, 1), skin.darkened(0.2))   # the neck
+	_attach(r, r.body, t)
+	_glow(r.body, Vector3(0, -3, 0), Vector3(4, 3, 3), Color("b3122c"), 1.4)
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 8, 3), skin)
+	_fill(h, Vector3i(-2, 1, 3), Vector3i(1, 2, 3), Color("2a0c10"))
+	h.add(Vector3i(-2, 2, 3), Color("f2efe6"))
+	h.add(Vector3i(1, 2, 3), Color("f2efe6"))
+	_fill(h, Vector3i(-5, 7, -5), Vector3i(4, 9, 4), hair, 0.2, 81)
+	_fill(h, Vector3i(-5, -8, -5), Vector3i(4, 9, -5), hair, 0.2, 82)
+	_fill(h, Vector3i(-5, -6, -4), Vector3i(-5, 8, 3), hair, 0.2, 83)
+	_fill(h, Vector3i(4, -6, -4), Vector3i(4, 8, 3), hair, 0.2, 84)
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 4.5, 4.1), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
+	_glow(r.head, Vector3(1.5, 4.5, 4.1), Vector3(1.6, 1.0, 0.4), Color("ff3b3b"))
+	return r
+
+
+## Krasue (harbor glow flyer): a floating head over a dangling heart and lungs that glow green in the dark.
+static func _krasue() -> Dictionary:
+	var skin := Color("e0cdb8")
+	var hair := Color("161216")
+	var r := _rig(0, 0.0, 4, 0.0)
+	_glow(r.body, Vector3(0, -2.5, 0), Vector3(4, 4, 4), Color("9dff6b"), 1.8)     # heart
+	_glow(r.body, Vector3(-2.5, -6, 0), Vector3(3, 5, 3), Color("5fe08a"), 1.4)    # lungs
+	_glow(r.body, Vector3(2.5, -6, 0), Vector3(3, 5, 3), Color("5fe08a"), 1.4)
+	_glow(r.body, Vector3(0, -11, 0), Vector3(1.5, 6, 1.5), Color("9dff6b"), 1.2)  # the trailing gut
+	var light := OmniLight3D.new()
+	light.light_color = Color("7dff8a")
+	light.light_energy = 1.4
+	light.omni_range = 3.5
+	light.position = Vector3(0, -3, 0) * V
+	r.body.add_child(light)
+	var h := VoxelMesher.new()
+	_fill(h, Vector3i(-4, 0, -4), Vector3i(3, 8, 3), skin)
+	_fill(h, Vector3i(-1, 1, 3), Vector3i(0, 1, 3), Color("7a1a22"))
+	_fill(h, Vector3i(-5, 8, -5), Vector3i(4, 9, 4), hair, 0.2, 91)
+	_fill(h, Vector3i(-5, -4, -5), Vector3i(4, 9, -5), hair, 0.2, 92)
+	_fill(h, Vector3i(-5, -2, -4), Vector3i(-5, 8, 2), hair, 0.2, 93)
+	_fill(h, Vector3i(4, -2, -4), Vector3i(4, 8, 2), hair, 0.2, 94)
+	_attach(r, r.head, h)
+	_glow(r.head, Vector3(-1.5, 4.5, 4.1), Vector3(1.4, 0.8, 0.4), Color("c8ff5a"), 2.5)
+	_glow(r.head, Vector3(1.5, 4.5, 4.1), Vector3(1.4, 0.8, 0.4), Color("c8ff5a"), 2.5)
 	return r
 
 

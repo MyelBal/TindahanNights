@@ -1,6 +1,6 @@
 extends SceneTree
 ## Dev tool: renders every folklore creature in a row and saves a PNG.
-## Usage: Godot --path game -s res://tools/creature_gallery.gd -- ABS_OUT.png
+## Usage: Godot --path game -s res://tools/creature_gallery.gd -- ABS_OUT.png [harbor]
 
 var _frames := 0
 var _out := ""
@@ -31,12 +31,15 @@ func _init() -> void:
 	pm.material = fm
 	root.add_child(floor_mi)
 	var types := ["walker", "runner", "brute", "flyer", "boss_aswang", "boss_kapre", "boss"]
+	if args.size() > 1 and args[1] == "harbor":
+		types = ["toyol", "pontianak", "jiangshi", "penanggalan", "krasue", "boss_jiangshi", "boss_penanggalan", "boss_pontianak"]
 	for i in types.size():
+		var flies: bool = types[i] in FolkloreModels.FLYING
 		var r := FolkloreModels.build(types[i])
 		var n: Node3D = r.model
-		n.position = Vector3(i * 2.2 - 6.6, 0.0 if types[i] != "flyer" else 1.2, 0)
+		n.position = Vector3((i - (types.size() - 1) * 0.5) * 2.2, 1.2 if flies else 0.0, 0)
 		n.scale = Vector3.ONE * float(load("res://scripts/zombie.gd").STATS[types[i]].scale)
-		if types[i] == "flyer":
+		if flies:
 			r.arm_l.rotation.z = -0.5
 			r.arm_r.rotation.z = 0.5
 		else:

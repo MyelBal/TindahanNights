@@ -55,6 +55,8 @@ const OVERTIME_FINE := 20
 ## Player-count factors. 2 or more players use the base counts from the JSON.
 const SOLO_FACTOR := 0.85  # harder default (was 0.7)
 
+## This town's creatures for the barangay's (TownRules.roster), set by NightDirector; empty = the barangay's.
+var roster: Dictionary = {}
 var nights: Array = []  # parsed "nights" array from the JSON
 
 # Runtime state for a running night.
@@ -98,6 +100,7 @@ func waves_for_night(n: int) -> Array:
 		return []
 	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
 	var out := ten_waves(base, newcomers(n))
+	swap_roster(out, roster)
 	add_bosses(out, must_bosses)
 	var lanes := LaneMap.lanes_for_night(n)
 	var crowd := cap_crowd(out, CAP_PER_LANE * lanes.size())
@@ -105,6 +108,20 @@ func waves_for_night(n: int) -> Array:
 		w.spawn_points = lanes
 		w["crowd"] = crowd
 	return out
+
+
+## Swap each creature kind for the town's own (TownRules.ROSTER: {barangay kind: town kind}, bosses too, so
+## the endless nights' rotating bosses are the town's); kinds that map to the same one add up; unmapped kinds
+## stay. Counts are kept.
+static func swap_roster(waves: Array, roster: Dictionary) -> void:
+	if roster.is_empty():
+		return
+	for w in waves:
+		var out := {}
+		for t in w.types:
+			var to := str(roster.get(t, t))
+			out[to] = int(out.get(to, 0)) + int(w.types[t])
+		w.types = out
 
 
 ## Make sure the last wave brings one of each boss in `bosses` (the ones it already has count).
