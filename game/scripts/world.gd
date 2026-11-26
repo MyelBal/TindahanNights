@@ -2278,6 +2278,8 @@ func _run_test_flags() -> void:
 		if _args.has("watch-end"):
 			get_tree().create_timer(float(_args["watch-end"])).timeout.connect(func() -> void:
 				GameState.s.memory.step = "done")
+	if _args.has("host-setup"):  # test flag: --host-setup opens the host screen over the title menu
+		get_tree().create_timer(1.5).timeout.connect(_open_host_setup.bind(false))
 	if _args.has("solo"):
 		_start_solo()
 		if _args.has("day"):
@@ -2820,8 +2822,6 @@ func _run_test_flags() -> void:
 		if _args.has("chapter"):
 			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
 			GameState.touch()
-		if _args.has("host-setup"):  # test flag: --host-setup opens the host screen over the title menu
-			get_tree().create_timer(1.5).timeout.connect(_open_host_setup.bind(false))
 		if _args.has("town"):  # test flag: --town=harbor puts the save in that town from day 1 (its night = the day)
 			GameState.s.town = str(_args["town"])
 			GameState.s.town_day0 = 1

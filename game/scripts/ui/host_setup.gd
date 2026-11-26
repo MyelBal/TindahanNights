@@ -78,18 +78,12 @@ func _ready() -> void:
 	var ips := addresses if not addresses.is_empty() else NetScript.local_addresses()
 	if ips.is_empty():
 		col.add_child(UiKit.label("No network found. Connect this PC to Wi-Fi first.", 18, ROSE))
-	for ip in ips:
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 12)
-		var kind := NetScript.address_kind(ip)
-		var tag := "Same Wi-Fi" if kind == "lan" else ("Tailscale" if kind == "tailscale" else "Other")
-		var l := UiKit.label("%s   %s" % [tag, ip], 22, UiKit.CREAM)
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		var copy := UiKit.button("Copy", Color("7ee081"), "sm")
-		copy.pressed.connect(_copy.bind(ip))
-		row.add_child(copy)
-		col.add_child(row)
+	# The first is this PC's real Wi-Fi/Ethernet address (Net.pick_lan); the rest are other adapters (WSL,
+	# Hyper-V, VPN), which look the same but a partner usually cannot reach: smaller, under their own heading.
+	for i in ips.size():
+		if i == 1:
+			col.add_child(_heading("Other adapters (only if the one above does not connect)"))
+		col.add_child(_address_row(ips[i], 24 if i == 0 else 17))
 	_copied = UiKit.label("", 16, Color("7ee081"))
 	col.add_child(_copied)
 	col.add_child(UiKit.label("On this PC: the Wi-Fi network set to Private, and Tindahan Nights allowed in the firewall when Windows asks. Port %d." % NetScript.DEFAULT_PORT,
@@ -128,6 +122,20 @@ func failed(reason: String) -> void:
 	_copied.add_theme_color_override("font_color", ROSE)
 
 
+func _address_row(ip: String, font: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	var kind := NetScript.address_kind(ip)
+	var tag := "Tailscale" if kind == "tailscale" else ("Same Wi-Fi" if font > 20 else "Adapter")
+	var l := UiKit.label("%s   %s" % [tag, ip], font, UiKit.CREAM if font > 20 else UiKit.CREAM.darkened(0.2))
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(l)
+	var copy := UiKit.button("Copy", Color("7ee081"), "md" if font > 20 else "sm")
+	copy.pressed.connect(_copy.bind(ip))
+	row.add_child(copy)
+	return row
+
+
 func _copy(ip: String) -> void:
 	DisplayServer.clipboard_set(ip)
 	_copied.text = "Copied %s. Paste it to your partner." % ip
@@ -142,4 +150,10 @@ func _toggle(text: String, color: Color, group: ButtonGroup) -> Button:
 	b.toggle_mode = true
 	b.button_group = group
 	b.custom_minimum_size = Vector2(160, 54)
+	# The picked one wears a gold outline (as Him / Her on the title), not just a pressed-in face.
+	var on := (b.get_theme_stylebox("pressed") as TactileBox).duplicate() as TactileBox
+	on.line = UiKit.GOLD
+	on.line_width = 4
+	b.add_theme_stylebox_override("pressed", on)
+	b.add_theme_stylebox_override("hover_pressed", on)
 	return b
