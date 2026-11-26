@@ -2775,7 +2775,7 @@ func _run_test_flags() -> void:
 		if _args.has("chapter"):
 			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
 			GameState.touch()
-		if _args.has("act"):  # test flag: --act=N (1-4, 4 = the finale) puts the campaign in that act
+		if _args.has("act"):  # test flag: --act=N (1-5: 4 the finale, 5 after it) puts the campaign in that act
 			CampaignRules.data(GameState.s).act = int(_args["act"]) - 1
 			GameState.touch()
 		if _args.has("upgrades"):  # test flag: --upgrades=grills:3,fan:1 (or all) sets store upgrade levels

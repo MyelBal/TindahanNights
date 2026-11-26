@@ -373,3 +373,23 @@ func test_creature_damage_grows_by_night_and_by_crowd() -> void:
 	assert_eq(WaveDirector.dmg_mult(1), 1.0)
 	assert_true(WaveDirector.dmg_mult(24) > WaveDirector.dmg_mult(10))
 	assert_almost(WaveDirector.dmg_mult(1, 3.0), 2.0)
+
+
+func test_a_nights_must_bosses_join_its_last_wave() -> void:
+	var d := _make()
+	var plain: Dictionary = d.waves_for_night(15).back()
+	d.must_bosses = ["boss_aswang"]
+	var last: Dictionary = d.waves_for_night(15).back()
+	assert_eq(int(last.types.get("boss_aswang", 0)), maxi(1, int(plain.types.get("boss_aswang", 0))))
+	d.must_bosses = ["boss_kapre", "boss_aswang", "boss"]
+	last = d.waves_for_night(24).back()
+	for b in d.must_bosses:
+		assert_true(int(last.types.get(b, 0)) >= 1, "%s on the siege" % b)
+	var sum := 0
+	for t in last.types:
+		sum += int(last.types[t])
+	assert_eq(sum, int(last.count))
+	d.must_bosses = ["walker"]
+	var before := int(d.waves_for_night(5).back().types.get("walker", 0))
+	assert_eq(int(d.waves_for_night(5).back().types.get("walker", 0)), before, "only bosses are added")
+	d.free()

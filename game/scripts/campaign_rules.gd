@@ -20,7 +20,7 @@ const CHAPTERS := [
 	{"title": "Bright lights", "perk": "good_boss", "goal": "tier", "target": 3, "reward": 400, "text": "Upgrade the store to Osev"},
 	{"title": "One week together", "perk": "stronger_together", "goal": "simbang", "target": 7, "reward": 500, "text": "Survive %d Simbang Gabi nights"},
 	{"title": "Open all night", "perk": "night_market", "goal": "tier", "target": 4, "reward": 800, "text": "Upgrade the store to PureG"},
-	{"title": "Forever partners", "perk": "forever", "goal": "nights", "target": 14, "reward": 1000, "text": "Survive %d nights"},
+	{"title": "Forever partners", "perk": "forever", "goal": "finale", "target": 1, "reward": 1000, "text": "Survive the Noche Buena siege"},
 ]
 
 
@@ -57,6 +57,10 @@ const ACTS := [
 ]
 ## The index of the finale act: reached, the next night is the Noche Buena siege.
 const FINALE := 3
+## After the siege is survived: the barangay's endless nights (the ending and the Stay / Move on choice).
+const AFTER := 4
+## The finale's last wave brings every act's boss.
+const FINALE_BOSSES := ["boss_kapre", "boss_aswang", "boss"]
 ## What an unmet gate is missing, as the HUD says it ("Christmas Eve needs PureG and ...").
 const GATE_TEXT := {"kapre": "the Kapre Lord defeated", "osev": "the store at Osev", "pureg": "PureG and every Simbang Gabi chapter"}
 const MONTHS := [["December", 31], ["January", 31], ["February", 28]]
@@ -76,9 +80,9 @@ static func date_text(day: int) -> String:
 	return "Night %d" % day
 
 
-## The act in progress (0-based; FINALE once the finale is next).
+## The act in progress (0-based; FINALE once the finale is next, AFTER once it is survived).
 static func act(s: Dictionary) -> int:
-	return clampi(int(data(s).get("act", 0)), 0, FINALE)
+	return clampi(int(data(s).get("act", 0)), 0, AFTER)
 
 
 ## Whether act `a`'s gate to the next act is met. An unknown gate is never met (fail closed).
@@ -97,10 +101,12 @@ static func gate_met(s: Dictionary, a: int) -> bool:
 
 
 ## What tonight is: "normal", "boss" (the act's boss night), "advent" (past the boss night, the gate not
-## met yet) or "finale".
+## met yet) or "finale". After the finale every night is "normal" (endless).
 static func night_kind(s: Dictionary) -> String:
 	var a := act(s)
-	if a >= FINALE:
+	if a >= AFTER:
+		return "normal"
+	if a == FINALE:
 		return "finale"
 	var day := int(s.get("day", 1))
 	var last := int(ACTS[a].last)
@@ -108,21 +114,46 @@ static func night_kind(s: Dictionary) -> String:
 
 
 ## Host, at a survived night's dawn: start every act whose boss night has passed and whose gate is met
-## (an old save past several boss nights catches up at once). Returns true when the act changed.
+## (an old save past several boss nights catches up at once); a survived finale counts the siege and
+## leaves the calendar for the endless nights. Returns true when the act changed.
 static func advance(s: Dictionary) -> bool:
 	var c := data(s)
 	var a := act(s)
 	var start := a
+	if a == FINALE:
+		add_stat(s, "finale")
+		a = AFTER
 	while a < FINALE and int(s.get("day", 1)) >= int(ACTS[a].last) and gate_met(s, a):
 		a += 1
 	c.act = a
 	return a != start
 
 
-## "December 9 · Act 2: Moving up" (the finale reads "Finale: Christmas Eve").
+## The night number the waves are built for tonight (WaveDirector): the day, except that advent nights
+## hold their act's boss night difficulty (a couple who is not ready is not crushed while catching up) and
+## the siege is always Christmas Eve's.
+static func wave_night(s: Dictionary, day: int) -> int:
+	var a := act(s)
+	if a >= AFTER:
+		return day
+	return mini(day, int(ACTS[a].last))
+
+
+## The bosses tonight must bring (the WaveDirector adds any missing to the last wave): the act's boss on
+## its boss night and advent nights, all three on the siege.
+static func night_bosses(s: Dictionary) -> Array:
+	match night_kind(s):
+		"boss", "advent":
+			return [str(ACTS[act(s)].boss)]
+		"finale":
+			return FINALE_BOSSES.duplicate()
+	return []
+
+
+## "December 9 · Act 2: Moving up" (the finale reads "Finale: Christmas Eve", after it "The barangay").
 static func calendar_line(s: Dictionary) -> String:
 	var a := act(s)
-	var where := "Finale: Christmas Eve" if a >= FINALE else "Act %d: %s" % [a + 1, ACTS[a].name]
+	var where := "The barangay" if a >= AFTER else ("Finale: Christmas Eve" if a == FINALE else "Act %d: %s" % [a + 1, ACTS[a].name])
 	return "%s · %s" % [date_text(int(s.get("day", 1))), where]
 
 

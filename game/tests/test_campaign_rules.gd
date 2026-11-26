@@ -232,7 +232,7 @@ func test_unknown_gate_and_act_fail_closed() -> void:
 	assert_true(not CampaignRules.gate_met(s, 99))
 	assert_true(not CampaignRules.gate_met(s, CampaignRules.FINALE), "the finale has no gate")
 	CampaignRules.data(s).act = 42
-	assert_eq(CampaignRules.act(s), CampaignRules.FINALE)
+	assert_eq(CampaignRules.act(s), CampaignRules.AFTER)
 	CampaignRules.data(s).act = -3
 	assert_eq(CampaignRules.act(s), 0)
 
@@ -244,3 +244,55 @@ func test_hud_line_puts_tonight_on_top() -> void:
 	var lines := CampaignRules.hud_line(s).split("\n")
 	assert_eq(lines.size(), 2)
 	assert_true(lines[1].begins_with("Chapter 1:"))
+
+
+# --- The finale and the advent rule (#35 step 3) ---
+
+func test_advent_nights_hold_their_boss_night_difficulty() -> void:
+	var s := _s()
+	assert_eq(CampaignRules.wave_night(s, 3), 3)
+	assert_eq(CampaignRules.wave_night(s, 6), 6)
+	assert_eq(CampaignRules.wave_night(s, 11), 6, "act 1 not passed: night 11 plays like night 6")
+	CampaignRules.data(s).act = 2
+	assert_eq(CampaignRules.wave_night(s, 20), 20)
+	assert_eq(CampaignRules.wave_night(s, 27), 23)
+	CampaignRules.data(s).act = CampaignRules.FINALE
+	assert_eq(CampaignRules.wave_night(s, 30), 24, "the siege is always Christmas Eve's")
+	CampaignRules.data(s).act = CampaignRules.AFTER
+	assert_eq(CampaignRules.wave_night(s, 30), 30, "after the finale the endless nights grow again")
+
+
+func test_boss_and_advent_nights_bring_the_acts_boss_and_the_siege_all_three() -> void:
+	var s := _s()
+	assert_eq(CampaignRules.night_bosses(s), [])
+	s.day = 15
+	CampaignRules.data(s).act = 1
+	assert_eq(CampaignRules.night_bosses(s), ["boss_aswang"])
+	s.day = 17
+	assert_eq(CampaignRules.night_bosses(s), ["boss_aswang"], "advent night")
+	CampaignRules.data(s).act = CampaignRules.FINALE
+	assert_eq(CampaignRules.night_bosses(s), CampaignRules.FINALE_BOSSES)
+	CampaignRules.night_bosses(s).clear()
+	assert_eq(CampaignRules.FINALE_BOSSES.size(), 3, "callers get a copy")
+
+
+func test_surviving_the_siege_completes_forever_partners_and_opens_the_endless_nights() -> void:
+	var s := _s()
+	CampaignRules.data(s).act = CampaignRules.FINALE
+	CampaignRules.data(s).done = CampaignRules.CHAPTERS.size() - 1
+	s.day = 24
+	assert_eq(CampaignRules.night_kind(s), "finale")
+	CampaignRules.observe(s, "dawn", {"destroyed": true})
+	assert_eq(CampaignRules.act(s), CampaignRules.FINALE, "a lost siege is fought again")
+	assert_eq(CampaignRules.check(s).size(), 0)
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.act(s), CampaignRules.AFTER)
+	var done := CampaignRules.check(s)
+	assert_eq(done.size(), 1)
+	assert_eq(done[0].title, "Forever partners")
+	assert_eq(CampaignRules.night_kind(s), "normal")
+	assert_eq(CampaignRules.tonight_text(s), "")
+	s.day = 26
+	assert_eq(CampaignRules.calendar_line(s), "December 26 · The barangay")
+	CampaignRules.observe(s, "dawn", {"destroyed": false})
+	assert_eq(CampaignRules.stat(s, "finale"), 1, "the endless nights are not sieges")

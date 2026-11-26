@@ -59,6 +59,9 @@ var nights: Array = []  # parsed "nights" array from the JSON
 
 # Runtime state for a running night.
 var night := 0
+## Bosses tonight's last wave must bring (CampaignRules.night_bosses: an act's boss night, the siege);
+## set before the night is built.
+var must_bosses: Array = []
 var running := false
 var elapsed := 0.0
 var alive := 0
@@ -95,12 +98,27 @@ func waves_for_night(n: int) -> Array:
 		return []
 	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
 	var out := ten_waves(base, newcomers(n))
+	add_bosses(out, must_bosses)
 	var lanes := LaneMap.lanes_for_night(n)
 	var crowd := cap_crowd(out, CAP_PER_LANE * lanes.size())
 	for w in out:
 		w.spawn_points = lanes
 		w["crowd"] = crowd
 	return out
+
+
+## Make sure the last wave brings one of each boss in `bosses` (the ones it already has count).
+static func add_bosses(waves: Array, bosses: Array) -> void:
+	if waves.is_empty() or bosses.is_empty():
+		return
+	var last: Dictionary = waves[waves.size() - 1]
+	for b in bosses:
+		if not str(b).begins_with("boss"):
+			continue   # only bosses (fail closed on a bad name)
+		if int(last.types.get(b, 0)) < 1:
+			last.types[b] = 1
+			last.count = int(last.count) + 1
+	last["boss"] = true
 
 
 ## Late nights stay readable and the frame rate holds: at most this many creatures (bosses aside) per
