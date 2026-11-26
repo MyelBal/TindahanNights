@@ -60,6 +60,19 @@ class IconRect extends Control:
 		Icons.draw(self, kind, Rect2(Vector2.ZERO, size), color)
 
 
+## A row of five stars, the first `stars` filled in `color`, the rest dim (a tower's grade).
+class StarRow extends Control:
+	var stars := 0
+	var color := Color.WHITE
+
+	func _draw() -> void:
+		var r := minf(size.y * 0.5, size.x / 10.0)
+		var x0 := size.x * 0.5 - r * 4.0
+		for i in 5:
+			var c := Vector2(x0 + r * 2.0 * i, size.y * 0.5)
+			Ornate.star5(self, c, r * 0.95, color if i < stars else Color(color, 0.18))
+
+
 ## (Re)color an existing button in the kit style.
 static func paint(b: Button, color: Color, pad := 16) -> void:
 	b.add_theme_stylebox_override("normal", _board(color, pad))

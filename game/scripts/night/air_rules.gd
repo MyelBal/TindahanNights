@@ -4,7 +4,7 @@ extends RefCounted
 ## `a` meters out on either side, crossing above the tower. Pure math for the flight path.
 
 const ALTITUDE := 5.5
-const STRAFE := 2.6   # the jet hits creatures within this many meters of the point under it
+const STRAFE := 3.4   # the jet hits creatures within this many meters of the point under it (wide: it soaks the lane)
 
 
 ## The point on the figure-eight at parameter `t` (radians), `a` = half-width, around the origin (y = 0).

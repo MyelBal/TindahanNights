@@ -38,6 +38,18 @@ const UNLOCKS := {
 }
 ## The railgun's blueprint can also be bought in the Armory, at a steep price (if no chest gives it).
 const BP_PRICE := {"bp_railgun": 6000}
+## Each tower line's grade, 1 to 5 stars (user: "towers must be categorized highlighted with grade like 1 star
+## tower up to 5 stars"): how strong and how late the line is. The loadout grid is sorted by it and each tile
+## wears its grade's color and stars.
+const GRADE := {
+	"turret": 1, "wizard": 1, "salt": 1,
+	"cannon": 2, "bomb": 2, "bakod": 2,
+	"barracks": 3, "parol": 3, "lechon": 3,
+	"kampana": 4, "garage": 4, "airfield": 4,
+	"railgun": 5,
+}
+const GRADE_NAMES := ["", "Common", "Uncommon", "Rare", "Epic", "Legendary"]
+const GRADE_COLORS := [Color("8a8290"), Color("c9c1b6"), Color("7ee081"), Color("6ab8ff"), Color("c58bff"), Color("ffd166")]
 const MAX_LEVEL := 3
 const REFUND := 0.7
 
@@ -146,9 +158,9 @@ const TOWERS := {
 	"airfield": {
 		"name": "Air Base", "desc": "A jet loops a figure-eight above, strafing whatever is under it.", "cost": 450,
 		"levels": [
-			{"dmg": 7, "rate": 5.0, "range": 6.0, "speed": 9.0, "jets": 1},
-			{"dmg": 10, "rate": 6.0, "range": 7.0, "speed": 10.0, "jets": 1, "cost": 380},
-			{"dmg": 12, "rate": 7.0, "range": 8.0, "speed": 11.0, "jets": 2, "cost": 800, "evolve": "Sky Lancers"},
+			{"dmg": 5, "rate": 9.0, "range": 8.5, "speed": 5.0, "jets": 1},
+			{"dmg": 7, "rate": 11.0, "range": 10.0, "speed": 5.5, "jets": 1, "cost": 380},
+			{"dmg": 8, "rate": 14.0, "range": 11.5, "speed": 6.0, "jets": 2, "cost": 800, "evolve": "Sky Lancers"},
 		],
 	},
 	# Railgun Laser: charges for `charge` seconds, then a beam for `beam` seconds that deals `dmg` per second
@@ -201,8 +213,10 @@ const BRANCH_B := {
 		"blurb": "Three bells, one thunderous peal: each ring hits hard."},
 	"garage": {"dmg": 420, "rate": 0.075, "range": 11.0, "speed": 7.5, "blast": 140, "radius": 3.4, "cost": 650, "evolve": "Monster Jeep",
 		"blurb": "A giant armored jeepney that plows through a whole wave."},
-	"airfield": {"dmg": 55, "rate": 1.2, "range": 8.0, "speed": 8.0, "jets": 1, "splash": 2.2, "cost": 800, "evolve": "Bomber Wing",
-		"blurb": "A heavy bomber: bombs instead of bullets, splashing the lane below."},
+	# User: "in bomb mode use the same fast projectile missiles like the tank use barrage it": each volley is
+	# `missiles` tank shells fanned around the creature (TowerRules.barrage_spots), each splashing `splash` m.
+	"airfield": {"dmg": 34, "rate": 1.4, "range": 11.5, "speed": 5.0, "jets": 1, "splash": 1.8, "missiles": 3, "cost": 800, "evolve": "Bomber Wing",
+		"blurb": "A heavy gunship: barrages of fast missiles that blow up the lane below."},
 	"railgun": {"dmg": 170, "rate": 1.0, "range": 18.0, "charge": 3.2, "beam": 3.6, "split": 3, "pierce": true, "cost": 1300, "evolve": "Prism Array",
 		"blurb": "Three piercing rays, each down its own line of creatures."},
 }
@@ -296,7 +310,8 @@ static func dps(type: String, level: int, branch := "a") -> float:
 	if st.has("troops"):
 		return float(st.dmg) * float(st.rate) * float(st.troops)
 	if st.has("jets"):
-		return float(st.dmg) * float(st.rate) * float(st.jets) * 0.6   # strafing: the jet is over creatures ~60% of the loop
+		# strafing: the jet is over creatures ~60% of the loop; a Bomber Wing volley is `missiles` shells
+		return float(st.dmg) * float(st.rate) * float(st.jets) * 0.6 * float(st.get("missiles", 1))
 	if st.has("beam"):   # beam damage per second, averaged over the charge
 		return float(st.dmg) * float(st.beam) / (float(st.beam) + float(st.charge)) * float(st.get("split", 1))
 	# The Cluster Bomb's bomblets each deal the bomb's damage too.
@@ -311,6 +326,38 @@ static func power(type: String, level: int, branch := "a") -> String:
 	if st.has("buff"):
 		return "+%d%% tower damage" % int(round(float(st.buff) * 100.0))
 	return "DPS %d" % int(dps(type, level, branch))
+
+
+## A tower line's grade, 1 to 5 stars (GRADE); 0 for an unknown line, so nothing unknown passes as graded.
+static func grade(type: String) -> int:
+	return int(GRADE.get(type, 0))
+
+
+## "3-star Rare".
+static func grade_text(type: String) -> String:
+	var g := grade(type)
+	return "%d-star %s" % [g, GRADE_NAMES[g]] if g > 0 else ""
+
+
+## Every line, weakest grade first (ALL's order inside a grade): how the loadout grid lists them.
+static func by_grade() -> Array:
+	var out: Array = ALL.duplicate()
+	out.sort_custom(func(a: String, b: String) -> bool:
+		return grade(a) < grade(b) if grade(a) != grade(b) else ALL.find(a) < ALL.find(b))
+	return out
+
+
+## Where a Bomber Wing volley of `n` missiles lands: the first on `aim`, the rest in a ring of radius `r`
+## around it, so one barrage covers the creature and those beside it.
+static func barrage_spots(aim: Vector3, n: int, r: float) -> Array[Vector3]:
+	var out: Array[Vector3] = []
+	for k in maxi(n, 0):
+		if k == 0:
+			out.append(aim)
+		else:
+			var a := TAU * (k - 1) / float(n - 1)
+			out.append(aim + Vector3(cos(a), 0.0, sin(a)) * r)
+	return out
 
 
 ## The damage multiplier at `at` from parol beacons (each {pos, range, buff}): the best one in range counts.
@@ -347,6 +394,8 @@ static func effects_text(st: Dictionary) -> String:
 		out.append("explodes for %d in %.1f m" % [int(st.blast), float(st.get("radius", 2.0))])
 	if st.has("jets"):
 		out.append("%d jet%s" % [int(st.jets), "" if int(st.jets) == 1 else "s"])
+	if st.has("missiles"):
+		out.append("%d-missile barrages" % int(st.missiles))
 	if st.has("charge"):
 		out.append("charges %.1f s, beams %.1f s" % [float(st.charge), float(st.get("beam", 1.0))])
 	if st.has("split"):

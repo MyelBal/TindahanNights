@@ -244,7 +244,7 @@ func _refresh() -> void:
 	# Collection.
 	for c in _grid.get_children():
 		c.queue_free()
-	for t in TowerRules.ALL:
+	for t in TowerRules.by_grade():
 		_grid.add_child(_tower_tile(t, lo))
 	_show_details()
 
@@ -275,11 +275,15 @@ func _slot_tile(i: int, t: String) -> Control:
 		ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		h.add_child(ic)
-	var name_l := UiKit.label(str(TowerRules.TOWERS[t].name) if t != "" else "empty", 15, ink, false, true)
-	name_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(name_l)
-	for c in h.get_children():
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	words.add_theme_constant_override("separation", 2)
+	h.add_child(words)
+	words.add_child(UiKit.label(str(TowerRules.TOWERS[t].name) if t != "" else "empty", 15, ink, false, true))
+	if t != "":
+		words.add_child(_stars(t, 14, PLUM if on else Color()))
+	for c in h.find_children("*", "Control", true, false):
 		(c as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	b.pressed.connect(func() -> void:
 		_slot = i
@@ -294,10 +298,17 @@ func _tower_tile(t: String, lo: Array) -> Control:
 	var s := GameState.s
 	var owned := TowerRules.owned(s, t)
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(140, 96)
+	b.custom_minimum_size = Vector2(140, 112)
 	b.focus_mode = Control.FOCUS_NONE
 	var picked := t == _pick
 	UiKit.paint(b, ROSE if picked else (CARD if owned else Color("2a2230")), 8)
+	# The tile's rim wears its grade's color (Common grey up to Legendary gold).
+	var rim: Color = TowerRules.GRADE_COLORS[TowerRules.grade(t)]
+	for state in ["normal", "hover"]:
+		var box := b.get_theme_stylebox(state) as TactileBox
+		if box:
+			box.line = rim if owned else Color(rim, 0.45)
+			box.line_width = 3
 	var v := VBoxContainer.new()
 	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	v.offset_top = 6
@@ -318,6 +329,11 @@ func _tower_tile(t: String, lo: Array) -> Control:
 	nl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(nl)
+	var row := _stars(t, 14, PLUM if picked else Color())
+	row.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	if not owned:
+		row.modulate.a = 0.55
+	v.add_child(row)
 	var tag := ("Slot %d" % (lo.find(t) + 1)) if lo.has(t) else ("" if owned else TowerRules.lock_tag(GameState.s, t))
 	if tag != "":
 		var tl := UiKit.label(tag, 12, (PLUM if picked else (GOLD if owned else LOCK)), false)
@@ -344,7 +360,7 @@ func _show_details() -> void:
 	var b_bp: String = LootRules.BRANCH_BP.get(t, "")
 	_tree.show_line(t, rows, _step, b_bp != "" and not LootRules.has_bp(s, b_bp))
 	var cost_word := "Build" if _step == 0 else ("Upgrade" if _step == 1 else "Evolve")
-	_detail.text = "%s  ·  %s  ·  range %.1f m  ·  %s ₱%d%s" % [row.tag, row.power, float(row.range), cost_word,
+	_detail.text = "%s  ·  %s  ·  %s  ·  range %.1f m  ·  %s ₱%d%s" % [TowerRules.grade_text(t), row.tag, row.power, float(row.range), cost_word,
 		int(row.cost), "" if str(row.effects) == "" else "\n" + str(row.effects)]
 	# Actions.
 	for c in _actions.get_children():
@@ -393,6 +409,16 @@ func _show_details() -> void:
 				GameState.request("tower_unlock", [t])
 				_status.text = "%s unlocked!" % str(info.name))
 			_actions.add_child(un)
+
+
+## A tower's grade as five stars, in its grade color (or `ink`, on a picked gold/rose tile).
+func _stars(t: String, h: float, ink: Color) -> Control:
+	var row := UiKit.StarRow.new()
+	row.stars = TowerRules.grade(t)
+	row.color = ink if ink != Color() else TowerRules.GRADE_COLORS[row.stars]
+	row.custom_minimum_size = Vector2(h * 5.4, h)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return row
 
 
 func _equip(t: String, slot: int) -> void:

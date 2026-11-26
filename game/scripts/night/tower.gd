@@ -955,12 +955,21 @@ func _air_host() -> void:
 		if best == null:
 			continue
 		var aim: Vector3 = best.aim_point()
-		if _st.has("splash"):
-			_send(&"fx", ["bomb", under, aim, 3])
-			get_tree().create_timer(0.6).timeout.connect(_splash.bind(aim, int(_st.dmg), float(_st.splash), 0.0))
+		if _st.has("splash"):   # Bomber Wing: a barrage of the tank's fast shells, a beat apart
+			var spots := TowerRules.barrage_spots(aim, int(_st.get("missiles", 1)), 1.4)
+			for k in spots.size():
+				get_tree().create_timer(0.01 + 0.08 * k).timeout.connect(_missile.bind(under, spots[k]))
 		else:
 			_hit(best, int(_st.dmg), aim)
 			_send(&"fx", ["tracer", under, aim, 3 if level >= 3 else 1])
+
+
+## Host: one Bomber Wing missile from `from` (the jet), flying straight like the tank's shell, exploding at `to`.
+func _missile(from: Vector3, to: Vector3) -> void:
+	if not is_inside_tree():
+		return
+	_send(&"fx", ["shell", from, to, 3])
+	get_tree().create_timer(SHELL_SEC).timeout.connect(_splash.bind(to, int(_st.dmg), float(_st.splash), 0.0))
 
 
 ## A small jet (gull wings, tail fin, a glowing engine), or a fat bomber, nose along +Z.

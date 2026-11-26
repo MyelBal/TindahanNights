@@ -55,6 +55,15 @@ static func star(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
 	ci.draw_colored_polygon(p, col)
 
 
+## Five-point star (a tower's grade).
+static func star5(ci: CanvasItem, c: Vector2, r: float, col: Color) -> void:
+	var p := PackedVector2Array()
+	for i in 10:
+		var a := -PI * 0.5 + i * PI / 5.0
+		p.append(c + Vector2.from_angle(a) * (r if i % 2 == 0 else r * 0.42))
+	ci.draw_colored_polygon(p, col)
+
+
 ## Line with a small diamond in the middle and dots near the ends.
 static func divider(ci: CanvasItem, a: Vector2, b: Vector2, col: Color) -> void:
 	ci.draw_line(a, b, col, 1.2, true)

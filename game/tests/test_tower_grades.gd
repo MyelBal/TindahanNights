@@ -1,0 +1,63 @@
+extends TestCase
+## Tower grades (1 to 5 stars, TowerRules.GRADE) and the Air Base retune: wider, slower, more bullets, and the
+## Bomber Wing's missile barrage.
+
+
+func test_every_tower_line_has_a_grade_from_one_to_five_stars() -> void:
+	for t in TowerRules.ALL:
+		var g := TowerRules.grade(t)
+		assert_true(g >= 1 and g <= 5, "%s has grade %d" % [t, g])
+	assert_eq(TowerRules.grade("teapot"), 0, "an unknown line is not graded")
+	assert_eq(TowerRules.grade_text("teapot"), "")
+	assert_eq(TowerRules.grade("railgun"), 5, "the strongest line is the only Legendary")
+	assert_eq(TowerRules.grade_text("turret"), "1-star Common")
+
+
+func test_the_loadout_grid_lists_towers_weakest_grade_first() -> void:
+	var order := TowerRules.by_grade()
+	assert_eq(order.size(), TowerRules.ALL.size())
+	for i in order.size() - 1:
+		assert_true(TowerRules.grade(order[i]) <= TowerRules.grade(order[i + 1]), "%s before %s" % [order[i], order[i + 1]])
+	assert_eq(order[0], "turret")
+	assert_eq(order[-1], "railgun")
+
+
+func test_a_higher_grade_hits_harder_at_its_peak_on_average() -> void:
+	# Grade means strength: the mean best evolved DPS of each grade rises (support lines left out).
+	var sums := {}
+	var counts := {}
+	for t in TowerRules.ALL:
+		if TowerRules.dps(t, 3) <= 0.0 or TowerRules.TOWERS[t].levels[0].has("rebuild"):
+			continue
+		var g := TowerRules.grade(t)
+		var best := maxf(TowerRules.dps(t, 3, "a"), TowerRules.dps(t, 3, "b"))
+		sums[g] = float(sums.get(g, 0.0)) + best
+		counts[g] = int(counts.get(g, 0)) + 1
+	assert_true(sums[5] / counts[5] > sums[1] / counts[1], "Legendary beats Common")
+
+
+func test_the_air_base_flies_wider_and_slower_and_fires_faster() -> void:
+	for lv in [1, 2, 3]:
+		var st := TowerRules.stats("airfield", lv)
+		assert_true(float(st.range) >= 8.5, "level %d loops wide" % lv)
+		assert_true(float(st.speed) <= 6.0, "level %d flies slowly over the creatures" % lv)
+		assert_true(float(st.rate) >= 9.0, "level %d is rapid fire" % lv)
+	assert_true(TowerRules.dps("airfield", 1) > 21.0, "more firepower than before (21 DPS)")
+	assert_true(TowerRules.dps("airfield", 3) < TowerRules.dps("railgun", 3), "the railgun stays the strongest")
+	assert_true(AirRules.STRAFE >= 3.0, "a jet reaches creatures beside its path")
+
+
+func test_the_bomber_wing_fires_a_barrage_of_missiles() -> void:
+	var st := TowerRules.stats("airfield", 3, "b")
+	assert_eq(int(st.missiles), 3)
+	assert_true(TowerRules.effects_text(st).contains("3-missile barrages"))
+	var aim := Vector3(4, 0.9, -2)
+	var spots := TowerRules.barrage_spots(aim, 3, 1.4)
+	assert_eq(spots.size(), 3)
+	assert_vec_almost(spots[0], aim)
+	for k in [1, 2]:
+		assert_almost(spots[k].distance_to(aim), 1.4)
+		assert_almost(spots[k].y, aim.y)
+	assert_true(spots[1].distance_to(spots[2]) > 1.0, "the missiles fan out")
+	assert_eq(TowerRules.barrage_spots(aim, 0, 1.4).size(), 0)
+	assert_eq(TowerRules.barrage_spots(aim, 1, 1.4).size(), 1)
