@@ -21,7 +21,7 @@ const TOWNS := {
 }
 ## Which towns are playable: a town whose map is not built yet is listed but cannot be moved to. A static var,
 ## not part of TOWNS, only so tests can open a town before its map exists.
-static var open := {"barangay": true, "harbor": false}
+static var open := {"barangay": true, "harbor": true}
 ## Each town's creatures, role for role, in place of the barangay's (WaveDirector.swap_roster); bosses too.
 const ROSTER := {
 	"harbor": {"walker": "pontianak", "runner": "toyol", "duwende": "toyol", "brute": "jiangshi", "sigbin": "jiangshi",

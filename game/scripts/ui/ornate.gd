@@ -102,3 +102,12 @@ static func plaque(ci: CanvasItem, center: Vector2, text: String, size := 13) ->
 	ci.draw_colored_polygon(hex(r), PARCH)
 	outline(ci, hex(r), INK, 1.4)
 	ci.draw_string(f, Vector2(r.position.x, r.position.y + 16), text, HORIZONTAL_ALIGNMENT_CENTER, w, size, INK)
+
+
+## The parts of polygon `pts` inside the circle at `c` with radius `r` (0, 1 or more polygons): the round
+## minimap draws only these.
+static func clip_to_circle(pts: PackedVector2Array, c: Vector2, r: float) -> Array[PackedVector2Array]:
+	var circle := PackedVector2Array()
+	for i in 48:
+		circle.append(c + Vector2.from_angle(TAU * i / 48.0) * r)
+	return Geometry2D.intersect_polygons(pts, circle)

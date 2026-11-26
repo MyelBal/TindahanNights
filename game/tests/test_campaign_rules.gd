@@ -306,7 +306,10 @@ func test_the_ending_waits_for_the_siege_and_the_first_choice_stands() -> void:
 	assert_eq(CampaignRules.choose_ending(s, "stay"), "early", "no choosing before the finale is won")
 	CampaignRules.data(s).act = CampaignRules.AFTER
 	assert_true(CampaignRules.ending_due(s))
+	var was: bool = TownRules.open.harbor
+	TownRules.open.harbor = false
 	assert_eq(CampaignRules.choose_ending(s, "move"), "closed", "the next town is not open yet")
+	TownRules.open.harbor = was
 	assert_eq(CampaignRules.choose_ending(s, "leave"), "bad")
 	assert_eq(CampaignRules.choose_ending(s, ""), "bad")
 	assert_true(CampaignRules.ending_due(s), "a refused choice changes nothing")

@@ -22,7 +22,6 @@ var _status: Label
 var _menu_status: Label
 var _address: LineEdit
 var _ingame: Label
-var _host_ip: Label
 var _reticle: Control
 var _logo: Control
 var _press: Label
@@ -38,16 +37,6 @@ func _ready() -> void:
 	_ingame.position = Vector2(24, 18)
 	_ingame.visible = false
 	add_child(_ingame)
-	# While hosting: my address in the corner, for the partner to type in Join (user: "make my ip appear in game").
-	_host_ip = _label("", 17, Color("c9f2b0"))
-	_host_ip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-	_host_ip.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_host_ip.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_host_ip.offset_right = -18
-	_host_ip.offset_bottom = -10
-	_host_ip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_host_ip.visible = false
-	add_child(_host_ip)
 	# The aim crosshair is the mouse cursor outside, so it draws above every in-game panel.
 	var top := CanvasLayer.new()
 	top.layer = 15
@@ -169,12 +158,6 @@ func set_reticle(on: bool) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
-
-
-## Show (or hide with "") the host's address in the bottom-right corner while in the game.
-func show_host_ip(text: String) -> void:
-	_host_ip.text = text
-	_host_ip.visible = text != ""
 
 
 func set_menu_status(text: String) -> void:

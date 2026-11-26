@@ -332,7 +332,7 @@ func _frame(mini: bool) -> void:
 		var npos := _center() + Vector2(0, -1).rotated(_turn) * (radius_px + 3.0)
 		Ornate.star(self, npos, 12.0, Ornate.LINE)
 		draw_string(get_theme_default_font(), npos + Vector2(-5, -12), "N", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Ornate.LINE)
-		var place := "FOREST" if GameState.s.get("phase", "") == "expedition" else "BARANGAY"
+		var place := "FOREST" if GameState.s.get("phase", "") == "expedition" else str(TownRules.info(GameState.s).name).to_upper()
 		Ornate.plaque(self, _center() + Vector2(0, radius_px + 8.0), place, 12)
 	else:
 		_legend()
@@ -350,10 +350,13 @@ func _rect(r: Rect2, origin: Vector3, scale: float, c: Color, mini: bool, lim: f
 		_to_px(Vector3(r.end.x, 0, r.end.y), origin, scale),
 		_to_px(Vector3(r.position.x, 0, r.end.y), origin, scale),
 	])
-	var mid := (pts[0] + pts[2]) * 0.5
-	if mini and mid.distance_to(_center()) > lim:
+	if not mini:
+		draw_colored_polygon(pts, c)
 		return
-	draw_colored_polygon(pts, c)
+	# On the round minimap only the part inside the circle is drawn (a big store used to spill past the rim
+	# over the town's name plaque).
+	for part in Ornate.clip_to_circle(pts, _center(), lim):
+		draw_colored_polygon(part, c)
 
 
 func _legend() -> void:

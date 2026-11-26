@@ -18,12 +18,20 @@ func _after_finale() -> Dictionary:
 	return s
 
 
-## Runs `body` with the harbor open (its map is not built yet, so it is closed in the game).
-func _with_harbor_open(body: Callable) -> void:
+## Runs `body` with the harbor open or closed (a town is closed while its map is not built).
+func _with_harbor(is_open: bool, body: Callable) -> void:
 	var was: bool = TownRules.open.harbor
-	TownRules.open.harbor = true
+	TownRules.open.harbor = is_open
 	body.call()
 	TownRules.open.harbor = was
+
+
+func _with_harbor_open(body: Callable) -> void:
+	_with_harbor(true, body)
+
+
+func test_the_harbor_is_open() -> void:
+	assert_true(TownRules.can_move(_after_finale()), "5c built the harbor: a won finale may move on")
 
 
 func test_unknown_town_fails_closed_to_the_barangay() -> void:
@@ -52,8 +60,9 @@ func test_move_is_refused_before_the_finale_and_while_the_harbor_is_closed() -> 
 	assert_eq(TownRules.move(s, "harbor"), "early")
 	assert_eq(CampaignRules.choose_ending(s, "move"), "early")
 	var done := _after_finale()
-	assert_eq(TownRules.move(done, "harbor"), "closed")
-	assert_eq(CampaignRules.choose_ending(done, "move"), "closed")
+	_with_harbor(false, func() -> void:
+		assert_eq(TownRules.move(done, "harbor"), "closed")
+		assert_eq(CampaignRules.choose_ending(done, "move"), "closed"))
 	assert_eq(str(done.get("town", "barangay")), "barangay", "nothing moved")
 	assert_eq(done.towers.size(), 2, "nothing refunded")
 	_with_harbor_open(func() -> void:

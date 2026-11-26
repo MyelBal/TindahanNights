@@ -82,6 +82,24 @@ var _boot_t := 0
 var _hitch_watch := 20.0
 
 
+## Harbor town's dressing over the barangay's layout (HarborDressing), on every peer, while the save's town is
+## the harbor; it comes and goes with the town (a move, a loaded save, leaving to the menu).
+var _harbor: HarborDressing
+
+
+func _sync_town_look() -> void:
+	var want := TownRules.id(GameState.s) == "harbor"
+	if want == (_harbor != null):
+		return
+	if want:
+		_harbor = HarborDressing.new()
+		_harbor.build()
+		add_child(_harbor)
+	else:
+		_harbor.queue_free()
+		_harbor = null
+
+
 ## Startup profiling: how long each build step of the world took (BOOT lines in the log).
 func _boot_mark(step: String) -> void:
 	var now := Time.get_ticks_usec()
@@ -98,6 +116,7 @@ func _ready() -> void:
 	var town := TownBuilder.new()
 	town.build(self)
 	_boot_mark("town.build(self)")
+	GameState.changed.connect(_sync_town_look)
 	_bake_nav()
 	_boot_mark("_bake_nav()")
 	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
@@ -236,9 +255,9 @@ func _ready() -> void:
 	add_child(_tutorial)
 	_hud.tutorial_pressed.connect(_open_tutorial)
 	_hud.solo_pressed.connect(_first_time.bind(_start_solo))
-	_hud.host_pressed.connect(_first_time.bind(_start_host))
+	_hud.host_pressed.connect(_first_time.bind(_open_host_setup.bind(false)))
 	_hud.continue_solo_pressed.connect(_start_solo.bind(true))
-	_hud.continue_host_pressed.connect(_start_host.bind(true))
+	_hud.continue_host_pressed.connect(_open_host_setup.bind(true))
 	_hud.join_pressed.connect(func(addr: String) -> void: _first_time(_start_join.bind(addr)))
 	_hud.leave_pressed.connect(_leave.bind(""))
 	_pause = PauseMenu.new()
@@ -2000,16 +2019,41 @@ func _start_solo(continue_save := false) -> void:
 	GameState.begin(continue_save)
 
 
-func _start_host(continue_save := false) -> void:
+## The host screen (HostSetup: mode, difficulty, addresses to copy) before hosting; one at a time.
+var _host_setup: HostSetup
+
+
+func _open_host_setup(continue_save: bool) -> void:
+	if _host_setup:
+		return
+	_host_setup = HostSetup.new()
+	_host_setup.start.connect(func(_mode: String, difficulty: String) -> void: _start_host(continue_save, difficulty))
+	_host_setup.back.connect(_close_host_setup)
+	_hud.add_child(_host_setup)
+
+
+func _close_host_setup() -> void:
+	if _host_setup:
+		_host_setup.queue_free()
+		_host_setup = null
+
+
+## `difficulty`: the host screen's pick ("" keeps the save's own, as the --host test flag does).
+func _start_host(continue_save := false, difficulty := "") -> void:
 	var err := Net.host()
 	if err != OK:
-		_hud.set_menu_status("Could not host (port %d busy?)" % Net.DEFAULT_PORT)
+		var why := "Could not host (port %d busy? Is another copy of the game hosting?)" % Net.DEFAULT_PORT
+		_hud.set_menu_status(why)
+		if _host_setup:
+			_host_setup.failed(why)
 		return
+	_close_host_setup()
 	var ips := Net.local_addresses()
 	_enter_game("Hosting. Partner joins with  %s" % Net.describe_addresses(ips))
-	_hud.show_host_ip("Your IP: %s   (your partner types this in Join)" % (ips[0] if ips.size() > 0 else "no network"))
 	_add_player(1)
 	GameState.begin(continue_save)
+	if difficulty != "" and DifficultyRules.set_level(GameState.s, difficulty) == "ok":
+		GameState.touch()
 
 
 func _start_join(text: String) -> void:
@@ -2059,7 +2103,6 @@ func _on_peer_left(id: int) -> void:
 
 func _leave(message: String) -> void:
 	Net.leave()
-	_hud.show_host_ip("")
 	GameState.s = StoreRules.new_game()
 	_night.stop()
 	_apply_night(0.0)
@@ -2776,6 +2819,12 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("chapter"):
 			CampaignRules.data(GameState.s).done = int(_args["chapter"]) - 1
+			GameState.touch()
+		if _args.has("host-setup"):  # test flag: --host-setup opens the host screen over the title menu
+			get_tree().create_timer(1.5).timeout.connect(_open_host_setup.bind(false))
+		if _args.has("town"):  # test flag: --town=harbor puts the save in that town from day 1 (its night = the day)
+			GameState.s.town = str(_args["town"])
+			GameState.s.town_day0 = 1
 			GameState.touch()
 		if _args.has("act"):  # test flag: --act=N (1-5: 4 the finale, 5 after it) puts the campaign in that act
 			CampaignRules.data(GameState.s).act = int(_args["act"]) - 1

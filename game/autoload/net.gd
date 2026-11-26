@@ -94,7 +94,7 @@ func my_id() -> int:
 
 ## Non-loopback IPv4 addresses for the host to read out: the real Wi-Fi/Ethernet one first, then the
 ## other LAN ones, then Tailscale.
-func local_addresses() -> PackedStringArray:
+static func local_addresses() -> PackedStringArray:
 	var out := order_addresses(IP.get_local_addresses())
 	var best := pick_lan(IP.get_local_interfaces())
 	if best != "":

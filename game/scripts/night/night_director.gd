@@ -44,8 +44,8 @@ func start(night: int, players: int) -> void:
 	_waves.roster = TownRules.roster(GameState.s)
 	# A capped night (WaveDirector.cap_crowd) has fewer creatures, each standing for several.
 	_crowd = _waves.crowd_mult(n)
-	_hp_mult = _waves.hp_mult(n, _waves.night_count()) * StoreTiers.night_mult(GameState.s)
-	_store_mult = _waves.store_dmg_mult(n) * _waves.dmg_mult(n, _crowd)
+	_hp_mult = _waves.hp_mult(n, _waves.night_count()) * StoreTiers.night_mult(GameState.s) * DifficultyRules.hp_mult(GameState.s)
+	_store_mult = _waves.store_dmg_mult(n) * _waves.dmg_mult(n, _crowd) * DifficultyRules.dmg_mult(GameState.s)
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:
 		GameState.s.night.wave = w
