@@ -876,7 +876,7 @@ func _troops_show(delta: float) -> void:
 		sm.albedo_color = Color("9a6a32")
 		sc.material = sm
 		stick.mesh = sc
-		stick.rotation.x = PI * 0.5   # out of the fist along +Z: up and forward as the arm rises
+		stick.rotation.x = -PI * 0.5   # out of the fist forward (the Gun pivot is turned half round): up and forward as the arm rises
 		stick.position = Vector3(0, 0, 0.24)
 		stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.get_node("Torso/ArmR/Gun").add_child(stick)

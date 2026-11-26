@@ -175,6 +175,10 @@ func show_page(p: String) -> void:
 	page = p if p in ["towers", "character"] else "towers"
 	_towers_page.visible = page == "towers"
 	_char.visible = page == "character"
+	# The tower diorama only runs on its own tab: hidden, its viewport stops drawing but the towers kept
+	# shooting, so their sounds played behind the Character page (user: "make the towers preview just play
+	# when i go to its tab").
+	_demo.process_mode = Node.PROCESS_MODE_INHERIT if page == "towers" else Node.PROCESS_MODE_DISABLED
 	for k in _page_btns:
 		var b: Button = _page_btns[k]
 		UiKit.paint(b, GOLD if k == page else Color("5a4a5f"), 16)

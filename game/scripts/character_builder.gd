@@ -64,6 +64,10 @@ static func build_look(look: Dictionary) -> Node3D:
 	var arm_r := _pivot(torso, "ArmR", Vector3(6.5, 8, 0) * V)
 	_mesh(arm_r, _arm(look))
 	var gun := _pivot(arm_r, "Gun", Vector3(0, -8, 0) * V)
+	# Turned half round the barrel: the voxel guns have their grip toward +Z, and with the arm raised to aim
+	# (-90 deg about X) +Z points up, so every third-person gun was held upside down (user: "the weapons are
+	# upsidedown"). First person turns its own copy the other way (+90 deg) and was right already.
+	gun.rotation.y = PI
 	if not look.get("no_gun", false):
 		_mesh(gun, _gun(look))
 	var head := _pivot(torso, "Head", Vector3(0, 9, 0) * V)

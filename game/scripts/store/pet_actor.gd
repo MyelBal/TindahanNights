@@ -274,7 +274,7 @@ func _process(delta: float) -> void:
 ## Held in a player's arms (follows them, in front at chest height), or just put down somewhere (sits there a
 ## while, then hops down to the floor and carries on). True while that takes over this frame.
 const PERCH_HIGH := 40.0    # s a pet stays where it was put up high (shelf, counter, box)
-const HELD_AT := Vector3(0, -0.66, -0.78)   # in first person: where a held pet sits, from the camera (on the hands)
+const HELD_AT := Vector3(0, -0.5, -0.85)   # in first person: where a held pet sits, from the camera (on the hands)
 const PERCH_FLOOR := 8.0    # s it sits where it was put on the floor
 func _carried_frame(delta: float) -> bool:
 	var s: Dictionary = GameState.s
@@ -997,8 +997,6 @@ static func _build(kind: String) -> Array:
 			_ball(m, Vector3(-0.5, 2.4, -0.2), Vector3(2.6, 2.3, 2.3), y, y)     # body
 			_ball(h, Vector3(-0.5, 5.5, 0.5), Vector3(2.2, 2.0, 2.0), y, y)      # head
 			h.add(Vector3i(-1, 8, 0), Color("ffe680"))                          # one tuft feather
-			for ex in [-2, 0]:
-				h.add(Vector3i(ex, 6, 2), Color("1f1712"))                       # bead eyes
 			h.add(Vector3i(-1, 5, 3), Color("f29b20"))                          # beak
 			h.add(Vector3i(-3, 5, 1), Color("ffa0a8"))                          # blush
 			h.add(Vector3i(1, 5, 1), Color("ffa0a8"))
@@ -1018,6 +1016,18 @@ static func _build(kind: String) -> Array:
 	_mesh(hm, h)
 	head.add_child(hm)
 	body.add_child(head)
+	if kind == "chick":   # bead eyes smaller than a voxel, each with a glint: whole black voxels read as sunglasses
+		for ex in [-1.5, 0.5]:
+			for part in [[Vector3(ex, 6.5, 3.05), Vector3(0.75, 0.9, 0.12), Color("2a1d17")], [Vector3(ex + 0.18, 6.75, 3.12), Vector3(0.28, 0.28, 0.06), Color("ffffff")]]:
+				var eye := MeshInstance3D.new()
+				var bm := BoxMesh.new()
+				bm.size = (part[1] as Vector3) * V
+				var em := StandardMaterial3D.new()
+				em.albedo_color = part[2]
+				bm.material = em
+				eye.mesh = bm
+				eye.position = (part[0] as Vector3) * V
+				hm.add_child(eye)
 	# Eyelids over each eye (hidden until a blink or sleep): [voxel center of the eye's front, lid color].
 	var lids: Array = []
 	# [left eye front centre, right, lid color, lid size]: the cat's eyes are 2x2, the chick's are single beads.

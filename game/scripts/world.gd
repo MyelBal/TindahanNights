@@ -2470,6 +2470,11 @@ func _run_test_flags() -> void:
 				get_tree().create_timer(float(k[1])).timeout.connect(_save_shot.bind(p.replace(".png", "_%s.png" % k[0])))
 	if _args.has("solo"):
 		_start_solo()
+		if _args.has("carry-pet"):   # test: the pet to carry is ours even on day 1 (the chick is otherwise a day-4 rescue)
+			if not GameState.s.has("pets"):
+				GameState.s["pets"] = {}
+			if not GameState.s.pets.has(str(_args["carry-pet"])):
+				GameState.s.pets[str(_args["carry-pet"])] = {"bond": 0, "today": 0}
 		if _args.has("day"):
 			GameState.s.day = int(_args["day"])
 			GameState.s.date.d = int(_args["day"])
@@ -2791,7 +2796,7 @@ func _run_test_flags() -> void:
 				if lp.page == "character":   # --loadout=GUN[,armor,kidlat] picks on the Character page, 6 s each
 					for k in items.size():
 						get_tree().create_timer(6.0 * k).timeout.connect(func() -> void:
-							lp._char._pick = items[k].split(":")[0]
+							lp._char._pick = items[k].trim_suffix(":fp")   # a gun, armor, bolo or skill:ID
 							lp._char._first_person = items[k].ends_with(":fp")
 							lp._char.refresh())
 						if items.size() > 1 and _args.has("shot"):

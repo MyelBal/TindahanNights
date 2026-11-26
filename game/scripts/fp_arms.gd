@@ -11,8 +11,10 @@ const CARRY_R := Vector3(0.15, -0.37, -0.48)
 const BOX_AT := Vector3(0, -0.36, -0.56)
 ## Holding a pet: both arms reach forward and turn in, the hands cupped under it (user: "when picking up pet
 ## there should be arms and hand extending and carrying them"). PetActor.HELD_AT puts the pet on them.
-const PET_L := Vector3(-0.17, -0.55, -0.42)
-const PET_R := Vector3(0.17, -0.55, -0.42)
+# High enough that the hands show: the bottom of the view is about 0.7 x the depth below its middle, so at
+# y -0.55 the arms holding a pet were off screen.
+const PET_L := Vector3(-0.17, -0.38, -0.4)
+const PET_R := Vector3(0.17, -0.38, -0.4)
 const PET_TURN := 0.5
 var _pet := false
 
