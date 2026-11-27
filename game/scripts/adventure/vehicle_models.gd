@@ -78,14 +78,24 @@ static func _add_wheel(root: Node3D, z: float, r: float, w: int, spokes := true,
 	root.add_child(wh)
 
 
-static func build(id: String) -> Node3D:
+## The bike's frame by its rider: hers pink, his blue (user 2026-11-27: "her bike should be pink mine is blue"),
+## grey with no rider.
+const BIKE_COLORS := {"her": Color("ff6fa3"), "him": Color("3f8fe0")}
+const BIKE_GREY := Color("9aa0aa")
+
+
+static func bike_color(rider_look: String) -> Color:
+	return BIKE_COLORS.get(rider_look, BIKE_GREY)
+
+
+static func build(id: String, rider_look := "") -> Node3D:
 	var root := Node3D.new()
 	root.name = "Ride"
 	var m := VoxelMesher.new()
 	match id:
 		"bike":
-			# Pink step-through city bike: low frame, upright bars, a wicker basket with a flower.
-			var pink := Color("ff6fa3")
+			# Step-through city bike: low frame, upright bars, a wicker basket with a flower.
+			var pink := bike_color(rider_look)
 			_add_wheel(root, -9.0, 5.5, 0)
 			_add_wheel(root, 9.0, 5.5, 0)
 			_line(m, Vector3(0, 6, -9), Vector3(0, 6, -2), pink)          # chainstay

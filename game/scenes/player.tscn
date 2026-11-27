@@ -40,6 +40,12 @@ properties/9/replication_mode = 2
 properties/10/path = NodePath(".:arrived")
 properties/10/spawn = true
 properties/10/replication_mode = 2
+properties/11/path = NodePath(".:ghost")
+properties/11/spawn = true
+properties/11/replication_mode = 2
+properties/12/path = NodePath(".:ghost_at")
+properties/12/spawn = true
+properties/12/replication_mode = 1
 
 [node name="Player" type="CharacterBody3D"]
 script = ExtResource("1")

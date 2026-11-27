@@ -60,10 +60,12 @@ static func build_look(look: Dictionary) -> Node3D:
 	var torso := _pivot(root, "Torso", Vector3(0, 7, 0) * V)
 	_mesh(torso, _torso(look))
 	var arm_l := _pivot(torso, "ArmL", Vector3(-6.5, 8, 0) * V)
-	_mesh(arm_l, _arm(look))
+	_mesh(arm_l, _arm(look), ARM_CENTER)
 	var arm_r := _pivot(torso, "ArmR", Vector3(6.5, 8, 0) * V)
-	_mesh(arm_r, _arm(look))
-	var gun := _pivot(arm_r, "Gun", Vector3(0, -8, 0) * V)
+	_mesh(arm_r, _arm(look), ARM_CENTER)
+	# Half a voxel over in x and z: the gun's voxels are off-centre the same way the arm's were, and it is
+	# turned half round, so this puts it back under the middle of the hand.
+	var gun := _pivot(arm_r, "Gun", Vector3(0.5, -8, 0.5) * V)
 	# Turned half round the barrel: the voxel guns have their grip toward +Z, and with the arm raised to aim
 	# (-90 deg about X) +Z points up, so every third-person gun was held upside down (user: "the weapons are
 	# upsidedown"). First person turns its own copy the other way (+90 deg) and was right already.
@@ -83,12 +85,19 @@ static func _pivot(parent: Node3D, n: String, pos: Vector3) -> Node3D:
 	return p
 
 
-static func _mesh(parent: Node3D, m: VoxelMesher) -> void:
+## An arm's voxels run -1..1, which is x and z from -1 to 2: centred half a voxel off its shoulder pivot. Shifted
+## back, both arms sit flush against the torso (x -5..5) and swing about their own middle; before, the right
+## arm stood half a voxel off the body and the left sank half a voxel into it.
+const ARM_CENTER := Vector3(-0.5, 0, -0.5) * V
+
+
+static func _mesh(parent: Node3D, m: VoxelMesher, offset := Vector3.ZERO) -> void:
 	# Parts straddle the origin, so the mesher returns up to 4 chunks. They all share one material and one
 	# pivot, so they go into ONE mesh and ONE MeshInstance3D: a person is then a handful of draw calls instead
 	# of dozens (many people in a store day were choking integrated graphics).
 	var mi := MeshInstance3D.new()
 	mi.mesh = merge_chunks(m.build_chunks(V, 4096))
+	mi.position = offset
 	parent.add_child(mi)
 
 

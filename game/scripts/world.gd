@@ -351,6 +351,7 @@ func _process(_delta: float) -> void:
 		if TerrainRules.outside(p.x, p.z) > 0.0 and p.y < TerrainRules.height(p.x, p.z) - 1.0 or p.y < -6.0:
 			_me.teleport(Vector3(p.x, TerrainRules.height(p.x, p.z) + 0.5, p.z))
 	_update_holo()
+	_update_partner_ghosts()
 	_roof_test(_delta)
 	_final_test(_delta)
 	if _in_game and not is_instance_valid(_me):
@@ -795,6 +796,8 @@ func _set_holo(type: String) -> void:
 	_holo_type = type
 	_holo_pad = -1
 	_store_ui.combat.selected_tower = type
+	if is_instance_valid(_me):
+		_me.ghost = type   # the partner sees it as a ghost (_update_partner_ghosts)
 	if type == "":
 		return
 	_holo = TowerModels.build(type, 1).root
@@ -870,6 +873,8 @@ func _update_holo() -> void:
 	if _holo_pad >= 0:
 		p = _towers.pads[_holo_pad]
 	_holo.global_position = Vector3(p.x, 0.0, p.z)
+	if is_instance_valid(_me):
+		_me.ghost_at = _holo.global_position
 	var spot := _holo.get_node_or_null("Spot") as Node3D
 	if spot:
 		var r := RamRules.rally(GameState.s.get("night", {}).get("lanes", []), Vector3(p.x, 0, p.z), float(TowerRules.stats(_holo_type, 1).range))
@@ -881,6 +886,58 @@ func _update_holo() -> void:
 			ok = false   # no lane in reach: it would stand idle
 	var pulse := 0.45 + 0.15 * sin(Time.get_ticks_msec() * 0.008)
 	_holo_mat.albedo_color = Color(0.45, 1.0, 0.85, pulse) if ok else Color(1.0, 0.35, 0.35, pulse)
+
+
+var _partner_ghosts := {}   # player node name -> [tower type, ghost node]
+
+
+## The partner's build hologram, as a faint ghost in their color (pink for her, blue for him): where they are
+## about to put a tower (user 2026-11-27: "on night mode i should be able to see their hologram for the tower
+## shes holding and dragging"). Their Player syncs `ghost` and `ghost_at`.
+func _update_partner_ghosts() -> void:
+	var night: bool = GameState.s.get("phase", "") == "night"
+	for p in _players.get_children():
+		if p == _me or not (p is Player):
+			continue
+		var want: String = p.ghost if night and p.arrived and TowerRules.TOWERS.has(p.ghost) else ""   # synced: fail closed
+		var cur: Array = _partner_ghosts.get(p.name, ["", null])
+		if cur[0] != want:
+			if cur[1]:
+				cur[1].queue_free()
+			cur = [want, _partner_ghost(want, p.look_id) if want != "" else null]
+			_partner_ghosts[p.name] = cur
+		if cur[1] and p.ghost_at.is_finite():
+			cur[1].global_position = p.ghost_at
+	for k in _partner_ghosts.keys():
+		if not _players.has_node(NodePath(str(k))):
+			if _partner_ghosts[k][1]:
+				_partner_ghosts[k][1].queue_free()
+			_partner_ghosts.erase(k)
+
+
+func _partner_ghost(type: String, look: String) -> Node3D:
+	var g: Node3D = TowerModels.build(type, 1).root
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var c: Color = VehicleModels.bike_color(look)
+	mat.albedo_color = Color(c.r, c.g, c.b, 0.42)
+	for mi in g.find_children("*", "GeometryInstance3D", true, false):
+		(mi as GeometryInstance3D).material_override = mat
+		(mi as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var ring := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	var rng := float(TowerRules.stats(type, 1).range)
+	tm.inner_radius = rng - 0.06
+	tm.outer_radius = rng
+	tm.rings = 48
+	ring.mesh = tm
+	ring.material_override = mat
+	ring.position.y = 0.05
+	ring.scale.y = 0.15
+	g.add_child(ring)
+	add_child(g)
+	return g
 
 
 ## Bakes a navigation mesh of the town from its solid colliders (in the background), so creatures can
@@ -1474,8 +1531,10 @@ func _blend_to(cam: Camera3D) -> void:
 ## Called by the local player when clicking something in the store.
 func store_interact(kind: String, pid: String) -> void:
 	var s := GameState.s
-	if is_instance_valid(_me) and _me.fp_arms and kind in ["shelf", "crate", "tray", "window", "fridge"]:
-		_me.fp_arms.reach(_me.hover_point)
+	if is_instance_valid(_me) and kind in ["shelf", "crate", "tray", "window", "fridge", "pet", "staff"]:
+		if _me.fp_arms and kind != "pet":   # a pet gets the stroke below instead
+			_me.fp_arms.reach(_me.hover_point)
+		_me.reach_anim.rpc(_me.hover_point)   # the partner sees the arm go out too
 	var carrying: String = s.carrying.get(str(Net.my_id()), "")
 	if kind in ["tray", "window"] and pid != "" and not WindowLines.owns(s, Net.my_id(), int(pid)):
 		_store_ui.toast(_store_ui.not_my_window(int(pid)), Color("fff4d6"))

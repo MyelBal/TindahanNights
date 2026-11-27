@@ -119,6 +119,11 @@ var in_packets := 0            # host: packets received
 			arrived_now.emit()
 signal arrived_now
 
+## The tower this player is about to place at night (the build hologram) and where it floats; "" when not
+## placing. Set by the owner, synced, so the partner sees it as a ghost in this player's color (World).
+@export var ghost := ""
+@export var ghost_at := Vector3.ZERO
+
 const FPS_SPEED := 3.6
 const EYE_HEIGHT := 1.62
 const INTERACT_RANGE := 3.2
@@ -599,6 +604,45 @@ func _animate_reaction(delta: float) -> void:
 
 var _pat_anim := 0.0     # every peer: seconds left of the reach-and-stroke arm (gun put away)
 var _pat_who := ""
+const REACH_SEC := 0.55
+var _reach_t := 0.0      # every peer: seconds left of an interaction reach (the right arm out to _reach_to)
+var _reach_to := Vector3.ZERO
+var _crate_box: MeshInstance3D   # every peer: the box in this player's arms (third person)
+
+
+## Every peer: this player reached out to something they used, so the partner sees the arm go out too (the one
+## clicking sees their own first-person arms). User 2026-11-27: "i should be able to see her actions
+## interactions like her arms extending when reaching out to pets counter customer order ref door".
+@rpc("any_peer", "call_local", "unreliable")
+func reach_anim(at: Vector3) -> void:
+	if multiplayer.get_remote_sender_id() != get_multiplayer_authority():
+		return   # only the player themself moves their arm (fail closed)
+	if not at.is_finite() or at.distance_to(global_position) > 6.0:
+		at = global_position + Vector3(sin(aim_yaw), 1.0, cos(aim_yaw))   # nothing aimed at: straight ahead
+	_reach_t = REACH_SEC
+	_reach_to = at
+
+
+## The box held in front of the chest (between the hands of the carry pose), shown on every peer.
+func _show_crate(on: bool) -> void:
+	if not on:
+		if _crate_box:
+			_crate_box.visible = false
+		return
+	if _crate_box == null or not is_instance_valid(_crate_box):
+		var torso := _model.get_node_or_null("Torso") as Node3D if _model else null
+		if torso == null:
+			return
+		_crate_box = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(9, 6, 7) * CharacterBuilder.V
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("c79a5a")
+		bm.material = mat
+		_crate_box.mesh = bm
+		_crate_box.position = Vector3(0, 3.5, 6.5) * CharacterBuilder.V
+		torso.add_child(_crate_box)
+	_crate_box.visible = true
 
 
 ## In a fight (first or third person): pat your partner if they stand within reach (and, in first person,
@@ -1423,7 +1467,7 @@ func _show_vehicle(id: String) -> void:
 		_vehicle_node = null
 	if id == "":
 		return
-	_vehicle_node = VehicleModels.build(id)
+	_vehicle_node = VehicleModels.build(id, look_id)
 	add_child(_vehicle_node)
 
 
@@ -1641,11 +1685,13 @@ func _animate(delta: float) -> void:
 	torso.scale.y = 1.0 + sin(_t * 2.2) * 0.015 * (1.0 - _walk)
 	(_model.get_node("LegL") as Node3D).rotation.x = s * 0.65 * _walk
 	(_model.get_node("LegR") as Node3D).rotation.x = -s * 0.65 * _walk
+	# Every axis of both arms is set here each frame: a pose below (a pat, a pet held, a ride) turns them about z
+	# too, and with only x reset the right arm stayed splayed out after a pat (user: "the right arm is not
+	# aligned properly").
 	var arm_l := torso.get_node("ArmL") as Node3D
-	arm_l.rotation.x = -s * 0.55 * _walk + sin(_t * 2.2) * 0.04
-	arm_l.rotation.z = -0.08
+	arm_l.rotation = Vector3(-s * 0.55 * _walk + sin(_t * 2.2) * 0.04, 0.0, -0.08)
 	var arm_r := torso.get_node("ArmR") as Node3D
-	arm_r.rotation.x = (-PI * 0.5 - aim_pitch - 0.35 * _recoil) if not store_hours else (s * 0.55 * _walk)
+	arm_r.rotation = Vector3((-PI * 0.5 - aim_pitch - 0.35 * _recoil) if not store_hours else (s * 0.55 * _walk), 0.0, 0.08)
 	_refresh_gun()
 	aiming = is_instance_valid(lock_target)
 	if aiming and not store_hours:
@@ -1677,6 +1723,21 @@ func _animate(delta: float) -> void:
 		arm_r.rotation.x = lerpf(-0.2, -2.05 + sin(_t * 10.0) * 0.14, reach_in)
 		arm_r.rotation.z = lerpf(0.0, 0.3 + sin(_t * 10.0) * 0.18, reach_in)
 		arm_r.position.z = 0.0
+	if _reach_t > 0.0:   # used something (a shelf, a box, the counter, the fridge, a pet): the right arm out to it
+		_reach_t -= delta
+		var k := ReachPose.weight(REACH_SEC - _reach_t, REACH_SEC)
+		var to := _reach_to - arm_r.global_position
+		_model.rotation.y = lerp_angle(_model.rotation.y, atan2(to.x, to.z), k)
+		arm_r.rotation = arm_r.rotation.lerp(Vector3(ReachPose.arm_pitch(to), 0.0, 0.0), k)
+		if gun:
+			gun.visible = false
+	var crate: String = str(gs.s.get("carrying", {}).get(name, "")) if gs else ""
+	_show_crate(crate != "")
+	if crate != "":   # a box from the bodega: both arms out under it
+		arm_l.rotation = Vector3(-1.25, 0, 0.18)
+		arm_r.rotation = Vector3(-1.25, 0, -0.18)
+		if gun:
+			gun.visible = false
 	if gs and PetRules.carrying(gs.s, name.to_int()) != "":   # both arms out under the pet held in front
 		arm_l.rotation = Vector3(-1.2, 0, 0.35)
 		arm_r.rotation = Vector3(-1.2, 0, -0.35)
