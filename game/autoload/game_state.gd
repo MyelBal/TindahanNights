@@ -43,11 +43,13 @@ func _ready() -> void:
 		mem_data = JSON.parse_string(f.get_as_text())
 	chapters = ChapterRules.load_all()
 	multiplayer.peer_connected.connect(func(_id: int) -> void: _peers_dirty = true)
-	multiplayer.peer_disconnected.connect(func(_id: int) -> void: _peers_dirty = true)
-	Net.peer_joined.connect(_send_capsule)
+	multiplayer.peer_disconnected.connect(func(id: int) -> void:
+		_peers_dirty = true
+		_cap_streams.erase(id))
 	Net.peer_joined.connect(func(id: int) -> void:
 		if multiplayer.is_server():
-			_snapshot.rpc_id(id, s))
+			_snapshot_join.rpc_id(id, s))
+	Net.peer_joined.connect(_send_capsule)
 
 
 func is_host() -> bool:
@@ -119,6 +121,7 @@ func save_game() -> void:
 
 
 func _process(delta: float) -> void:
+	_stream_capsules(delta)
 	if not is_host() or s.phase == "menu":
 		return
 	if s.phase == "memory":
@@ -162,24 +165,54 @@ func _process(delta: float) -> void:
 
 # ------------------------------------------------------------------ memory capsule sharing
 
+## The capsule's own ENet channel, so its reliable pieces never sit in sequence ahead of the game's messages
+## on channel 0 at the partner's end.
+const CAPSULE_CHANNEL := 2
+
 var _cap_raw := 0
 var _cap_parts: Array = []
 var _cap_got := 0
+var _cap_streams := {}   # host: peer id -> CapsuleStream still sending to that partner
 
 
-## Host: send the memory capsule (letter, photos, videos) to a partner who just joined, in pieces.
+## Host: start sending the memory capsule (letter, photos, videos) to a partner who just joined. The pieces go
+## out paced from _process (see CapsuleStream), never in one burst.
 func _send_capsule(id: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var p := CapsuleRules.pack()
-	var parts := CapsuleRules.chunks(p.blob)
+	var parts := CapsuleRules.chunks(p.blob, CapsuleStream.PIECE)
 	print("BREAD capsule send %d bytes in %d parts to %d" % [p.blob.size(), parts.size(), id])
-	_capsule_begin.rpc_id(id, int(p.raw), parts.size())
-	for i in parts.size():
-		_capsule_chunk.rpc_id(id, i, parts[i])
+	_cap_streams[id] = CapsuleStream.new(int(p.raw), parts)
 
 
-@rpc("authority", "call_remote", "reliable")
+## Host: hand out at most one capsule message per partner this frame.
+func _stream_capsules(delta: float) -> void:
+	if _cap_streams.is_empty():
+		return
+	if multiplayer.multiplayer_peer == null or not multiplayer.is_server():
+		_cap_streams.clear()   # the session ended under the stream
+		return
+	var enet := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	for id in _cap_streams.keys():
+		var st: CapsuleStream = _cap_streams[id]
+		var rtt := -1.0
+		var link: ENetPacketPeer = enet.get_peer(id) if enet else null
+		if link:
+			rtt = link.get_statistic(ENetPacketPeer.PEER_ROUND_TRIP_TIME)
+		var m := st.step(delta, rtt)
+		if m.is_empty():
+			continue
+		if m[0] == "begin":
+			_capsule_begin.rpc_id(id, m[1], m[2])
+		else:
+			_capsule_chunk.rpc_id(id, m[1], m[2])
+		if st.done():
+			_cap_streams.erase(id)
+			print("BREAD capsule sent to %d" % id)
+
+
+@rpc("authority", "call_remote", "reliable", CAPSULE_CHANNEL)
 func _capsule_begin(raw: int, count: int) -> void:
 	_cap_raw = raw
 	_cap_parts = []
@@ -189,7 +222,7 @@ func _capsule_begin(raw: int, count: int) -> void:
 		_capsule_done()
 
 
-@rpc("authority", "call_remote", "reliable")
+@rpc("authority", "call_remote", "reliable", CAPSULE_CHANNEL)
 func _capsule_chunk(i: int, data: PackedByteArray) -> void:
 	if i < 0 or i >= _cap_parts.size() or _cap_parts[i] != null:
 		return
@@ -565,6 +598,13 @@ func _snapshot(state: Dictionary) -> void:
 		s = state
 	Catalog.town = TownRules.id(s)
 	changed.emit()
+
+
+## The first state for a partner who just joined goes reliably. It is bigger than one packet, so sent unreliably
+## it is lost whole if any fragment is, and in the lobby no later snapshot would replace it.
+@rpc("authority", "call_remote", "reliable")
+func _snapshot_join(state: Dictionary) -> void:
+	_snapshot(state)
 
 
 ## The 10 Hz snapshot of night counters: the whole state like any other, but only `changed_soft` fires.
