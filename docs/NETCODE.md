@@ -98,3 +98,50 @@ that address and Join. Port 7777 UDP.
 - Router answers (`PortOpener.classify`): open, cgnat (the router's own WAN address is private or 100.64/10: nothing is mapped), no_router, refused (a port forwarded by hand still works, so the code is shown).
 - Tests: test_invite_code, test_join_guard, test_port_opener, test_net (parse_join), test_host_setup; `tests/net_auth_smoke.gd` runs host + joiner in one process over loopback ENet. Launches use `--upnp-fake=open|cgnat|no_router|refused` (every test launch defaults to no_router).
 - Not covered: CGNAT on the host's side. Only a relay server (hosting + cost) or Tailscale gets through it.
+
+## Bandwidth: surviving a slow relay (2026-11-27)
+
+The user's two-PC test runs over Tailscale's DERP relay (no direct path: the router has UPnP off). DERP carries
+the tunnel over TCP, so anything the host sends faster than the relay forwards it does not get dropped: it
+queues, and every later message (moves, orders, pats) waits behind it. The symptom: fine at first, then slower
+and slower, then a disconnect. Reproduced on one PC with `tools/slow_link.py` (a UDP proxy with a delay, a
+bandwidth cap and a queue that never drops): at 160 kbit/s the partner's round trip went 0.08 s -> 20 s.
+
+The rule now: **the host's steady traffic stays far under any link it may meet, and bulk data is flow-controlled.**
+
+| Stream | Before | Now | How |
+|---|---|---|---|
+| Memory capsule (35 MB) | all at once, then a fixed 320 KB/s | one 8 KB piece per ask | `CapsuleStream`: the partner asks for each piece after the last arrived (at most one piece queued ahead of the game, on its own channel 2); SHA-256 so a partner who has it skips it and one who dropped resumes |
+| State snapshots (day: 5/s, night counters: 10/s) | the whole 4.5 KB state, fragmented over 4 packets; twice per request | a zstd delta, usually < 200 bytes | `SnapshotCodec`: top-level keys changed since a state the partner acknowledged (Quake 3 / Source model: a ring of sent states by sequence, the partner acks what it applied, a lost packet costs nothing); the join state goes whole and reliable; one snapshot per request |
+| Player sync | every frame (144 Hz on a 144 Hz screen) | 30 Hz | `player.tscn` Sync `replication_interval`; `SnapBuffer` interpolates 100 ms behind |
+| Creatures | position and facing every frame, each creature | `net_pos`/`net_yaw` at 15 Hz, clients glide | `zombie.tscn` Sync; `Zombie._follow_net` (snap past 4 m) |
+
+Measured on the 160 kbit/s test link with store bots on both sides: day 21 -> 4.6 KB/s, round trip 63-124 ms
+for 3 minutes, no drop; night 1 peak 15.4 -> 6.6 KB/s, round trip 64-112 ms.
+
+Check any netcode change the same way (one PC, no second house needed):
+```
+python tools/slow_link.py --listen 7778 --target 7777 --delay-ms 25 --kbit 160
+<godot> --headless --path game -- --host --testsave --log --upnp-fake=no_router --storebot --autopay --snap-log
+<godot> --headless --path game -- --join=127.0.0.1:7778 --testsave --log --storebot --snap-log
+```
+Read: `LINK` lines (bytes and queue per direction), `NET rtt` on the joiner (the game-level round trip, a
+reliable ping on the game channel), `SNAPLOG ... bytes=` (state size). The joiner's log in a real game prints
+`NET rtt` whenever the round trip passes 250 ms.
+
+What co-op shows of the other player: their moves (30 Hz, interpolated), their name, a "joined/left" note,
+their arm reaching to what they use (`Player.reach_anim`), the box or pet they carry (from the state), pats,
+their tower ghost at night (`Player.ghost`), their bike in their color.
+
+Next, in order of value (references: Gambetta "Fast-Paced Multiplayer"; Valve "Source Multiplayer
+Networking" and "Latency Compensating Methods"; Fiedler "Snapshot Compression" and "Reliability and
+Congestion Avoidance"; Overwatch GDC 2017 netcode talk):
+1. **Instant feedback for the partner's store actions** (optimistic UI): show the item in hand at once and
+   correct when the host answers, instead of waiting a round trip (about 100 ms over the relay).
+2. **Congestion control**: halve the snapshot rate while `NET rtt` is high (the classic AIMD back-off), and
+   let the host see the joiner's round trip too.
+3. **Finer deltas**: the customer queue (2.2 KB) is one top-level key, so any customer change resends the
+   whole queue; per-customer deltas would cut the day stream again.
+4. **Interest management**: creatures far from both players at lower rates.
+5. **Turn on `--net-auth`** (host-simulated movement with prediction) once the two-window test passes.
+6. **A direct path**: with UPnP on at the host's router, Tailscale usually goes direct (no relay at all).
