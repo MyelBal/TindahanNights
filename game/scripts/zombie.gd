@@ -78,6 +78,13 @@ var path := PackedVector3Array()
 ## Meters walked along the lane (towers target the creature that got furthest).
 var progress := 0.0
 var health: Health
+## Where the host has this creature, sent 15 times a second (the Sync node's replication_interval), not every
+## frame: sixty creatures at the screen's refresh rate swamped a slow Tailscale relay (user test 2026-11-27).
+## Clients glide to it (_follow_net). position and rotation themselves are synced only at spawn.
+@export var net_pos := Vector3.ZERO
+@export var net_yaw := 0.0
+const NET_SMOOTH := 12.0   # 1/s: how fast a client's creature closes on net_pos
+const NET_SNAP := 4.0      # m: further off than this (a teleport, a knockback) it jumps there
 ## Elite: tougher, glowing aura, double bounty. Set before adding to the tree (synced at spawn).
 @export var elite := false
 ## Late-night toughness (set before adding to the tree; synced at spawn).
@@ -209,6 +216,12 @@ static func rejoin_index(lane: PackedVector3Array, pos: Vector3, cur: int) -> in
 
 
 # --- Lifecycle ---------------------------------------------------------------------
+
+func _enter_tree() -> void:
+	if multiplayer.is_server():   # placed before add_child: the spawn sync carries it, not (0, 0, 0)
+		net_pos = position
+		net_yaw = rotation.y
+
 
 func _ready() -> void:
 	collision_layer = 4
@@ -355,12 +368,18 @@ func _physics_process(delta: float) -> void:
 		_pace_frame = Engine.get_physics_frames()
 		_pace_all = WaveDirector.pace(get_tree().root.get_node_or_null("GameState"))
 	_pace = 1.0 if hunter else _pace_all
+	var real_dt := delta
 	delta *= _pace
 	_t += delta
 	if state != State.DEAD and multiplayer.is_server():
 		var pt := Prof.begin()
 		_host_step(delta)
 		Prof.end("creature logic", pt)
+	if multiplayer.is_server():
+		net_pos = position
+		net_yaw = rotation.y
+	elif state != State.DEAD:
+		_follow_net(real_dt)
 	# Far from the camera nobody sees the limbs: pose them every 4th frame with the time they missed.
 	# Movement, attacks and damage above always run every frame.
 	_anim_dt += delta
@@ -376,6 +395,17 @@ func _physics_process(delta: float) -> void:
 	_animate(_anim_dt)
 	Prof.end("creature animate", pa)
 	_anim_dt = 0.0
+
+
+## Clients: glide to where the host last said this creature is.
+func _follow_net(dt: float) -> void:
+	if net_pos == Vector3.ZERO:
+		return   # nothing from the host yet: the spawn position stands
+	if position.distance_to(net_pos) > NET_SNAP:
+		position = net_pos
+	else:
+		position = position.lerp(net_pos, 1.0 - exp(-NET_SMOOTH * dt))
+	rotation.y = lerp_angle(rotation.y, net_yaw, 1.0 - exp(-NET_SMOOTH * dt))
 
 
 # --- Host logic --------------------------------------------------------------------
