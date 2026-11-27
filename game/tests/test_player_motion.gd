@@ -65,6 +65,7 @@ func test_a_step_walks_along_the_input_at_the_base_speed() -> void:
 func test_sprint_speeds_up_and_jump_leaves_the_floor() -> void:
 	var v := PlayerMotion.step(Vector3.ZERO, _inp(Vector2(1, 0), PlayerInput.SPRINT | PlayerInput.JUMP), 6.0, true, false, 20.0, 1.0 / 60.0)
 	assert_almost(v.x, 6.0 * PlayerMotion.SPRINT_MULT)
+	assert_almost(v.x, 11.1)   # 6 m/s walking -> 11.1 m/s sprinting (round 6: about 20% faster than 9.3)
 	assert_almost(v.y, PlayerMotion.JUMP_SPEED)
 
 

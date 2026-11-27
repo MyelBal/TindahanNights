@@ -4,7 +4,7 @@ extends RefCounted
 
 
 const JUMP_SPEED := 6.8        # about 1.15 m high with gravity 20
-const SPRINT_MULT := 1.55
+const SPRINT_MULT := 1.85       # user test 2026-11-27 round 6: "sprint a bit faster" (+20% on 1.55)
 const STEP_MAX := 0.55          # auto-jump only over things lower than this
 
 
