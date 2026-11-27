@@ -31,6 +31,10 @@ var _order_day := -1
 var _order_id := ""
 var _order_pending := false
 var _order_msg := ""
+## The draft was changed by hand. Until then it is the suggestion, recomputed from the stock on every update:
+## after the partner's order raised the stock it drops (user test 2026-11-27: the host's screen still offered
+## the same order, so it could be bought twice).
+var _order_edited := false
 
 
 func _ready() -> void:
@@ -70,6 +74,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"ok", "dup":
 			_order_id = ""
 			_order = StoreRules.restock_plan(GameState.s)
+			_order_edited = false
 			_order_msg = "Ordered. The boxes are in the bodega."
 		"money":
 			_order_msg = "Not enough money for that order."
@@ -339,6 +344,9 @@ func _sales_panel(s: Dictionary) -> Control:
 		_order = StoreRules.restock_plan(s)
 		_order_id = ""
 		_order_msg = ""
+		_order_edited = false
+	elif not _order_edited and not _order_pending:
+		_order = StoreRules.restock_plan(s)
 	var p := PanelContainer.new()
 	p.add_theme_stylebox_override("panel", _box(CARD, Color(CREAM, 0.06), 1, 14, 16))
 	p.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -352,6 +360,9 @@ func _sales_panel(s: Dictionary) -> Control:
 	head.add_child(title)
 	head.add_child(_l("Ma'am Cora's suggestion" if manager else "Suggested from today's demand", 14, GOLD if manager else DIM))
 	v.add_child(head)
+	var placed := _orders_text(s)
+	if placed != "":
+		v.add_child(_l(placed, 15, GREEN, true))
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 16)
@@ -383,6 +394,7 @@ func _sales_panel(s: Dictionary) -> Control:
 	var reset := UiKit.button("Use suggestion", Color("5a4a5f"), "sm")
 	reset.pressed.connect(func() -> void:
 		_order = StoreRules.restock_plan(GameState.s)
+		_order_edited = false
 		refresh())
 	foot.add_child(reset)
 	var msg := _l(_order_msg if _order_msg != "" else ("Order total  ₱%d" % total), 16, GOLD if _order_msg == "" else CREAM)
@@ -420,6 +432,7 @@ func _stepper(pid: String) -> Control:
 		b.disabled = (d < 0 and n <= 0) or (d > 0 and n >= StoreRules.MAX_BULK_CRATES) or _order_pending
 		b.pressed.connect(func() -> void:
 			_order[pid] = clampi(n + d, 0, StoreRules.MAX_BULK_CRATES)
+			_order_edited = true
 			_order_id = ""
 			_order_msg = ""
 			refresh())
@@ -430,6 +443,22 @@ func _stepper(pid: String) -> Control:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			h.add_child(l)
 	return h
+
+
+## Today's orders, both of yours: "Ordered today: you 4 boxes (₱180), Lara 8 boxes (₱420)." ("" before any).
+func _orders_text(s: Dictionary) -> String:
+	var parts := []
+	for o in s.get("log", {}).get("orders", []):
+		var by := int(o.get("by", 0))
+		var who := "you" if by == Net.my_id() else _player_name(by)
+		parts.append("%s %d boxes (₱%d)" % [who, int(o.get("boxes", 0)), int(o.get("cost", 0))])
+	return "" if parts.is_empty() else "Ordered today: " + ", ".join(parts) + "."
+
+
+func _player_name(peer: int) -> String:
+	var scene := get_tree().current_scene
+	var p := scene.get_node_or_null("Players/%d" % peer) if scene else null
+	return NameRules.shown(str(p.get("display_name")) if p else "", "your partner")
 
 
 ## The order as sent: only lines with crates.

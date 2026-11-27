@@ -336,7 +336,11 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": StoreRules.buy_crates(s, args[0], int(args[1])), "pid": args[0]}
 		"bulk_order":   # [order id (one per click of Place order), {pid: crates}]
 			var ok_args := args.size() == 2 and args[0] is String and args[1] is Dictionary
-			r = {"id": args[0] if ok_args else "", "result": StoreRules.bulk_order(s, args[0], args[1]) if ok_args else "bad"}
+			var money_before := int(s.money)
+			r = {"id": args[0] if ok_args else "", "result": StoreRules.bulk_order(s, args[0], args[1], peer) if ok_args else "bad"}
+			if r.result == "ok":   # for the partner's line ("Lara placed tomorrow's order: 8 boxes")
+				r["boxes"] = StoreRules.order_boxes(args[1])
+				r["cost"] = money_before - int(s.money)
 		"continue":
 			_advance_phase()
 			r = {"phase": s.phase}

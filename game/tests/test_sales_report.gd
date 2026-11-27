@@ -88,3 +88,29 @@ func test_two_peers_firing_the_same_order_id_buy_it_once() -> void:
 	var results := [StoreRules.bulk_order(s, "same", order), StoreRules.bulk_order(s, "same", order)]
 	assert_eq(results, ["ok", "dup"])
 	assert_eq(int(s.money), 5000 - StoreRules.bulk_cost(s, order))
+
+
+func test_todays_orders_are_kept_for_both_closing_screens() -> void:
+	var s := _day()
+	var ps := StoreRules.orderable(s)
+	var order := {ps[0]: 2, ps[1]: 1}
+	var cost := StoreRules.bulk_cost(s, order)
+	assert_eq(StoreRules.bulk_order(s, "o1", order, 77), "ok")
+	assert_eq(StoreRules.bulk_order(s, "o1", order, 77), "dup")
+	assert_eq(StoreRules.bulk_order(s, "o2", {}, 1), "empty")
+	var orders: Array = s.log.get("orders", [])
+	assert_eq(orders.size(), 1, "only the order that was bought")
+	assert_eq(orders[0], {"by": 77, "boxes": 3, "cost": cost})
+
+
+func test_after_the_partners_order_the_suggestion_drops() -> void:
+	var s := _day()
+	var pid: String = StoreRules.orderable(s)[0]
+	s.log.asked = {pid: 60}
+	s.shelf[pid] = 0
+	s.bodega[pid] = 0
+	var plan := StoreRules.restock_plan(s)
+	assert_true(int(plan.get(pid, 0)) > 0, "a short product is suggested")
+	assert_eq(StoreRules.bulk_order(s, "her", plan, 2), "ok")
+	var again := StoreRules.restock_plan(s)
+	assert_eq(int(again.get(pid, 0)), 0, "the stock covers it now: nothing to order twice")

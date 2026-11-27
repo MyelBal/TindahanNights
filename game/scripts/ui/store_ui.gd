@@ -520,6 +520,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("%s was wrecked! The neighbors are upset." % data.name, RED)
 		"result":
 			if int(data.peer) != my_id:
+				var news := PartnerNews.text(data, _player_name(int(data.peer)))
+				if news != "":
+					toast(news, Color("ffb3d9"))
 				return
 			match data.action:
 				"take", "return":
@@ -792,6 +795,13 @@ func _chapter_banner(index: int, title: String, reward: int, perk := "", perk_te
 	tw.tween_callback(p.queue_free)
 
 
+## A player's shown name (the partner's chosen name, else "Your partner").
+func _player_name(peer: int) -> String:
+	var scene := get_tree().current_scene
+	var p := scene.get_node_or_null("Players/%d" % peer) if scene else null
+	return NameRules.shown(str(p.get("display_name")) if p else "", "Your partner")
+
+
 func toast(text: String, color: Color) -> void:
 	for c in _toasts.get_children():   # the same line still showing: do not stack a copy
 		if c is Label and (c as Label).text == text and not c.is_queued_for_deletion():
@@ -799,6 +809,9 @@ func toast(text: String, color: Color) -> void:
 	var l := _label(text, 22, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toasts.add_child(l)
+	move_child(_toasts, get_child_count() - 1)   # above any panel opened since (the closing screen covered them)
+	if OS.get_cmdline_user_args().has("--log"):
+		print("TOAST ", text)
 	if _toasts.get_child_count() > 4:
 		_toasts.get_child(0).queue_free()
 	var tw := l.create_tween()

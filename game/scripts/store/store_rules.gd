@@ -562,7 +562,7 @@ static func bulk_cost(s: Dictionary, order: Dictionary) -> int:
 ## Buy a whole order of crates at once: {pid: crates}. "ok", "dup" (this order id was already bought:
 ## nothing charged), "bad" (an unknown product, one not on sale, or a count outside 0..MAX_BULK_CRATES:
 ## nothing bought), "empty", or "money" (short: nothing bought). All or nothing.
-static func bulk_order(s: Dictionary, order_id: String, order: Dictionary) -> String:
+static func bulk_order(s: Dictionary, order_id: String, order: Dictionary, by := 0) -> String:
 	if order_id == "":
 		return "bad"
 	var done: Array = s.get("bulk_ids", [])
@@ -583,7 +583,19 @@ static func bulk_order(s: Dictionary, order_id: String, order: Dictionary) -> St
 	while done.size() > BULK_IDS_KEPT:
 		done.pop_front()
 	s.bulk_ids = done
+	# Today's orders, for both closing screens ("Lara ordered 8 boxes, ₱420"): who (peer id), boxes, cost.
+	var orders: Array = s.log.get("orders", [])
+	orders.append({"by": by, "boxes": order_boxes(order), "cost": total})
+	s.log["orders"] = orders
 	return "ok"
+
+
+## Boxes in an order ({pid: crates}).
+static func order_boxes(order: Dictionary) -> int:
+	var n := 0
+	for pid in order:
+		n += maxi(0, int(order[pid]))
+	return n
 
 
 ## Fail closed: every key a product on sale, every count a whole number from 0 to MAX_BULK_CRATES.
