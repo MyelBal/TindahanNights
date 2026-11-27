@@ -29,6 +29,7 @@ extends Node3D
 ##   --ending-move=S                  a finale dawn: press Continue then Move S s in, open the store 3 s later
 ##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
 ##   --fps-at=S / --home-at=S         press T at S s / (host) leave the forest at S s
+##   --down-at=S                      knock my player down at S s
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -1381,6 +1382,8 @@ func _update_fog(delta: float) -> void:
 
 
 func _on_game_event(name: String, _data: Dictionary) -> void:
+	if DownRules.restores_on(name) and is_instance_valid(_me):
+		_me.restore(name)
 	if name == "expedition_start":
 		_fog.clear()   # every trip starts dark (a new forest seed)
 		_exp.begin(int(_data.seed))
@@ -3555,6 +3558,10 @@ func _run_test_flags() -> void:
 					GameState.s.lines[k].clear())
 	if _args.has("fps-at"):  # test flag (any mode): --fps-at=S presses T at S s (first person in a fight)
 		get_tree().create_timer(float(_args["fps-at"])).timeout.connect(toggle_view)
+	if _args.has("down-at"):  # online test: --down-at=S knocks my player down at S s (team-wipe checks)
+		get_tree().create_timer(float(_args["down-at"])).timeout.connect(func() -> void:
+			if is_instance_valid(_me):
+				_me._hurt(Player.HP_MAX * 10))
 	if _args.has("home-at"):  # online test (host): --home-at=S leaves the forest at S s (the portal home)
 		get_tree().create_timer(float(_args["home-at"])).timeout.connect(func() -> void: GameState.request("go_home"))
 	if _args.has("open-loadout-at"):  # test flag (any mode): --open-loadout-at=S opens the armory the way O does

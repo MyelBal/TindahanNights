@@ -176,6 +176,7 @@ var _pats: Array[float] = []
 var _still_t := 0.0
 var hovered_kind := ""
 var hovered_pid := ""
+var _wiped := false   # downed: at some point nobody was left standing (DownRules.can_get_up_alone)
 var revive_progress := 0.0  # 0..1 while holding F next to a downed partner
 var _since_hurt := 99.0
 var _down_t := 0.0
@@ -285,6 +286,8 @@ func _physics_process(delta: float) -> void:
 	if is_multiplayer_authority():
 		if not _host_state.is_empty():
 			_take_host_state()
+		if downed and safe_phase(str(_state().get("phase", ""))):
+			restore("safe phase")   # a missed event never leaves anyone lying in the store or a memory
 		_local_control(delta)
 		net_pos = global_position
 		if net_auth() and not multiplayer.is_server():
@@ -715,6 +718,9 @@ func _hurt(dmg: int) -> void:
 	if hp == 0:
 		downed = true
 		_down_t = 0.0
+		_wiped = false
+		if OS.get_cmdline_user_args().has("--log"):
+			print("DOWN %s" % name)
 
 
 ## Host -> owner: heal (heal pulse).
@@ -729,6 +735,42 @@ func _revive() -> void:
 	if is_multiplayer_authority() and downed:
 		downed = false
 		hp = HP_MAX / 2
+		if OS.get_cmdline_user_args().has("--log"):
+			print("UP %s revived" % name)
+
+
+## The owner: up on your feet with full health (World calls it on DownRules.RESTORE_EVENTS). `downed` and `hp`
+## are synced from here, so the partner's screen follows.
+func restore(why: String) -> void:
+	if not is_multiplayer_authority():
+		return
+	if downed and OS.get_cmdline_user_args().has("--log"):
+		print("UP %s %s" % [name, why])
+	downed = false
+	hp = HP_MAX
+	_down_t = 0.0
+	_wiped = false
+	revive_progress = 0.0
+
+
+## Downed this tick: lie still, and get up on the timer when nobody standing can revive you (DownRules). Once
+## the whole team was down the timer stands: the first one up must not leave the other waiting for a revive.
+func _downed_tick(delta: float) -> void:
+	velocity = Vector3.ZERO
+	moving = false
+	_down_t += delta
+	_wiped = _wiped or _can_get_up_alone()
+	if _down_t >= SOLO_REVIVE_SEC and _wiped:
+		_wiped = false
+		_revive()
+
+
+func _can_get_up_alone() -> bool:
+	var others := []
+	for p in get_parent().get_children():
+		if p != self and p is Player:
+			others.append(p.downed)
+	return DownRules.can_get_up_alone(others)
 
 
 @rpc("any_peer", "call_local", "unreliable")
@@ -736,9 +778,10 @@ func _show_hurt() -> void:
 	_flash = 0.15
 
 
-## Seconds until a downed solo player gets up by themself; -1 when a partner is in the game (they revive you).
+## Seconds until a downed player gets up by themself (alone, or the whole team is down); -1 while a standing
+## partner can revive you.
 func solo_revive_in() -> float:
-	return maxf(0.0, SOLO_REVIVE_SEC - _down_t) if get_parent().get_child_count() == 1 else -1.0
+	return maxf(0.0, SOLO_REVIVE_SEC - _down_t) if (_wiped or _can_get_up_alone()) else -1.0
 
 
 func _partner_downed_near() -> Player:
@@ -772,8 +815,7 @@ func _local_control(delta: float) -> void:
 	if fps and fps_combat:
 		_since_hurt += delta
 		if downed:
-			velocity = Vector3.ZERO
-			moving = false
+			_downed_tick(delta)
 			return
 		if _since_hurt > 5.0 and hp < HP_MAX:
 			hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
@@ -816,11 +858,7 @@ func _local_control(delta: float) -> void:
 	_kick = Vector2.ZERO   # not in first person: no stale view offset (or bloomed crosshair) when you come back
 	_since_hurt += delta
 	if downed:
-		velocity = Vector3.ZERO
-		moving = false
-		_down_t += delta
-		if get_parent().get_child_count() == 1 and _down_t >= SOLO_REVIVE_SEC:
-			_revive()
+		_downed_tick(delta)
 		return
 	if _since_hurt > 5.0 and hp < HP_MAX:
 		hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
