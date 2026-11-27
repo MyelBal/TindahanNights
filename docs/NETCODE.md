@@ -237,3 +237,76 @@ Measured (relay pair, 22 ms each way, 1 Mbit/s sustained): the memory scene play
 the partner (`--look=her --mem-bot`) landed all 5 pen beats, one per ring, 4 of them sounding on her screen at
 once (the 5th did not; fixed and tested). Day with the capsule, 150 s: 2 jams before, 1 after.
 
+
+## Riding through relay stalls, the 4 MB capsule, who can host (2026-11-27, round 6)
+
+User QA for the final export: the connection must hold through a DERP relay's stalls (Tailscale through
+`hkg`), come back by itself after a drop, never send an unreliable datagram that the 1280-byte Tailscale MTU
+splits, and the screens must say plainly who can host. The answer stays free: no relay, TURN, STUN, lobby or
+server of our own (Tailscale is the CGNAT answer).
+
+What changed:
+1. **ENet timeouts** 35-60 s (`Net.PEER_TIMEOUT_MIN_MS`, `MAX`; was 15 s). A 40 s blackout on the relay model
+   rides through with no disconnect: the guest's round trip backs up to 39 s and drains.
+2. **Goodbye** (`Net._bye`): a player who quits says so, reliably, and the host keeps the peer 300 ms
+   (`BYE_GRACE_MS`) so the goodbye is read before the disconnect (Godot drops packets that arrive in the same
+   poll as one). The host then knows "left the game" from "lost the connection".
+3. **Away seat** (`GameState._away`, `AWAY_KEEP_SEC` 180 s): a partner who drops without a goodbye keeps their
+   place 3 minutes. Their window shutters by day (the line moves next door) and opens again when they are back.
+   On return the new peer id takes over the old one's keys (`PeerList.remap`: carrying, treats, riding, angkas,
+   pets, cashier).
+4. **Reconnect** (world.gd): the guest, on a server it did not hear say goodbye, tries again every 3 s, 12
+   times, behind a "Connection lost. Reconnecting... (try n of 12)" overlay with Back to title. A host that quit
+   on purpose sends the guest straight to the title. The guest resets its snapshot counter on every connect
+   (it kept the old one: a fix found here).
+5. **No datagram over the MTU**: a snapshot over `SNAP_UNRELIABLE_MAX` (1100 B) goes reliably (ENet fragments
+   reliable data and resends a lost piece; an unreliable fragment set dies whole). The tick packet's creature cap
+   is 56 (`TickCodec.MAX_CREATURES`): worst case 1091 B, tested.
+6. **The capsule is a 4 MB copy** (`CapsuleSendCopy`): photos to 1280 px JPEG 0.8, videos to 640 px Theora at
+   the bitrate that fits a 5 MB budget, built once on a worker thread and kept until the source changes. The
+   partner writes each piece to disk and resumes from the last one after a drop (`CapsuleRules.resume_partial`).
+7. **Host / Join wording** (`HostSetup.online_message`, the Join screen's "Who hosts?"): which side can host,
+   and the free ways around CGNAT (the partner hosts, or Tailscale).
+8. **tools/slow_link.py weather**: `--stall-every LO,HI --stall-sec LO,HI` (packets held, as DERP does),
+   `--loss PCT`, `--blackout AT,SECS` (everything lost), `--seed`.
+
+Measured (relay pair, 22 ms each way, 1 Mbit/s with a 6 MB burst, per-packet cost 170 B):
+- 40 s blackout: no disconnect. 45 s: the host says "lost the connection ... kept 3 minutes", the guest is
+  back on try 1, its storebot serves on. 55 s at Dale: "away: window 1 shut", "window 1 open again",
+  "partner back", back after 6 tries. Host quits: the guest goes to the title at once, no reconnect loop.
+- Snapshots: day at most 906 B, night at most 1025 B (the first), late night about 300 B. The user's real
+  day-3 save makes a 2076 B full snapshot: it goes reliably, by the same path as the join snapshot.
+- Capsule: 35,163,066 B (8585 pieces) became 4,370,214 B (1067 pieces); a drop at piece 474 resumed there and
+  finished in about 45 s over the relay model.
+- Soak (2026-11-28, tools/relay_pair.sh 1600 s, host `--soak --storebot --autopay`, link stalls every 40-70 s
+  for 1-2 s and 3% loss): day 1 -> closing -> night 1 (10 waves) -> dawn -> forest -> memory -> day 2 (window
+  shutters, an aswang) -> night 2 (a house fell) -> memory -> day 3 -> night 3, then the guest quit on its timer.
+  29 relay stalls (43.8 s in all, 4032 packets lost): 29 round trips over 500 ms (worst 3.2 s), median 56 ms,
+  p90 69 ms, no disconnect, no reconnect needed, 0 script errors. 158 SNAPS lines: biggest snapshot 1023 B,
+  none went reliably. The 4,370,214 B capsule copy arrived during day 1. Not covered: the final boss night
+  (it needs the finale act; seen solo with --final-boss, all phases and his death).
+
+Also in round 6, on the wire:
+- Shots (2d2d87b): the shooter draws its own rounds the frame the trigger is pulled; others get one 26-byte
+  unreliable shot message (ShotCodec) and draw the same pellets from its seed; the host batches hit confirms
+  (18 B each) back to a guest shooter. No replicated bullet nodes (the BulletSpawner is gone).
+- Pets (9fab5a5): the host runs every pet (place, look target, carrier) and the partner draws them from the
+  snapshot, so both screens show the same pet in the same spot.
+- Window shutters (1cc0fe8): one per window; a shut window's real customers move to the next open line.
+- One camera authority (1d0a74c): a memory keeps the stage camera and turns fighting off on every screen.
+
+Who can host, and what works:
+
+| Host's line | Partner's line | Works how |
+|---|---|---|
+| Public IP, UPnP router | anything | Host screen opens UDP 7777, invite code, direct |
+| Public IP, no UPnP | anything | forward UDP 7777 by hand, or Tailscale |
+| CGNAT (Globe 10.x WAN) | public IP | the partner hosts instead (their screen says "You can host online") |
+| CGNAT | CGNAT | Tailscale on both: direct if it punches through, else its free DERP relay (this round's target) |
+| Same home network | same | LAN address, no code needed |
+
+Limits, honestly: over DERP the round trip is what the relay gives (the model here: 34-40 ms base, a 1-2 s
+stall about every minute; the real hkg relay was not measured this round); a stall shows as the partner freezing and catching up, not as a drop. A blackout
+over the 35 s floor of the timeout drops the link; the reconnect covers up to about 36 s more (12 tries, 3 s
+apart). The shop, pets and capsule wait through it; a night fight in progress goes on without the absent
+player.
