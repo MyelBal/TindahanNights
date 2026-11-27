@@ -45,10 +45,12 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(func(_id: int) -> void: _peers_dirty = true)
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		_peers_dirty = true
-		_cap_streams.erase(id))
+		_cap_streams.erase(id)
+		_snap_acked.erase(id))
 	Net.peer_joined.connect(func(id: int) -> void:
 		if multiplayer.is_server():
-			_snapshot_join.rpc_id(id, s))
+			_send_join_snapshot(id))
+	Net.connected.connect(_reset_received)   # a new session numbers its snapshots from the start again
 	Net.peer_joined.connect(_send_capsule)
 
 
@@ -161,11 +163,11 @@ func _process(delta: float) -> void:
 			_since_sync = 0.0
 			_dirty_urgent = false
 			_dirty_soft = false
-			_snapshot.rpc(s)
+			_send_snapshot(SnapshotPacer.URGENT)
 		SnapshotPacer.SOFT:
 			_since_sync = 0.0
 			_dirty_soft = false
-			_snapshot_soft.rpc(s)
+			_send_snapshot(SnapshotPacer.SOFT)
 
 
 # ------------------------------------------------------------------ memory capsule sharing
@@ -478,8 +480,10 @@ func _request(action: String, args: Array) -> void:
 				r = {"speed": int(s.night.speed)}
 	r["action"] = action
 	r["peer"] = peer
-	_dirty_urgent = true
-	_snapshot.rpc(s)
+	_dirty_urgent = false   # sent right here: one snapshot per request, not this one and another next frame
+	_dirty_soft = false
+	_since_sync = 0.0
+	_send_snapshot(SnapshotPacer.URGENT)
 	_emit("result", r)
 
 
@@ -627,30 +631,106 @@ func _event(name: String, data: Dictionary) -> void:
 	event.emit(name, data)
 
 
-@rpc("authority", "call_local", "unreliable_ordered")
-func _snapshot(state: Dictionary) -> void:
-	snaps_urgent += 1
-	if not is_host():
-		s = state
-	Catalog.town = TownRules.id(s)
-	changed.emit()
+# ------------------------------------------------------------------ state snapshots (SnapshotCodec)
+
+const SNAP_RING := 64      # snapshots kept on both sides as delta bases (6+ s at 10 a second)
+var _snap_seq := 0         # host: the last snapshot number sent
+var _snap_ring := {}       # host: seq -> SnapshotCodec.key_bytes of what that snapshot carried
+var _snap_acked := {}      # host: peer id -> the newest seq that peer applied
+var _rx_seq := 0           # partner: the newest snapshot applied
+var _rx_ring := {}         # partner: seq -> the state as applied (never handed out: a pristine delta base)
 
 
-## The first state for a partner who just joined goes reliably. It is bigger than one packet, so sent unreliably
-## it is lost whole if any fragment is, and in the lobby no later snapshot would replace it.
+## Host: the state to every peer (each a delta against what it last confirmed), and to this machine's own UI.
+func _send_snapshot(kind: int) -> void:
+	_snapshot_landed(kind)
+	var peers := multiplayer.get_peers() if multiplayer.multiplayer_peer else PackedInt32Array()
+	if peers.is_empty():
+		return
+	var kb := _remember_sent()
+	for id in peers:
+		var base := int(_snap_acked.get(id, 0))
+		var payload := SnapshotCodec.delta(s, kb, _snap_ring[base]) if _snap_ring.has(base) else SnapshotCodec.full(s)
+		var p := SnapshotCodec.pack(payload)
+		_snap.rpc_id(id, _snap_seq, base if _snap_ring.has(base) else 0, kind, p[0], p[1])
+
+
+## Host: a partner who just joined gets the whole state, reliably: in the lobby no later snapshot would replace
+## a lost one.
+func _send_join_snapshot(id: int) -> void:
+	_remember_sent()
+	var p := SnapshotCodec.pack(SnapshotCodec.full(s))
+	_snap_join.rpc_id(id, _snap_seq, SnapshotPacer.URGENT, p[0], p[1])
+
+
+func _remember_sent() -> Dictionary:
+	_snap_seq += 1
+	var kb := SnapshotCodec.key_bytes(s)
+	_snap_ring[_snap_seq] = kb
+	_snap_ring.erase(_snap_seq - SNAP_RING)
+	return kb
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _snap(seq: int, base: int, kind: int, raw: int, data: PackedByteArray) -> void:
+	_snap_in(seq, base, kind, raw, data)
+
+
 @rpc("authority", "call_remote", "reliable")
-func _snapshot_join(state: Dictionary) -> void:
-	_snapshot(state)
+func _snap_join(seq: int, kind: int, raw: int, data: PackedByteArray) -> void:
+	_snap_in(seq, 0, kind, raw, data)
 
 
-## The 10 Hz snapshot of night counters: the whole state like any other, but only `changed_soft` fires.
-@rpc("authority", "call_local", "unreliable_ordered")
-func _snapshot_soft(state: Dictionary) -> void:
-	snaps_soft += 1
+## Partner: apply a snapshot and confirm it. An older one (the reliable join state can land after a newer
+## delta) or one whose base is gone is dropped: the host's next delta is against what was confirmed.
+func _snap_in(seq: int, base: int, kind: int, raw: int, data: PackedByteArray) -> void:
+	if is_host() or seq <= _rx_seq:
+		return
+	if base != 0 and not _rx_ring.has(base):
+		return
+	var payload := SnapshotCodec.unpack(raw, data)
+	if payload.is_empty():
+		return
+	var state := SnapshotCodec.apply(_rx_ring.get(base, {}), payload)
+	if state.is_empty():
+		return
+	_rx_seq = seq
+	_rx_ring[seq] = state
+	for old in _rx_ring.keys():
+		if old <= seq - SNAP_RING:
+			_rx_ring.erase(old)
+	s = state.duplicate(true)
+	_snap_ack.rpc_id(1, seq)
+	_snapshot_landed(kind)
+
+
+## Partner -> host: "I applied snapshot `seq`": the next delta is taken against it.
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _snap_ack(seq: int) -> void:
 	if not is_host():
-		s = state
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if seq <= _snap_seq and seq > int(_snap_acked.get(id, 0)):   # never a number not sent yet (fail closed)
+		_snap_acked[id] = seq
+
+
+func _reset_received() -> void:
+	_rx_seq = 0
+	_rx_ring.clear()
+
+
+## Every peer, when a snapshot lands (the host: when it sends): the UI hears of it. URGENT fires `changed`, SOFT
+## (the 10 Hz night counters) only `changed_soft`.
+func _snapshot_landed(kind: int) -> void:
+	if kind == SnapshotPacer.SOFT:
+		snaps_soft += 1
+	else:
+		snaps_urgent += 1
 	Catalog.town = TownRules.id(s)
-	changed_soft.emit()
+	if kind == SnapshotPacer.SOFT:
+		changed_soft.emit()
+	else:
+		changed.emit()
 
 
 ## Convenience for UI.

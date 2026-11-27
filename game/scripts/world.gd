@@ -3384,9 +3384,10 @@ func _run_test_flags() -> void:
 		st.timeout.connect(func() -> void:
 			var g := GameState.s
 			var nt: Dictionary = g.get("night", {}) if g.get("night") is Dictionary else {}
-			print("SNAPLOG t=%.0f host=%s urgent=%d soft=%d phase=%s money=%d store=%d prep=%s left=%s next=%s" % [Time.get_ticks_msec() / 1000.0,
+			print("SNAPLOG t=%.0f host=%s urgent=%d soft=%d phase=%s money=%d store=%d prep=%s left=%s next=%s bytes=%d" % [Time.get_ticks_msec() / 1000.0,
 				multiplayer.is_server(), GameState.snaps_urgent, GameState.snaps_soft, g.get("phase", ""), int(g.get("money", 0)),
-				int(g.get("store_hp", 0)), str(nt.get("prep", "-")), str(nt.get("left", "-")), str(nt.get("next_in", "-"))])
+				int(g.get("store_hp", 0)), str(nt.get("prep", "-")), str(nt.get("left", "-")), str(nt.get("next_in", "-")),
+				var_to_bytes(g).size()])
 			if not multiplayer.is_server() and is_instance_valid(_me):   # netcode step 4: corrections from the host (--net-auth)
 				print("NETFIX fixes=%d pending=%d auth=%s" % [_me.net_fixes, _me._rec.pending.size(), Player.net_auth()])
 			if multiplayer.is_server():   # netcode step 1: the joined players' inputs reaching the host
