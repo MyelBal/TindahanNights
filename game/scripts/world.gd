@@ -994,8 +994,10 @@ func _open_tutorial(at := 0) -> void:
 func _refresh_cursor() -> void:
 	if not _in_game:
 		return
-	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible
-	_hud.set_reticle(not busy and not _fps_on and not _fps_combat and not _build_mode and not _in_memory)
+	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible)
+	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on or _fps_combat)
+	_hud.set_reticle(d.reticle)
+	Input.mouse_mode = d.mouse
 	if _fps_combat and (not is_instance_valid(_me) or _me.downed or GameState.s.phase not in ["night", "expedition", "dawn"]):
 		_set_fps_combat(false)
 
@@ -1280,6 +1282,7 @@ func _set_fps_combat(on: bool, quiet := false) -> void:
 	_me.set_fps(on, _me.aim_yaw - PI, true)
 	_rig.input_enabled = not on
 	_blend_to(_me.fps_cam if on else _rig.camera)
+	_refresh_cursor()
 	if quiet:
 		return
 	_store_ui.toast("First person: look with the mouse, click to shoot. T to go back." if on else "Back to the overhead view.", Color("fff4d6"))
@@ -1306,13 +1309,12 @@ func _set_memory(on: bool) -> void:
 	_mem_ui.role = get_tree().root.get_node("Game").my_look
 	_minimap.visible = not on and _in_game
 	_store_ui.visible = not on
-	_hud.set_reticle(false)
 	if on:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		set_build_mode(false)
 		Snd.music(self, "memory")
 	else:
 		_store_ui.visible = true
+	_refresh_cursor()
 
 
 func _on_game_event(name: String, _data: Dictionary) -> void:
@@ -1447,7 +1449,6 @@ func _apply_phase(move: bool) -> void:
 			if _fps_on:   # already in first person (the store was rebuilt around me): turn now
 				_me.set_fps(true, face)
 	_store_ui.show_store(true)
-	_hud.set_reticle(not day and not _build_mode and not _in_memory)   # nights open in build mode: the pointer
 	_store.set_pet_mode([] if day else _players.get_children())
 	var phase: String = GameState.s.phase
 	if day or phase == "dawn":
@@ -1462,6 +1463,7 @@ func _apply_phase(move: bool) -> void:
 		_me.set_fps(day, face)
 		_rig.input_enabled = not day
 		_blend_to(_me.fps_cam if day else _rig.camera)
+	_refresh_cursor()
 	if _args.has("log"):   # online tests read the view each phase set up (the partner once kept the day view all night)
 		print("VIEW phase=%s store_fp=%s pos=%s" % [phase, _fps_on, _me.global_position.snapped(Vector3.ONE * 0.1)])
 
@@ -1654,10 +1656,7 @@ func _update_see_through(positions: PackedVector3Array) -> void:
 
 func _toggle_full_map() -> void:
 	_fullmap.visible = not _fullmap.visible
-	if _fullmap.visible:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif _fps_on:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_refresh_cursor()
 
 
 func skip_prep() -> void:
@@ -1676,8 +1675,7 @@ func set_build_mode(on: bool) -> void:
 	_tower_ui.set_build_mode(_build_mode)
 	if is_instance_valid(_me):
 		_me.build_mode = _build_mode
-	_hud.set_reticle(not _build_mode and not _fps_on)
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _build_mode else (Input.MOUSE_MODE_HIDDEN if not _fps_on else Input.mouse_mode)
+	_refresh_cursor()
 	# No hologram picked for the player (user: "dont equip hologram of a tower i will click pods ... myself"):
 	# a pad clicked, or a hotbar slot, chooses one.
 	if not _build_mode:
@@ -1697,7 +1695,10 @@ func _input(event: InputEvent) -> void:
 		return   # typing (the capsule letter, a name): keys are letters, not game controls
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B:
-			set_build_mode(not _build_mode)
+			if GameState.s.phase in ["night", "dawn"]:
+				set_build_mode(not _build_mode)
+			elif GameState.s.phase == "expedition":
+				_store_ui.toast("Nothing to build in the forest: fight or explore.", Color("fff4d6"))
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_ESCAPE and _holo_type != "":
 			_set_holo("")
