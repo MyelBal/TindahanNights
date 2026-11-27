@@ -42,8 +42,8 @@ static func build(acc: String) -> Node3D:
 	match acc:
 		"heart_band":   # a red band over the crown, its ends dipping to the ears, a heart on top (her real one)
 			for i in 9:
-				var x := -0.24 + i * 0.06
-				_acc_box(n, Vector3(x, 0.0 - absf(x) * 0.45, 0.03), Vector3(0.065, 0.04, 0.04), Color("d8352f"))
+				var x := -0.21 + i * 0.0525
+				_acc_box(n, Vector3(x, 0.0 - absf(x) * 0.45, 0.03), Vector3(0.058, 0.04, 0.04), Color("d8352f"))
 			var px := 0.028   # one heart "pixel", the heart standing up off the band, clear of the top-knot
 			for p in [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
 					Vector2i(2, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, -2), Vector2i(-2, 1), Vector2i(2, 1)]:
