@@ -129,6 +129,8 @@ func save_game() -> void:
 
 func _process(delta: float) -> void:
 	_stream_capsules(delta)
+	if not is_host() and _gate.waiting() > 0:
+		_release_events()   # an event whose snapshot never came goes after EventGate.HOLD_MAX
 	if not is_host() or s.phase == "menu":
 		return
 	if s.phase == "memory":
@@ -482,11 +484,11 @@ func _request(action: String, args: Array) -> void:
 				r = {"speed": int(s.night.speed)}
 	r["action"] = action
 	r["peer"] = peer
+	_emit("result", r)   # before the snapshot it belongs to (EventGate: the partner handles it once that lands)
 	_dirty_urgent = false   # sent right here: one snapshot per request, not this one and another next frame
 	_dirty_soft = false
 	_since_sync = 0.0
 	_send_snapshot(SnapshotPacer.URGENT)
-	_emit("result", r)
 
 
 func _advance_phase() -> void:
@@ -612,25 +614,44 @@ func touch(soft := false) -> void:
 func host_event(name: String, data: Dictionary, soft := false) -> void:
 	if is_host():
 		touch(soft)
-		_emit(name, data)
+		_emit(name, data, soft)
 
 
-func _emit(name: String, data: Dictionary) -> void:
+## Host: tell every peer. The event carries the number of the next snapshot (it holds the state this event
+## follows), and one is due at once; a partner handles the event only once that snapshot is applied
+## (EventGate). A `soft` event (a night counter: kill, store hit) carries 0 and is handled on arrival: its
+## handlers use only its data.
+func _emit(name: String, data: Dictionary, soft := false) -> void:
 	# Breadcrumb in the log file (kept 40 runs, see project.godot): if the game ever crashes, the last
 	# lines say what was happening. Noisy per-frame events are skipped.
 	if name not in ["result", "store_hit", "arrive"]:
 		print("BREAD %s %s day=%s phase=%s" % [Time.get_time_string_from_system(), name, s.get("day", 0), s.get("phase", "")])
-	_event.rpc(name, data)
+	if not soft:
+		_dirty_urgent = true
+	_event.rpc(name, data, 0 if soft else _snap_seq + 1)
 	if is_host() and name != "chapter_done" and s.phase != "menu":
 		CampaignRules.observe(s, name, data)
 		for ch in CampaignRules.check(s):
 			_dirty_urgent = true
-			_event.rpc("chapter_done", ch)
+			_event.rpc("chapter_done", ch, _snap_seq + 1)
+
+
+var _gate := EventGate.new()
 
 
 @rpc("authority", "call_local", "reliable")
-func _event(name: String, data: Dictionary) -> void:
-	event.emit(name, data)
+func _event(name: String, data: Dictionary, after := 0) -> void:
+	if is_host():
+		event.emit(name, data)
+		return
+	for e in _gate.arrive(name, data, after, _rx_seq, Time.get_ticks_msec() / 1000.0):
+		event.emit(e[0], e[1])
+
+
+## Partner: handle the held events whose state has landed (or that waited too long).
+func _release_events() -> void:
+	for e in _gate.release(_rx_seq, Time.get_ticks_msec() / 1000.0):
+		event.emit(e[0], e[1])
 
 
 # ------------------------------------------------------------------ state snapshots (SnapshotCodec)
@@ -703,6 +724,8 @@ func _snap_in(seq: int, base: int, kind: int, raw: int, data: PackedByteArray) -
 			_rx_ring.erase(old)
 	s = state.duplicate(true)
 	_snap_ack.rpc_id(1, seq)
+	Catalog.town = TownRules.id(s)
+	_release_events()   # the events this state follows, now that their handlers read it (as on the host: events, then `changed`)
 	_snapshot_landed(kind)
 
 
@@ -719,6 +742,7 @@ func _snap_ack(seq: int) -> void:
 func _reset_received() -> void:
 	_rx_seq = 0
 	_rx_ring.clear()
+	_gate.clear()
 
 
 ## Every peer, when a snapshot lands (the host: when it sends): the UI hears of it. URGENT fires `changed`, SOFT

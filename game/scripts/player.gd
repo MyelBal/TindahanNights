@@ -692,11 +692,17 @@ func apply_damage(dmg: int) -> void:
 		_hurt.rpc_id(name.to_int(), dmg)
 
 
+## Phases where nobody can be hurt (the store is open, the day is being counted, a memory plays). Decided by
+## the phase, not the view: a partner left in the store's first-person view at night was immune (2026-11-27).
+static func safe_phase(phase: String) -> bool:
+	return phase in ["menu", "day", "summary", "memory"]
+
+
 @rpc("any_peer", "call_local", "reliable")
 func _hurt(dmg: int) -> void:
-	if not is_multiplayer_authority() or downed or (fps and not fps_combat):
-		return
 	var gs := get_tree().root.get_node_or_null("GameState")
+	if not is_multiplayer_authority() or downed or (gs != null and safe_phase(str(gs.s.get("phase", "")))):
+		return
 	if gs:
 		dmg = GunRules.reduced(dmg, int(gs.s.get("armor", 0)))
 	hp = maxi(0, hp - dmg)

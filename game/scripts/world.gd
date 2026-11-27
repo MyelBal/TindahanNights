@@ -1293,6 +1293,10 @@ func _set_memory(on: bool) -> void:
 	var later := int(GameState.s.get("memory", {}).get("chapter", 1)) >= 2
 	_mem_stage.activate(on and not later)
 	_ch_stage.activate(on and later)
+	if not on and is_instance_valid(_me):
+		# The memory's camera is not ours any more: hand the view back now. _apply_phase only switches cameras
+		# when the view mode flips, so the partner was once left on the hidden memory set (a grey screen).
+		(_me.fps_cam if (_fps_on or _fps_combat) else _rig.camera).make_current()
 	# Chapters 2+ light their own sets (weather, time of day): the town's sun and fill stay off meanwhile.
 	for light in ["Sun", "SkyFill"]:
 		var l := get_node_or_null(light) as Light3D
@@ -1458,6 +1462,8 @@ func _apply_phase(move: bool) -> void:
 		_me.set_fps(day, face)
 		_rig.input_enabled = not day
 		_blend_to(_me.fps_cam if day else _rig.camera)
+	if _args.has("log"):   # online tests read the view each phase set up (the partner once kept the day view all night)
+		print("VIEW phase=%s store_fp=%s pos=%s" % [phase, _fps_on, _me.global_position.snapped(Vector3.ONE * 0.1)])
 
 
 var _warmed_level := -1   # the graphics level the shaders were last warmed for
