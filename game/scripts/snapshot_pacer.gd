@@ -16,13 +16,13 @@ var _since_send := 0.0
 
 ## Call once a frame with the flags that are set; returns WAIT, SOFT or URGENT. The caller sends (and clears its
 ## flags) when it gets SOFT or URGENT. A soft change after a quiet spell goes out at once; one right after a
-## send waits for the 0.1 s to pass.
-func decide(urgent: bool, soft: bool, delta: float) -> int:
+## send waits for SOFT_EVERY * `spread` to pass (`spread` > 1 while the link queues: LinkGovernor.snap_scale).
+func decide(urgent: bool, soft: bool, delta: float, spread := 1.0) -> int:
 	_since_send += delta
 	if urgent:
 		_since_send = 0.0
 		return URGENT
-	if soft and _since_send >= SOFT_EVERY:
+	if soft and _since_send >= SOFT_EVERY * spread:
 		_since_send = 0.0
 		return SOFT
 	return WAIT

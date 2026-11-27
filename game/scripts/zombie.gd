@@ -1,3 +1,4 @@
+class_name Zombie
 extends CharacterBody3D
 ## Night enemy (scene res://scenes/zombie.tscn), spawned by the host through a MultiplayerSpawner.
 ## Set `type` and `store_pos` before adding it to the tree.
@@ -78,11 +79,16 @@ var path := PackedVector3Array()
 ## Meters walked along the lane (towers target the creature that got furthest).
 var progress := 0.0
 var health: Health
-## Where the host has this creature, sent 15 times a second (the Sync node's replication_interval), not every
-## frame: sixty creatures at the screen's refresh rate swamped a slow Tailscale relay (user test 2026-11-27).
-## Clients glide to it (_follow_net). position and rotation themselves are synced only at spawn.
+## Where the host has this creature: NetFeed packs every creature into the network tick, 15 times a second
+## (each creature's own engine sync, on its own timer, made a packet almost every frame and swamped a slow
+## Tailscale relay, user tests 2026-11-27). Clients glide to it (_follow_net). The Sync node carries these and
+## position/rotation only at spawn.
 @export var net_pos := Vector3.ZERO
 @export var net_yaw := 0.0
+## The host's number for this creature, synced at spawn: how NetFeed's packets name it on both machines.
+@export var net_id := 0
+static var by_net_id := {}    # net_id -> the creature, on every machine (NetFeed reads and writes through it)
+static var _last_net_id := 0
 const NET_SMOOTH := 12.0   # 1/s: how fast a client's creature closes on net_pos
 const NET_SNAP := 4.0      # m: further off than this (a teleport, a knockback) it jumps there
 ## Elite: tougher, glowing aura, double bounty. Set before adding to the tree (synced at spawn).
@@ -221,9 +227,26 @@ func _enter_tree() -> void:
 	if multiplayer.is_server():   # placed before add_child: the spawn sync carries it, not (0, 0, 0)
 		net_pos = position
 		net_yaw = rotation.y
+		if net_id == 0:
+			_last_net_id += 1
+			net_id = _last_net_id
+	_register()
+
+
+func _exit_tree() -> void:
+	if by_net_id.get(net_id) == self:
+		by_net_id.erase(net_id)
+
+
+## Into by_net_id. On a client the spawn state (net_id with it) lands after _enter_tree, when the Sync child
+## enters, and before _ready: both call this, so a creature is found whichever came first.
+func _register() -> void:
+	if net_id != 0:
+		by_net_id[net_id] = self
 
 
 func _ready() -> void:
+	_register()
 	collision_layer = 4
 	collision_mask = 1
 	health = Health.new()
@@ -375,10 +398,7 @@ func _physics_process(delta: float) -> void:
 		var pt := Prof.begin()
 		_host_step(delta)
 		Prof.end("creature logic", pt)
-	if multiplayer.is_server():
-		net_pos = position
-		net_yaw = rotation.y
-	elif state != State.DEAD:
+	if not multiplayer.is_server() and state != State.DEAD:
 		_follow_net(real_dt)
 	# Far from the camera nobody sees the limbs: pose them every 4th frame with the time they missed.
 	# Movement, attacks and damage above always run every frame.

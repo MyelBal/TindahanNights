@@ -113,8 +113,8 @@ The rule now: **the host's steady traffic stays far under any link it may meet, 
 |---|---|---|---|
 | Memory capsule (35 MB) | all at once, then a fixed 320 KB/s | one 8 KB piece per ask | `CapsuleStream`: the partner asks for each piece after the last arrived (at most one piece queued ahead of the game, on its own channel 2); SHA-256 so a partner who has it skips it and one who dropped resumes |
 | State snapshots (day: 5/s, night counters: 10/s) | the whole 4.5 KB state, fragmented over 4 packets; twice per request | a zstd delta, usually < 200 bytes | `SnapshotCodec`: top-level keys changed since a state the partner acknowledged (Quake 3 / Source model: a ring of sent states by sequence, the partner acks what it applied, a lost packet costs nothing); the join state goes whole and reliable; one snapshot per request |
-| Player sync | every frame (144 Hz on a 144 Hz screen) | 30 Hz | `player.tscn` Sync `replication_interval`; `SnapBuffer` interpolates 100 ms behind |
-| Creatures | position and facing every frame, each creature | `net_pos`/`net_yaw` at 15 Hz, clients glide | `zombie.tscn` Sync; `Zombie._follow_net` (snap past 4 m) |
+| Player sync | every frame (144 Hz on a 144 Hz screen) | 30 Hz in the network tick | see "One tick a direction" below (the round-3 30 Hz try timed states by arrival and was jerky; reverted, then redone on the sender's clock) |
+| Creatures | position and facing every frame, each creature | 15 Hz in the network tick, clients glide | `NetFeed`; `Zombie._follow_net` (snap past 4 m) |
 
 Measured on the 160 kbit/s test link with store bots on both sides: day 21 -> 4.6 KB/s, round trip 63-124 ms
 for 3 minutes, no drop; night 1 peak 15.4 -> 6.6 KB/s, round trip 64-112 ms.
@@ -133,15 +133,78 @@ What co-op shows of the other player: their moves (30 Hz, interpolated), their n
 their arm reaching to what they use (`Player.reach_anim`), the box or pet they carry (from the state), pats,
 their tower ghost at night (`Player.ghost`), their bike in their color.
 
+## One tick a direction, and congestion control (2026-11-27, round 4)
+
+User report: fine for the first minutes; around 3 PM in game (3 minutes in) the host lagged on the partner's
+screen, then the partner on the host's, on and off; at 6 PM the partner dropped to the title screen.
+
+What the logs and a relay-like test showed:
+- Both real sessions (11:39, 12:01) sent the 35 MB memory capsule the whole session and never finished it.
+- On 144 Hz screens each machine sent ~230 packets a second: the player syncs every rendered frame, the
+  joiner's inputs 60 a second (only `--net-auth` reads them), and every creature's own sync on its own timer.
+  Over DERP each packet costs ~170 bytes of tunnel (WireGuard, the DERP frame with its 32-byte key, TLS,
+  TCP/IP): the joiner alone sent 62 KB/s. The tests had run at 60 fps with the capsule skipped, so they missed it.
+- Tailscale had no direct path (`tailscale ping desk-troyer`: "via DERP(hkg)"), and Tailscale's DERP servers
+  limit each client's throughput for fairness (no figure published). Model: `slow_link.py --overhead 170
+  --burst-kb 6000 --peak-kbit 8000 --kbit 500`. The old build on it: 55 ms round trip until the burst ran out
+  (75 s), then 250-420 ms for the rest of the session, host to joiner pinned at the cap with 200-370 ms queued.
+
+The design (the standard pieces: Quake 3 / Source snapshots, Gambetta's entity interpolation, LEDBAT / BBR
+delay-based congestion control, the TCP / QUIC timestamp echo):
+1. **`NetFeed` + `TickCodec`**: one binary packet a tick in each direction on its own ENet channel (1,
+   unreliable): the joiner's player, or the host's player plus up to 64 creatures (round-robin past that,
+   every other tick). 37 bytes for a joiner's tick. The players' and creatures' engine Sync nodes now carry
+   only spawn values and on-change flags.
+2. **`NetInterp`**: each state carries the sender's physics frame, so the partner is drawn on the sender's
+   clock between two states that really arrived. The playout delay is one send interval plus the last 2 s of
+   arrival jitter (~45 ms on a steady link), and the playout clock slews at most 10% instead of jumping. A
+   steady walk stays within 15% of its speed at every frame through 20 ms of jitter (test_net_interp).
+3. **`LinkGovernor`** (`Net.link`, on both machines): every tick packet echoes the other machine's newest
+   timestamp and how long it held it, so each machine reads its round trip every tick. Queue = smoothed round
+   trip minus the lowest of the last 30 s. Over 120 ms it steps the tick down at once (30, 20, 15, 10 Hz; the
+   host's snapshots 1x to 4x apart); under 50 ms for 4 s it steps back up one level.
+4. **The capsule is a scavenger** (`CapsuleStream`, 4 KB pieces): paced at `Net.link.bulk_rate()`, which
+   climbs 2 pieces/s each second while the queue is under 30 ms, halves (at most every 0.5 s) over 60 ms, and
+   is 0 while the game backs off; at most 16 pieces on the way. A window of pieces sent the moment it opened
+   arrived as one burst (1-2 s of queue every ~20 s on the test link), so it is paced, not windowed.
+5. **ENet timeouts**: 15 s of silence before a partner counts as gone (default 5 s), 40 s at most.
+6. **`NETSTAT`** every 10 s on both machines (round trip, base, queue, tick, bulk, KB/s and packets a second
+   each way, ENet loss) and a `NET link` line at each level change: the next real session's logs say what the
+   link did. The guest's log is on the guest's PC: `%APPDATA%\Godot\app_userdata\Tindahan Nights\logs`.
+
+Test it: `bash tools/relay_pair.sh OUTDIR SECONDS ["LINK ARGS"] ["HOST ARGS"] ["JOIN ARGS"]` (both at 144 fps;
+`--capsule` in the host args forces the capsule over the link; `--pos-log` + `tools/pos_lag.py` for the drawn
+partner's lag and jerk).
+
+Measured (one PC, both at 144 fps; "throttled" = 22 ms each way, 170 B/packet, 6000 KB at 8 Mbit/s then
+500 kbit/s; the game's reliable ping on the joiner, after the burst ran out at ~75 s):
+
+| Run | Round trip median / p90 | Pings over 150 ms | Notes |
+|---|---|---|---|
+| Old build, throttled, capsule on | 306 / 375 ms | 96% | host to joiner pinned at the cap, 200-370 ms queued |
+| New, capsule windowed (first try) | 61 / 65 ms | 4% | a 1-2 s spike every ~20 s: the window went out as a burst |
+| New, capsule paced + ceiling | 62 / 63 ms | 3% | a few spikes (180-700 ms) while the ceiling finds the relay's sustained rate, each gone in ~5 s |
+| New, night, 500 kbit/s from the start, capsule on, bots shooting | 79 / 135 ms | - | creatures in the same places on both screens; no drop |
+
+The partner drawn on the joiner (night, bots walking, `pos_lag.py`), clean 8 Mbit/s link: old build 94 ms behind,
+jerk p90 0.022 m; new 58 ms behind, jerk p90 0.002 m. Packets a second each way: ~230 before, ~30 + acks now
+(54-74 with the capsule moving).
+
+**A direct path would beat all of this**, but the host's Globe line is behind CGNAT (the router's WAN address is
+10.x), so a port forward there cannot work. Options: ask Globe for a public IP, or forward UDP 41641 on the
+partner's router if hers is not CGNAT (Tailscale needs one open side).
+
 Next, in order of value (references: Gambetta "Fast-Paced Multiplayer"; Valve "Source Multiplayer
 Networking" and "Latency Compensating Methods"; Fiedler "Snapshot Compression" and "Reliability and
 Congestion Avoidance"; Overwatch GDC 2017 netcode talk):
 1. **Instant feedback for the partner's store actions** (optimistic UI): show the item in hand at once and
    correct when the host answers, instead of waiting a round trip (about 100 ms over the relay).
-2. **Congestion control**: halve the snapshot rate while `NET rtt` is high (the classic AIMD back-off), and
-   let the host see the joiner's round trip too.
+2. ~~Congestion control~~: done (round 4, `LinkGovernor` on both machines).
+2b. **Keep a half-received capsule on disk**: on a 500 kbit/s relay the 35 MB take 10+ minutes, and a restart
+   of the partner's game starts it over (the pieces live in memory only).
 3. **Finer deltas**: the customer queue (2.2 KB) is one top-level key, so any customer change resends the
    whole queue; per-customer deltas would cut the day stream again.
 4. **Interest management**: creatures far from both players at lower rates.
 5. **Turn on `--net-auth`** (host-simulated movement with prediction) once the two-window test passes.
-6. **A direct path**: with UPnP on at the host's router, Tailscale usually goes direct (no relay at all).
+6. **A direct path**: the host's Globe line is CGNAT (see round 4): ask Globe for a public IP, or open UDP 41641 on
+   the partner's router if hers is not CGNAT.

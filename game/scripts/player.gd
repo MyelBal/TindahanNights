@@ -1,12 +1,12 @@
 class_name Player
 extends CharacterBody3D
-## A player avatar. Node name = peer id. The owning peer moves it; position/aim are synced to the other peer.
+## A player avatar. Node name = peer id. The owning peer moves it; NetFeed sends its position, aim and moving
+## flag to the other peer in the network tick, which draws it through NetInterp (net_sample, _follow_net).
 ## Shots are requested from the host, which spawns bullets and applies damage.
 
 const SPEED := 6.0
 const SHOOT_COOLDOWN := 0.15
 const GRAVITY := 20.0
-const REMOTE_SMOOTH := 18.0  # how fast the partner's avatar catches up to its synced position
 const SNAP_DIST := 4.0
 const MODEL_SCALE := 1.25
 
@@ -76,8 +76,7 @@ var _in_done_seq := 0          # host: the newest input run
 var _state_tick := 0
 var _host_dash_t := 0.0        # host: its own dash timer and cooldown for this player (SkillRules "dash")
 var _host_dash_cd := 0.0
-var _buf := SnapBuffer.new()   # others: the partner's path, drawn SnapBuffer.DELAY behind (step 4b)
-var _buf_last := Vector3.INF
+var _interp := NetInterp.new()   # others: the partner's path from NetFeed, drawn a little behind
 static var _auth_flag := -1
 
 
@@ -289,17 +288,12 @@ func _physics_process(delta: float) -> void:
 			_take_host_state()
 		_local_control(delta)
 		net_pos = global_position
-		if not multiplayer.is_server():
-			_send_input()
+		if net_auth() and not multiplayer.is_server():
+			_send_input()   # only --net-auth uses them: 60 packets a second the host would only count
 	elif net_auth() and multiplayer.is_server():
 		_host_sim(delta)
-	elif net_auth():
-		_follow_buffered()
-	elif global_position.distance_to(net_pos) > SNAP_DIST:
-		global_position = net_pos
-		reset_physics_interpolation()
 	else:
-		global_position = global_position.lerp(net_pos, 1.0 - exp(-REMOTE_SMOOTH * delta))
+		_follow_net(delta)
 	_animate(delta)
 	_animate_reaction(delta)
 	if _flash > 0.0 or downed:
@@ -886,15 +880,29 @@ func _apply_input(inp: Array, base_speed: float, delta: float) -> void:
 		move_and_slide()
 
 
-## A partner on my screen (not simulated here): drawn along the positions that arrived, a little behind.
-func _follow_buffered() -> void:
-	var now := Time.get_ticks_msec() / 1000.0
-	if net_pos != _buf_last:
-		_buf_last = net_pos
-		_buf.push(now, net_pos)
-	var p := _buf.sample(now - SnapBuffer.DELAY)
-	if p.is_finite():
-		global_position = p
+## NetFeed: one network tick's state of this player, from its owner (`sent` on the owner's clock, `arrival` on
+## mine, both seconds). `ghost_pos` is Vector3.INF while no tower ghost is held.
+func net_sample(sent: float, arrival: float, pos: Vector3, yaw: float, pitch: float, is_moving: bool,
+		ghost_pos: Vector3) -> void:
+	net_pos = pos
+	moving = is_moving
+	if ghost_pos.is_finite():
+		ghost_at = ghost_pos
+	_interp.push(sent, arrival, pos, yaw, pitch)
+
+
+## A partner on my screen (not simulated here): drawn along the states that arrived, a little behind
+## (NetInterp), facing and aiming the way they did then.
+func _follow_net(delta: float) -> void:
+	var p := _interp.sample(Time.get_ticks_usec() / 1000000.0, delta)
+	if not p.is_finite():
+		return   # nothing from the owner yet: the spawn position stands
+	var jumped := global_position.distance_to(p) > SNAP_DIST
+	global_position = p
+	if jumped:
+		reset_physics_interpolation()
+	aim_yaw = _interp.yaw
+	aim_pitch = _interp.pitch
 
 
 func _net_connected() -> bool:

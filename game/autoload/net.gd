@@ -31,7 +31,9 @@ var _join_timer: SceneTreeTimer
 
 
 func _ready() -> void:
-	multiplayer.peer_connected.connect(func(id: int) -> void: peer_joined.emit(id))
+	multiplayer.peer_connected.connect(func(id: int) -> void:
+		_tune_peer(id)
+		peer_joined.emit(id))
 	multiplayer.peer_disconnected.connect(func(id: int) -> void: peer_left.emit(id))
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(func() -> void: _fail(_unreachable()))
@@ -165,6 +167,7 @@ func leave() -> void:
 ## The connection goes; the open port stays (host() calls this first, after the Host screen opened it).
 func _drop_peer() -> void:
 	_join_timer = null
+	link = LinkGovernor.new()   # solo play after a slow session must not keep its backed-off rates
 	var p := multiplayer.multiplayer_peer
 	if p != null and not (p is OfflineMultiplayerPeer):
 		p.close()
@@ -220,6 +223,53 @@ func my_id() -> int:
 	return multiplayer.get_unique_id()
 
 
+# ------------------------------------------------------------------ link health (both sides)
+## This connection's congestion control (docs/NETCODE.md "Bandwidth"): NetFeed feeds it round trips and asks it
+## for the tick rate; GameState asks it how often to send snapshots and how much capsule may be on the way.
+var link := LinkGovernor.new()
+## ENet drops a peer whose reliable messages go unanswered for 5 s (after a few resends). A relay that queued
+## for seconds, then a burst at 6 PM, dropped the partner to the title screen (user test 2026-11-27): wait 15 s
+## of silence before giving up (40 s at most for a message resent the whole time).
+const PEER_TIMEOUT_LIMIT := 32
+const PEER_TIMEOUT_MIN_MS := 15000
+const PEER_TIMEOUT_MAX_MS := 40000
+const STAT_EVERY := 10.0
+var _stat_t := 0.0
+
+
+## A new connection (the partner joined, or I reached the host): fresh link figures, patient timeouts.
+func _tune_peer(id: int) -> void:
+	link = LinkGovernor.new()
+	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var pp := p.get_peer(id) if p != null else null
+	if pp != null:
+		pp.set_timeout(PEER_TIMEOUT_LIMIT, PEER_TIMEOUT_MIN_MS, PEER_TIMEOUT_MAX_MS)
+
+
+## Every STAT_EVERY s while connected, on both machines, one NETSTAT line in the log: what the next real
+## session's logs need to say whether the link was the problem (ENet's own byte counts: no tunnel cost).
+func _log_stats(delta: float) -> void:
+	_stat_t += delta
+	if _stat_t < STAT_EVERY:
+		return
+	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var conn := p.host if p != null else null
+	if conn == null:
+		return
+	var up := conn.pop_statistic(ENetConnection.HOST_TOTAL_SENT_DATA)
+	var up_n := conn.pop_statistic(ENetConnection.HOST_TOTAL_SENT_PACKETS)
+	var down := conn.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_DATA)
+	var down_n := conn.pop_statistic(ENetConnection.HOST_TOTAL_RECEIVED_PACKETS)
+	var ids := multiplayer.get_peers()
+	var pp := p.get_peer(ids[0]) if not ids.is_empty() else null
+	var loss := pp.get_statistic(ENetPacketPeer.PEER_PACKET_LOSS) / ENetPacketPeer.PACKET_LOSS_SCALE * 100.0 \
+		if pp != null else -1.0
+	print("NETSTAT %.0f s %s | up %.1f KB/s %d pkt/s, down %.1f KB/s %d pkt/s, loss %.1f%%" % [
+		Time.get_ticks_msec() / 1000.0, link.describe(), up / 1024.0 / _stat_t, roundi(up_n / _stat_t),
+		down / 1024.0 / _stat_t, roundi(down_n / _stat_t), loss])
+	_stat_t = 0.0
+
+
 # ------------------------------------------------------------------ link check (the joining side)
 ## The round trip as the game feels it: a reliable message on the game's channel to the host and back. ENet's
 ## own figure misses a backed-up send queue; this one does not. Logged when slow (or every time with --log),
@@ -233,9 +283,13 @@ var _ping_log := OS.get_cmdline_user_args().has("--log")
 
 func _process(delta: float) -> void:
 	var p := multiplayer.multiplayer_peer
-	if not (p is ENetMultiplayerPeer) or multiplayer.is_server() \
-			or p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+	if not (p is ENetMultiplayerPeer) or p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED \
+			or multiplayer.get_peers().is_empty():
 		_ping_t = 0.0
+		_stat_t = 0.0
+		return
+	_log_stats(delta)
+	if multiplayer.is_server():
 		return
 	_ping_t += delta
 	if _ping_t >= PING_EVERY:

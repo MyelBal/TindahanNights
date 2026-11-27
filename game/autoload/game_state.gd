@@ -156,9 +156,11 @@ func _process(delta: float) -> void:
 		_last_phase = s.phase
 		_dirty_urgent = true
 	_since_sync += delta
-	var periodic: bool = s.phase in ["day", "memory"] and _since_sync >= (0.1 if s.phase == "memory" else SNAPSHOT_EVERY)
-	var heartbeat: bool = s.phase == "night" and _since_sync >= NIGHT_HEARTBEAT
-	match _pacer.decide(_dirty_urgent or periodic, _dirty_soft or heartbeat, delta):
+	var spread := Net.link.snap_scale()   # a relay that queues: periodic and soft snapshots go less often
+	var every := (0.1 if s.phase == "memory" else SNAPSHOT_EVERY) * spread
+	var periodic: bool = s.phase in ["day", "memory"] and _since_sync >= every
+	var heartbeat: bool = s.phase == "night" and _since_sync >= NIGHT_HEARTBEAT * spread
+	match _pacer.decide(_dirty_urgent or periodic, _dirty_soft or heartbeat, delta, spread):
 		SnapshotPacer.URGENT:
 			_since_sync = 0.0
 			_dirty_urgent = false
@@ -207,7 +209,7 @@ func _packed_capsule() -> Dictionary:
 	return _cap_pack
 
 
-## Host: hand out at most one capsule message per partner this frame.
+## Host: hand out at most one capsule message per partner this frame, at the pace the link can spare.
 func _stream_capsules(delta: float) -> void:
 	if _cap_streams.is_empty():
 		return
@@ -216,7 +218,7 @@ func _stream_capsules(delta: float) -> void:
 		return
 	for id in _cap_streams.keys():
 		var st: CapsuleStream = _cap_streams[id]
-		var m := st.step(delta)
+		var m := st.step(delta, Net.link.bulk_rate(), CapsuleStream.MAX_IN_FLIGHT)
 		if m.is_empty():
 			continue
 		if m[0] == "begin":

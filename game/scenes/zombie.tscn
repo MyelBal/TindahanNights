@@ -28,10 +28,13 @@ properties/5/spawn = true
 properties/5/replication_mode = 0
 properties/6/path = NodePath(".:net_pos")
 properties/6/spawn = true
-properties/6/replication_mode = 1
+properties/6/replication_mode = 0
 properties/7/path = NodePath(".:net_yaw")
 properties/7/spawn = true
-properties/7/replication_mode = 1
+properties/7/replication_mode = 0
+properties/8/path = NodePath(".:net_id")
+properties/8/spawn = true
+properties/8/replication_mode = 0
 
 [node name="Zombie" type="CharacterBody3D"]
 collision_layer = 4
@@ -42,5 +45,4 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.85, 0)
 shape = SubResource("shape")
 
 [node name="Sync" type="MultiplayerSynchronizer" parent="."]
-replication_interval = 0.066
 replication_config = SubResource("rep")

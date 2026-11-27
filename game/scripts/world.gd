@@ -13,6 +13,7 @@ extends Node3D
 ##   --exp-walk=M                    with --expedition: jump M meters into the forest
 ##   --shot=PATH --shot-at=SEC       save a screenshot (absolute path)
 ##   --quit-at=SEC                   quit after SEC seconds
+##   --max-fps=N                     test runs: frame cap (default 60; 144 = a real screen, for net tests)
 ##   --night-now                     (solo) skip the day, start the night
 ##   --quality=N                     graphics level 0 Smooth .. 3 Ultra (test runs default to Medium)
 ##   --bench=S [--bench-at=S]        measure S s of frames, print a BENCH line (Bench), append to --bench-out
@@ -54,6 +55,7 @@ var _me: Player
 var _roof: StoreRoof
 var _roof_test_t := 0.0   # --roof: seconds of night before climbing up
 var _night: NightDirector
+var _feed: NetFeed
 var _towers: TowerManager
 var _tower_ui: TowerUI
 var _build_mode := false
@@ -174,6 +176,10 @@ func _ready() -> void:
 	add_child(_bullet_spawner)
 	_bullet_spawner.spawn_path = _bullet_spawner.get_path_to(_bullets)
 	_bullet_spawner.spawn_function = _make_bullet
+	_feed = NetFeed.new()
+	_feed.name = "NetFeed"   # the same path on both machines: its tick is an RPC
+	_feed.players = _players
+	add_child(_feed)
 	_night = NightDirector.new()
 	_night.name = "NightDirector"
 	add_child(_night)
@@ -2484,6 +2490,7 @@ func _on_peer_joined(id: int) -> void:
 
 
 func _on_peer_left(id: int) -> void:
+	_feed.forget(id)
 	var p := _players.get_node_or_null(str(id)) as Player
 	if p and multiplayer.is_server():
 		if p.arrived:
@@ -2543,7 +2550,8 @@ func _parse_args() -> void:
 		if _args.has(k):
 			testing = true
 	if testing:
-		Engine.max_fps = 60
+		# --max-fps=144: a net test at a real screen's rate (a 60 fps test once hid a 144 Hz packet flood).
+		Engine.max_fps = clampi(int(_args.get("max-fps", "60")), 10, 240)
 		if not _args.has("hq") and not _args.has("quality"):
 			_args["quality"] = str(GraphicsQuality.MEDIUM)   # test runs: lighter, close to the old low mode
 	# A test launch never asks the user's real router to open a port (--upnp-fake=open|cgnat|no_router|refused).
@@ -3453,6 +3461,11 @@ func _run_test_flags() -> void:
 				multiplayer.is_server(), GameState.snaps_urgent, GameState.snaps_soft, g.get("phase", ""), int(g.get("money", 0)),
 				int(g.get("store_hp", 0)), str(nt.get("prep", "-")), str(nt.get("left", "-")), str(nt.get("next_in", "-")),
 				var_to_bytes(g).size()])
+			if not Zombie.by_net_id.is_empty():   # creatures in the network tick: ids known here, the first one's place
+				var ids := Zombie.by_net_id.keys()
+				ids.sort()
+				var z: Zombie = Zombie.by_net_id[ids[0]]
+				print("CREATURES n=%d first=%d at %.1f,%.1f" % [ids.size(), ids[0], z.position.x, z.position.z])
 			if not multiplayer.is_server() and is_instance_valid(_me):   # netcode step 4: corrections from the host (--net-auth)
 				print("NETFIX fixes=%d pending=%d auth=%s" % [_me.net_fixes, _me._rec.pending.size(), Player.net_auth()])
 			if multiplayer.is_server():   # netcode step 1: the joined players' inputs reaching the host
