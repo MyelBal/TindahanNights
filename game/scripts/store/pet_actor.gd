@@ -1,7 +1,9 @@
 class_name PetActor
 extends Node3D
 ## A store pet (cat, dog or chick): voxel model, wanders the store floor, clickable to pet (hearts).
-## Cosmetic per peer; bond and perks live in GameState.s.pets.
+## The host runs every pet's life; a guest's pets are puppets that draw the host's state (PetCodec, World
+## sends it), so both screens show the same pet in the same spot looking the same way (user test 2026-11-27
+## round 6). Bond and perks live in GameState.s.pets; being carried follows GameState.s.pet_carry everywhere.
 
 const V := 0.0625
 ## Walkable store floor (meters): behind the counter area and the aisle.
@@ -18,7 +20,7 @@ var mode := "store"
 ## A copy in the pet panel's showroom: shows accessories, grooming, pose and tricks; never walks.
 var showroom := false
 var _groom_shown := ""
-var _coat_shown := "natural:true"   # "coat:headband" the model was built with
+var _coat_shown := ""   # the coat color the shih tzu's model was built with ("" = the first build)
 var _trick_t := 0.0
 var follow_target: Node3D
 var _bark_cd := 3.0
@@ -62,6 +64,13 @@ var _fetch_at := Vector3.ZERO
 var _fetch_t := 0.0
 var _hobby_t := 0.0
 var _dirt_cd := 0.0
+# Puppet (a guest's copy): the host's last states and how the pet holds itself (PetCodec).
+var _net := NetInterp.new()
+var _net_head := Vector2.ZERO
+var _net_tilt := Vector2.ZERO
+var _net_lift := 0.0
+var _net_height := 1.0
+var _net_flags := 0
 
 
 func setup(kind: String) -> void:
@@ -99,12 +108,10 @@ func setup(kind: String) -> void:
 	_goal = position
 
 
-## Rebuild the shih tzu's model in a new coat color, with or without the headband (accessories are put back
-## on next frame). `look` is "coat:headband" (see _process).
-func _recoat(look: String) -> void:
-	_coat_shown = look
-	var parts := look.split(":")
-	var r := ShihTzuModel.build("queenchie" if pid == "queenchie" else "queenie", parts[0], parts.size() < 2 or parts[1] == "true")
+## Rebuild the shih tzu's model in a new coat color (accessories are put back on next frame).
+func _recoat(coat: String) -> void:
+	_coat_shown = coat
+	var r := ShihTzuModel.build("queenchie" if pid == "queenchie" else "queenie", coat)
 	var tr := _body.transform
 	_body.free()
 	_body = r[0]
@@ -118,6 +125,12 @@ func _recoat(look: String) -> void:
 
 ## A pat. Returns false (and growls) when the pet is grumpy from too many pats in a row.
 func love() -> bool:
+	if is_puppet():   # the host counts the pats (World forwards them); here only the hearts or the growl
+		if _net_flags & PetCodec.GRUMPY != 0:
+			_growl()
+			return false
+		_hearts = 1.2
+		return true
 	if _angry_t > 0.0:
 		_growl()
 		return false
@@ -153,7 +166,73 @@ func come(to: Vector3) -> void:
 
 ## Asleep (napping in the store, or posed lying asleep in the showroom): eyes shut, the head still.
 func is_sleeping() -> bool:
+	if is_puppet():
+		return _net_flags & PetCodec.ZZZ != 0
 	return _store_act == "nap" and _zzz != null and _zzz.visible
+
+
+## A guest's store pet: the host runs it. Showroom and posed copies are local to a screen.
+func is_puppet() -> bool:
+	return not showroom and mode != "posed" and is_inside_tree() and multiplayer.has_multiplayer_peer() 		and not multiplayer.is_server()
+
+
+## Host: this pet's state for PetCodec.
+func net_snapshot() -> Dictionary:
+	var flags := 0
+	if _heart.visible and _heart.text == "♥":
+		flags |= PetCodec.HEARTS
+	if _zzz != null and _zzz.visible:
+		flags |= PetCodec.ZZZ
+	if _angry_t > 0.0:
+		flags |= PetCodec.GRUMPY
+	return {"pid": pid, "pos": global_position, "yaw": global_rotation.y,
+		"head": Vector2(_head.rotation.y, _head.rotation.x) if _head else Vector2.ZERO,
+		"tilt": Vector2(_body.rotation.x, _body.rotation.z), "lift": _body.position.y, "height": _body.scale.y, "flags": flags}
+
+
+## Guest: one state from the host (`sent`: host seconds, `arrival`: local seconds).
+func net_state(sent: float, arrival: float, st: Dictionary) -> void:
+	_net.push(sent, arrival, st.pos, float(st.yaw), 0.0)
+	_net_head = st.head
+	_net_tilt = st.tilt
+	_net_lift = float(st.lift)
+	_net_height = float(st.height)
+	_net_flags = int(st.flags)
+
+
+## Guest: draw the host's pet a little in the past (NetInterp), holding itself as it does there.
+func _puppet_frame(delta: float) -> void:
+	if _net.size() == 0:
+		return
+	global_position = _net.sample(Time.get_ticks_msec() / 1000.0, delta)
+	global_rotation.y = _net.yaw
+	var k := 1.0 - exp(-14.0 * delta)
+	_body.rotation.x = lerp_angle(_body.rotation.x, _net_tilt.x, k)
+	_body.rotation.z = lerp_angle(_body.rotation.z, _net_tilt.y, k)
+	_body.position.y = lerpf(_body.position.y, _net_lift, k)
+	var squash := 1.0 + maxf(0.0, 1.0 - _net_height) * 0.3   # lying down spreads out as it flattens
+	_body.scale = _body.scale.lerp(Vector3(squash, _net_height, squash), k)
+	var asleep := _net_flags & PetCodec.ZZZ != 0
+	if asleep and _zzz == null:
+		_zzz = Label3D.new()
+		_zzz.text = "z z Z"
+		_zzz.font_size = 40
+		_zzz.outline_size = 6
+		_zzz.modulate = Color("cfe6ff")
+		_zzz.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		add_child(_zzz)
+	if _zzz:
+		_zzz.visible = asleep
+		_zzz.position = Vector3(0.2, 0.75 + fmod(_t * 0.3, 0.3), 0)
+	if _net_flags & PetCodec.HEARTS != 0 and _hearts <= 0.0:
+		_hearts = 0.9
+	if _hearts > 0.0:
+		_hearts -= delta
+		_heart.visible = true
+		_heart.position = Vector3(0, 0.8 + (1.2 - _hearts) * 0.6, 0)
+		_heart.modulate.a = clampf(_hearts, 0.0, 1.0)
+	else:
+		_heart.visible = false
 
 
 ## Blinks every few seconds (now and then a double blink); eyes stay shut while asleep.
@@ -182,9 +261,9 @@ func _process(delta: float) -> void:
 	var acc := PetRules.wearing(GameState.s, pid)
 	if acc != _acc_shown:
 		_show_acc(acc)
-	var look := "%s:%s" % [PetRules.coat(GameState.s, pid), PetAccModels.headband_shown(pid, PetRules.headband(GameState.s, pid), acc)]
-	if look != _coat_shown and PetRules.COAT_PETS.has(pid):
-		_recoat(look)
+	var coat := PetRules.coat(GameState.s, pid)
+	if coat != _coat_shown and PetRules.COAT_PETS.has(pid):
+		_recoat(coat)
 	var g := PetRules.groom(GameState.s, pid)
 	if g != _groom_shown:   # the grooming cut: the whole pet a little slimmer, rounder or fluffier
 		_groom_shown = g
@@ -193,6 +272,14 @@ func _process(delta: float) -> void:
 		_trick_t -= delta
 		return
 	if showroom:
+		return
+	if is_puppet():
+		# In someone's arms it is drawn on the holder's arms from the shared state on every screen; otherwise the
+		# host's pet as it arrives.
+		if GameState.s.get("pet_carry", {}).get(pid, null) != null:
+			_carried_frame(delta)
+		else:
+			_puppet_frame(delta)
 		return
 	if _carried_frame(delta):
 		return
@@ -371,6 +458,11 @@ func _plan_route() -> void:
 ## while the body does whatever it does; otherwise it looks about a little on its own.
 func _look(delta: float) -> void:
 	if _head == null:
+		return
+	if is_puppet():   # where the host's pet looks (Queenie by the door, looking at her)
+		var kp := 1.0 - exp(-10.0 * delta)
+		_head.rotation.y = lerp_angle(_head.rotation.y, _net_head.x, kp)
+		_head.rotation.x = lerp_angle(_head.rotation.x, _net_head.y, kp)
 		return
 	if is_sleeping():   # asleep: head settles down, follows no one
 		var ks := 1.0 - exp(-3.0 * delta)
@@ -941,7 +1033,7 @@ static func _build(kind: String) -> Array:
 			t.add(Vector3i(0, 6, 2), cream)
 			tail.position = Vector3(0, 5, -3) * V
 		"dog", "queenchie":
-			# Shih tzu: long fluffy coat, round flat face, big dark eyes, little tongue, heart headband,
+			# Shih tzu: long fluffy coat, round flat face, big dark eyes, little tongue,
 			# harness (Queenchie: light golden with a red harness; Queenie: dark charcoal with a lime one).
 			var light := kind == "queenchie"
 			var fur := Color("c9995c") if light else Color("3a332e")
@@ -964,9 +1056,6 @@ static func _build(kind: String) -> Array:
 			m.add(Vector3i(-2, 10, 9), Color("ffffff"))
 			_fill(m, Vector3i(-1, 7, 9), Vector3i(0, 8, 9), Color("120d0c"))      # nose
 			m.add(Vector3i(0, 6, 9), Color("ff7a8a"))                              # tongue
-			_fill(m, Vector3i(-3, 12, 5), Vector3i(-3, 13, 5), Color("d8352f"))   # heart headband
-			_fill(m, Vector3i(-4, 13, 5), Vector3i(-2, 14, 5), Color("ff3d4f"))
-			_fill(m, Vector3i(-3, 11, 5), Vector3i(2, 11, 5), Color("d8352f"))
 			_fill(t, Vector3i(0, 0, 0), Vector3i(0, 3, 0), fur2)                  # plume tail
 			_fill(t, Vector3i(-1, 3, 0), Vector3i(1, 4, 1), fur2)
 			tail.position = Vector3(0, 6, -4) * V

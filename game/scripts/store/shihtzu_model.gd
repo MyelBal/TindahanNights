@@ -2,7 +2,7 @@ class_name ShihTzuModel
 extends RefCounted
 ## Queenchie and Queenie, the couple's real shih tzus, as fine voxel models (3.125 cm voxels). Built from
 ## rounded volumes with fur-colored variation, so the coat reads fluffy rather than blocky.
-## Queenchie: puffy golden-ginger fur ball, reddish top-knot with the red heart headband, hanging brown
+## Queenchie: puffy golden-ginger fur ball, reddish top-knot (her red heart headband is an accessory), hanging brown
 ## ears, cream muzzle with whiskers fanning out, black button nose, round shiny eyes, tongue out, red
 ## harness, plume tail over the back. Queenie: long black coat with brown-tinged tips, silver muzzle and
 ## chin, brown ear tips, small tongue. Faces +Z. Returns [body Node3D, tail Node3D].
@@ -11,14 +11,14 @@ const VS := 0.03125
 
 const COATS := {
 	"queenchie": {"fur": Color("d29a55"), "fur2": Color("e7b877"), "deep": Color("a8642e"), "ears": Color("9a5528"),
-		"muzzle": Color("f6ead2"), "harness": Color("d8352f"), "headband": true},
+		"muzzle": Color("f6ead2"), "harness": Color("d8352f")},
 	"queenie": {"fur": Color("1f1b1f"), "fur2": Color("2e2729"), "deep": Color("4a3a30"), "ears": Color("4a3628"),
-		"muzzle": Color("a6a5ab"), "harness": Color("c8e04a"), "headband": false},
+		"muzzle": Color("a6a5ab"), "harness": Color("c8e04a")},
 }
 
 
 ## The coat colors with a salon skin applied (PetRules.COAT_SKINS): only the fur, tips and ears change;
-## eyes, nose, harness and headband stay.
+## eyes, nose and harness stay.
 static func skinned(which: String, skin: String) -> Dictionary:
 	var c: Dictionary = (COATS.get(which, COATS.queenchie) as Dictionary).duplicate()
 	var keys := ["fur", "fur2", "deep", "ears"]
@@ -40,8 +40,7 @@ static func skinned(which: String, skin: String) -> Dictionary:
 	return c
 
 
-## `headband`: false takes Queenchie's red heart headband off (the other shih tzu has none).
-static func build(which: String, skin := "natural", headband := true) -> Array:
+static func build(which: String, skin := "natural") -> Array:
 	var c: Dictionary = skinned(which, skin)
 	var body := Node3D.new()
 	var tail := Node3D.new()
@@ -90,16 +89,6 @@ static func build(which: String, skin := "natural", headband := true) -> Array:
 		h.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 7), Color.WHITE)
 		h.add(Vector3i(glint_x, int(hc.y) + 2, int(hc.z) + 6), Color.WHITE)
 	_fill(h, Vector3i(-1, int(mz.y) - 3, int(mz.z) + 1), Vector3i(0, int(mz.y) - 2, int(mz.z) + 1), Color("ff8fa8"))
-	# Queenchie's red heart headband over the top-knot.
-	if c.headband and headband:
-		var hb := hc + Vector3(0, 8.5, -1.0)
-		for x in range(-8, 9):
-			var y := int(hb.y - 1.5 - absf(x) * 0.35)
-			h.add(Vector3i(x, y, int(hb.z)), Color("d8352f"))
-		for p in [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
-				Vector2i(2, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, -2), Vector2i(-2, 1), Vector2i(2, 1)]:
-			h.add(Vector3i(p.x, int(hb.y) + 2 + p.y, int(hb.z)), Color("ff3d4f"))
-			h.add(Vector3i(p.x, int(hb.y) + 2 + p.y, int(hb.z) + 1), Color("e8263d"))
 	# Plume tail curling over the back (its own node so it can wag).
 	for k in 7:
 		var a := float(k) / 6.0

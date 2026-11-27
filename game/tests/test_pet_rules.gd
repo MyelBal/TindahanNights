@@ -80,10 +80,12 @@ func test_pets_pick_the_nearest_creature_in_reach() -> void:
 func test_accessories_unlock_with_bond_and_cycle() -> void:
 	var s := {"day": 5}
 	PetRules.new_day(s)
-	assert_eq(PetRules.unlocked_acc(s, "dog").size(), 0)
-	assert_eq(PetRules.next_acc(s, "dog"), "", "nothing to wear yet")
+	assert_eq(PetRules.unlocked_acc(s, "dog"), ["heart_band"], "only the heart headband at bond 0 (round 6)")
+	assert_eq(PetRules.next_acc(s, "dog"), "heart_band")
+	assert_eq(PetRules.next_acc(s, "dog"), "", "back to none")
 	s.pets.dog.bond = 2
-	assert_eq(PetRules.unlocked_acc(s, "dog"), ["bow", "bandana"])
+	assert_eq(PetRules.unlocked_acc(s, "dog"), ["heart_band", "bow", "bandana"])
+	assert_eq(PetRules.next_acc(s, "dog"), "heart_band")
 	assert_eq(PetRules.next_acc(s, "dog"), "bow")
 	assert_eq(PetRules.next_acc(s, "dog"), "bandana")
 	assert_eq(PetRules.next_acc(s, "dog"), "", "back to none")
@@ -190,19 +192,32 @@ func test_cat_and_chick_get_lost_and_can_be_rescued() -> void:
 	assert_true(Vector2(a.x, a.z).length() > ExpeditionRules.CHUNK, "out in the forest, not at the portal")
 
 
-func test_queenchies_heart_headband_comes_off_and_back_on() -> void:
+func test_queenchie_arrives_wearing_her_heart_headband_and_any_pet_can_wear_it() -> void:
 	var s := StoreRules.new_game()
-	s["pets"] = s.get("pets", {})
-	s.pets["queenchie"] = {"bond": 0}
-	s.pets["dog"] = {"bond": 0}
-	assert_true(PetRules.headband(s, "queenchie"), "she wears it by default")
-	assert_eq(PetRules.set_headband(s, "queenchie", false), "ok")
-	assert_true(not PetRules.headband(s, "queenchie"), "off")
-	assert_eq(PetRules.set_headband(s, "queenchie", true), "ok")
-	assert_true(PetRules.headband(s, "queenchie"), "back on")
-	assert_eq(PetRules.set_headband(s, "dog", true), "none", "Queenie has no headband")
-	assert_true(not PetRules.headband(s, "dog"))
-	assert_eq(PetRules.set_headband(s, "ghost", true), "none")
+	s.day = 2
+	PetRules.new_day(s)
+	assert_eq(PetRules.wearing(s, "queenchie"), "heart_band")
+	assert_eq(PetRules.wearing(s, "dog"), "")
+	assert_eq(PetRules.set_acc(s, "dog", "heart_band"), "ok", "no bond needed")
+	assert_eq(PetRules.set_acc(s, "queenchie", ""), "ok", "it comes off like any accessory")
+
+
+func test_old_saves_keep_queenchies_heart() -> void:
+	var s := {"pets": {"queenchie": {"bond": 2}, "dog": {"bond": 1, "acc": "bow"}}}
+	PetRules.migrate(s)
+	assert_eq(PetRules.wearing(s, "queenchie"), "heart_band", "it was on by default")
+	assert_eq(PetRules.wearing(s, "dog"), "bow")
+	var off := {"pets": {"queenchie": {"bond": 2, "headband": false}}}
+	PetRules.migrate(off)
+	assert_eq(PetRules.wearing(off, "queenchie"), "", "taken off stays off")
+	assert_true(not off.pets.queenchie.has("headband"))
+	var hat := {"pets": {"queenchie": {"bond": 5, "acc": "crown"}}}
+	PetRules.migrate(hat)
+	assert_eq(PetRules.wearing(hat, "queenchie"), "crown", "what she chose stays")
+	PetRules.set_acc(s, "queenchie", "")
+	PetRules.migrate(s)
+	assert_eq(PetRules.wearing(s, "queenchie"), "", "once migrated, a later load does not put it back")
+	assert_eq(int(StoreRules.new_game().pet_acc_v), PetRules.ACC_VERSION, "a new game needs no migration")
 
 
 func test_every_accessory_builds_a_small_model_at_its_anchor() -> void:

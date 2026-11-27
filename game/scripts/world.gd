@@ -31,6 +31,7 @@ extends Node3D
 ##   --fps-at=S / --home-at=S         press T at S s / (host) leave the forest at S s
 ##   --down-at=S                      knock my player down at S s
 ##   --guns-all=LV / --fight-at=S[:GUN]  (host) own every gun / leave build mode at S s holding GUN
+##   --give-pets=a,b                  (host) those pets live in the store from 3 s
 ##   --frame-log                      FRAME lines every 5 s (frame ms, script ms, creatures, bullets)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
@@ -358,6 +359,7 @@ func _process(_delta: float) -> void:
 	_update_house_labels()
 	_update_fog(_delta)
 	_log_shots(_delta)
+	_sync_pets(_delta)
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
 	if is_instance_valid(_me) and GameState.s.get("phase", "") != "expedition":
 		var p := _me.global_position
@@ -1585,6 +1587,61 @@ func throw_ball(from: Vector3, to: Vector3) -> void:
 		_store.throw_ball(from, to, thrower)
 
 
+# ------------------------------------------------------------------ pets (PetCodec, docs/NETCODE.md "Pets")
+const PET_SEND_EVERY := 0.125   # s: 8 states a second (they walk slowly; NetInterp fills in between)
+var _pet_send_t := 0.0
+var _pet_log_sec := 0   # the wall-clock second of the last PETS line: both screens log on the same tick
+
+
+## Host: every pet's state to the guests. Everyone (--log): a PETS line a second, to compare the two screens.
+func _sync_pets(delta: float) -> void:
+	_pet_send_t += delta
+	var send := _pet_send_t >= PET_SEND_EVERY and multiplayer.is_server() and not multiplayer.get_peers().is_empty()
+	var log := _args.has("log") and int(Time.get_unix_time_from_system()) != _pet_log_sec
+	if not send and not log:
+		return
+	var live: Array = _store.pets().filter(func(p: PetActor) -> bool: return not p.showroom and p.mode != "posed")
+	if send:
+		_pet_send_t = 0.0
+		if not live.is_empty():
+			_pets_state.rpc(PetCodec.encode(Time.get_ticks_msec(), live.map(func(p: PetActor) -> Dictionary: return p.net_snapshot())))
+	if log:
+		_pet_log_sec = int(Time.get_unix_time_from_system())
+		var parts := []
+		for p: PetActor in live:
+			parts.append("%s %.2f,%.2f yaw %.2f head %.2f" % [p.pid, p.global_position.x, p.global_position.z, p.global_rotation.y,
+				p._head.rotation.y if p._head else 0.0])
+		if not parts.is_empty():
+			print("PETS %.2f %s" % [Time.get_unix_time_from_system(), " | ".join(parts)])
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _pets_state(data: PackedByteArray) -> void:
+	var d := PetCodec.decode(data)
+	if d.is_empty():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	for st: Dictionary in d.pets:
+		var pet := _store._pets.get(st.pid) as PetActor
+		if pet:
+			pet.net_state(float(d.t) / 1000.0, now, st)
+
+
+## Guest -> host: I patted this pet (the bond goes through GameState "pet"; this is the pet's own reaction).
+@rpc("any_peer", "call_remote", "unreliable")
+func _pet_patted(pid: String) -> void:
+	if multiplayer.is_server() and _players.has_node(str(multiplayer.get_remote_sender_id())):
+		_store.pet_love(pid)
+
+
+## Guest -> host: the call key. Only near the caller (a guest cannot send the pets across the map).
+@rpc("any_peer", "call_remote", "reliable")
+func _pets_come(to: Vector3) -> void:
+	var p := _players.get_node_or_null(str(multiplayer.get_remote_sender_id())) as Node3D
+	if multiplayer.is_server() and p and to.is_finite() and to.distance_to(p.global_position) < 3.0:
+		_store.call_pets(to)
+
+
 var _cam_goal: Camera3D       # the camera the view is on, or blending to
 var _cam_tween: Tween
 var _cutscene_cam: Camera3D   # FinalScene's shot camera while it runs
@@ -1706,6 +1763,8 @@ func store_interact(kind: String, pid: String) -> void:
 			if not _store.pet_love(pid):
 				_store_ui.toast("%s is grumpy from all the pats. Give them a minute!" % PetRules.PETS[pid].name, Color("ffb3a8"))
 				return
+			if not multiplayer.is_server():
+				_pet_patted.rpc_id(1, pid)   # the host's pet feels it (it runs the pet: hearts, a pause, grumpiness)
 			GameState.request("pet", [pid])
 		"pet_wear":   # right-click a pet: its panel (showroom, name, accessories, pose, talent, tricks, grooming)
 			_store_ui.open_pet_panel(pid)
@@ -1854,6 +1913,8 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_Y and is_instance_valid(_me) and GameState.s.phase != "day":   # C is the dash
 			if _store.call_pets(_me.global_position) > 0:
 				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
+				if not multiplayer.is_server():
+					_pets_come.rpc_id(1, _me.global_position)   # the host runs the pets
 		elif event.keycode == KEY_T:
 			toggle_view()
 		elif event.keycode == KEY_M:
@@ -3318,10 +3379,8 @@ func _run_test_flags() -> void:
 				_store_ui.open_pet_panel(pp)
 				if _args.has("pet-coat"):   # test flag: --pet-coat=snow|cocoa|sunkissed|berry
 					GameState.request("pet_coat", [pp, str(_args["pet-coat"])])
-				if _args.has("pet-acc"):   # test flag: --pet-acc=bow|bandana|sunnies|party_hat|crown
+				if _args.has("pet-acc"):   # test flag: --pet-acc=heart_band|bow|bandana|sunnies|party_hat|crown
 					GameState.request("pet_acc", [pp, str(_args["pet-acc"])])
-				if _args.has("pet-headband"):   # test flag: --pet-headband=off takes Queenchie's heart off
-					GameState.request("pet_headband", [pp, str(_args["pet-headband"]) == "on"])
 				if _args.has("pet-tab") and _store_ui._modal is PetPanel:
 					_store_ui._modal._tab = str(_args["pet-tab"])
 					_store_ui._modal._refresh())
@@ -3660,6 +3719,13 @@ func _run_test_flags() -> void:
 			for g in GunRules.ORDER:
 				GameState.s.guns[g] = {"level": int(_args["guns-all"])}
 			GameState.touch())
+	if _args.has("give-pets"):  # online test (host): --give-pets=a,b,.. those pets live in the store from 3 s
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			if multiplayer.is_server():
+				for pid in str(_args["give-pets"]).split(","):
+					if not GameState.s.pets.has(pid):
+						GameState.s.pets[pid] = {"bond": 0, "today": 0}
+				GameState.touch())
 	if _args.has("fight-at"):  # online test: --fight-at=S[:GUN] leaves build mode at S s and holds GUN
 		var fa: PackedStringArray = str(_args["fight-at"]).split(":")
 		get_tree().create_timer(float(fa[0])).timeout.connect(func() -> void:
@@ -3878,7 +3944,7 @@ func _pet_gallery(shot: String) -> void:
 			p.set_process(false)   # it would put back the accessory the save says
 			p.position = centre + Vector3((col - (accs.size() - 1) * 0.5) * 0.72, 0, 0)
 			if PetRules.COAT_PETS.has(p.pid):   # the model PetActor._process would build for this accessory
-				p._recoat("natural:%s" % PetAccModels.headband_shown(p.pid, true, str(accs[col])))
+				p._recoat("natural")
 			p._show_acc(str(accs[col]))
 			actors.append(p)
 		rows.append([str(PetRules.ORDER[row]), actors, centre])

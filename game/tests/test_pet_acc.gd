@@ -1,5 +1,5 @@
 extends TestCase
-## #33 I: where accessories sit on each pet (PetAccModels.spot) and when Queenchie's heart headband shows.
+## #33 I: where accessories sit on each pet (PetAccModels.spot); the heart headband is one of them (round 6).
 
 
 func test_every_pet_has_a_spot_for_every_accessory() -> void:
@@ -31,10 +31,9 @@ func test_only_the_sunglasses_are_widened() -> void:
 		assert_eq(float(PetAccModels.spot("cat", acc).eyes_w), 1.0, acc)
 
 
-func test_heart_headband_gives_way_to_hats() -> void:
-	for acc in PetAccModels.TOP_ACCS:
-		assert_true(not PetAccModels.headband_shown("queenchie", true, acc), acc)
-	assert_true(PetAccModels.headband_shown("queenchie", true, "sunnies"))
-	assert_true(PetAccModels.headband_shown("queenchie", true, ""))
-	assert_true(not PetAccModels.headband_shown("queenchie", false, "bandana"), "taken off stays off")
-	assert_true(PetAccModels.headband_shown("dog", false, "crown"), "only Queenchie's model has the heart")
+func test_the_heart_headband_is_an_accessory_any_pet_wears() -> void:
+	assert_true(PetAccModels.TOP_ACCS.has("heart_band"), "on top of the head, like the bow, hat and crown")
+	for kind in PetRules.ORDER:
+		var sp := PetAccModels.spot(kind, "heart_band")
+		assert_true(float(sp.eyes_w) > 0.0 and float(sp.eyes_w) <= 1.0, kind)
+	assert_true(PetAccModels.build("heart_band").get_child_count() > 9, "a band and a heart")

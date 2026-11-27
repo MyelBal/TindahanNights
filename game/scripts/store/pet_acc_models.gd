@@ -20,28 +20,34 @@ const ACC_SPOTS := {
 const ACC_SPOTS_SHIHTZU := {"top": Vector3(0, 0.79, 0.18), "eyes": Vector3(0, 0.555, 0.53), "neck": Vector3(0, 0.36, 0.34), "eyes_w": 1.0}
 
 
-## Accessories worn on top of the head, where Queenchie's heart headband sits.
-const TOP_ACCS := ["bow", "party_hat", "crown"]
+## Accessories worn on top of the head.
+const TOP_ACCS := ["heart_band", "bow", "party_hat", "crown"]
+## The heart headband spans the head: its width on each pet (the shih tzus' fluffy heads are the widest).
+const BAND_W := {"queenchie": 1.0, "dog": 1.0, "cat": 0.8, "chick": 0.5}
 
 
-## Queenchie's heart headband shows when it is on and nothing else is worn on top of her head: a bow, hat or
-## crown cut through the heart (#33 I QA). Only her model has the heart; the others always build as they are.
-static func headband_shown(kind: String, headband_on: bool, acc: String) -> bool:
-	return kind != "queenchie" or (headband_on and acc not in TOP_ACCS)
-
-
-## Body-space spot (metres) and sunglasses width for `acc` on pet `kind`.
+## Body-space spot (metres) and sideways scale (`eyes_w`: the sunglasses to the eyes' spacing, the headband
+## to the head's width) for `acc` on pet `kind`.
 static func spot(kind: String, acc: String) -> Dictionary:
 	var key := "neck" if acc == "bandana" else ("eyes" if acc == "sunnies" else "top")
+	var band := float(BAND_W.get(kind, 0.5)) if acc == "heart_band" else 1.0
 	if kind in ["dog", "queenchie"]:
-		return {"at": ACC_SPOTS_SHIHTZU[key], "eyes_w": 1.0}
+		return {"at": ACC_SPOTS_SHIHTZU[key], "eyes_w": band}
 	var s: Dictionary = ACC_SPOTS.get(kind, ACC_SPOTS.chick)
-	return {"at": (s[key] as Vector3) * VOXEL, "eyes_w": float(s.eyes_w) if acc == "sunnies" else 1.0}
+	return {"at": (s[key] as Vector3) * VOXEL, "eyes_w": float(s.eyes_w) if acc == "sunnies" else band}
 
 
 static func build(acc: String) -> Node3D:
 	var n := Node3D.new()
 	match acc:
+		"heart_band":   # a red band over the crown, its ends dipping to the ears, a heart on top (her real one)
+			for i in 9:
+				var x := -0.24 + i * 0.06
+				_acc_box(n, Vector3(x, 0.0 - absf(x) * 0.45, 0.03), Vector3(0.065, 0.04, 0.04), Color("d8352f"))
+			var px := 0.028   # one heart "pixel", the heart standing up off the band, clear of the top-knot
+			for p in [Vector2i(-1, 1), Vector2i(1, 1), Vector2i(-2, 0), Vector2i(-1, 0), Vector2i(0, 0), Vector2i(1, 0),
+					Vector2i(2, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1), Vector2i(0, -2), Vector2i(-2, 1), Vector2i(2, 1)]:
+				_acc_box(n, Vector3(-0.08 + p.x * px, 0.1 + p.y * px, 0.06), Vector3(px, px, 0.035), Color("ff3d4f"))
 		"bow":
 			_acc_box(n, Vector3(-0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))
 			_acc_box(n, Vector3(0.07, 0.03, 0), Vector3(0.1, 0.08, 0.05), Color("ff8fb8"))

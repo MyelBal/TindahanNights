@@ -216,10 +216,6 @@ func _refresh() -> void:
 				var info: Dictionary = PetRules.ACCESSORIES[a]
 				var open := PetRules.unlocked_acc(s, pid).has(a)
 				grid.add_child(_acc_tile(a, str(info.name), wearing == a, open, "" if open else "Bond %d" % int(info.bond)))
-			if PetRules.HEADBAND_PETS.has(pid):
-				var on := PetRules.headband(s, pid)
-				_body_box.add_child(_choice("Red heart headband: " + ("on" if on else "off"), on, true, "",
-					func() -> void: GameState.request("pet_headband", [pid, not on])))
 		"pose":
 			for p in PetRules.POSES:
 				_body_box.add_child(_choice(PetRules.POSE_NAMES[p], PetRules.pose(s, pid) == p, true, "",

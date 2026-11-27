@@ -45,7 +45,7 @@ static func new_day(s: Dictionary) -> Array[String]:
 	for pid in ORDER:
 		var due := int(PETS[pid].unlock_day) + (RESCUE_GRACE if RESCUE.has(pid) else 0)
 		if due <= int(s.day) and not s.pets.has(pid):
-			s.pets[pid] = {"bond": 0, "today": 0}
+			s.pets[pid] = {"bond": 0, "today": 0, "acc": str(START_ACC.get(pid, ""))}
 			arrived.append(pid)
 	for pid in s.pets:
 		s.pets[pid].today = 0
@@ -83,14 +83,34 @@ static func bounty_mult(s: Dictionary) -> float:
 
 
 ## Accessories, unlocked by bond level; right-click a pet in the store to switch (PetRules.next_acc).
+## The red heart headband was built into Queenchie's model; since round 6 it is an accessory any pet can wear
+## (user test 2026-11-27 round 6), and Queenchie wears it by default.
 const ACCESSORIES := {
+	"heart_band": {"name": "Red heart headband", "bond": 0},
 	"bow": {"name": "Pink bow", "bond": 1},
 	"bandana": {"name": "Red bandana", "bond": 2},
 	"sunnies": {"name": "Sunglasses", "bond": 3},
 	"party_hat": {"name": "Party hat", "bond": 4},
 	"crown": {"name": "Little crown", "bond": 5},
 }
-const ACC_ORDER := ["bow", "bandana", "sunnies", "party_hat", "crown"]
+const ACC_ORDER := ["heart_band", "bow", "bandana", "sunnies", "party_hat", "crown"]
+## What a pet wears the day it arrives.
+const START_ACC := {"queenchie": "heart_band"}
+## s.pet_acc_v: 2 once the old built-in headband (pets.queenchie.headband) became the heart_band accessory.
+const ACC_VERSION := 2
+
+
+## Saves from before round 6: Queenchie's built-in headband ("headband", on unless taken off) becomes the
+## heart_band accessory when she wears nothing else, so she still wears her heart. Idempotent.
+static func migrate(s: Dictionary) -> void:
+	if int(s.get("pet_acc_v", 1)) >= ACC_VERSION:
+		return
+	for pid in s.get("pets", {}):
+		var p: Dictionary = s.pets[pid]
+		if pid == "queenchie" and bool(p.get("headband", true)) and str(p.get("acc", "")) == "":
+			p["acc"] = "heart_band"
+		p.erase("headband")
+	s["pet_acc_v"] = ACC_VERSION
 
 
 static func unlocked_acc(s: Dictionary, pid: String) -> Array:
@@ -299,22 +319,6 @@ const COAT_SKINS := {
 const COAT_ORDER := ["natural", "sunkissed", "cocoa", "snow", "berry"]
 ## Pets that have coat colors (the shih tzus).
 const COAT_PETS := ["queenchie", "dog"]
-## Queenchie's red heart headband is part of her model; it can come off (user: "red heart on her head").
-const HEADBAND_PETS := ["queenchie"]
-
-
-static func headband(s: Dictionary, pid: String) -> bool:
-	return HEADBAND_PETS.has(pid) and bool(s.get("pets", {}).get(pid, {}).get("headband", true))
-
-
-## "ok", or "none" (no such pet, or one without the headband).
-static func set_headband(s: Dictionary, pid: String, on: bool) -> String:
-	if not s.get("pets", {}).has(pid) or not HEADBAND_PETS.has(pid):
-		return "none"
-	s.pets[pid]["headband"] = on
-	return "ok"
-
-
 static func coat(s: Dictionary, pid: String) -> String:
 	return str(s.get("pets", {}).get(pid, {}).get("coat", "natural"))
 

@@ -115,7 +115,10 @@ func load_save() -> Dictionary:
 	if f == null:
 		return StoreRules.new_game()
 	var v = f.get_var()
-	return v if v is Dictionary else StoreRules.new_game()
+	if not v is Dictionary:
+		return StoreRules.new_game()
+	PetRules.migrate(v)   # older saves: Queenchie's built-in headband becomes her heart_band accessory
+	return v
 
 
 ## Host: write the whole state (binary Variant keeps int/float types exact).
@@ -411,8 +414,6 @@ func _request(action: String, args: Array) -> void:
 			r = {"pid": args[0], "result": PetRules.set_coat(s, args[0], str(args[1]))}
 		"ending_choice":   # the couple's choice after the finale; the first one made stands (duplicate-safe)
 			r = {"result": CampaignRules.choose_ending(s, args[0] if args.size() > 0 and args[0] is String else "")}
-		"pet_headband":   # only a real bool turns it on (fail closed: anything else takes it off)
-			r = {"pid": args[0], "result": PetRules.set_headband(s, str(args[0]), args.size() > 1 and args[1] is bool and bool(args[1]))}
 		"pet_groom":
 			r = {"pid": args[0], "result": PetRules.set_groom(s, args[0], str(args[1]))}
 		"pet_trick":
