@@ -5,7 +5,7 @@
 #   bash tools/boot_check.sh
 G="${GODOT:-/c/Users/bauti/AppData/Local/Microsoft/WinGet/Packages/GodotEngine.GodotEngine_Microsoft.Winget.Source_8wekyb3d8bbwe/Godot_v4.7.2-stable_win64_console.exe}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-out="$(timeout 120 "$G" --headless --path "$ROOT/game" --quit-after 300 -- --solo --testsave 2>&1)"
+out="$(timeout 120 "$G" --headless --path "$ROOT/game" --log-file "${TMPDIR:-/tmp}/tindahan_boot_check.log" --quit-after 300 -- --solo --testsave 2>&1)"   # (--log-file: test runs stay out of the real logs folder)
 errors="$(echo "$out" | grep -A3 "SCRIPT ERROR")"
 if [ -n "$errors" ]; then
 	echo "$errors"
