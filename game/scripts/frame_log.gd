@@ -1,0 +1,34 @@
+class_name FrameLog
+extends Node
+## --frame-log (any mode, online tests too): every EVERY seconds one FRAME line with the average and worst frame
+## time, the script time per frame (process + physics) and how many creatures and bullets exist. Headless runs
+## render nothing, so these numbers are the game's own CPU cost: what grows with creatures and shots.
+
+const EVERY := 5.0
+
+var _t := 0.0
+var _n := 0
+var _sum := 0.0
+var _worst := 0.0
+var _script := 0.0
+
+
+func _process(delta: float) -> void:
+	_t += delta
+	_n += 1
+	_sum += delta
+	_worst = maxf(_worst, delta)
+	_script += Performance.get_monitor(Performance.TIME_PROCESS) + Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+	if _t < EVERY:
+		return
+	var sc := get_tree().current_scene
+	var en := sc.get_node_or_null("Enemies") if sc else null
+	var bu := sc.get_node_or_null("Bullets") if sc else null
+	print("FRAME %.0f s avg %.1f ms worst %.1f ms script %.2f ms creatures %d bullets %d" % [
+		Time.get_ticks_msec() / 1000.0, _sum / _n * 1000.0, _worst * 1000.0, _script / _n * 1000.0,
+		en.get_child_count() if en else 0, bu.get_child_count() if bu else 0])
+	_t = 0.0
+	_n = 0
+	_sum = 0.0
+	_worst = 0.0
+	_script = 0.0

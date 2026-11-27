@@ -1176,7 +1176,7 @@ func _weapons(delta: float) -> void:
 			var world := get_tree().current_scene
 			var lv := int(_owned().get(gun, {"level": 1}).level)
 			var dir := GunRules.jitter(_shot_dir(origin), spread_cone(), _spray_rng)
-			world.request_shoot.rpc_id(1, origin, dir, gun)
+			world.fire(origin, dir, gun)
 			var kick := GunRules.recoil(gun, lv, is_aimed())
 			if fp_arms and fps_combat:
 				fp_arms.kick(clampf(kick.x / 0.020, 0.35, 1.0) * (0.6 if is_aimed() else 1.0))

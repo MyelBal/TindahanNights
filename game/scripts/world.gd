@@ -30,6 +30,8 @@ extends Node3D
 ##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
 ##   --fps-at=S / --home-at=S         press T at S s / (host) leave the forest at S s
 ##   --down-at=S                      knock my player down at S s
+##   --guns-all=LV / --fight-at=S[:GUN]  (host) own every gun / leave build mode at S s holding GUN
+##   --frame-log                      FRAME lines every 5 s (frame ms, script ms, creatures, bullets)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -38,7 +40,6 @@ const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
 var _players: Node3D
 var _bullets: Node3D
 var _player_spawner: MultiplayerSpawner
-var _bullet_spawner: MultiplayerSpawner
 var _rig: CameraRig
 var _hud: Hud
 var _dummy: TargetDummy
@@ -178,11 +179,6 @@ func _ready() -> void:
 	add_child(_player_spawner)
 	_player_spawner.spawn_path = _player_spawner.get_path_to(_players)
 	_player_spawner.add_spawnable_scene(PLAYER_SCENE.resource_path)
-	_bullet_spawner = MultiplayerSpawner.new()
-	_bullet_spawner.name = "BulletSpawner"
-	add_child(_bullet_spawner)
-	_bullet_spawner.spawn_path = _bullet_spawner.get_path_to(_bullets)
-	_bullet_spawner.spawn_function = _make_bullet
 	_feed = NetFeed.new()
 	_feed.name = "NetFeed"   # the same path on both machines: its tick is an RPC
 	_feed.players = _players
@@ -361,6 +357,7 @@ func _process(_delta: float) -> void:
 	_update_caves(_delta)
 	_update_house_labels()
 	_update_fog(_delta)
+	_log_shots(_delta)
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
 	if is_instance_valid(_me) and GameState.s.get("phase", "") != "expedition":
 		var p := _me.global_position
@@ -2028,31 +2025,131 @@ func rig() -> CameraRig:
 	return _rig
 
 
-func _make_bullet(data: Variant) -> Node:
-	return Bullet.create(data[0], data[1], data[2], data[3] if data.size() > 3 else Bullet.DAMAGE, data[4] if data.size() > 4 else 0,
-		str(data[5]) if data.size() > 5 else "pistol", int(data[6]) if data.size() > 6 else 1)
-
+# ------------------------------------------------------------------ shots (docs/NETCODE.md "Shots", ShotCodec)
+# User test 2026-11-27 round 6: with many creatures the guest saw none of her own bullets and no hit feedback,
+# and lagged. Each pellet used to be a replicated node. Now the shooter draws its rounds at once, the host
+# simulates the damaging ones locally, the other screens get one small unreliable message a shot, and the
+# shooter gets small hit confirmations.
 
 var _pellet_rng := RandomNumberGenerator.new()
+var _hits_out := {}           # host: shooter peer -> [[at, dmg, zone, killed, seed], ...] waiting for this frame's send
+var _shot_sent := {}          # guest: seed -> ms the shot left (for the confirmation's delay in SHOTS lines)
+var _shot_stats := {"fired": 0, "tracers": 0, "confirms": 0, "delay_ms": 0, "fx_in": 0}
+var _shot_log_t := 0.0
 
 
-@rpc("any_peer", "call_local", "reliable")
-func request_shoot(origin: Vector3, dir: Vector3, gun := "pistol") -> void:
+## The local player pulls the trigger (Player._weapons). The seed picks the pellet pattern, so the rounds
+## drawn here are the ones the host simulates.
+func fire(origin: Vector3, dir: Vector3, gun: String) -> void:
+	var seed := _pellet_rng.randi() & 0xffff
+	if multiplayer.is_server():
+		_host_shoot(Net.my_id(), origin, dir, gun, seed)
+		return
+	_spawn_rounds(Net.my_id(), origin, dir, gun, _gun_level(gun), seed, true)   # my own rounds, this frame
+	_shot_stats.fired += 1
+	_shot_stats.tracers += 1
+	_shot_sent[seed] = Time.get_ticks_msec()
+	request_shoot.rpc_id(1, origin, dir, gun, seed)
+
+
+## Guest -> host: a shot. Reliable: a lost one would be a shot that drew a round on her screen and did nothing.
+@rpc("any_peer", "call_remote", "reliable")
+func request_shoot(origin: Vector3, dir: Vector3, gun: String, seed: int) -> void:
 	if not multiplayer.is_server():
 		return
 	var sender := multiplayer.get_remote_sender_id()
-	if sender == 0:
-		sender = 1
 	var p := _players.get_node_or_null(str(sender)) as Node3D
-	if p == null or dir.length() < 0.5 or origin.distance_to(p.global_position) > 3.0:
+	if p == null or not dir.is_finite() or dir.length() < 0.5 or not origin.is_finite() 			or origin.distance_to(p.global_position) > 3.0:
 		return
-	var owned: Dictionary = GameState.s.get("guns", {})
-	if not owned.has(gun):
+	_host_shoot(sender, origin, dir.normalized(), gun, seed & 0xffff)
+
+
+## Host: the damaging rounds (gun and level from the host's own state: never the sender's word), and the shot
+## for every screen but the shooter's.
+func _host_shoot(shooter: int, origin: Vector3, dir: Vector3, gun: String, seed: int) -> void:
+	if not GameState.s.get("guns", {}).has(gun):
 		gun = "pistol"
-	var st := GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level))
-	var lv := int(owned.get(gun, {"level": 1}).level)
-	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread), _pellet_rng):
-		_bullet_spawner.spawn([origin, d, sender, int(st.dmg), int(st.pierce), gun, lv])
+	var lv := _gun_level(gun)
+	_spawn_rounds(shooter, origin, dir, gun, lv, seed, false)
+	var data := ShotCodec.encode_shot(shooter, origin, dir, gun, lv, seed)
+	for pid in multiplayer.get_peers():
+		if pid != shooter:
+			_shot_fx.rpc_id(pid, data)
+
+
+func _gun_level(gun: String) -> int:
+	return int(GameState.s.get("guns", {}).get(gun, {"level": 1}).get("level", 1))
+
+
+func _spawn_rounds(shooter: int, origin: Vector3, dir: Vector3, gun: String, lv: int, seed: int, fx: bool) -> void:
+	var st := GunRules.stats(gun, lv)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread), rng):
+		var b := Bullet.create(origin, d, shooter, int(st.dmg), int(st.pierce), gun, lv)
+		b.fx = fx
+		b.seed = seed
+		_bullets.add_child(b)
+
+
+## Host -> another screen: someone's shot, drawn as cosmetic rounds. Unreliable: a late shot is no use.
+@rpc("authority", "call_remote", "unreliable")
+func _shot_fx(data: PackedByteArray) -> void:
+	var s := ShotCodec.decode_shot(data)
+	if s.is_empty() or int(s.shooter) == Net.my_id():
+		return
+	_shot_stats.fx_in += 1
+	_spawn_rounds(int(s.shooter), s.origin, s.dir, str(s.gun), int(s.level), int(s.seed), true)
+
+
+## Host: a damaging round of `shooter` (a guest) hit. Batched: one packet per frame and shooter.
+func confirm_hit(shooter: int, seed: int, at: Vector3, dmg: int, zone: String, killed: bool) -> void:
+	if not multiplayer.get_peers().has(shooter):
+		return   # a tower, a pet or a player who just left
+	if _hits_out.is_empty():
+		_send_hits.call_deferred()
+	if not _hits_out.has(shooter):
+		_hits_out[shooter] = []
+	_hits_out[shooter].append([at, dmg, zone, killed, seed])
+
+
+func _send_hits() -> void:
+	for shooter: int in _hits_out:
+		var hits: Array = _hits_out[shooter]
+		while not hits.is_empty():   # (more than ShotCodec.MAX_HITS in one frame go in a second packet)
+			_hits.rpc_id(shooter, ShotCodec.encode_hits(hits))
+			hits = hits.slice(ShotCodec.MAX_HITS)
+	_hits_out.clear()
+
+
+## Host -> the shooter: my rounds that landed: the hit marker and the damage number.
+@rpc("authority", "call_remote", "unreliable")
+func _hits(data: PackedByteArray) -> void:
+	var now := Time.get_ticks_msec()
+	for h: Array in ShotCodec.decode_hits(data):
+		_shot_stats.confirms += 1
+		if _shot_sent.has(int(h[4])):
+			_shot_stats.delay_ms = now - int(_shot_sent[int(h[4])])
+		if is_instance_valid(_me):
+			_me.mark_hit(str(h[2]), bool(h[3]))
+		HitPopup.show(self, ("HEAD %d" % int(h[1])) if str(h[2]) == "head" else str(h[1]), h[0])
+
+
+## --log, the guest: one SHOTS line every 5 s while shooting (online tests read it: rounds drawn the frame the
+## trigger was pulled, confirmations and how long the last one took).
+func _log_shots(delta: float) -> void:
+	_shot_log_t += delta
+	if _shot_log_t < 5.0:
+		return
+	_shot_log_t = 0.0
+	var now := Time.get_ticks_msec()
+	for k in _shot_sent.keys():
+		if now - int(_shot_sent[k]) > 3000:
+			_shot_sent.erase(k)
+	if _args.has("log") and (_shot_stats.fired > 0 or _shot_stats.fx_in > 0):
+		print("SHOTS fired %d, own rounds drawn at once %d, partner shots drawn %d, hit confirmations %d (last %d ms after its shot)" % [
+			_shot_stats.fired, _shot_stats.tracers, _shot_stats.fx_in, _shot_stats.confirms, _shot_stats.delay_ms])
+	_shot_stats = {"fired": 0, "tracers": 0, "confirms": 0, "delay_ms": 0, "fx_in": 0}
 
 
 ## Ipo-ipo (V): the player spins with the walis or bolo and hits every creature around them, with knockback.
@@ -3556,6 +3653,19 @@ func _run_test_flags() -> void:
 				GameState.s.queue.clear()
 				for k in GameState.s.get("lines", {}):
 					GameState.s.lines[k].clear())
+	if _args.has("frame-log"):  # test flag (any mode): FRAME lines (frame and script ms, creatures, bullets)
+		add_child(FrameLog.new())
+	if _args.has("guns-all"):  # online test (host): --guns-all=LV owns every gun at level LV from 8 s
+		get_tree().create_timer(8.0).timeout.connect(func() -> void:
+			for g in GunRules.ORDER:
+				GameState.s.guns[g] = {"level": int(_args["guns-all"])}
+			GameState.touch())
+	if _args.has("fight-at"):  # online test: --fight-at=S[:GUN] leaves build mode at S s and holds GUN
+		var fa: PackedStringArray = str(_args["fight-at"]).split(":")
+		get_tree().create_timer(float(fa[0])).timeout.connect(func() -> void:
+			set_build_mode(false)
+			if fa.size() > 1 and is_instance_valid(_me):
+				_me.switch_gun(fa[1]))
 	if _args.has("fps-at"):  # test flag (any mode): --fps-at=S presses T at S s (first person in a fight)
 		get_tree().create_timer(float(_args["fps-at"])).timeout.connect(toggle_view)
 	if _args.has("down-at"):  # online test: --down-at=S knocks my player down at S s (team-wipe checks)

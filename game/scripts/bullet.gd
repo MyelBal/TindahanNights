@@ -1,7 +1,8 @@
 class_name Bullet
 extends Node3D
-## Spawned by the host through a MultiplayerSpawner. Both peers move it the same way;
-## only the host checks hits and frees it (the free is replicated as a despawn).
+## A round in flight, local to each screen (docs/NETCODE.md "Shots"). The host's rounds deal the damage; every
+## other round is `fx`: drawn at once by the shooter, or from the host's compact shot message (ShotCodec) on
+## the other screens. It stops where it lands and deals nothing. Nothing about a round is replicated.
 
 const SPEED := 40.0
 const LIFETIME := 1.5
@@ -16,6 +17,8 @@ var dir := Vector3.FORWARD
 var shooter := 1
 var damage := DAMAGE
 var pierce := 0
+var fx := false   # cosmetic only (not the host's damaging round)
+var seed := 0     # the shot's pellet seed: hit confirmations name it (ShotCodec)
 var _exclude: Array[RID] = []
 var _age := 0.0
 var _tail: MeshInstance3D
@@ -195,61 +198,52 @@ func _ready() -> void:
 	_grow_tail()   # place the round and tail (and any shift to the model gun) before the first frame
 
 
-## Flash the hit marker on the shooter's own screen (no-op for everyone else's bullets).
-func _mark(zone: String, killed: bool) -> void:
-	if shooter != multiplayer.get_unique_id():
-		return
-	var me := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
-	if me and me.has_method("mark_hit"):
-		me.mark_hit(zone, killed)
+## The host's round landed: the hit marker on the host's own screen, or a confirmation to the guest who fired
+## it (World.confirm_hit batches them). Her own round on her screen is `fx` and marks nothing by itself: the
+## marker and the number come only from a real hit.
+func _confirm(at: Vector3, dmg: int, zone: String, killed: bool) -> void:
+	var w := get_tree().current_scene
+	if shooter == multiplayer.get_unique_id():
+		var me := w.get_node_or_null("Players/%d" % shooter)
+		if me and me.has_method("mark_hit"):
+			me.mark_hit(zone, killed)
+	elif w and w.has_method("confirm_hit"):
+		w.confirm_hit(shooter, seed, at, dmg, zone, killed)
 
 
 func _physics_process(delta: float) -> void:
 	_age += delta
 	_grow_tail()
 	var step := dir * SPEED * delta
-	if multiplayer.is_server():
-		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + step, HIT_MASK)
-		q.exclude = _exclude
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		if not hit.is_empty():
-			var c: Object = hit.collider
-			impact(self, hit)
-			if c.has_method("apply_hit"):
+	if _age >= LIFETIME:
+		queue_free()
+		return
+	var q := PhysicsRayQueryParameters3D.create(global_position, global_position + step, HIT_MASK)
+	q.exclude = _exclude
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		var c: Object = hit.collider
+		impact(self, hit)
+		if c.has_method("apply_hit"):
+			if not fx:
 				# Where it landed: head x2, body x1, legs and feet x0.65 (from the creature's capsule).
-				var z := ""
+				var z := "body"   # (always a zone: it tells a gun hit from a whirl or a slipper in Zombie.show_hit)
 				var col := (c as Node).get_node_or_null("Collision") as CollisionShape3D
 				if col and col.shape is CapsuleShape3D:
 					var hgt: float = (col.shape as CapsuleShape3D).height
 					z = GunRules.zone(float(hit.position.y), col.global_position.y - hgt * 0.5, hgt)
 				var dmg := int(round(damage * float(GunRules.ZONES.get(z, 1.0))))
+				var was_dead: bool = c.get("health") != null and c.health.is_dead()
 				c.apply_hit(dmg, shooter, hit.position, false, z)
-				_mark(z, c.get("health") != null and c.health.is_dead())
-				if pierce > 0:
-					pierce -= 1
-					_exclude.append(hit.rid)
-					global_position += step
-					return
-			queue_free()
-			return
-		if _age >= LIFETIME:
-			queue_free()
-			return
-	elif _age >= LIFETIME:
-		visible = false
-	if visible and not multiplayer.is_server():
-		var q2 := PhysicsRayQueryParameters3D.create(global_position, global_position + step, HIT_MASK)
-		var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
-		if not h2.is_empty():
-			visible = false
-			if h2.collider.has_method("apply_hit"):   # a client's own shot: the host decides damage, we only flash the marker
-				var cc := (h2.collider as Node).get_node_or_null("Collision") as CollisionShape3D
-				var zz := ""
-				if cc and cc.shape is CapsuleShape3D:
-					var ch: float = (cc.shape as CapsuleShape3D).height
-					zz = GunRules.zone(float(h2.position.y), cc.global_position.y - ch * 0.5, ch)
-				_mark(zz, false)
-			impact(self, h2)
+				if not was_dead:
+					_confirm(hit.position, dmg, z, c.get("health") != null and c.health.is_dead())
+			if pierce > 0:   # a piercing round flies on through the creature (drawn the same on every screen)
+				pierce -= 1
+				_exclude.append(hit.rid)
+				global_position += step
+				return
+		queue_free()
+		return
 	global_position += step
 
 

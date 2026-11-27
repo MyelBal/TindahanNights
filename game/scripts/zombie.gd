@@ -834,7 +834,9 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "
 
 # --- Broadcast cosmetics -----------------------------------------------------------
 
-@rpc("authority", "call_local", "reliable")
+## Unreliable (round 6): a hit is a flash, a sound and the health bar, and the next hit or the death (reliable)
+## corrects a lost one. Reliable, every pellet's hit queued behind a relay stall and came out in a burst.
+@rpc("authority", "call_local", "unreliable_ordered")
 func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0, zone := "") -> void:
 	health.hp = hp
 	_update_hp_bar()
@@ -842,13 +844,17 @@ func show_hit(hp: int, amount: int, at: Vector3, shooter: int = 0, zone := "") -
 		_flash = FLASH_SEC
 		_recoil = minf(1.0, _recoil + 0.6)
 		Snd.play(self, "hit", at, -8.0)
-		if hp <= 0 and shooter != 0 and shooter == multiplayer.get_unique_id():   # your kill: the red crosshair marker (clients learn it only here)
+		# A guest's own gun hits get their marker and number from the host's confirmation (World._hits), so they
+		# are not shown twice; here: the host's own hits (its rounds mark themselves), other own hits (a pet,
+		# a whirl, a slipper) and the tower you have selected.
+		var mine := shooter != 0 and shooter == multiplayer.get_unique_id()
+		var confirmed := mine and not multiplayer.is_server() and zone != ""   # only gun rounds name a zone
+		if mine and not confirmed and hp <= 0:   # your kill: the red crosshair marker
 			var scene := get_tree().current_scene
 			var killer := scene.get_node_or_null("Players/%d" % shooter) if scene else null
 			if killer and killer.has_method("mark_hit"):
 				killer.mark_hit(zone, true)
-		# Damage numbers only for your own hits or the tower you have selected.
-		if shooter == multiplayer.get_unique_id() or (shooter != 0 and shooter == TowerRules.focus_shooter):
+		if (mine and not confirmed) or (shooter != 0 and shooter == TowerRules.focus_shooter):
 			_popup(("HEAD %d" % amount) if zone == "head" else str(amount), at)
 			if zone == "head":
 				Snd.play(self, "coin", at, -10.0)   # a crisp ding for a headshot
@@ -1268,25 +1274,8 @@ func _fx_parent() -> Node:
 
 
 func _popup(text: String, at: Vector3) -> void:
-	var host := _fx_parent()
-	if host == null:
-		return
-	var l := Label3D.new()
-	l.text = text
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.font_size = 44
-	l.outline_size = 12
-	l.pixel_size = 0.01
-	l.modulate = Color("c8ff5a")
-	host.add_child(l)
 	# On the body: some hits report where they came from (a bell's ring, a whirl), not where they landed.
-	var spot := at if at.distance_to(aim_point()) < 1.6 else aim_point()
-	l.global_position = spot + Vector3(randf_range(-0.3, 0.3), 0.6, 0)
-	var tw := l.create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(l, "global_position:y", l.global_position.y + 1.1, 0.6)
-	tw.tween_property(l, "modulate:a", 0.0, 0.6)
-	tw.chain().tween_callback(l.queue_free)
+	HitPopup.show(_fx_parent(), text, at if at.distance_to(aim_point()) < 1.6 else aim_point())
 
 
 ## Voxel debris burst, spirit wisp and dust puff (DeathFx). Lives in the world, so it survives this node.
