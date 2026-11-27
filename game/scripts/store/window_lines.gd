@@ -9,6 +9,12 @@ extends RefCounted
 ## (StaffRules.PICK_SEC each), walks to her window (WALK_SEC), takes the payment (cash, e-wallet she checks,
 ## utang she writes on the listahan), and the customer may tip. Ate Lorna without a window of her own helps
 ## at the main one (StaffRules). New customers join the shortest open line; an aswang always the main one.
+## A player can shutter their own window for a moment (set_shut): window 0's is s.shutter (the aswang
+## mechanic), the others' s.win_shut[str(k)]. Its waiting customers move to the shortest other open line, and new
+## customers skip it until it opens again.
+
+## Seconds a customer sent to another window walks over (no patience lost on the way).
+const REHOME_WALK := 1.5
 
 const EXTRA := ["tindera2", "tindera3", "tindera4", "tindera5", "tindera6", "tindera7", "tindera8"]
 const CASHIERS := ["tindera", "tindera2", "tindera3", "tindera4", "tindera5", "tindera6", "tindera7", "tindera8"]
@@ -88,11 +94,13 @@ static func as_window(s: Dictionary, k: int, f: Callable) -> Variant:
 	var mq: Array = s.queue
 	var mt: Dictionary = s.tray
 	var mc := int(s.get("cashier", 0))
+	var ms := bool(s.get("shutter", false))
 	if not s.has("cashiers"):
 		s["cashiers"] = {}
 	s.queue = line(s, k)
 	s.tray = tray(s, k)
 	s.cashier = int(s.cashiers.get(str(k), 0))
+	s.shutter = is_shut(s, k)   # serving at window k sees k's own shutter, not the main window's
 	var r: Variant = f.call()
 	s.lines[str(k)] = s.queue
 	s.trays[str(k)] = s.tray
@@ -100,6 +108,7 @@ static func as_window(s: Dictionary, k: int, f: Callable) -> Variant:
 	s.queue = mq
 	s.tray = mt
 	s.cashier = mc
+	s.shutter = ms
 	return r
 
 
@@ -141,16 +150,92 @@ static func all(s: Dictionary) -> Array:
 
 
 ## The window a new customer `c` joins: the shortest line (the main one on a tie); an aswang, the main one.
+## A shuttered window is skipped while another is open (with every window shut, the main line as before).
 static func pick(s: Dictionary, c: Dictionary) -> int:
 	if c.get("disguised", false):
 		return 0
-	var best := 0
-	var bn: int = (s.get("queue", []) as Array).size()
+	var best := -1
+	var bn := 1 << 30
+	if not is_shut(s, 0):
+		best = 0
+		bn = (s.get("queue", []) as Array).size()
 	for k in open(s):
 		var n := line(s, k).size()
-		if n < bn:
+		if not is_shut(s, k) and n < bn:
 			best = k
 			bn = n
+	return maxi(best, 0)
+
+
+## Whether window k's shutter is down (window 0: s.shutter).
+static func is_shut(s: Dictionary, k: int) -> bool:
+	if k <= 0:
+		return bool(s.get("shutter", false))
+	return bool(s.get("win_shut", {}).get(str(k), false))
+
+
+## Host, a player's shutter request for their own window k (user test 2026-11-27 round 6: "shutter my window
+## and the customers move"). `seen_down` is the state the player saw when they pressed: the request toggles
+## only from that state, so a double press or a resent request never toggles twice. Returns "down", "up" or
+## "stale" (the state had already changed: nothing done).
+static func set_shut(s: Dictionary, k: int, seen_down: bool) -> String:
+	if is_shut(s, k) != seen_down:
+		return "stale"
+	var down := not seen_down
+	if k <= 0:
+		StoreRules.toggle_shutter(s)   # the main window keeps the aswang rules (StoreRules.tick)
+	else:
+		if not s.has("win_shut"):
+			s["win_shut"] = {}
+		s.win_shut[str(k)] = down
+	if down:
+		rehome(s, k)
+	return "down" if down else "up"
+
+
+## Window k just shut: its waiting customers walk to the shortest other open line, in their order, keeping
+## their patience (fair: nobody jumps ahead of someone who was already ahead of them). Stays: an aswang (always
+## the main window), and a front customer already being served (paying, items on the tray, a cashier's job).
+## With no other open window everyone stays. Returns how many moved.
+static func rehome(s: Dictionary, k: int) -> int:
+	var ln: Array = s.queue if k <= 0 else line(s, k)
+	var tray_k: Dictionary = s.get("tray", {}) if k <= 0 else s.get("trays", {}).get(str(k), {})
+	var moved := 0
+	var i := 0
+	while i < ln.size():
+		var c: Dictionary = ln[i]
+		var busy: bool = i == 0 and (str(c.get("state", "")) == "paying" or c.has("job") or c.get("claimed", false) or not tray_k.is_empty())
+		if c.get("disguised", false) or busy:
+			i += 1
+			continue
+		var to := _shortest_other(s, k)
+		if to < 0:
+			break
+		ln.remove_at(i)
+		c.state = "waiting"
+		c.erase("claimed")
+		c.walk = REHOME_WALK
+		if to == 0:
+			c.erase("win")
+			s.queue.append(c)
+		else:
+			c.win = to
+			line(s, to).append(c)
+		moved += 1
+	return moved
+
+
+## The shortest open, unshuttered line other than k with room (StoreRules.QUEUE_HOLD), or -1.
+static func _shortest_other(s: Dictionary, k: int) -> int:
+	var best := -1
+	var bn := StoreRules.QUEUE_HOLD
+	if k != 0 and not is_shut(s, 0) and (s.queue as Array).size() < bn:
+		best = 0
+		bn = (s.queue as Array).size()
+	for w in open(s):
+		if w != k and not is_shut(s, w) and line(s, w).size() < bn:
+			best = w
+			bn = line(s, w).size()
 	return best
 
 
@@ -360,7 +445,7 @@ static func unattended(s: Dictionary) -> Dictionary:
 		return out
 	for k in plan(s):
 		var ln: Array = s.get("queue", []) if int(k) == 0 else s.get("lines", {}).get(str(k), [])
-		if ln.is_empty():
+		if ln.is_empty() or is_shut(s, int(k)):
 			continue
 		var c: Dictionary = ln[0]
 		if float(c.get("walk", 0.0)) > 0.0 or c.has("job") or c.get("claimed", false) or str(c.get("state", "")) != "waiting":

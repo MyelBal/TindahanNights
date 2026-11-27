@@ -330,8 +330,11 @@ func _request(action: String, args: Array) -> void:
 			r = {"result": WindowLines.as_window(s, win, func() -> Variant: return StoreRules.handover(s, peer))}
 			if r.result == "revealed":
 				_emit("aswang_reveal", {})
-		"shutter":
-			r = {"result": "down" if StoreRules.toggle_shutter(s) else "up"}
+		"shutter":   # args: [the state the player saw: down?]; only a real bool counts (fail closed)
+			if args.size() == 1 and args[0] is bool and s.phase == "day":
+				r = {"result": WindowLines.set_shut(s, win, bool(args[0]))}
+				if r.result != "stale":
+					_emit("window_shut", {"k": win, "peer": peer, "down": r.result == "down"})
 		"cash":
 			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_cash(s, int(args[0])))
 		"ewallet":

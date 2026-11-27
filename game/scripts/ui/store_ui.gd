@@ -138,7 +138,7 @@ func _ready() -> void:
 	_shut.custom_minimum_size = Vector2(190, 0)
 	_shut.focus_mode = Control.FOCUS_NONE
 	_shut.visible = false
-	_shut.pressed.connect(func() -> void: GameState.request("shutter"))
+	_shut.pressed.connect(request_shutter)
 	add_child(_shut)
 	_mode = UiKit.button("", GOLD, "lg")
 	_mode.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -189,7 +189,11 @@ func _process(_d: float) -> void:
 	_night_sub.visible = night and _night_sub.visible
 	_hp_label.visible = false  # replaced by the graphic CombatHud
 	_shut.visible = GameState.s.phase == "day"
-	var shut_text := "Open shutter  [G]" if bool(GameState.s.get("shutter", false)) else "Shutter  [G]"
+	var my_shut := WindowLines.is_shut(GameState.s, WindowLines.player_window(GameState.s, Net.my_id()))
+	if _shut_pending and (my_shut != _shut_seen or Time.get_ticks_msec() > _shut_sent_ms + SHUT_TIMEOUT_MS):
+		_shut_pending = false   # the host answered (or the request was lost: the button works again)
+	_shut.disabled = _shut_pending
+	var shut_text := "Open shutter  [G]" if my_shut else "Shutter  [G]"
 	if _shut.text != shut_text:
 		_shut.text = shut_text
 	combat.visible = (night or exped) and is_instance_valid(player)
@@ -209,6 +213,24 @@ func _process(_d: float) -> void:
 			center = "Hold F to revive your partner!"
 	if _center.text != center:
 		_center.text = center
+
+
+## G or the Shutter button: my own window's shutter (WindowLines.set_shut). One request per press, carrying
+## the state I saw, and none while one is on its way (the button greys out until the state flips).
+const SHUT_TIMEOUT_MS := 3000
+var _shut_pending := false
+var _shut_seen := false
+var _shut_sent_ms := 0
+
+
+func request_shutter() -> void:
+	if _shut_pending or GameState.s.phase != "day":
+		return
+	_shut_seen = WindowLines.is_shut(GameState.s, WindowLines.player_window(GameState.s, Net.my_id()))
+	_shut_pending = true
+	_shut_sent_ms = Time.get_ticks_msec()
+	_shut.disabled = true
+	GameState.request("shutter", [_shut_seen])
 
 
 ## Said when I point at or click a window that someone else serves (WindowLines.owns).

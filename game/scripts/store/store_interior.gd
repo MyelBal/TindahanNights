@@ -7,7 +7,9 @@ extends Node3D
 const INTERACT_LAYER := 256
 const SPAWNS := [Vector3(0.8, 0, -5.5), Vector3(2.0, 0, -5.5)]
 const NIGHT_EXIT := Vector3(5.9, 0, -5.6)
-const QUEUE_POS := [Vector3(0.0, 0, -3.35), Vector3(0.4, 0, -2.45), Vector3(-0.35, 0, -1.6)]
+## One spot per place in a line, up to StoreRules.QUEUE_HOLD (a shuttered window's line joins the next one).
+const QUEUE_POS := [Vector3(0.0, 0, -3.35), Vector3(0.4, 0, -2.45), Vector3(-0.35, 0, -1.6),
+	Vector3(0.35, 0, -0.75), Vector3(-0.3, 0, 0.1), Vector3(0.3, 0, 0.95)]
 const ROAD_IN := Vector3(-12.0, 0, 3.0)
 
 
@@ -2602,7 +2604,7 @@ func _refresh() -> void:
 	var open := WindowLines.open(s)
 	for k in _closed_nodes:
 		if is_instance_valid(_closed_nodes[k]):
-			(_closed_nodes[k] as Node3D).visible = not open.has(k)
+			(_closed_nodes[k] as Node3D).visible = not open.has(k) or WindowLines.is_shut(s, k)
 	for pid in _slots:
 		if not _slot_counts.has(pid):
 			continue   # no slot built for it in this store

@@ -17,6 +17,9 @@ static func scare_to_face() -> float:
 const DAY_SECONDS := 240.0       # 6:00 AM -> 6:00 PM
 const LAST_CALL := 0.92          # no new customers after ~5:00 PM
 const QUEUE_MAX := 3
+## The longest a line gets when a shuttered window sends its customers over (WindowLines.rehome); new arrivals
+## still stop at QUEUE_MAX. StoreInterior.QUEUE_POS has a spot for each.
+const QUEUE_HOLD := 6
 const START_MONEY := 500
 ## Seconds a new customer spends walking up to the window: no patience is lost on the way.
 const WALK_IN_SEC := 6.5

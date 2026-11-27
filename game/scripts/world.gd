@@ -31,6 +31,7 @@ extends Node3D
 ##   --fps-at=S / --home-at=S         press T at S s / (host) leave the forest at S s
 ##   --down-at=S                      knock my player down at S s
 ##   --guns-all=LV / --fight-at=S[:GUN]  (host) own every gun / leave build mode at S s holding GUN
+##   --shut-at=S1[,S2]                press G (my own window's shutter) at those seconds
 ##   --give-pets=a,b                  (host) those pets live in the store from 3 s
 ##   --frame-log                      FRAME lines every 5 s (frame ms, script ms, creatures, bullets)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
@@ -1454,6 +1455,16 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 	if name == "boss_down":
 		_bosses_out = maxi(0, _bosses_out - 1)
 		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out))
+	if name == "window_shut":   # a player shuttered (or opened) their window: they tell the line (both screens)
+		if _args.has("log"):
+			print("WINDOWS main %d %s shut %s" % [GameState.s.queue.size(), str(GameState.s.get("lines", {}).keys().map(
+				func(k): return "%s:%d" % [k, GameState.s.lines[k].size()])), str(GameState.s.get("win_shut", {}))])
+		var me := int(_data.get("peer", 0)) == Net.my_id()
+		var who := "You" if me else "Your partner"
+		if bool(_data.get("down", false)):
+			_store_ui.toast("%s: \"This window is closed for a moment, please line up next door.\"" % who, Color("fff4d6"))
+		else:
+			_store_ui.toast("%s: \"This window is open again!\"" % who, Color("c9f2b0"))
 	if name == "aswang_reveal":
 		_store.reveal_fx()
 		shake_at(_store.global_position + StoreInterior.queue_at(0), 0.9, 30.0)
@@ -1947,7 +1958,7 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_G and _in_game and GameState.s.phase == "day":
-			GameState.request("shutter")
+			_store_ui.request_shutter()
 		elif event.keycode == KEY_F3:
 			set_quality((_quality + 1) % GraphicsQuality.NAMES.size())   # F3 cycles the levels (not saved)
 		elif event.keycode == KEY_F2:
@@ -3719,6 +3730,13 @@ func _run_test_flags() -> void:
 			for g in GunRules.ORDER:
 				GameState.s.guns[g] = {"level": int(_args["guns-all"])}
 			GameState.touch())
+	if _args.has("shut-at"):  # online test: --shut-at=S1[,S2] presses G (my window's shutter) at those seconds
+		for t in str(_args["shut-at"]).split(","):
+			get_tree().create_timer(float(t)).timeout.connect(func() -> void:
+				if _args.has("log"):
+					print("WINDOWS before main %d %s" % [GameState.s.queue.size(), str(GameState.s.get("lines", {}).keys().map(
+						func(k): return "%s:%d" % [k, GameState.s.lines[k].size()]))])
+				_store_ui.request_shutter())
 	if _args.has("give-pets"):  # online test (host): --give-pets=a,b,.. those pets live in the store from 3 s
 		get_tree().create_timer(3.0).timeout.connect(func() -> void:
 			if multiplayer.is_server():
@@ -3882,13 +3900,13 @@ func _storebot(delta: float) -> void:
 		return
 	var c := StoreRules.front(s)
 	if bool(s.get("shutter", false)) and (c.is_empty() or not c.get("disguised", false)):
-		GameState.request("shutter")  # the aswang left: open up again
+		GameState.request("shutter", [true])  # the aswang left: open up again
 		return
 	if c.is_empty():
 		return
 	if c.get("disguised", false) and not _args.has("serve-aswang"):
 		if not bool(s.get("shutter", false)):
-			GameState.request("shutter")
+			GameState.request("shutter", [false])
 		return
 	if c.state == "waiting":
 		for pid in c.order:
