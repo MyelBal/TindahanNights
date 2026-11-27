@@ -362,6 +362,11 @@ func _process(_delta: float) -> void:
 			_store_ui.my_id = Net.my_id()
 			_store_ui.player = _me
 			_apply_phase(true)
+			var me := _me
+			# Shown to the others a moment after being placed, so they never see the spawn point first.
+			get_tree().create_timer(0.3).timeout.connect(func() -> void:
+				if is_instance_valid(me):
+					me.arrived = true)
 			if _args.has("tp"):
 				var xz: PackedStringArray = _args["tp"].split(",")
 				_after_terrain(func() -> void:
@@ -2406,6 +2411,10 @@ func _add_player(id: int) -> void:
 	_players.add_child(p, true)
 	if id == Net.my_id() and _args.has("bot"):
 		p.bot = true
+	if id != Net.my_id():
+		p.arrived_now.connect(func() -> void:
+			print("BREAD partner arrived: %d" % id)
+			_store_ui.toast("%s joined the game ♥" % NameRules.shown(p.display_name, "Your partner"), Color("ff9ad5")))
 
 
 func _on_peer_joined(id: int) -> void:
@@ -2416,8 +2425,11 @@ func _on_peer_joined(id: int) -> void:
 
 
 func _on_peer_left(id: int) -> void:
-	var p := _players.get_node_or_null(str(id))
+	var p := _players.get_node_or_null(str(id)) as Player
 	if p and multiplayer.is_server():
+		if p.arrived:
+			print("BREAD partner left: %d" % id)
+			_store_ui.toast("%s left the game." % NameRules.shown(p.display_name, "Your partner"), Color("ffb3a8"))
 		p.queue_free()
 
 

@@ -107,6 +107,18 @@ var in_packets := 0            # host: packets received
 		display_name = NameRules.clean(v)
 		_show_tag()
 
+## Set by the owning peer once its game is open (its loading screen done, its player placed). Until then the
+## other peers keep this player hidden and out of the way: a partner still on the loading screen stood at the
+## spawn point outside (user test 2026-11-27). Synced like display_name.
+@export var arrived := false:
+	set(v):
+		var was := arrived
+		arrived = v
+		_show_arrival()
+		if v and not was and is_node_ready() and not is_multiplayer_authority():
+			arrived_now.emit()
+signal arrived_now
+
 const FPS_SPEED := 3.6
 const EYE_HEIGHT := 1.62
 const INTERACT_RANGE := 3.2
@@ -250,6 +262,18 @@ func _ready() -> void:
 	tag.position = Vector3(0, 2.75, 0)
 	tag.modulate = Color("fff4d6")
 	add_child(tag)
+	_show_arrival()
+
+
+## Someone else's player that has not arrived yet: not drawn, not solid, not pattable.
+func _show_arrival() -> void:
+	if not is_inside_tree():
+		return
+	var here := arrived or is_multiplayer_authority()
+	visible = here
+	collision_layer = 2 if here else 0
+	if _pat_target:
+		_pat_target.collision_layer = INTERACT_LAYER if here else 0
 
 
 func _physics_process(delta: float) -> void:
