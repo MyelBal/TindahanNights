@@ -158,7 +158,6 @@ var lock_target: Node3D
 var lock_chain := false
 var _lock_lost_t := 99.0   # seconds since the chained lock last had a live creature
 var _rmb_lock_was := false # third person: the right button was held last tick
-var _lock_lane := ""      # the lane the locked creature walked (host only: clients do not know lanes)
 var _lock_retry := 0.0
 var aiming := false
 var _pat_target: StaticBody3D
@@ -771,6 +770,7 @@ func _local_control(delta: float) -> void:
 			return
 		if _since_hurt > 5.0 and hp < HP_MAX:
 			hp = mini(HP_MAX, hp + int(ceil(12.0 * delta)))
+		_chain_tick(delta)   # first person too: the lock hops on to the next creature (it only did in third person)
 		if _lock_valid():   # lock-on: the view swings to keep the locked creature in the crosshair
 			var to := body_center(lock_target) - fps_cam.global_position
 			if to.length() > 0.3:
@@ -1588,15 +1588,27 @@ static func body_center(e: Node3D) -> Vector3:
 ## (user: "on auto lock mode ... the angle changes"). Past it, with nothing in reach, the mouse aims again while
 ## the chain keeps waiting.
 const LOCK_GRACE := 1.0
+## No live creature anywhere for this long: the lock turns itself off (a wave's next creatures can be a moment
+## from spawning).
+const LOCK_CLEAR := 1.5
+var _lock_none_t := 0.0
+## The lock turned itself off: every creature is gone.
+signal lock_cleared
 
 
 ## First person, Ctrl (user: "when click control once it will toggle that lock on ... click the control again it
-## will not be the lock"): lock onto the creature nearest the crosshair, or let go (the chain too).
+## will not be the lock"): lock onto the creature nearest the way you look, ahead or beside (LockRules), or let
+## go (the chain too). Nothing ahead yet but creatures about: the lock waits for the first to come into sight.
 func toggle_lock() -> void:
 	if is_instance_valid(lock_target) or lock_chain:
 		_unlock()
 		return
-	_lock_on(_creature_near(get_viewport().get_visible_rect().size * 0.5))
+	var e := _pick_ahead(null)
+	if e:
+		_lock_on(e)
+	elif _creatures_alive():
+		lock_chain = true
+		Snd.play(self, "click", null, -4.0)
 
 
 ## Third person, the right mouse button held (user: "right click should be THAT Lock on target aim not
@@ -1638,9 +1650,9 @@ func _creature_near(at: Vector2) -> Node3D:
 	return best
 
 
-## Tab: the lock moves to the next creature (LockRules: same lane first, nearest the view's centre).
+## Tab: the lock moves to the next creature (LockRules.pick_ahead, not the one locked now).
 func lock_next() -> void:
-	var picked := _pick_next(lock_target)
+	var picked := _pick_ahead(lock_target)
 	if picked:
 		_lock_on(picked)
 
@@ -1649,29 +1661,71 @@ func _lock_on(e: Node3D) -> void:
 	lock_target = e
 	if e:
 		lock_chain = true
-		_lock_lane = str(e.get_meta("lane", ""))
 		Snd.play(self, "click", null, -4.0)
 
 
-## The creature the lock should move to (not `skip`), or null.
-func _pick_next(skip: Node3D) -> Node3D:
+## The creature the lock should go to (not `skip`): nearest the way the view looks, ahead or beside
+## (LockRules.pick_ahead), or null.
+func _pick_ahead(skip: Node3D) -> Node3D:
 	var cam := get_viewport().get_camera_3d()
 	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
 	if cam == null or enemies == null:
 		return null
+	var f := -cam.global_transform.basis.z
 	var nodes: Array[Node3D] = []
 	var cands := []
 	for e: Node3D in enemies.get_children():
-		if e == skip:
-			continue
-		var h = e.get("health")
-		var alive: bool = e.visible and h != null and not h.is_dead()
-		var ok := alive and e.global_position.distance_to(global_position) <= LockRules.REACH 			and not cam.is_position_behind(e.global_position)
+		var d := e.global_position - global_position
 		nodes.append(e)
-		cands.append({"screen": cam.unproject_position(e.global_position + Vector3(0, 1.0, 0)) if ok else Vector2.ZERO,
-			"lane": str(e.get_meta("lane", "")), "ok": ok})
-	var i := LockRules.next_target(cands, _lock_lane, get_viewport().get_visible_rect().size * 0.5)
+		cands.append({"to": Vector2(d.x, d.z), "ok": e != skip and _alive(e)})
+	var i := LockRules.pick_ahead(cands, Vector2(f.x, f.z))
 	return nodes[i] if i >= 0 else null
+
+
+static func _alive(e: Node3D) -> bool:
+	var h = e.get("health")
+	return e.visible and h != null and not h.is_dead()
+
+
+## Any live creature anywhere (the lock turns itself off when none is left).
+func _creatures_alive() -> bool:
+	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+	if enemies:
+		for e: Node3D in enemies.get_children():
+			if _alive(e):
+				return true
+	return false
+
+
+## The lock looks after itself, in both views: on the locked creature's death it hops to the next one in sight
+## (a few times a second until one is); with no live creature left for LOCK_CLEAR seconds it turns off, and
+## at day. Returns true while the aim should hold where the last one fell (LOCK_GRACE).
+func _chain_tick(delta: float) -> bool:
+	if _lock_valid():
+		_lock_lost_t = 0.0
+		_lock_none_t = 0.0
+		return false
+	lock_target = null
+	if not lock_chain:
+		return false
+	var gs := get_node_or_null("/root/GameState")
+	if gs != null and gs.s.phase in ["day", "summary"]:   # day came: the lock is over
+		_unlock()
+		return false
+	_lock_lost_t += delta
+	_lock_none_t = 0.0 if _creatures_alive() else _lock_none_t + delta
+	if _lock_none_t >= LOCK_CLEAR:
+		_unlock()
+		lock_cleared.emit()
+		return false
+	_lock_retry -= delta
+	if _lock_retry <= 0.0:
+		_lock_retry = 0.15
+		var nxt := _pick_ahead(null)
+		if nxt:
+			_lock_on(nxt)
+			return false
+	return _lock_lost_t < LOCK_GRACE
 
 
 func _lock_valid() -> bool:
@@ -1788,28 +1842,14 @@ func _update_aim() -> void:
 		if target:
 			_aim = PlayerMotion.aim_direction(global_position, target.global_position, _aim)
 		return
+	var hold := _chain_tick(get_physics_process_delta_time())
 	if _lock_valid():
-		_lock_lost_t = 0.0
 		_aim = PlayerMotion.aim_direction(global_position, lock_target.global_position, _aim)
 		var to := body_center(lock_target) - muzzle_point()
 		aim_pitch = asin(clampf(to.normalized().y, -1.0, 1.0)) if to.length() > 0.1 else 0.0
 		return
-	elif lock_target != null:
-		lock_target = null
-	var gs := get_node_or_null("/root/GameState")
-	if lock_chain and gs != null and gs.s.phase in ["day", "summary"]:   # day came: the lock is over
-		lock_chain = false
-	if lock_chain:   # the locked one died (or went out of reach): on to the next, a few times a second
-		_lock_lost_t += get_physics_process_delta_time()
-		_lock_retry -= get_physics_process_delta_time()
-		if _lock_retry <= 0.0:
-			_lock_retry = 0.15
-			var nxt := _pick_next(null)
-			if nxt:
-				_lock_on(nxt)
-				return
-		if _lock_lost_t < LOCK_GRACE:
-			return   # hold the aim (and its pitch) where the last one fell
+	if hold:
+		return   # hold the aim (and its pitch) where the last one fell
 	aim_pitch = 0.0
 	var stick := Input.get_vector("aim_left", "aim_right", "aim_up", "aim_down")
 	if stick.length() > 0.3:

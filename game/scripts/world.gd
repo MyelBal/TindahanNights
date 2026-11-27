@@ -366,6 +366,7 @@ func _process(_delta: float) -> void:
 		if _me:
 			_rig.target = _me
 			_me.hovered_changed.connect(_store_ui.set_hover)
+			_me.lock_cleared.connect(func() -> void: _store_ui.toast("Lock off: all clear.", Color("7df9ff")))
 			_store_ui.my_id = Net.my_id()
 			_store_ui.player = _me
 			_apply_phase(true)
