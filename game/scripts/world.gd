@@ -35,6 +35,7 @@ extends Node3D
 ##   --give-pets=a,b                  (host) those pets live in the store from 3 s
 ##   --frame-log                      FRAME lines every 5 s (frame ms, script ms, creatures, bullets)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
+##   --soak                           (host, --storebot --autopay) the first dawn goes to the forest, then home
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
@@ -3945,6 +3946,7 @@ func _run_test_flags() -> void:
 
 
 var _storebot_t := 0.0
+const SOAK_FOREST_SEC := 90.0
 
 
 ## Test helper (--storebot): serves the front customer's order through the normal request path.
@@ -3967,6 +3969,15 @@ func _storebot(delta: float) -> void:
 		if _args.has("summary-buy") and not has_meta("summary_bought"):
 			set_meta("summary_bought", true)
 			GameState.request("buy", ["kape", 1])
+	if s.phase == "dawn" and _args.has("soak") and not has_meta("soak_forest"):
+		# --soak (host, with --autopay): the first dawn goes to the forest for SOAK_FOREST_SEC, then home (the
+		# memory and the next day follow), so one long online run passes through every phase.
+		set_meta("soak_forest", true)
+		GameState.request("expedition")
+		get_tree().create_timer(SOAK_FOREST_SEC).timeout.connect(func() -> void:
+			if GameState.s.phase == "expedition":
+				GameState.request("go_home"))
+		return
 	if s.phase == "dawn" and _args.has("autopay") and not _args.has("hold-dawn"):
 		GameState.request("continue")
 		return
