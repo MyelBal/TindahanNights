@@ -61,6 +61,18 @@ func test_timed_press_misses_then_hits() -> void:
 	assert_eq(ChapterRules.tick(s, 0.05, {"him": {"f": true}}, data), "done")
 
 
+func test_a_late_timed_press_counts_when_it_was_pressed() -> void:
+	var data := {"beats": [{"set": "x", "kind": "timed_press", "at": 1.0, "width": 0.5}]}
+	var s := {}
+	ChapterRules.start(s, 2)
+	ChapterRules.tick(s, 1.45, {"him": {}}, data)
+	assert_eq(ChapterRules.tick(s, 0.1, {"him": {"f": true, "f_at": 1.3}}, data), "done", "the host is past the window, she pressed inside it")
+	var s2 := {}
+	ChapterRules.start(s2, 2)
+	ChapterRules.tick(s2, 0.9, {"him": {}}, data)
+	assert_eq(ChapterRules.tick(s2, 0.2, {"him": {"f": true, "f_at": 0.9}}, data), "", "pressed at 0.9: too early, even if it lands in the window")
+
+
 func test_choice_plays_the_picked_lines() -> void:
 	var s := {}
 	ChapterRules.start(s, 2)

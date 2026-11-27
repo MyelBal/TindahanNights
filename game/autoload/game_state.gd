@@ -15,7 +15,7 @@ var speed := 1.0
 var mem_data: Dictionary = {}
 ## Memory chapters 2 and up (ChapterRules scripts), by number.
 var chapters: Dictionary = {}
-var _mem_inputs := {}   # role -> {inputs, peer, at}
+var _mem_inputs := {}   # role -> {held, taps, peer} (MemInput)
 var _rng := RandomNumberGenerator.new()
 var _since_sync := 0.0
 ## Urgent changes (requests, builds, phases) are sent the same frame; soft ones (night counters) at most every
@@ -544,36 +544,58 @@ func chapter_data() -> Dictionary:
 	return chapters.get(int(s.get("memory", {}).get("chapter", 1)), {})
 
 
-## Any peer: send this frame's memory inputs for `role` ("him"/"her"). The host resolves role clashes.
-func send_mem_input(role: String, inputs: Dictionary) -> void:
-	_mem_input.rpc_id(1, role, inputs)
+## Any peer: my keys for `role` ("him"/"her") changed, or I pressed one (MemInput.update). The host resolves role
+## clashes. Reliable: a press sent once must arrive (user test 2026-11-27: her one-frame pen presses were lost).
+func send_mem_input(role: String, held: Dictionary, taps: Dictionary) -> void:
+	_mem_input.rpc_id(1, role, held, taps)
 
 
-@rpc("any_peer", "call_local", "unreliable_ordered")
-func _mem_input(role: String, inputs: Dictionary) -> void:
-	if not is_host():
+@rpc("any_peer", "call_local", "reliable")
+func _mem_input(role: String, held, taps) -> void:
+	if not is_host() or not (role == "her" or role == "him"):
+		return
+	var pkt := MemInput.clean(held, taps)
+	if pkt.is_empty():
 		return
 	var peer := multiplayer.get_remote_sender_id()
 	if peer == 0:
 		peer = 1
-	var now := Time.get_ticks_msec()
-	var other := "her" if role == "him" else "him"
 	var holder: Dictionary = _mem_inputs.get(role, {})
-	if not holder.is_empty() and int(holder.peer) != peer and now - int(holder.at) < 1000:
-		role = other  # both picked the same look: the second player takes the other part
-	_mem_inputs[role] = {"inputs": inputs, "peer": peer, "at": now}
+	if not holder.is_empty() and int(holder.peer) != peer and _peer_here(int(holder.peer)):
+		role = "her" if role == "him" else "him"   # both picked the same look: the second player takes the other part
+		holder = _mem_inputs.get(role, {})
+	var waiting: Dictionary = holder.get("taps", {}) if int(holder.get("peer", 0)) == peer else {}
+	waiting.merge(pkt.taps, true)   # latched until the next tick reads them
+	_mem_inputs[role] = {"held": pkt.held, "taps": waiting, "peer": peer}
+
+
+## A role's player is here while connected (keys are sent only on change, so silence is not absence).
+func _peer_here(peer: int) -> bool:
+	return peer == 1 or (multiplayer.multiplayer_peer != null and multiplayer.get_peers().has(peer))
 
 
 func _memory_tick(delta: float) -> void:
-	var now := Time.get_ticks_msec()
 	var inputs := {}
+	var shown := {}
+	var who := {}
+	var key := MemInput.step_key(s.memory)
 	for role in ["her", "him"]:
 		var h: Dictionary = _mem_inputs.get(role, {})
-		var live := not h.is_empty() and now - int(h.at) < 1000
-		if int(s.memory.get("chapter", 1)) >= 2:
-			inputs[role] = h.inputs if live else ChapterRules.ai_inputs(role, s.memory, chapter_data())
+		if not h.is_empty() and _peer_here(int(h.peer)):
+			inputs[role] = MemInput.merge(h.held, h.taps, key)
+			shown[role] = h.held
+			who[role] = int(h.peer)
+			h.taps = {}
+		elif int(s.memory.get("chapter", 1)) >= 2:
+			inputs[role] = ChapterRules.ai_inputs(role, s.memory, chapter_data())
+			shown[role] = inputs[role]
 		else:
-			inputs[role] = h.inputs if live else MemoryRules.ai_inputs(role, s.memory)
+			inputs[role] = MemoryRules.ai_inputs(role, s.memory)
+			shown[role] = inputs[role]
+	# The partner's screen runs the scene between snapshots (MemoryView): it needs the other role's keys, and
+	# which role the host gave it.
+	s.memory.held = shown
+	s.memory.who = who
 	var ev := ""
 	if int(s.memory.get("chapter", 1)) >= 2:
 		ev = ChapterRules.tick(s, delta, inputs, chapter_data())

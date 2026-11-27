@@ -7,6 +7,8 @@ extends RefCounted
 const STEPS := ["title", "classroom", "pen", "gaze", "approach", "talk", "montage", "bike_intro", "bike", "ending", "done"]
 const PEN_HITS := 5
 const BIKE_LENGTH := 22.0
+## The furthest back (s) a press is judged (lag compensation, see press_time).
+const MAX_REWIND := 0.4
 
 
 static func start(s: Dictionary) -> void:
@@ -39,11 +41,14 @@ static func tick(s: Dictionary, dt: float, inputs: Dictionary, data: Dictionary)
 		"pen":
 			# A ring flashes every 1.1 s; pressing Q or E inside the window counts.
 			m.pen_ring = fmod(m.t, 1.1)
-			var in_window: bool = m.pen_ring > 0.75 and m.pen_ring < 1.05
-			if (her.get("q", false) or her.get("e", false)) and in_window and m.get("pen_hit_at", -1.0) < m.t - 0.4:
-				m.pen += 1
-				m.pen_hit_at = m.t
-				ev = "pen_hit"
+			if her.get("q", false) or her.get("e", false):
+				# Judged when she pressed, as she saw the ring (her press reaches the host a moment later).
+				var at := press_time(her, float(m.t))
+				var ring := fmod(at, 1.1)
+				if ring > 0.75 and ring < 1.05 and float(m.get("pen_hit_at", -1.0)) < at - 0.4:
+					m.pen += 1
+					m.pen_hit_at = at
+					ev = "pen_hit"
 			if m.pen >= PEN_HITS:
 				_next(m)
 		"gaze":
@@ -78,6 +83,17 @@ static func tick(s: Dictionary, dt: float, inputs: Dictionary, data: Dictionary)
 				s.money += int(data.get("reward_money", 0))
 				ev = "done"
 	return ev
+
+
+## When a press in `inp` was made, in scene time: the earliest "<key>_at" of `keys` (MemInput taps carry the time
+## the player saw), else `now`. Never later than `now`, never more than MAX_REWIND before it, never below 0
+## (fail closed: an old or forged time cannot reach back further).
+static func press_time(inp: Dictionary, now: float, keys := ["q", "e"]) -> float:
+	var at := now
+	for k in keys:
+		if inp.has(k + "_at"):
+			at = minf(at, float(inp[k + "_at"]))
+	return clampf(at, maxf(0.0, now - MAX_REWIND), now)
 
 
 ## Bike: pedaling moves forward but adds wobble; leaning (A/D) against the wobble rights it;

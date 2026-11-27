@@ -64,6 +64,8 @@ var _mem_stage: MemoryStage
 var _mem_ui: MemoryUI
 var _ch_stage: ChapterStage
 var _in_memory := false
+var _mem_in := MemInput.new()       # my keys in a memory scene, sent when they change
+var _mem_view := MemoryView.new()   # partner: the scene run locally between the host's snapshots
 var _bosses_out := 0   # bosses alive tonight (boss_arrive / boss_down): the boss theme plays while > 0
 var _exp: ExpeditionWorld
 var _town_portal: Portal
@@ -522,10 +524,45 @@ func _apply_dusk(k: float) -> void:
 
 
 func _memory_frame(delta: float) -> void:
-	var m: Dictionary = GameState.s.get("memory", {})
-	var later := int(m.get("chapter", 1)) >= 2
+	var host_m: Dictionary = GameState.s.get("memory", {})
+	var later := int(host_m.get("chapter", 1)) >= 2
+	var cdata := GameState.chapter_data() if later else {}
+	var role := _my_mem_role(host_m)
+	_mem_ui.role = role
+	var partner := not GameState.is_host()
+	# A press carries the scene time and part I am looking at, so the host judges it where I saw it.
+	var seen: Dictionary = _mem_view.m if partner and not _mem_view.m.is_empty() else host_m
+	if not _args.has("autopay"):
+		var keys := {
+			"w": Input.is_action_pressed("move_up"), "a": Input.is_action_pressed("move_left"),
+			"d": Input.is_action_pressed("move_right"), "f": Input.is_action_pressed("interact"),
+			"q": Input.is_action_pressed("cam_left"), "e": Input.is_action_pressed("cam_right"),
+		}
+		if _args.has("mem-bot"):   # test flag: press as a player would, from what this screen shows
+			keys = MemoryRules.ai_inputs(role, seen) if not later else ChapterRules.ai_inputs(role, seen, cdata)
+			if str(seen.get("step", "")) == "pen":
+				keys.q = float(seen.get("pen_ring", 0.0)) > 0.85 and float(seen.get("pen_ring", 0.0)) < 0.95
+		var pkt := _mem_in.update(keys, [] if later else ["q", "e"], float(seen.get("t", 0.0)), MemInput.step_key(seen))
+		if not pkt.is_empty():
+			GameState.send_mem_input(role, pkt.held, pkt.taps)
+	var m := host_m
+	if partner and not host_m.is_empty():
+		var other := "him" if role == "her" else "her"
+		var shown: Dictionary = host_m.get("held", {})
+		var inputs := {other: shown.get(other, {})}
+		inputs[role] = shown.get(role, {}) if _args.has("autopay") else MemInput.merge(_mem_in.held, _mem_in.taps, MemInput.step_key(seen))
+		var ahead := Net.link.srtt * 0.5   # the one-way delay: how old the host's snapshot is when it lands
+		var rules := func(mem: Dictionary, dt: float, inp: Dictionary) -> void:
+			if later:
+				ChapterRules.tick({"memory": mem}, dt, inp, cdata)
+			else:
+				MemoryRules.tick({"memory": mem, "money": 0}, dt, inp, GameState.mem_data)
+		m = _mem_view.frame(host_m, delta, inputs, ahead, rules)
+		if _mem_view.hit and role == "her" and not _args.has("autopay"):
+			Snd.play(self, "coin", null, -8.0)   # my own beat sounds now, not a round trip later
+			if _args.has("log"):
+				print("MEMHIT local pen=%d t=%.2f" % [int(_mem_view.m.get("pen", 0)), float(_mem_view.m.get("t", 0.0))])
 	if later:
-		var cdata := GameState.chapter_data()
 		if not _args.has("nopose"):
 			_ch_stage.pose(m, cdata, delta)
 		if not _args.has("noui"):
@@ -536,13 +573,15 @@ func _memory_frame(delta: float) -> void:
 			_mem_stage.pose(m, delta)
 		if not _args.has("noui"):
 			_mem_ui.show_state(m)
-	if not _args.has("autopay"):
-		GameState.send_mem_input(_mem_ui.role, {
-			"w": Input.is_action_pressed("move_up"), "a": Input.is_action_pressed("move_left"),
-			"d": Input.is_action_pressed("move_right"), "f": Input.is_action_pressed("interact"),
-			"q": Input.is_action_pressed("cam_left") if later else Input.is_action_just_pressed("cam_left"),
-			"e": Input.is_action_pressed("cam_right") if later else Input.is_action_just_pressed("cam_right"),
-		})
+
+
+## My part in the scene: the one the host gave me (a clash moves the second player), else the look I picked.
+func _my_mem_role(m: Dictionary) -> String:
+	var who: Dictionary = m.get("who", {})
+	for r in who:
+		if int(who[r]) == multiplayer.get_unique_id():
+			return str(r)
+	return str(get_tree().root.get_node("Game").my_look)
 
 
 ## Portals: the town portal glows at dawn (walk in = expedition); inside, chests and the HOME portal.
@@ -1308,6 +1347,8 @@ func _set_memory(on: bool) -> void:
 			l.visible = not (on and later)
 	_mem_ui.visible = on
 	_mem_ui.role = get_tree().root.get_node("Game").my_look
+	_mem_in.reset()   # the first keys of a scene go at once (they claim the role on the host)
+	_mem_view.reset()
 	_minimap.visible = not on and _in_game
 	_store_ui.visible = not on
 	if on:
@@ -1393,7 +1434,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_store.reveal_fx()
 		shake_at(_store.global_position + StoreInterior.queue_at(0), 0.9, 30.0)
 	if name == "mem_pen_hit":
-		Snd.play(self, "coin", null, -8.0)
+		if GameState.is_host() or _mem_ui.role != "her" or _args.has("autopay"):
+			Snd.play(self, "coin", null, -8.0)   # her own beat already sounded on her screen (_memory_frame)
 	elif name == "mem_fall":
 		Snd.play(self, "thud")
 	elif name == "mem_bike_done" or name == "mem_done":

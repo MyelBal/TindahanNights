@@ -104,7 +104,8 @@ static func tick(s: Dictionary, dt: float, inputs: Dictionary, data: Dictionary)
 		"timed_press":
 			var at := float(b.get("at", 2.5))
 			var width := float(b.get("width", 1.2))
-			var open: bool = float(m.t) >= at and float(m.t) <= at + width
+			var pressed := MemoryRules.press_time(me, float(m.t), ["f"])   # when she pressed, as she saw it
+			var open: bool = pressed >= at and pressed <= at + width
 			if me.get("f", false) and open:
 				return _next(m, data)
 			if float(m.t) > at + width:
