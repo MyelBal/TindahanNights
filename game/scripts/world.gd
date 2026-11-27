@@ -1041,7 +1041,7 @@ func _refresh_cursor() -> void:
 	if not _in_game:
 		return
 	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible)
-	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on or _fps_combat)
+	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on, _fps_combat)
 	_hud.set_reticle(d.reticle)
 	Input.mouse_mode = d.mouse
 	if _fps_combat and (not is_instance_valid(_me) or _me.downed or GameState.s.phase not in ["night", "expedition", "dawn"]):
