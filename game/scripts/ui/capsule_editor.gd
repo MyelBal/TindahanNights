@@ -217,7 +217,7 @@ func _add_files(paths: PackedStringArray) -> void:
 
 ## Convert a phone video (.mp4 ...) to .ogv with ffmpeg in the background, if ffmpeg is installed.
 func _convert_video(src: String) -> void:
-	var ff := _ffmpeg()
+	var ff := CapsuleSendCopy.ffmpeg()
 	if ff == "":
 		_status.text = "This video needs ffmpeg to convert it (or add an .ogv file)."
 		return
@@ -234,23 +234,6 @@ func _convert_video(src: String) -> void:
 	_status.text = "Converting %s in the background..." % src.get_file()
 	_save()
 	_refresh_media()
-
-
-static func _ffmpeg() -> String:
-	var out := []
-	if OS.execute("where", ["ffmpeg"], out) == 0 and out.size() > 0:
-		return str(out[0]).split("\n")[0].strip_edges()
-	var winget := OS.get_environment("LOCALAPPDATA") + "/Microsoft/WinGet/Packages"
-	var d := DirAccess.open(winget)
-	if d:
-		for sub in d.get_directories():
-			if sub.begins_with("Gyan.FFmpeg"):
-				var inner := DirAccess.open(winget + "/" + sub)
-				for build in inner.get_directories():
-					var exe := "%s/%s/%s/bin/ffmpeg.exe" % [winget, sub, build]
-					if FileAccess.file_exists(exe):
-						return exe
-	return ""
 
 
 func _refresh_media() -> void:

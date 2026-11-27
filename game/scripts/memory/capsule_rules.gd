@@ -194,6 +194,36 @@ static func mark_copy(folder: String, hash: String) -> void:
 		f.store_string(hash)
 
 
+const PARTIAL := "/.partial"        # a capsule coming in: the pieces so far, back to back
+const PARTIAL_OF := "/.partial_of"  # which capsule they belong to ("hash:raw:count")
+
+
+## The partner's capsule pieces already on disk from an earlier try (round 6: a rejoin, even after a restart,
+## resumes instead of starting over): {"parts": the whole pieces, "file": PARTIAL open to append the rest}.
+## Pieces of another capsule (`of` differs) are dropped and the file starts over. A last piece cut short by a
+## crash is trimmed off, and the final piece is always asked again (it is shorter than `piece`).
+static func resume_partial(folder: String, of: String, count: int, piece: int) -> Dictionary:
+	DirAccess.make_dir_recursive_absolute(folder)
+	var parts := []
+	var file: FileAccess = null
+	if FileAccess.file_exists(folder + PARTIAL) and FileAccess.get_file_as_string(folder + PARTIAL_OF) == of:
+		var bytes := FileAccess.get_file_as_bytes(folder + PARTIAL)
+		var whole := mini(bytes.size() / piece, maxi(count - 1, 0))
+		parts = chunks(bytes.slice(0, whole * piece), piece)
+		file = FileAccess.open(folder + PARTIAL, FileAccess.READ_WRITE)
+		if file:
+			file.resize(whole * piece)
+			file.seek_end()
+	if file == null:
+		parts = []
+		var mark := FileAccess.open(folder + PARTIAL_OF, FileAccess.WRITE)
+		if mark:
+			mark.store_string(of)
+			mark.close()
+		file = FileAccess.open(folder + PARTIAL, FileAccess.WRITE)
+	return {"parts": parts, "file": file}
+
+
 ## Split a blob into network-sized pieces.
 static func chunks(blob: PackedByteArray, size := CHUNK) -> Array:
 	var out := []

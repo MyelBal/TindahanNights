@@ -213,29 +213,51 @@ func _process(delta: float) -> void:
 const CAPSULE_CHANNEL := 2
 
 var _cap_streams := {}   # host: peer id -> CapsuleStream still sending to that partner
-var _cap_pack := {}      # host: the packed capsule, reused while capsule.json is unchanged (packing reads 35 MB)
-# Partner: the capsule coming in. Kept after a drop, so a rejoin to the same capsule resumes where it was.
+var _cap_pack := {}      # host: the packed capsule, reused while the folder's capsule.json is unchanged
+var _cap_copy: CapsuleSendCopy   # host: the small copy that is sent (CapsuleSendCopy), built on the first join
+var _cap_waiting: Array[int] = []   # host: partners who joined while the copy was being built
+# Partner: the capsule coming in. Every piece is also written to disk (CapsuleRules.PARTIAL), so a rejoin, even after
+# a restart, resumes where it was instead of starting over (round 6).
 var _cap_raw := 0
 var _cap_hash := ""
 var _cap_count := 0
 var _cap_parts: Array = []   # the pieces so far, in order (each one is asked for after the last arrived)
+var _cap_file: FileAccess    # CapsuleRules.PARTIAL, open for appending while pieces come in
 
 
-## Host: start sending the memory capsule (letter, photos, videos) to a partner who just joined. The pieces go
-## out one per ask from _process (see CapsuleStream), never in a burst.
+## Host: send the memory capsule (letter, photos, videos) to a partner who just joined, once its small send copy
+## is ready (CapsuleSendCopy: built in the background the first time, then reused). The pieces go out one per
+## ask from _process (see CapsuleStream), never in a burst.
 func _send_capsule(id: int) -> void:
 	if not multiplayer.is_server():
 		return
-	var p := _packed_capsule()
-	print("BREAD capsule offer %d bytes in %d parts to %d" % [p.blob.size(), p.parts.size(), id])
-	_cap_streams[id] = CapsuleStream.new(int(p.raw), p.parts, str(p.hash))
+	if not _cap_waiting.has(id):
+		_cap_waiting.append(id)
+	if _cap_copy == null or (_cap_copy.done() and not CapsuleSendCopy.is_current(CapsuleRules.dir)):
+		_cap_copy = CapsuleSendCopy.new(CapsuleRules.dir)
+		_cap_copy.start()
 
 
-func _packed_capsule() -> Dictionary:
-	var json := CapsuleRules.dir + "/capsule.json"
-	var stamp := FileAccess.get_modified_time(json) if FileAccess.file_exists(json) else -1
+## Host: the partners who were waiting get their stream once the send copy is done.
+func _offer_capsule() -> void:
+	if _cap_waiting.is_empty() or _cap_copy == null or not _cap_copy.done():
+		return
+	if _cap_copy.result.get("note", "") != "current":
+		print("BREAD capsule send copy built: %s" % _cap_copy.result)
+	var p := _packed_capsule(_cap_copy.folder())
+	var peers := multiplayer.get_peers()
+	for id in _cap_waiting:
+		if peers.has(id):
+			print("BREAD capsule offer %d bytes in %d parts to %d" % [p.blob.size(), p.parts.size(), id])
+			_cap_streams[id] = CapsuleStream.new(int(p.raw), p.parts, str(p.hash))
+	_cap_waiting.clear()
+
+
+func _packed_capsule(folder: String) -> Dictionary:
+	var json := folder + "/capsule.json"
+	var stamp := "%s:%d" % [folder, FileAccess.get_modified_time(json) if FileAccess.file_exists(json) else -1]
 	if _cap_pack.is_empty() or _cap_pack.stamp != stamp:
-		var p := CapsuleRules.pack()
+		var p := CapsuleRules.pack(folder)
 		p["parts"] = CapsuleRules.chunks(p.blob, CapsuleStream.PIECE)
 		p["hash"] = CapsuleRules.blob_hash(p.blob)
 		p["stamp"] = stamp
@@ -256,6 +278,7 @@ func _game_needs_link() -> bool:
 
 ## Host: hand out at most one capsule message per partner this frame, at the pace the link can spare.
 func _stream_capsules(delta: float) -> void:
+	_offer_capsule()
 	if _cap_streams.is_empty():
 		return
 	if multiplayer.multiplayer_peer == null or not multiplayer.is_server():
@@ -294,11 +317,16 @@ func _capsule_begin(raw: int, count: int, hash: String) -> void:
 		print("BREAD capsule already here")
 		_capsule_ask.rpc_id(1, count)
 		return
-	if hash != _cap_hash or raw != _cap_raw or count != _cap_count:
-		_cap_parts = []   # a different capsule: start over (the same one resumes)
 	_cap_raw = raw
 	_cap_hash = hash
 	_cap_count = count
+	if _cap_file:
+		_cap_file.close()
+	var r: Dictionary = CapsuleRules.resume_partial(CapsuleRules.REMOTE_DIR, "%s:%d:%d" % [hash, raw, count], count, CapsuleStream.PIECE)
+	_cap_parts = r.parts
+	_cap_file = r.file
+	if not _cap_parts.is_empty():
+		print("BREAD capsule resumes at piece %d of %d" % [_cap_parts.size(), count])
 	_capsule_next()
 
 
@@ -307,7 +335,11 @@ func _capsule_chunk(i: int, data: PackedByteArray) -> void:
 	if i != _cap_parts.size() or i >= _cap_count:
 		return   # not the piece asked for (cannot happen on the in-order channel; fail closed anyway)
 	_cap_parts.append(data)
+	if _cap_file:
+		_cap_file.store_buffer(data)
+		_cap_file.flush()   # on disk before it is asked past: a crash loses at most this piece
 	_capsule_next()
+
 
 
 ## Partner: ask for the next piece, or unpack when all are in.
@@ -319,6 +351,11 @@ func _capsule_next() -> void:
 	for part in _cap_parts:
 		blob.append_array(part)
 	_cap_parts = []
+	if _cap_file:
+		_cap_file.close()
+		_cap_file = null
+	DirAccess.remove_absolute(CapsuleRules.REMOTE_DIR + CapsuleRules.PARTIAL)
+	DirAccess.remove_absolute(CapsuleRules.REMOTE_DIR + CapsuleRules.PARTIAL_OF)
 	if CapsuleRules.unpack(blob, _cap_raw, CapsuleRules.REMOTE_DIR):
 		CapsuleRules.mark_copy(CapsuleRules.REMOTE_DIR, _cap_hash)
 		CapsuleRules.dir = CapsuleRules.REMOTE_DIR  # the partner views the host's capsule
