@@ -208,3 +208,32 @@ Congestion Avoidance"; Overwatch GDC 2017 netcode talk):
 5. **Turn on `--net-auth`** (host-simulated movement with prediction) once the two-window test passes.
 6. **A direct path**: the host's Globe line is CGNAT (see round 4): ask Globe for a public IP, or open UDP 41641 on
    the partner's router if hers is not CGNAT.
+
+## Events after their state, memory input, capsule rests (2026-11-27, round 5)
+
+User QA after a full online evening (laptop host, desktop partner): the partner's closing screen still offered
+an order the host had bought; at night only the host switched to the fight (the partner stayed in the store
+view, no T, no damage); after the memory the partner sat on a grey screen; her pen spin (Q/E on the beat) was
+laggy, then the host's walk lagged.
+
+Causes and fixes:
+1. **An event ran before its state** (the night, the grey screen, part of the closing screen). The host sends a
+   reliable `_event` and then the unreliable snapshot carrying the new state, so the partner's handler read the
+   old phase (`EVENT night_start ... phase=day` in her log). Each event is now stamped with the snapshot number
+   that carries its state, and `EventGate` holds it on the partner until that snapshot (or a later one) is
+   applied, at most `HOLD_MAX` 2 s. Order is kept. Soft night counters carry 0 and go at once.
+2. **Memory input** (`MemInput`): keys go reliably and only when they change (was every frame, unreliable,
+   ~100 packets a second, and the host kept only the newest, so a one-frame press was often lost). Each press
+   is also a tap the host latches for one tick, with the scene time and part she saw. `MemoryRules.press_time`
+   judges it at that time (rewind at most 0.4 s). The host publishes each role's held keys and owner
+   (`s.memory.held`, `s.memory.who`); a role stays live while its player is connected.
+3. **Memory on the partner's screen** (`MemoryView`): the rules run locally on a copy of the host's memory, played
+   forward by half the round trip, corrections faded over a few frames, never moving to the next part on its
+   own. Her beat sounds the moment she lands it.
+4. **The capsule waits during play**: no bulk in the night, the forest and memory scenes (except a chapter's
+   capsule part). A jam while the capsule was sending rests it 20 s, doubling to 160 s.
+
+Measured (relay pair, 22 ms each way, 1 Mbit/s sustained): the memory scene played to its end over the link,
+the partner (`--look=her --mem-bot`) landed all 5 pen beats, one per ring, 4 of them sounding on her screen at
+once (the 5th did not; fixed and tested). Day with the capsule, 150 s: 2 jams before, 1 after.
+
