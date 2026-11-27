@@ -1127,7 +1127,7 @@ func _weapons(delta: float) -> void:
 		else:
 			ammo -= 1
 			_cooldown = 1.0 / float(st.rate)
-			var origin := muzzle_point()
+			var origin := shot_origin()
 			var world := get_tree().current_scene
 			var lv := int(_owned().get(gun, {"level": 1}).level)
 			var dir := GunRules.jitter(_shot_dir(origin), spread_cone(), _spray_rng)
@@ -1516,6 +1516,22 @@ func model_muzzle() -> Vector3:
 	return Vector3.INF
 
 
+## Where a shot starts. First person: the eye, so the shot follows the crosshair exactly. It used to leave the
+## viewmodel's muzzle, half a metre ahead and lower, aimed at the point under the crosshair: with a creature
+## within ~1.5 m that point was level with or behind the muzzle, the line climbed steeply and the shot (starting
+## inside the creature) went into the sky (user test 2026-11-27). The tracer is still drawn from the gun
+## (Bullet._ready). Elsewhere: the gun's muzzle.
+func shot_origin() -> Vector3:
+	if fps and fps_combat:
+		return fps_cam.global_position
+	return muzzle_point()
+
+
+## The direction of a first-person shot from the eye: the crosshair's (`fwd`), never tilted by a near point.
+static func eye_dir(fwd: Vector3) -> Vector3:
+	return fwd.normalized() if fwd.length() > 0.001 else Vector3.FORWARD
+
+
 func muzzle_point() -> Vector3:
 	if fps and fps_combat and fp_arms and fp_arms.muzzle_global() != Vector3.INF:
 		return fp_arms.muzzle_global()   # the first-person viewmodel's muzzle
@@ -1543,19 +1559,15 @@ func _shot_dir(origin: Vector3) -> Vector3:
 					bd = d
 					target = body_center(e)
 	elif fps and fps_combat:
-		var from := fps_cam.global_position
-		var fwd := -fps_cam.global_transform.basis.z
-		var q := PhysicsRayQueryParameters3D.create(from + fwd * 0.4, from + fwd * 80.0)
-		q.exclude = [get_rid()]
-		var hit := get_world_3d().direct_space_state.intersect_ray(q)
-		target = hit.position if not hit.is_empty() else from + fwd * 80.0
+		# The shot leaves the eye (shot_origin), so it simply goes along the crosshair.
+		target = origin + eye_dir(-fps_cam.global_transform.basis.z) * 80.0
 	else:
 		var cam := get_viewport().get_camera_3d()
 		if cam:
 			var mp := get_viewport().get_mouse_position()
 			var o := cam.project_ray_origin(mp)
-			var q2 := PhysicsRayQueryParameters3D.create(o, o + cam.project_ray_normal(mp) * 120.0)
-			q2.exclude = [get_rid()]
+			var q2 := PhysicsRayQueryParameters3D.create(o, o + cam.project_ray_normal(mp) * 120.0, Bullet.HIT_MASK)
+			q2.exclude = [get_rid()]   # only what a bullet can hit: not the pad click boxes, house occluders or pat boxes
 			var h2 := get_world_3d().direct_space_state.intersect_ray(q2)
 			if not h2.is_empty() and h2.collider is Node and (h2.collider as Node).get_parent() and (h2.collider as Node).get_parent().name == "Enemies":
 				target = body_center(h2.collider as Node3D)

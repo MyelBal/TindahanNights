@@ -150,12 +150,16 @@ func _ready() -> void:
 	reset_physics_interpolation()
 	var flash_at := global_position
 	var owner_node := get_tree().current_scene.get_node_or_null("Players/%d" % shooter)
+	var mm := Vector3.INF
 	if shooter != multiplayer.get_unique_id() and owner_node and owner_node.has_method("model_muzzle"):
-		# Other peers see the shot leave the shooter's model gun, not their first-person eye-height muzzle.
-		var mm: Vector3 = owner_node.model_muzzle()
-		if mm != Vector3.INF and mm.distance_to(global_position) <= 2.5:
-			_vis_off = global_transform.basis.inverse() * (mm - global_position)
-			flash_at = mm
+		# Other peers see the shot leave the shooter's model gun, not their first-person eye.
+		mm = owner_node.model_muzzle()
+	elif owner_node and bool(owner_node.get("fps")) and bool(owner_node.get("fps_combat")) and owner_node.get("fp_arms"):
+		# My own first-person shot starts at my eye (Player.shot_origin): draw it from the gun in my hands.
+		mm = owner_node.fp_arms.muzzle_global()
+	if mm != Vector3.INF and mm.distance_to(global_position) <= 2.5:
+		_vis_off = global_transform.basis.inverse() * (mm - global_position)
+		flash_at = mm
 	Snd.play(self, "shoot", global_position, -9.0)
 	# Muzzle flash in the round's color (bigger for max-level guns).
 	var tint: Color = get_meta("tint", Color("ffb347"))
