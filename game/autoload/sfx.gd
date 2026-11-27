@@ -69,7 +69,8 @@ func play(name: String, at: Variant = null, volume_db := 0.0, pitch_jitter := 0.
 		p.play()
 
 
-## Music per area: "title", "day", "night", "boss" (a boss is out), "forest" (expedition), "memory", or ""
+## Music per area: "title", "day", "night", "boss" (a boss is out), "final" (the finale night and the final
+## boss), "forest" (expedition), "memory", or ""
 ## (silence). Snd.track_for picks it from the phase.
 ## Your own track wins if it exists: user://music/<name>.ogg (drop-in, no re-export) or res://music/<name>.ogg.
 ## Otherwise a loop is generated on a worker thread the first time.
@@ -444,7 +445,7 @@ func _make_music(name: String) -> AudioStreamWAV:
 			return _make_memory()
 		"night":
 			return _make_night()
-		"boss":
+		"boss", "final":   # "final" ships as res://music/final.ogg; without it, the boss theme
 			return _make_boss()
 	var bpm := 92.0 if name == "day" else 70.0
 	var beat := 60.0 / bpm

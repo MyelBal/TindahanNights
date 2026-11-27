@@ -1453,10 +1453,10 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		# The boss theme cuts in over a sting; the night theme comes back when the last boss is down.
 		_bosses_out += 1
 		Snd.play(self, "boss_sting", null, 2.0)
-		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out))
+		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out, CampaignRules.night_kind(GameState.s)))
 	if name == "boss_down":
 		_bosses_out = maxi(0, _bosses_out - 1)
-		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out))
+		Snd.music(self, Snd.track_for(str(GameState.s.phase), _bosses_out, CampaignRules.night_kind(GameState.s)))
 	if name == "window_shut":   # a player shuttered (or opened) their window: they tell the line (both screens)
 		if _args.has("log"):
 			print("WINDOWS main %d %s shut %s" % [GameState.s.queue.size(), str(GameState.s.get("lines", {}).keys().map(
@@ -1533,7 +1533,7 @@ func _apply_phase(move: bool) -> void:
 	var phase: String = GameState.s.phase
 	if day or phase == "dawn":
 		_bosses_out = 0
-	Snd.music(self, Snd.track_for(phase, _bosses_out))
+	Snd.music(self, Snd.track_for(phase, _bosses_out, CampaignRules.night_kind(GameState.s)))
 	if phase == "night":
 		_warm_up()
 	if day and _fps_combat:

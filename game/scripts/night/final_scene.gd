@@ -698,7 +698,7 @@ func _wake() -> void:
 	_sub.text = ""
 	_title_t = 0.0
 	Snd.play(world, "boss_sting", null, 4.0)
-	Snd.music(world, "boss")
+	Snd.music(world, "final")   # the finale's own track (game/music/CREDITS.md), not the everyday boss theme
 	if is_instance_valid(world._me):
 		world._me.set_locked(false)
 	for l in _hidden:

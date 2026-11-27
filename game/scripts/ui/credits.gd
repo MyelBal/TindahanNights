@@ -1,10 +1,19 @@
 class_name Credits
 extends RefCounted
 ## The credits and every license the game must carry: the engine (Godot, MIT) and the two fonts (SIL Open
-## Font License 1.1, full texts shipped in res://fonts). Everything else (voxel models, effects, sounds,
-## music) is made in code for this game. Shown from the pause menu (Credits).
+## Font License 1.1, full texts shipped in res://fonts), and the CC0 music tracks in res://music (MUSIC; the
+## same list as game/music/CREDITS.md). Everything else (voxel models, effects, sounds, the other music) is made
+## in code for this game. Shown from the pause menu (Credits).
 
 const FONT_LICENSES := ["res://fonts/OFL-Fredoka.txt", "res://fonts/OFL-Nunito.txt"]
+## The music that is not made in code: [where it plays, title, author, license]. CC0 needs no credit; they are
+## named anyway, as thanks.
+const MUSIC := [
+	["Night", "Post Apocalyptic Wastelands (Horror Atmosphere)", "Juhani Junkala (SubspaceAudio)", "CC0"],
+	["Boss", "Heavy Boss Battle 1", "MintoDog", "CC0"],
+	["Final night and final boss", "Epic Boss Battle", "Juhani Junkala (SubspaceAudio)", "CC0"],
+	["Forest", "Cathedral in the forest (ambient loop)", "congusbongus", "CC0"],
+]
 
 
 ## The opening lines: who made it and for whom.
@@ -16,7 +25,7 @@ static func header() -> String:
 		"Made with love, as a Christmas gift, by him for her.",
 		"Queenchie and Queenie play themselves.",
 		"",
-		"All voxel models, effects, sounds and music are made in code for this game.",
+		"All voxel models, effects and sounds, and the day, dawn and memory music, are made in code for this game.",
 		"Store, school, food and movie names are parodies; no real brands.",
 	])
 
@@ -27,6 +36,10 @@ static func licenses() -> String:
 	out.append("MADE WITH GODOT ENGINE")
 	out.append("This game uses Godot Engine, available under the following license:")
 	out.append(Engine.get_license_text())
+	out.append("")
+	out.append("MUSIC (from OpenGameArt.org)")
+	for m in MUSIC:
+		out.append("%s: \"%s\" by %s (%s)" % m)
 	out.append("")
 	out.append("FONTS")
 	out.append("Fredoka and Nunito, licensed under the SIL Open Font License, Version 1.1.")

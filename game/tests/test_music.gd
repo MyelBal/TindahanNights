@@ -9,6 +9,28 @@ func test_music_follows_the_phase_and_the_bosses() -> void:
 	assert_eq(Snd.track_for("night", 0), "night", "back to the night theme when the boss is down")
 	assert_eq(Snd.track_for("expedition"), "forest")
 	assert_eq(Snd.track_for("dawn", 2), "title", "dawn is calm even if a boss was out")
+	assert_eq(Snd.track_for("night", 0, "finale"), "final", "the finale night has its own track")
+	assert_eq(Snd.track_for("night", 2, "finale"), "final", "bosses and all")
+	assert_eq(Snd.track_for("night", 1, "boss"), "boss")
+	assert_eq(Snd.track_for("day", 0, "finale"), "day")
+
+
+# Round 6: the CC0 tracks in res://music (game/music/CREDITS.md) load as looping Ogg Vorbis, each at most
+# 4 MB and 20 MB in all, so the export stays small. The loop comes from Sfx's loader, not from the .import
+# file (those are not in git), so a fresh checkout loops too.
+func test_the_shipped_tracks_loop_and_stay_small() -> void:
+	var total := 0
+	var sfx_script = load("res://autoload/sfx.gd")
+	for name in ["night", "boss", "final", "forest"]:
+		var path := "res://music/%s.ogg" % name
+		assert_true(ResourceLoader.exists(path), path)
+		var st = sfx_script._own_track(name)
+		assert_true(st is AudioStreamOggVorbis, path)
+		assert_true(st.loop, path + " loops")
+		var size := FileAccess.get_file_as_bytes(path).size()
+		assert_true(size > 0 and size <= 4 * 1024 * 1024, "%s is %d bytes" % [path, size])
+		total += size
+	assert_true(total <= 20 * 1024 * 1024, "%d bytes in all" % total)
 
 
 func test_night_and_boss_themes_are_their_own_loops() -> void:
