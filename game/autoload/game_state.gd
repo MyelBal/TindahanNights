@@ -56,6 +56,11 @@ func is_host() -> bool:
 	return multiplayer.is_server()
 
 
+## This machine's seat (TowerRules.SEATS): whose loadout the hotbar and the loadout screen show.
+func my_seat() -> String:
+	return TowerRules.seat(multiplayer.get_unique_id())
+
+
 ## Tests use --testsave so they never touch the real save.
 var save_path := "user://save.dat"
 
@@ -359,9 +364,10 @@ func _request(action: String, args: Array) -> void:
 			r["level"] = StoreUpgrades.level(s, r.id)   # the toast reads it here (a client's snapshot can lag)
 		"tower_bp":
 			r = {"bp": args[0], "result": TowerRules.buy_bp(s, args[0])}
-		"tower_equip":
-			r = {"type": args[0], "result": TowerRules.equip(s, args[0], int(args[1]))}
-			r["loadout"] = TowerRules.loadout(s)
+		"tower_equip":   # the sender's own loadout (TowerRules.SEATS)
+			var st := TowerRules.seat(peer)
+			r = {"type": args[0], "result": TowerRules.equip(s, args[0], int(args[1]), st)}
+			r["loadout"] = TowerRules.loadout(s, st)
 		"pet_name":
 			r = {"pid": args[0], "name": PetRules.rename(s, args[0], str(args[1]))}
 		"pet_acc":

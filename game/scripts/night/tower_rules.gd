@@ -562,8 +562,22 @@ static func buy_bp(s: Dictionary, bp: String) -> String:
 	return "ok"
 
 
-## The towers you bring to the night (the hotbar, keys 1-5; up to five, the rest of the bar is empty).
-static func loadout(s: Dictionary) -> Array:
+## Each player brings their own loadout; the towers owned, the wallet and the stock are shared. A loadout belongs
+## to a seat, not a peer id (the id is new on every join): the host's, or the partner's (user 2026-11-27: "load
+## out can be different from the two i can choose exactly different towers while she too can").
+const SEATS := ["host", "guest"]
+
+
+static func seat(peer_id: int) -> String:
+	return "host" if peer_id == 1 else "guest"
+
+
+## The towers `seat` brings to the night (the hotbar, keys 1-5; up to five, the rest of the bar is empty).
+## A seat that never picked starts from the save's shared loadout (saves before 2026-11-27), else the starters.
+static func loadout(s: Dictionary, seat_name := "host") -> Array:
+	var own: Array = s.get("loadouts", {}).get(seat_name, [])
+	if not own.is_empty():
+		return own
 	var l: Array = s.get("loadout", [])
 	if not l.is_empty():
 		return l
@@ -571,18 +585,28 @@ static func loadout(s: Dictionary) -> Array:
 	return (STARTERS if v >= TOWERS_V else STARTERS_V2 if v == 2 else ORDER).duplicate()
 
 
-## A line just unlocked goes straight into the first empty hotbar slot (if there is one).
+static func _set_loadout(s: Dictionary, seat_name: String, l: Array) -> void:
+	if not s.has("loadouts"):
+		s["loadouts"] = {}
+	s.loadouts[seat_name] = l
+
+
+## A line just unlocked (for both: owned towers are shared) goes straight into the first empty hotbar slot of
+## each player's loadout, if there is one.
 static func fill_slot(s: Dictionary, type: String) -> void:
-	var l := loadout(s).duplicate()
-	if l.has(type) or l.size() >= LOADOUT_SIZE:
-		return
-	l.append(type)
-	s["loadout"] = l
+	for st in SEATS:
+		var l := loadout(s, st).duplicate()
+		if l.has(type) or l.size() >= LOADOUT_SIZE:
+			continue
+		l.append(type)
+		_set_loadout(s, st, l)
 
 
-## Put `type` in the loadout: in slot `slot` (swapping out what was there), or "" to take it out.
-static func equip(s: Dictionary, type: String, slot: int) -> String:
-	var l := loadout(s).duplicate()
+## Put `type` in `seat_name`'s loadout: in slot `slot` (swapping out what was there), or "" to take it out.
+static func equip(s: Dictionary, type: String, slot: int, seat_name := "host") -> String:
+	if not seat_name in SEATS:
+		return "bad"
+	var l := loadout(s, seat_name).duplicate()
 	if type != "" and not owned(s, type):
 		return "locked"
 	if slot < 0 or slot >= LOADOUT_SIZE:
@@ -596,7 +620,7 @@ static func equip(s: Dictionary, type: String, slot: int) -> String:
 	l = l.filter(func(t): return str(t) != "")
 	if l.is_empty():
 		return "empty"
-	s["loadout"] = l
+	_set_loadout(s, seat_name, l)
 	return "ok"
 
 

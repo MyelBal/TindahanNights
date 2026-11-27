@@ -122,7 +122,7 @@ func _slots() -> Array:
 	# Cached: this ran twice a frame. It is rebuilt only when what the slots show changes.
 	var s: Dictionary = GameState.s
 	var sig := [build, selected_tower, int(s.get("money", 0)), s.get("guns", {}).hash(),
-		(player.gun if is_instance_valid(player) else ""), (TowerRules.loadout(s) if build else [])]
+		(player.gun if is_instance_valid(player) else ""), (TowerRules.loadout(s, GameState.my_seat()) if build else [])]
 	if sig == _slots_sig and not _slots_cache.is_empty():
 		return _slots_cache
 	_slots_sig = sig
@@ -133,7 +133,7 @@ func _slots() -> Array:
 func _build_slots() -> Array:
 	var out := []
 	if build:
-		for t in TowerRules.loadout(GameState.s):
+		for t in TowerRules.loadout(GameState.s, GameState.my_seat()):
 			var cost := TowerRules.build_cost(t)
 			out.append({"icon": t, "label": "₱%d" % cost, "on": t == selected_tower, "ok": int(GameState.s.money) >= cost})
 		while out.size() < TowerRules.LOADOUT_SIZE:   # empty slots: filled by unlocking lines in the Armory

@@ -377,3 +377,31 @@ func test_the_kulog_bolt_zigzags_between_its_ends() -> void:
 		off += d
 	assert_true(off > 0.1, "not a straight laser")
 	assert_eq(TowerRules.bolt_points(a, b, 7), pts, "the same seed draws the same bolt")
+
+
+## User 2026-11-27: the towers owned, the wallet and the stock are shared, but each player picks their own five.
+func test_each_player_has_their_own_loadout_from_the_shared_towers() -> void:
+	var s := StoreRules.new_game()
+	s.day = 3
+	s.money = 99999
+	assert_eq(TowerRules.unlock(s, "cannon"), "ok")
+	assert_eq(TowerRules.unlock(s, "salt"), "ok")
+	assert_eq(TowerRules.loadout(s, "host"), TowerRules.loadout(s, "guest"), "an unlock fills both hotbars")
+	assert_eq(TowerRules.equip(s, "salt", 0, "guest"), "ok")
+	assert_eq(TowerRules.loadout(s, "guest")[0], "salt", "her pick")
+	assert_eq(TowerRules.loadout(s, "host")[0], "turret", "his hotbar is untouched")
+	assert_eq(TowerRules.equip(s, "", 1, "host"), "ok")
+	assert_true(TowerRules.loadout(s, "guest").has("wizard"), "his removal is his only")
+	assert_eq(TowerRules.equip(s, "railgun", 0, "guest"), "locked", "only towers the two own")
+	assert_eq(TowerRules.equip(s, "salt", 0, "intruder"), "bad", "an unknown seat fails closed")
+	assert_eq(TowerRules.seat(1), "host")
+	assert_eq(TowerRules.seat(1234567), "guest", "any joiner, whatever its peer id")
+
+
+func test_an_older_save_with_one_shared_loadout_starts_both_from_it() -> void:
+	var s := {"day": 9, "money": 0, "towers_v": TowerRules.TOWERS_V, "tower_owned": ["cannon"], "loadout": ["cannon", "turret"]}
+	assert_eq(TowerRules.loadout(s, "host"), ["cannon", "turret"])
+	assert_eq(TowerRules.loadout(s, "guest"), ["cannon", "turret"])
+	assert_eq(TowerRules.equip(s, "turret", 0, "guest"), "ok")
+	assert_eq(TowerRules.loadout(s, "guest")[0], "turret")
+	assert_eq(TowerRules.loadout(s, "host"), ["cannon", "turret"], "the host keeps the old one")

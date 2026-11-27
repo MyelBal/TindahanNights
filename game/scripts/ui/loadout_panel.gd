@@ -162,7 +162,7 @@ func _ready() -> void:
 	_detail = UiKit.label("", 14, DIM, false, true)
 	_detail.custom_minimum_size = Vector2(340, 0)
 	col.add_child(_detail)
-	var lo := TowerRules.loadout(GameState.s)
+	var lo := TowerRules.loadout(GameState.s, GameState.my_seat())
 	_pick = str(lo[0]) if not lo.is_empty() else "turret"
 	GameState.changed.connect(_on_state_changed)
 	GameState.event.connect(_on_event)
@@ -226,7 +226,7 @@ func _on_state_changed() -> void:
 	var s := GameState.s
 	if page == "character":
 		_char.refresh()
-	var sig := var_to_str([s.get("money"), s.get("day"), TowerRules.loadout(s), s.get("tower_owned", []), s.get("blueprints", {}), s.get("towers_v")])
+	var sig := var_to_str([s.get("money"), s.get("day"), TowerRules.loadout(s, GameState.my_seat()), s.get("tower_owned", []), s.get("blueprints", {}), s.get("towers_v")])
 	if sig != _sig:
 		_sig = sig
 		_refresh()
@@ -238,7 +238,7 @@ func _refresh() -> void:
 	var s := GameState.s
 	if _pending != "" and (TowerRules.owned(s, _pending) or LootRules.has_bp(s, _pending)):
 		_pending = ""
-	var lo := TowerRules.loadout(s)
+	var lo := TowerRules.loadout(s, GameState.my_seat())
 	# Slots.
 	for c in _slots_row.get_children():
 		c.queue_free()
@@ -369,7 +369,7 @@ func _show_details() -> void:
 	# Actions.
 	for c in _actions.get_children():
 		c.queue_free()
-	var lo := TowerRules.loadout(s)
+	var lo := TowerRules.loadout(s, GameState.my_seat())
 	if TowerRules.owned(s, t):
 		if lo.find(t) == _slot:
 			var out := UiKit.button("Take out of slot %d" % (_slot + 1), Color("e8a0a0"), "sm")

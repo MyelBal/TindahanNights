@@ -749,7 +749,7 @@ var _fps_before_build := false  # build mode stepped out of first person: go bac
 
 ## Hotbar slot (click or 1-5): a tower to place in build mode (five), otherwise a gun (four).
 func _hotbar_slot(i: int) -> void:
-	var lo := TowerRules.loadout(GameState.s)
+	var lo := TowerRules.loadout(GameState.s, GameState.my_seat())
 	if i < 0 or i >= (lo.size() if _build_mode else GunRules.ORDER.size()):
 		return
 	if _build_mode:
