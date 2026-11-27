@@ -43,6 +43,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 7. If time is left, take the next item.
 
 ## Current
+- 2026-11-27 08:20 (T3 session): USER real online test over Tailscale (laptop host, partner's desktop joins): the partner half-joined (overhead view, no HUD), the host saw "Partner" not her name, and her moves lagged and teleported. Cause in the host log: on join the host queued the whole 35 MB memory capsule as 587 reliable 60 KB RPCs, ahead of her spawn, her name and the state; ENet then throttled the unreliable moves. Fixed 8a7d7c5 (643 tests, net auth smoke PASS, signed zip rebuilt): CapsuleStream waits 4 s, then 16 KB every 0.05 s on ENet channel 2, holding while her round trip is 150 ms over the best seen; the first state for a new partner goes reliably (_snapshot_join). Two headless processes over loopback: events flowed from t=13 s, capsule received at ~140 s. Waits for the user's retest. Still open: the periodic snapshot is 3005 bytes unreliable (over the 1392 MTU, and Tailscale's MTU is 1280), so it travels in fragments and is lost whole if one is: shrink or compress it if the retest still shows hitches.
 - 2026-11-27 07:05 STOP (USER, standing): "stop the desktop loop". The Claude Desktop loop ends here: on any wake-up, do no work, make no edits, no launches, no commits; reply that the user stopped the loop and end it. Only the T3 Code session works this repo from now on. Also (USER): "we cant do relay server i want this free": no relay server and no paid hosting, ever; players behind CGNAT use Tailscale (free).
 - 2026-11-27 06:45: #32 E slice 7 (a5ccf5e, 637 tests, exported 06:44, signed zip). Closing time showed reputation +2 with 0 served: a disguised aswang left at the shutter (+2, log.shooed) and nothing said so. New "Aswang shut out" chip (only when it happened; the chip row now flows to a second line). Seen with --aswang. Pause menu looked fine.
 - 2026-11-27 05:48: #32 E slice 6 (5fdc0e5, 637 tests, exported 05:47, signed zip). Dawn: "Store repairs (0 damage)" next to a ₱140 bill (StoreRules.night_end now records repair_hp, the HP the bill paid for; the perk note says "from chapter perks", not Spare parts only); the Overtime fines row was always ₱0: fines were never charged any more, so the row, the night HUD text, the toast, the signal and the constants are gone. Closing screen: a boss/advent/finale night says so in red above the night line (CampaignRules.tonight_text). Seen fixed.
@@ -475,6 +476,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - [x] (2026-11-24) **Final:** credits screen listing every library and asset license. Pause menu > Credits (ui/credits.gd, tested): who it is for, the parody note, Godot's MIT license text (Engine.get_license_text) and both fonts' full SIL OFL texts (fonts/*.txt now in the export filter). Controls page lists T, C, 1-5, right click. Test flags --pause-at=S --pause-page=credits.
 
 ## Done log
+- 2026-11-27 08:20: #41 online fix: the memory capsule streams paced after the join, not in one 35 MB burst. 643 tests. Signed zip.
 - 2026-11-27 06:45: #32 E slice 7: Aswang shut out chip. 637 tests. Exported.
 - 2026-11-27 05:48: #32 E slice 6: dawn repair line, dead overtime fines removed, boss warning on the closing screen. 637 tests. Exported.
 - 2026-11-27 04:45: #32 E slice 5: Call next wave bonus amount. 637 tests. Exported.
@@ -697,6 +699,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- Never queue a big reliable transfer on join: ENet sends one peer's reliable data in order and throttles unreliable packets when the round trip climbs. Loopback hides this (no bandwidth limit); pace it and gate it on the peer's PEER_ROUND_TRIP_TIME.
 - Netcode that cannot be tested online overnight (launches one at a time) ships behind an opt-in flag on both peers, with its logic in pure tested modules (NetReconcile), so co-op cannot regress before the user's two-window test.
 - Prediction only holds if EVERY body move goes through the input step: the dash (a second move_and_slide in _weapons) had to become an input bit, and teleports a reliable message to the host.
 - Bash heredocs holding GDScript with backslash continuations and quotes can break the shell quoting: write the patch script to a file with Write.
