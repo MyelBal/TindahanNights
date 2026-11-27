@@ -487,8 +487,10 @@ func _request(action: String, args: Array) -> void:
 		"pet_trick":
 			if PetRules.tricks(s, args[0]).has(str(args[1])):
 				_emit("pet_trick", {"pid": args[0], "trick": str(args[1])})
-		"buy_treat":
-			r = {"kind": args[0], "result": PetRules.buy_treat(s, args[0], int(args[1]) if args.size() > 1 else 1)}
+		"buy_treat":   # [buy id (one per press of Buy), kind, how many]
+			var ok_args := args.size() == 3 and args[0] is String and args[1] is String and args[2] is int
+			r = {"id": args[0] if ok_args else "", "kind": args[1] if ok_args else "",
+				"result": PetRules.buy_treat(s, args[0], args[1], args[2]) if ok_args else "bad"}
 		"hold_treat":
 			r = {"held": PetRules.hold_treat(s, peer, str(args[0]))}
 		"give_treat":

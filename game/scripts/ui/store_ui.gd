@@ -36,6 +36,9 @@ var _order_text: RichTextLabel
 var _toasts: VBoxContainer
 var _modal: Control
 var _modal_kind := ""
+## The walk-in shop whose door I stand at (ShopRules index, -1 = none), set by the world each frame: the prompt
+## line shows it whenever nothing else is hovered.
+var shop_near := -1
 var _given := 0
 var _given_stack: Array[int] = []
 var _given_label: Label
@@ -312,6 +315,10 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text += "   [Right-click] Pet panel"
 			if str(s.get("treat_hold", {}).get(str(my_id), "")) != "":
 				_prompt.text = "[Click] Give the treat to %s" % PetRules.display_name(s, pid)
+		"shop":
+			_prompt.text = ShopRules.prompt(int(pid), str(s.phase))
+		"" when shop_near >= 0:
+			_prompt.text = ShopRules.prompt(shop_near, str(s.phase))
 		_:
 			_prompt.text = ""
 
@@ -398,6 +405,8 @@ func _refresh() -> void:
 		_open_dawn()
 	elif (s.phase == "day" or s.phase == "night" or s.phase == "expedition") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
 		_close_modal()
+	elif _modal_kind == "shop" and not ShopRules.is_open(str(s.phase)):
+		_close_modal()   # the shops shut at night: whoever is still inside is shown out
 	if s.phase != "night":
 		_speed.visible = false
 		_skip.visible = false
@@ -458,7 +467,7 @@ func _refresh() -> void:
 			var fb := get_tree().get_first_node_in_group(&"final_boss_bar") as Control
 			if fb and fb.is_visible_in_tree():   # the final boss's bar hangs under the HUD: toasts go below it
 				_toasts.position.y = maxf(_toasts.position.y, fb.position.y + fb.size.y + 4.0)
-	elif _modal_kind.begins_with("summary"):
+	elif _modal_kind.begins_with("summary") or _modal_kind == "shop":
 		_update_summary_shop()
 
 
@@ -926,6 +935,29 @@ func open_loadout(page := "towers") -> void:
 	modal_changed.emit(true)
 
 
+## A walk-in shop (ShopRules), from its door: the screen that already sells that kind of thing, on just that
+## (towers and guns: the armory's pages; bikes and pet treats: the closing screen's cards). Only while the
+## shops are open and nothing else is open; an id this does not know opens nothing (fail closed). Buying goes
+## through the same requests as the closing screen and the armory, so the host checks and charges as before.
+func open_shop(i: int) -> void:
+	if i < 0 or i >= ShopRules.SHOPS.size() or not ShopRules.is_open(str(GameState.s.phase)) or _modal_kind != "":
+		return
+	var id := str(ShopRules.SHOPS[i].id)
+	match id:
+		"towers":
+			open_loadout("towers")
+		"guns":
+			open_loadout("character")
+		"vehicles", "pets":
+			_modal_kind = "shop"
+			var sc := SummaryScreen.new()
+			sc.shop = id
+			sc.closed.connect(_close_modal)
+			_modal = sc
+			add_child(_modal)
+			modal_changed.emit(true)
+
+
 ## The bag (InventoryPanel), over the game. `highlight`: an item to make stand out (just found). Any time in
 ## the game (user: "inventory that i can open anytime"), except a memory chapter.
 func open_inventory(highlight := "") -> void:
@@ -981,7 +1013,7 @@ func _tindera_hint() -> String:
 
 ## A panel that covers the whole screen is open (not a payment, which leaves the store in view).
 func full_screen_open() -> bool:
-	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout", "inventory"]
+	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout", "inventory", "shop"]
 
 
 func has_modal() -> bool:

@@ -348,9 +348,25 @@ static func treats(s: Dictionary, kind: String) -> int:
 	return int(s.get("treats", {}).get(kind, 0))
 
 
-static func buy_treat(s: Dictionary, kind: String, n := 1) -> String:
-	if not TREATS.has(kind):
+## The most treats one press may buy (the shop sells packs of 5).
+const MAX_TREAT_BUY := 20
+## Treat-buy ids remembered, so a resent press is not bought twice (as StoreRules.BULK_IDS_KEPT).
+const TREAT_BUY_IDS_KEPT := 20
+
+
+## A fresh id for one press of Buy (peer, microseconds, a random number: two peers or two presses never share one).
+static func new_buy_id(peer: int) -> String:
+	return "%d-%d-%d" % [peer, Time.get_ticks_usec(), randi()]
+
+
+## Buy n treats of a kind. `buy_id` is made once per press of Buy: the same id again is a resend of that press
+## and buys nothing. "ok", "dup", "bad" (no id, unknown kind, n outside 1..MAX_TREAT_BUY: fail closed) or "money".
+static func buy_treat(s: Dictionary, buy_id: String, kind: String, n := 1) -> String:
+	if buy_id == "" or not TREATS.has(kind) or n < 1 or n > MAX_TREAT_BUY:
 		return "bad"
+	var done: Array = s.get("treat_buy_ids", [])
+	if done.has(buy_id):
+		return "dup"
 	var cost := int(TREATS[kind].price) * n
 	if int(s.money) < cost:
 		return "money"
@@ -358,6 +374,10 @@ static func buy_treat(s: Dictionary, kind: String, n := 1) -> String:
 	if not s.has("treats"):
 		s["treats"] = {}
 	s.treats[kind] = treats(s, kind) + n
+	done.append(buy_id)
+	while done.size() > TREAT_BUY_IDS_KEPT:
+		done.pop_front()
+	s.treat_buy_ids = done
 	return "ok"
 
 

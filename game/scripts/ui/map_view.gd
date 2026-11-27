@@ -12,6 +12,7 @@ const PLUM := Color("2b1d2e")
 const GOLD := Color("ffd166")
 const CREAM := Color("fff4d6")
 const ROSE := Color("ff7aa8")
+const SHOP := Color("ffd166")   # a walk-in shop's name on its house (ShopRules) while it is open
 const ENEMY := Color("ff4d4d")
 const LANE := Color("9c7a4e")
 const GRASS := Color("5f9a3e")
@@ -230,6 +231,17 @@ func _draw() -> void:
 		_rect(plaza, origin, scale, PAVING, mini, lim)
 	for h in HouseRules.HOUSES:
 		_rect(h.rect, origin, scale, Color("6b6f78"), mini, lim)
+	# The walk-in shops' names on their houses (ShopRules), gold while they are open.
+	var shop_c := SHOP if ShopRules.is_open(str(GameState.s.get("phase", ""))) else Color(CREAM, 0.55)
+	for i in ShopRules.SHOPS.size():
+		var hc := HouseRules.center(int(ShopRules.SHOPS[i].house))
+		var lp := _to_px(hc, origin, scale)
+		if mini and lp.distance_to(_center()) > lim - 12.0:
+			continue
+		var label: String = ShopRules.MAP_LABEL[ShopRules.SHOPS[i].id]
+		var px := 11 if mini else 15
+		var w := get_theme_default_font().get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		draw_string(get_theme_default_font(), lp + Vector2(-w * 0.5, px * 0.35), label, HORIZONTAL_ALIGNMENT_LEFT, -1, px, shop_c)
 	var foot := store_rect(tier)
 	_rect(foot, origin, scale, store_color(tier), mini, lim)   # grows with the tier, in its brand color
 	var sc := _to_px(Vector3(foot.get_center().x, 0, foot.get_center().y), origin, scale)
@@ -409,6 +421,7 @@ func _legend() -> void:
 	var rows := [["Your store", store_color(int(GameState.s.get("store_tier", 1))), "rect"], ["Enemy path", LANE, "line"], ["Creature", ENEMY, "dot"],
 		["Tower", TOWER_COLORS.turret, "dot"], ["Empty pad", Color(CREAM, 0.5), "ring"], ["You", CREAM, "dot"], ["Partner", ROSE, "dot"]]
 	if GameState.s.get("phase", "") != "expedition":
+		rows += [["Shop name (gold: open now)", SHOP, "rect"]]
 		rows += [["River and lake", BIOME_COLORS.river, "rect"], ["Rice paddies", BIOME_COLORS.rice, "rect"],
 			["Bamboo grove", BIOME_COLORS.bamboo, "rect"], ["Coconut palms", BIOME_COLORS.palms, "rect"]]
 	if GameState.s.get("phase", "") == "expedition":

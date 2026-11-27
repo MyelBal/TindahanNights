@@ -16,6 +16,12 @@ const RED := Color("ff6b6b")
 ## Guns, armor, gear and towers are bought in the armory (the Armory button opens it on its Character page).
 const TABS := [["restock", "Restock", "build"], ["store", "Store & staff", "gear"], ["garage", "Garage", "map"]]
 
+## Leave pressed in a walk-in shop (`shop`); the closing screen itself never emits it.
+signal closed
+
+## "" = the closing screen. A ShopRules id ("vehicles" or "pets") = that walk-in shop: the same cards as the
+## closing screen's Garage or pet treats, alone, with a Leave button instead of the results and Close the store.
+var shop := ""
 var _tab := "restock"
 var _tab_btns := {}
 var _body: GridContainer
@@ -56,9 +62,10 @@ func _ready() -> void:
 	body.add_theme_constant_override("separation", 28)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	main.add_child(body)
-	body.add_child(_today_card())
+	if shop == "":
+		body.add_child(_today_card())
 	body.add_child(_shop())
-	main.add_child(_bottom_bar())
+	main.add_child(_bottom_bar() if shop == "" else _leave_bar())
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.3)
 	GameState.event.connect(_on_event)
@@ -95,8 +102,12 @@ func _top_bar() -> Control:
 	var h := HBoxContainer.new()
 	var t := VBoxContainer.new()
 	t.add_theme_constant_override("separation", 0)
-	t.add_child(_l("CLOSING TIME", 16, DIM))
-	t.add_child(_l("Day %d  ·  %s" % [int(s.day), StoreTiers.tier(s).name], 40, CREAM))
+	if shop != "":
+		t.add_child(_l("OPEN BY DAY  ·  %s" % str(ShopRules.by_id(shop).get("sells", "")).to_upper(), 16, DIM))
+		t.add_child(_l(str(ShopRules.by_id(shop).get("name", "Shop")), 40, CREAM))
+	else:
+		t.add_child(_l("CLOSING TIME", 16, DIM))
+		t.add_child(_l("Day %d  ·  %s" % [int(s.day), StoreTiers.tier(s).name], 40, CREAM))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(t)
 	var w := PanelContainer.new()
@@ -267,6 +278,23 @@ func _shop() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if shop == "":
+		v.add_child(_tabs())
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_body = GridContainer.new()
+	_body.columns = 2
+	_body.add_theme_constant_override("h_separation", 14)
+	_body.add_theme_constant_override("v_separation", 14)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_body)
+	v.add_child(scroll)
+	return v
+
+
+## The closing screen's tab row (Restock, Store & staff, Garage) and the Armory button.
+func _tabs() -> Control:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 10)
 	tabs.add_child(_l("SPEND  ", 16, DIM))
@@ -283,18 +311,7 @@ func _shop() -> Control:
 	armory.tooltip_text = "Guns, armor, gear and towers"
 	armory.pressed.connect(func() -> void: open_loadout("character"))
 	tabs.add_child(armory)
-	v.add_child(tabs)
-	var scroll := ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_body = GridContainer.new()
-	_body.columns = 2
-	_body.add_theme_constant_override("h_separation", 14)
-	_body.add_theme_constant_override("v_separation", 14)
-	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(_body)
-	v.add_child(scroll)
-	return v
+	return tabs
 
 
 ## Rebuild what depends on the state: wallet, tab highlight and the cards (money changed, item bought).
@@ -314,7 +331,16 @@ func refresh() -> void:
 				c.queue_redraw()
 	for c in _body.get_children():
 		c.queue_free()
-	_body.columns = 1 if _tab == "restock" else 2
+	_body.columns = 1 if _tab == "restock" and shop == "" else 2
+	match shop:
+		"vehicles":
+			_garage_cards(s)
+			return
+		"pets":
+			_treat_cards(s)
+			if _body.get_child_count() == 0:
+				_body.add_child(_card(CREAM, "heart", "No pets yet", "Treats are for the pets that live in your store.", "", -1, Callable()))
+			return
 	match _tab:
 		"restock":
 			_body.add_child(_sales_panel(s))
@@ -333,7 +359,7 @@ func _treat_cards(s: Dictionary) -> void:
 			continue
 		var names := ", ".join(who.map(func(p): return PetRules.display_name(s, p)))
 		_body.add_child(_card(Color("ff9cc2"), "heart", "%s x5  (for %s)" % [info.name, names], "You have %d. Hold one up with K." % PetRules.treats(s, kind),
-			"Buy  ₱%d" % (int(info.price) * 5), int(info.price) * 5, func() -> void: GameState.request("buy_treat", [kind, 5])))
+			"Buy  ₱%d" % (int(info.price) * 5), int(info.price) * 5, func() -> void: GameState.request("buy_treat", [PetRules.new_buy_id(Net.my_id()), kind, 5])))
 
 
 ## Today's sales per item (sold, wanted, missed, in stock) beside the order for tomorrow: the manager's
@@ -626,6 +652,27 @@ func _bottom_bar() -> Control:
 	go.pressed.connect(func() -> void: GameState.request("continue"))
 	h.add_child(go)
 	return h
+
+
+## A walk-in shop's bottom row: when it closes, and the way out (Esc works too).
+func _leave_bar() -> Control:
+	var h := HBoxContainer.new()
+	var hint := _l("Open by day and at dawn. Closed at night.", 17, DIM)
+	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(hint)
+	var go := UiKit.button("Leave", GOLD, "lg")
+	UiKit.add_icon(go, "door")
+	go.custom_minimum_size.x = 240
+	go.pressed.connect(closed.emit)
+	h.add_child(go)
+	return h
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if shop != "" and e.is_action_pressed("ui_cancel"):
+		closed.emit()
+		get_viewport().set_input_as_handled()
 
 
 # ------------------------------------------------------------------ helpers

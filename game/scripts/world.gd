@@ -36,6 +36,7 @@ extends Node3D
 ##   --frame-log                      FRAME lines every 5 s (frame ms, script ms, creatures, bullets)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 ##   --soak                           (host, --storebot --autopay) the first dawn goes to the forest, then home
+##   --shop-door=I [--shop-open-at=S]  stand at walk-in shop I's door (ShopRules) at 2 s; open it at S s
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 const SPAWNS := [Vector3(-2, 0, 2), Vector3(2, 0, 2)]
@@ -361,6 +362,8 @@ func _process(_delta: float) -> void:
 	_update_lane_arrows()
 	_update_caves(_delta)
 	_update_house_labels()
+	_update_shop_signs()
+	_shop_frame()
 	_update_fog(_delta)
 	_log_shots(_delta)
 	_sync_pets(_delta)
@@ -2976,6 +2979,67 @@ func _update_house_labels() -> void:
 			_set_house_down(i, down)
 
 
+var _shop_signs: Array[Label3D] = []
+var _shop_fronts: Array[Node3D] = []
+var _shop_signs_phase := ""
+
+
+## A shop front on the wall of each walk-in shop (ShopRules): a door and over it a signboard with its name and
+## OPEN or CLOSED, flat on the wall and facing out (a billboard swung into the wall and was cut off). The house
+## walls are solid voxels, so the door is drawn on the wall and [F] at it opens the shop. Hidden while the
+## house lies in ruins and away from town.
+func _update_shop_signs() -> void:
+	var phase := str(GameState.s.get("phase", ""))
+	if _shop_signs.is_empty():
+		var door_mat := StandardMaterial3D.new()
+		door_mat.albedo_color = Color("5a3a22")
+		for i in ShopRules.SHOPS.size():
+			var f := ShopRules.facing(i)
+			var front := Node3D.new()
+			front.position = ShopRules.door(i) - f * (ShopRules.DOOR_OUT - 0.04)   # y 0: the houses stand on flat town ground
+			front.rotation.y = atan2(f.x, f.z)   # local +Z points out of the wall (a Label3D reads from +Z)
+			var door := MeshInstance3D.new()
+			var box := BoxMesh.new()
+			box.size = Vector3(ShopRules.DOOR_SIZE.x, ShopRules.DOOR_SIZE.y, 0.06)
+			door.mesh = box
+			door.material_override = door_mat
+			door.position.y = ShopRules.DOOR_SIZE.y * 0.5
+			front.add_child(door)
+			var lb := Label3D.new()
+			lb.font_size = 56
+			lb.outline_size = 14
+			lb.pixel_size = 0.0042
+			lb.position = Vector3(0, ShopRules.SIGN_Y, 0.04)
+			front.add_child(lb)
+			add_child(front)
+			_shop_fronts.append(front)
+			_shop_signs.append(lb)
+	if phase == _shop_signs_phase and phase != "night":
+		return
+	_shop_signs_phase = phase
+	for i in _shop_signs.size():
+		var lb := _shop_signs[i]
+		_shop_fronts[i].visible = phase in ShopRules.TOWN_PHASES and not _house_down.has(int(ShopRules.SHOPS[i].house))
+		lb.text = ShopRules.sign_text(i, phase)
+		lb.modulate = Color("ffd166") if ShopRules.is_open(phase) else Color("ff8a7a")
+
+
+## Walk-in shops: at a shop's door the prompt names it, and F opens it (StoreUI.open_shop) while it is open.
+func _shop_frame() -> void:
+	var phase := str(GameState.s.get("phase", ""))
+	var i := -1
+	if is_instance_valid(_me) and phase in ShopRules.TOWN_PHASES and not _store_ui.has_modal():
+		i = ShopRules.near(_me.global_position)
+	if i != _store_ui.shop_near:
+		_store_ui.shop_near = i
+		if i >= 0:
+			_store_ui.set_hover("shop", str(i))
+		elif is_instance_valid(_me):
+			_store_ui.set_hover(_me.hovered_kind, _me.hovered_pid)   # back to what the player looks at
+	if i >= 0 and ShopRules.is_open(phase) and Input.is_action_just_pressed("interact") and not _me.fps_combat:
+		_store_ui.open_shop(i)
+
+
 func _set_house_down(i: int, down: bool) -> void:
 	var house := get_node_or_null("House_%d" % i) as Node3D
 	if house == null:
@@ -3018,6 +3082,18 @@ func _after_terrain(cb: Callable) -> void:
 func _run_test_flags() -> void:
 	if _args.has("capsule-sample"):  # test flag (any mode): use the sample capsule, never the real one
 		CapsuleRules.dir = "user://capsule_sample"
+	if _args.has("shop-door"):   # stand 2.5 m out from the door, facing it (the sign and the prompt in view)
+		var si := int(_args["shop-door"])
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if is_instance_valid(_me):
+				var out := ShopRules.facing(si)
+				var at := ShopRules.door(si) + out * (ShopRules.DOOR_RANGE - 0.6)   # still in [F] range
+				_me.teleport(Vector3(at.x, TerrainRules.height(at.x, at.z) + 0.2, at.z))
+				_me.set("_look_yaw", atan2(out.x, out.z))
+				_me.set("_look_pitch", 0.35)   # up a little: the sign over the door
+				_me.bot = false)
+		if _args.has("shop-open-at"):
+			get_tree().create_timer(float(_args["shop-open-at"])).timeout.connect(func() -> void: _store_ui.open_shop(si))
 	if _args.has("tp-at"):
 		get_tree().create_timer(float(_args["tp-at"])).timeout.connect(func() -> void:
 			if is_instance_valid(_me):
@@ -3494,7 +3570,7 @@ func _run_test_flags() -> void:
 		if _args.has("hold-treat"):  # test flag: buy dog treats and hold one up (the dogs come over)
 			get_tree().create_timer(3.0).timeout.connect(func() -> void:
 				GameState.s.money = int(GameState.s.money) + 100
-				GameState.request("buy_treat", ["dog_treat", 5])
+				GameState.request("buy_treat", [PetRules.new_buy_id(Net.my_id()), "dog_treat", 5])
 				GameState.request("hold_treat", ["dog_treat"]))
 		if _args.has("arms"):  # test flag: own the bolo, the tsinelas and Kidlat; --throw-at=S throws a slipper, --kidlat-at=S calls lightning
 			GameState.s["melee_owned"] = ["bolo", "tsinelas", "kidlat"]

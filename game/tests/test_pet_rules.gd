@@ -131,13 +131,49 @@ func test_pet_panel_rules() -> void:
 	assert_eq(PetRules.groom(s, "dog"), "teddy")
 
 
+func test_a_resent_treat_press_buys_once_and_new_presses_buy_again() -> void:
+	var s := {"day": 9, "money": 200}
+	PetRules.new_day(s)
+	var press := PetRules.new_buy_id(2)
+	assert_eq(PetRules.buy_treat(s, press, "dog_treat", 5), "ok")
+	assert_eq(PetRules.buy_treat(s, press, "dog_treat", 5), "dup", "sequential double fire: the same press again")
+	assert_eq(int(s.money), 200 - 75, "charged once")
+	assert_eq(PetRules.treats(s, "dog_treat"), 5)
+	assert_true(PetRules.new_buy_id(2) != press, "the next press is a new purchase")
+	assert_eq(PetRules.buy_treat(s, PetRules.new_buy_id(2), "dog_treat", 5), "ok")
+	assert_eq(int(s.money), 200 - 150)
+
+
+func test_two_peers_firing_the_same_treat_press_buy_it_once() -> void:
+	# The host handles requests one at a time: two copies arriving together (concurrent double fire) still
+	# meet the remembered id on the second.
+	var s := {"day": 9, "money": 200}
+	PetRules.new_day(s)
+	var results := [PetRules.buy_treat(s, "same", "cat_treat", 5), PetRules.buy_treat(s, "same", "cat_treat", 5)]
+	assert_eq(results, ["ok", "dup"])
+	assert_eq(int(s.money), 200 - 60)
+
+
+func test_a_treat_buy_outside_the_rules_buys_nothing() -> void:
+	var s := {"day": 9, "money": 200}
+	PetRules.new_day(s)
+	for bad in [["", "dog_treat", 5], ["x", "bone", 5], ["y", "dog_treat", 0], ["z", "dog_treat", -5],
+			["w", "dog_treat", PetRules.MAX_TREAT_BUY + 1]]:
+		assert_eq(PetRules.buy_treat(s, bad[0], bad[1], bad[2]), "bad", str(bad))
+	assert_eq(int(s.money), 200, "fail closed: nothing charged, a negative count gives no money")
+	for i in PetRules.TREAT_BUY_IDS_KEPT + 5:
+		s.money = 200
+		PetRules.buy_treat(s, "id%d" % i, "chick_feed", 1)
+	assert_eq((s.treat_buy_ids as Array).size(), PetRules.TREAT_BUY_IDS_KEPT, "the id list stays bounded")
+
+
 func test_treats_bring_pets_close_and_build_bond() -> void:
 	var s := {"day": 9, "money": 100}
 	PetRules.new_day(s)
 	assert_eq(PetRules.hold_treat(s, 1, "dog_treat"), "", "nothing to hold yet")
-	assert_eq(PetRules.buy_treat(s, "dog_treat", 3), "ok")
+	assert_eq(PetRules.buy_treat(s, "b1", "dog_treat", 3), "ok")
 	assert_eq(int(s.money), 100 - 45)
-	assert_eq(PetRules.buy_treat(s, "dog_treat", 10), "money")
+	assert_eq(PetRules.buy_treat(s, "b2", "dog_treat", 10), "money")
 	assert_eq(PetRules.hold_treat(s, 1, "dog_treat"), "dog_treat")
 	assert_eq(PetRules.treat_holder(s, "queenchie"), 1, "the dogs want it")
 	assert_eq(PetRules.treat_holder(s, "cat"), 0, "the cat does not")

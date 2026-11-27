@@ -1,0 +1,86 @@
+class_name ShopRules
+extends RefCounted
+## The walk-in shops in the neighbors' houses (user test 2026-11-27 round 6: "shops you walk into in the four
+## houses, open by day, closed at night"). Each house sells one kind of thing through the purchase screen that
+## already sells it, opened on just that kind: walk up to the door, [F] Enter. The closing screen's tabs and the
+## armory still sell everything too. Houses still get raided at night (HouseRules); the shops are shut then.
+
+## [house index in HouseRules.HOUSES, shop id, sign, what it sells]. The id picks the screen (StoreUI.open_shop).
+const SHOPS := [
+	{"house": 0, "id": "pets", "name": "Aling Nena's Pet Corner", "sells": "pet treats"},
+	{"house": 1, "id": "guns", "name": "Mang Kanor's Armory", "sells": "guns, armor and gear"},
+	{"house": 2, "id": "towers", "name": "Lola Pilar's Tower Works", "sells": "towers and blueprints"},
+	{"house": 3, "id": "vehicles", "name": "Kuya Ben's Garage", "sells": "bikes and cars"},
+]
+## Short names for the map's legend.
+const MAP_LABEL := {"pets": "Pets", "guns": "Guns", "towers": "Towers", "vehicles": "Garage"}
+## The phases the shops are open in: by day (and at closing time) and at dawn. Any other phase, including one
+## this list does not know, is closed (fail closed).
+const OPEN_PHASES := ["day", "summary", "dawn"]
+## The phases the players are in town (the doors and signs are there; at night they say closed).
+const TOWN_PHASES := ["day", "summary", "dawn", "night"]
+## How close to the door (metres, on the ground) the [F] prompt shows.
+const DOOR_RANGE := 2.6
+## The signboard's middle and its height (metres): the two lines (name, OPEN/CLOSED) sit between the door's top
+## and every house's eave. Lola Pilar's walls stop at 2.5 m (TownBuilder.HOUSES: 10 voxels of 0.25 m); a sign
+## centred at 2.45 m put the name line under her roof, so only OPEN showed.
+const SIGN_Y := 2.17
+const SIGN_H := 0.5
+## The door drawn on the wall (metres): under the sign.
+const DOOR_SIZE := Vector2(1.0, 1.85)
+## The door stands this far out from the wall, on the side that faces the store.
+const DOOR_OUT := 0.7
+
+
+static func is_open(phase: String) -> bool:
+	return OPEN_PHASES.has(phase)
+
+
+## The shop's door: the middle of the house wall that faces the store (the town's centre), just outside it.
+static func door(i: int) -> Vector3:
+	var r: Rect2 = HouseRules.HOUSES[int(SHOPS[i].house)].rect
+	var c := r.get_center()
+	if absf(c.x) >= absf(c.y):   # east or west of the store: the door is on the wall facing x = 0
+		var x := r.position.x + r.size.x + DOOR_OUT if c.x < 0.0 else r.position.x - DOOR_OUT
+		return Vector3(x, 0.0, c.y)
+	var z := r.position.y + r.size.y + DOOR_OUT if c.y < 0.0 else r.position.y - DOOR_OUT
+	return Vector3(c.x, 0.0, z)
+
+
+## The way shop i's door faces (a unit vector on the ground, out of the house toward the store).
+static func facing(i: int) -> Vector3:
+	var c: Vector2 = (HouseRules.HOUSES[int(SHOPS[i].house)].rect as Rect2).get_center()
+	var d := door(i)
+	if absf(c.x) >= absf(c.y):   # the same wall door() picks
+		return Vector3(signf(d.x - c.x), 0.0, 0.0)
+	return Vector3(0.0, 0.0, signf(d.z - c.y))
+
+
+## The shop whose door `pos` stands at, or -1.
+static func near(pos: Vector3) -> int:
+	for i in SHOPS.size():
+		var d := door(i)
+		if Vector2(pos.x - d.x, pos.z - d.z).length() <= DOOR_RANGE:
+			return i
+	return -1
+
+
+## The shop with this id ({} if none).
+static func by_id(id: String) -> Dictionary:
+	for sh in SHOPS:
+		if sh.id == id:
+			return sh
+	return {}
+
+
+## The signboard over shop i's door.
+static func sign_text(i: int, phase: String) -> String:
+	return "%s\n%s" % [SHOPS[i].name, "OPEN" if is_open(phase) else "CLOSED"]
+
+
+## What the prompt at shop i's door says in this phase.
+static func prompt(i: int, phase: String) -> String:
+	var sh: Dictionary = SHOPS[i]
+	if is_open(phase):
+		return "[F] Enter %s  (%s)" % [sh.name, sh.sells]
+	return "%s: closed at night. Open by day." % sh.name
