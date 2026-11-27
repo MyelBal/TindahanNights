@@ -40,6 +40,12 @@ const BULK_CAP := 64.0      # 256 KB/s of 4 KB pieces
 ## back into the same cliff (~0.5 s of queue every ~35 s on the test link).
 const BULK_PROBE := 0.2
 const MAX_RTT := 30.0       # a sample above this is garbage (a clock jump), not a round trip
+## A jam the capsule helped cause rests it: no bulk for BULK_REST_START s, doubling with each such jam up to
+## BULK_REST_MAX, short again after BULK_REST_RESET s without one. User test 2026-11-27 (host log): restarting
+## at BULK_START right after each jam jammed the relay again about every 25 s for as long as the capsule ran.
+const BULK_REST_START := 20.0
+const BULK_REST_MAX := 160.0
+const BULK_REST_RESET := 120.0
 
 var level := 0
 var srtt := 0.0             # smoothed round trip, seconds (0 before the first sample)
@@ -54,6 +60,11 @@ var _bulk_ceiling := BULK_CAP
 var _bulk_cutting := false   # inside a cut spell: only its first cut sets the ceiling
 var _bulk_cut_at := -INF
 var _last_step := NAN
+## The game wants the whole link now (night, forest, memory: GameState sets it): no bulk, and no climbing meanwhile.
+var bulk_paused := false
+var _bulk_rest := BULK_REST_START
+var _bulk_rest_until := -INF
+var _bulk_jam_at := -INF
 
 
 ## One round trip (seconds), measured at `now` (seconds, monotonic).
@@ -98,6 +109,7 @@ func step(now: float) -> bool:
 	var q := queue()
 	var jammed := stalled(now)
 	var was := level
+	var bulk_was := _bulk
 	if q > QUEUE_HIGH or jammed:
 		_calm_since = INF
 		if now >= _hold_until and level < RATES.size() - 1:
@@ -111,17 +123,32 @@ func step(now: float) -> bool:
 			_calm_since = now
 	else:
 		_calm_since = INF
+	if (level > was or jammed) and bulk_was > 0.0 and not bulk_paused:
+		_rest_bulk(now)
 	if level > 0 or jammed:
 		_cut_bulk(0.0)
 	elif q > BULK_MAX_QUEUE:
 		if now - _bulk_cut_at >= BULK_BACKOFF_SEC:   # one cut, then a round trip or so to see it work
 			_cut_bulk(_bulk * 0.5)
 			_bulk_cut_at = now
-	elif q < BULK_QUIET:
+	elif q < BULK_QUIET and not bulk_paused and now >= _bulk_rest_until:
 		_bulk_cutting = false
 		var accel := BULK_ACCEL if _bulk < _bulk_ceiling else BULK_PROBE
 		_bulk = minf(BULK_CAP, maxf(_bulk, BULK_START) + accel * dt)
 	return level != was
+
+
+func _rest_bulk(now: float) -> void:
+	if now - _bulk_jam_at > BULK_REST_RESET:
+		_bulk_rest = BULK_REST_START
+	_bulk_jam_at = now
+	_bulk_rest_until = now + _bulk_rest
+	_bulk_rest = minf(_bulk_rest * 2.0, BULK_REST_MAX)
+
+
+## Seconds the capsule still rests after a jam (0: not resting).
+func bulk_rest_left(now: float) -> float:
+	return maxf(0.0, _bulk_rest_until - now)
 
 
 func _cut_bulk(to: float) -> void:
@@ -141,7 +168,7 @@ func snap_scale() -> float:
 
 ## Bulk pieces a second the link can spare now (0: hold them).
 func bulk_rate() -> float:
-	return _bulk
+	return 0.0 if bulk_paused else _bulk
 
 
 ## For the log: "rtt 64 ms (base 44, queue 20) tick 30 Hz bulk 12/s".
@@ -149,4 +176,4 @@ func describe() -> String:
 	var b := base()
 	return "rtt %d ms (base %d, queue %d) tick %d Hz bulk %d/s" % [
 		roundi(srtt * 1000.0), roundi(b * 1000.0) if is_finite(b) else -1, roundi(queue() * 1000.0),
-		tick_rate(), roundi(bulk_rate())]
+		tick_rate(), roundi(bulk_rate())] + (" (paused)" if bulk_paused else "")

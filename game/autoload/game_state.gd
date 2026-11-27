@@ -128,6 +128,7 @@ func save_game() -> void:
 
 
 func _process(delta: float) -> void:
+	Net.link.bulk_paused = _game_needs_link()
 	_stream_capsules(delta)
 	if not is_host() and _gate.waiting() > 0:
 		_release_events()   # an event whose snapshot never came goes after EventGate.HOLD_MAX
@@ -209,6 +210,17 @@ func _packed_capsule() -> Dictionary:
 		p["stamp"] = stamp
 		_cap_pack = p
 	return _cap_pack
+
+
+## The capsule waits while the game needs every bit of the relay: the night, the forest, and a memory scene,
+## except the capsule part of a chapter (that one shows it).
+func _game_needs_link() -> bool:
+	match str(s.get("phase", "")):
+		"night", "expedition":
+			return true
+		"memory":
+			return int(s.get("memory", {}).get("chapter", 1)) < 2 				or str(ChapterRules.beat(chapter_data(), s.memory).get("kind", "")) != "capsule"
+	return false
 
 
 ## Host: hand out at most one capsule message per partner this frame, at the pace the link can spare.

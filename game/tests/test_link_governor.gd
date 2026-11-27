@@ -109,3 +109,57 @@ func test_a_cut_remembers_a_ceiling_and_the_rate_only_creeps_past_it() -> void:
 	assert_true(g.bulk_rate() <= ceiling + LinkGovernor.BULK_PROBE * 40.0 + 0.01,
 		"past half the old rate it only creeps (%.1f/s)" % g.bulk_rate())
 	assert_true(g.bulk_rate() >= ceiling * 0.9, "but it does come back to the ceiling")
+
+
+func test_a_jam_the_capsule_caused_rests_it_longer_each_time() -> void:
+	var g := LinkGovernor.new()
+	var t := _run(g, 0.045, 0.0, 10.0)
+	assert_true(g.bulk_rate() > 0.0)
+	t = _run(g, 0.3, t, t + 0.2)   # jam
+	assert_almost(g.bulk_rate(), 0.0, 0.0001)
+	var jam1 := t
+	t = _run(g, 0.045, t, jam1 + LinkGovernor.BULK_REST_START - 1.0)
+	assert_almost(g.bulk_rate(), 0.0, 0.0001, "calm again, but the capsule rests")
+	assert_eq(g.level, 0, "the game itself is back to full rate")
+	t = _run(g, 0.045, t, jam1 + LinkGovernor.BULK_REST_START + 3.0)
+	assert_true(g.bulk_rate() > 0.0, "then it climbs again")
+	t = _run(g, 0.3, t, t + 0.2)   # jams again: twice the rest
+	var jam2 := t
+	t = _run(g, 0.045, t, jam2 + LinkGovernor.BULK_REST_START * 2.0 - 1.0)
+	assert_almost(g.bulk_rate(), 0.0, 0.0001, "the second rest is twice as long")
+	t = _run(g, 0.045, t, jam2 + LinkGovernor.BULK_REST_START * 2.0 + 3.0)
+	assert_true(g.bulk_rate() > 0.0)
+
+
+func test_the_rest_is_capped_and_resets_after_a_long_calm() -> void:
+	var g := LinkGovernor.new()
+	var t := _run(g, 0.045, 0.0, 5.0)
+	for i in 6:   # 20, 40, 80, 160, 160, 160
+		t = _run(g, 0.3, t, t + 0.2)
+		var left := g.bulk_rest_left(t)
+		assert_true(left <= LinkGovernor.BULK_REST_MAX + 0.01, "never past the cap (%.0f s)" % left)
+		t = _run(g, 0.045, t, t + left + 3.0)
+	assert_almost(g.bulk_rest_left(t), 0.0, 0.0001)
+	t = _run(g, 0.045, t, t + LinkGovernor.BULK_REST_RESET + 1.0)
+	t = _run(g, 0.3, t, t + 0.2)
+	assert_almost(g.bulk_rest_left(t), LinkGovernor.BULK_REST_START, 0.5, "a long calm: the next rest is short again")
+
+
+func test_a_jam_with_no_capsule_running_does_not_rest_it() -> void:
+	var g := LinkGovernor.new()
+	g.bulk_paused = true
+	var t := _run(g, 0.045, 0.0, 5.0)
+	t = _run(g, 0.3, t, t + 0.2)
+	assert_almost(g.bulk_rest_left(t), 0.0, 0.0001, "the game jammed it, not the capsule")
+
+
+func test_paused_sends_no_bulk_and_does_not_climb_meanwhile() -> void:
+	var g := LinkGovernor.new()
+	var t := _run(g, 0.045, 0.0, 3.0)
+	var before := g.bulk_rate()
+	g.bulk_paused = true
+	assert_almost(g.bulk_rate(), 0.0, 0.0001)
+	t = _run(g, 0.045, t, t + 30.0)
+	assert_true(g.describe().ends_with("(paused)"))
+	g.bulk_paused = false
+	assert_almost(g.bulk_rate(), before, 0.2, "it picks up where it was, not at a rate it never tested")
