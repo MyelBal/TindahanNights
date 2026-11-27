@@ -195,22 +195,32 @@ func _refresh_online() -> void:
 	_online_note.text = online_message(str(online.get("state", "")), invite_code != "")
 
 
-## What the Host screen says for each router answer (PortOpener states). Unknown states read as "could not
-## check" rather than promising a code that will not work.
+## What the Host screen says for each router answer (PortOpener states): first whether this PC can host for a
+## partner in another house, then what to do (user test 2026-11-27 round 6: "say plainly which side can host").
+## There is no relay server (the game stays free), so a PC that cannot be reached cannot host over the internet;
+## the partner hosts instead, or both use Tailscale (free), whose relay plays with a short freeze now and then.
+## Unknown states read as "could not check" rather than promising a code that will not work.
 static func online_message(state: String, has_code: bool) -> String:
+	const OTHER_WAYS := "If it does not work, ask your partner to host instead, or both install Tailscale (free), " \
+		+ "sign in to the same account, and your partner types your Tailscale address."
 	match state:
 		"checking":
 			return "Asking your router to open the game to the internet..."
 		"open":
-			return "Send this code to your partner; they paste it in Join. It changes every time you host."
+			return "You can host online. Send this code to your partner; they paste it in Join. It changes every time you host."
 		"refused":
 			var how := "In the router's settings, forward UDP port %d to this PC" % NetScript.DEFAULT_PORT
-			return ("Your router would not open the game by itself. %s, then send the code. Or use Tailscale." % how) 				if has_code else ("Your router would not open the game by itself. %s, or use Tailscale." % how)
+			return ("Your router would not open the game by itself. %s, then send the code. %s" % [how, OTHER_WAYS]) \
+				if has_code else ("Your router would not open the game by itself. %s. %s" % [how, OTHER_WAYS])
 		"cgnat":
-			return "Your internet provider shares one address with other homes, so a partner outside cannot reach " 				+ "this PC directly. Use Tailscale: you both install it and sign in to the same account, then your " 				+ "partner types your Tailscale address."
+			return "This PC cannot host online: your internet provider shares one address with other homes, so a " \
+				+ "partner in another house cannot reach it. Ask your partner to host (it works if their Host screen " \
+				+ "shows an invite code), or both install Tailscale (free), sign in to the same account, and your " \
+				+ "partner types your Tailscale address. Same Wi-Fi works either way."
 		"no_router":
-			return "Your router did not answer (UPnP may be off in its settings). Turn UPnP on and host again, " 				+ "or use Tailscale. Same Wi-Fi works either way."
-	return "Could not check the internet connection. Same Wi-Fi and Tailscale still work."
+			return "Your router did not answer (UPnP may be off in its settings), so this PC may not be reachable " \
+				+ "online. Turn UPnP on and host again. " + OTHER_WAYS + " Same Wi-Fi works either way."
+	return "Could not check the internet connection. Same Wi-Fi and Tailscale still work. " + OTHER_WAYS
 
 
 ## Hosting needs a name: the button waits for one.

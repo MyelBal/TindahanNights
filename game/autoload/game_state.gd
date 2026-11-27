@@ -32,6 +32,12 @@ var snaps_soft := 0
 ## s.peers is recomputed only when this is set (a peer came or went, a new game replaced `s`) or the test peers
 ## changed, not every frame.
 var _peers_dirty := true
+## Host: players whose link dropped (peer id -> {ms: when, k: their window, shut: whether we pulled its
+## shutter}). They keep their place in s.peers (their window, what they held) for AWAY_KEEP_SEC; the next to
+## join takes it over (PeerList.remap). While away, their window's shutter is down so its line moves next door
+## instead of waiting at a window nobody serves; it opens again when they are back.
+const AWAY_KEEP_SEC := 180.0
+var _away := {}
 var _test_peers_seen := -1
 const _NO_PEERS: Array = []
 
@@ -42,9 +48,25 @@ func _ready() -> void:
 	if f:
 		mem_data = JSON.parse_string(f.get_as_text())
 	chapters = ChapterRules.load_all()
-	multiplayer.peer_connected.connect(func(_id: int) -> void: _peers_dirty = true)
+	multiplayer.peer_connected.connect(func(id: int) -> void:
+		_peers_dirty = true
+		if is_host() and not _away.is_empty():   # the dropped partner is back: their place, under the new id
+			var old: int = _away.keys()[0]
+			var info: Dictionary = _away[old]
+			_away.erase(old)
+			PeerList.remap(s, old, id)
+			_reopen_away_window(info)
+			print("NET partner back: %d is %d again" % [id, old]))
+	# A new connection is a new session: the old snapshot numbers mean nothing (a host that restarted counts
+	# from 1 again, and every snapshot at or below the old number would be dropped as stale).
+	multiplayer.connected_to_server.connect(_reset_received)
 	multiplayer.peer_disconnected.connect(func(id: int) -> void:
 		_peers_dirty = true
+		if is_host() and s.phase != "menu" and not Net.left_on_purpose(id):
+			var k := WindowLines.player_window(s, id)   # s.peers still lists them here
+			var shut: bool = s.phase == "day" and k > 0 and WindowLines.set_shut(s, k, false) == "down"
+			_away[id] = {"ms": Time.get_ticks_msec(), "k": k, "shut": shut}
+			print("NET %d away: window %d %s, main line %d" % [id, k, "shut" if shut else "as it was", s.queue.size()])
 		_cap_streams.erase(id)
 		_snap_acked.erase(id))
 	Net.peer_joined.connect(func(id: int) -> void:
@@ -136,15 +158,21 @@ func _process(delta: float) -> void:
 	if not is_host() and _gate.waiting() > 0:
 		_release_events()   # an event whose snapshot never came goes after EventGate.HOLD_MAX
 	if not is_host() or s.phase == "menu":
+		_away.clear()   # back at the title: nobody's place is kept into the next hosting
 		return
 	if s.phase == "memory":
 		_memory_tick(delta)
+	for id in _away.keys():
+		if Time.get_ticks_msec() - int(_away[id].ms) > AWAY_KEEP_SEC * 1000.0:
+			_reopen_away_window(_away[id])   # not back in time: their place goes (their window closes)
+			_away.erase(id)
+			_peers_dirty = true
 	var test_peers: Array = s.test_peers if s.has("test_peers") else _NO_PEERS
 	if _peers_dirty or test_peers.size() != _test_peers_seen or not s.has("peers"):
 		_peers_dirty = false
 		_test_peers_seen = test_peers.size()
 		var real: Array = Array(multiplayer.get_peers()) if multiplayer.multiplayer_peer else []
-		var ps := PeerList.of(real, test_peers)
+		var ps := PeerList.of(real, test_peers, _away.keys())
 		if ps != s.get("peers", []):
 			s.peers = ps
 			_dirty_urgent = true
@@ -704,6 +732,14 @@ var _snap_ring := {}       # host: seq -> SnapshotCodec.key_bytes of what that s
 var _snap_acked := {}      # host: peer id -> the newest seq that peer applied
 var _rx_seq := 0           # partner: the newest snapshot applied
 var _rx_ring := {}         # partner: seq -> the state as applied (never handed out: a pristine delta base)
+## A snapshot bigger than this (compressed) goes reliably. An unreliable message over one datagram is split by
+## ENet, and losing any piece loses all of it; over Tailscale the tunnel's 1280 B MTU splits it again. The round 6
+## network check found a 2510 B snapshot sent unreliably; a real day 3 save's full snapshot is 2076 B (most
+## deltas stay under 1000 B). Reliable, a big one arrives (if it lands after a newer small one it is dropped as
+## stale, which is right). 1100 leaves room for the RPC's own header.
+const SNAP_UNRELIABLE_MAX := 1100
+## Host: snapshots sent since the last SNAPS line: count, the biggest (compressed bytes), how many went reliably.
+var _snap_log := {"n": 0, "max": 0, "big": 0, "t": 0}
 
 
 ## Host: the state to every peer (each a delta against what it last confirmed), and to this machine's own UI.
@@ -717,7 +753,13 @@ func _send_snapshot(kind: int) -> void:
 		var base := int(_snap_acked.get(id, 0))
 		var payload := SnapshotCodec.delta(s, kb, _snap_ring[base]) if _snap_ring.has(base) else SnapshotCodec.full(s)
 		var p := SnapshotCodec.pack(payload)
-		_snap.rpc_id(id, _snap_seq, base if _snap_ring.has(base) else 0, kind, p[0], p[1])
+		var b := base if _snap_ring.has(base) else 0
+		var size: int = (p[1] as PackedByteArray).size()
+		_note_snap(size)
+		if size > SNAP_UNRELIABLE_MAX:
+			_snap_reliable.rpc_id(id, _snap_seq, b, kind, p[0], p[1])
+		else:
+			_snap.rpc_id(id, _snap_seq, b, kind, p[0], p[1])
 
 
 ## Host: a partner who just joined gets the whole state, reliably: in the lobby no later snapshot would replace
@@ -725,7 +767,21 @@ func _send_snapshot(kind: int) -> void:
 func _send_join_snapshot(id: int) -> void:
 	_remember_sent()
 	var p := SnapshotCodec.pack(SnapshotCodec.full(s))
-	_snap_join.rpc_id(id, _snap_seq, SnapshotPacer.URGENT, p[0], p[1])
+	_note_snap((p[1] as PackedByteArray).size())
+	_snap_reliable.rpc_id(id, _snap_seq, 0, SnapshotPacer.URGENT, p[0], p[1])
+
+
+## Host: count a snapshot's size; every 10 s a SNAPS line says how many went, the biggest, and how many reliably.
+func _note_snap(size: int) -> void:
+	_snap_log.n += 1
+	_snap_log.max = maxi(int(_snap_log.max), size)
+	if size > SNAP_UNRELIABLE_MAX:
+		_snap_log.big += 1
+	var now := Time.get_ticks_msec()
+	if now - int(_snap_log.t) >= 10000:
+		print("SNAPS %d sent, biggest %d B, %d over %d B went reliably" % [_snap_log.n, _snap_log.max, _snap_log.big,
+				SNAP_UNRELIABLE_MAX])
+		_snap_log = {"n": 0, "max": 0, "big": 0, "t": now}
 
 
 func _remember_sent() -> Dictionary:
@@ -741,9 +797,10 @@ func _snap(seq: int, base: int, kind: int, raw: int, data: PackedByteArray) -> v
 	_snap_in(seq, base, kind, raw, data)
 
 
+## The join state, and any snapshot too big for one packet (SNAP_UNRELIABLE_MAX).
 @rpc("authority", "call_remote", "reliable")
-func _snap_join(seq: int, kind: int, raw: int, data: PackedByteArray) -> void:
-	_snap_in(seq, 0, kind, raw, data)
+func _snap_reliable(seq: int, base: int, kind: int, raw: int, data: PackedByteArray) -> void:
+	_snap_in(seq, base, kind, raw, data)
 
 
 ## Partner: apply a snapshot and confirm it. An older one (the reliable join state can land after a newer
@@ -779,6 +836,13 @@ func _snap_ack(seq: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if seq <= _snap_seq and seq > int(_snap_acked.get(id, 0)):   # never a number not sent yet (fail closed)
 		_snap_acked[id] = seq
+
+
+## Host: the shutter we pulled on an away player's window goes up again (they are back, or their place went).
+func _reopen_away_window(info: Dictionary) -> void:
+	if bool(info.get("shut", false)) and s.phase == "day":
+		WindowLines.set_shut(s, int(info.k), true)
+		print("NET window %d open again" % int(info.k))
 
 
 func _reset_received() -> void:

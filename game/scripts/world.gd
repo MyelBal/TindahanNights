@@ -313,14 +313,16 @@ func _ready() -> void:
 	Net.peer_left.connect(_on_peer_left)
 	Net.connected.connect(_on_connected)
 	Net.connection_failed.connect(func(reason: String) -> void:
-		if _join_setup:   # still on the join screen: say why there, the player can fix the address
+		if _reconnect_try > 0:
+			_reconnect_later()
+		elif _join_setup:   # still on the join screen: say why there, the player can fix the address
 			_end_loading()
 			_join_setup.visible = true
 			_join_setup.failed(reason)
 			_hud.set_menu_status(reason)
 		else:
 			_leave(reason))
-	Net.server_closed.connect(func() -> void: _leave("Your partner closed the game."))
+	Net.server_closed.connect(_on_server_closed)
 	Net.online_changed.connect(_on_online_changed)   # a method: it disconnects itself when the world reloads
 	var fps_layer := CanvasLayer.new()
 	fps_layer.layer = 5
@@ -2748,6 +2750,12 @@ func _close_join_setup() -> void:
 
 func _on_connected() -> void:
 	_close_join_setup()
+	if _reconnect_try > 0:
+		print("NET reconnected after %d tries" % _reconnect_try)
+		_reconnect_try = 0
+		_reconnect_overlay.visible = false
+		_enter_game("Reconnected to partner")
+		return
 	if _loading:   # joined from the join screen: the game opens when the loading screen is done
 		_loading.finish("Connected! Opening the store...")
 		_loading.done.connect(func() -> void: _enter_game("Connected to partner"), CONNECT_ONE_SHOT)
@@ -2788,12 +2796,99 @@ func _on_peer_left(id: int) -> void:
 	var p := _players.get_node_or_null(str(id)) as Player
 	if p and multiplayer.is_server():
 		if p.arrived:
-			print("BREAD partner left: %d" % id)
-			_store_ui.toast("%s left the game." % NameRules.shown(p.display_name, "Your partner"), Color("ffb3a8"))
+			var who := NameRules.shown(p.display_name, "Your partner")
+			print("BREAD partner left: %d on_purpose=%s" % [id, Net.left_on_purpose(id)])
+			if Net.left_on_purpose(id):
+				_store_ui.toast("%s left the game." % who, Color("ffb3a8"))
+			else:
+				_store_ui.toast("%s lost the connection. Their place is kept for %d minutes." \
+						% [who, int(GameState.AWAY_KEEP_SEC / 60.0)], Color("ffb3a8"))
 		p.queue_free()
 
 
+# --- Reconnecting (guest) ---
+# User test 2026-11-27 round 6: a relay stall of a few seconds threw her back to the title, mid-night, and the
+# game was over for her. A dropped link now reconnects by itself to the same host: up to RECONNECT_TRIES joins,
+# RECONNECT_GAP_SEC apart, about two minutes in all, inside the host's AWAY_KEEP_SEC (3 min) hold on her place
+# (GameState._away), and longer than the host takes to notice the old link is gone (Net.PEER_TIMEOUT_MAX_MS),
+# since until then the host's one guest slot is still taken. A host that quit on purpose says goodbye first, so
+# that ends at once instead.
+const RECONNECT_TRIES := 12
+const RECONNECT_GAP_SEC := 3.0
+var _reconnect_try := 0   # 0: not reconnecting; n: the nth try is under way
+var _reconnect_overlay: Control
+var _reconnect_label: Label
+
+
+func _on_server_closed(on_purpose: bool) -> void:
+	if on_purpose or not _in_game:
+		_leave("Your partner closed the game.")
+		return
+	print("NET link lost: reconnecting")
+	_reset_session()
+	_show_reconnect()
+	_reconnect_try = 0
+	_reconnect_later()
+
+
+## The next try, after a short gap; past the last one, back to the title saying what to do.
+func _reconnect_later() -> void:
+	if _reconnect_try >= RECONNECT_TRIES:
+		_reconnect_try = 0
+		_leave("Lost the connection to your partner. Ask them to host again, then Join.")
+		return
+	_reconnect_try += 1
+	_reconnect_label.text = "Connection lost. Reconnecting... (try %d of %d)" % [_reconnect_try, RECONNECT_TRIES]
+	var want := _reconnect_try
+	get_tree().create_timer(RECONNECT_GAP_SEC).timeout.connect(func() -> void:
+		if _reconnect_try != want:   # gave up, or connected, in the meantime
+			return
+		print("NET reconnect try %d" % want)
+		if Net.rejoin() != OK:
+			_reconnect_later())
+
+
+func _show_reconnect() -> void:
+	if _reconnect_overlay == null:
+		var layer := CanvasLayer.new()
+		layer.layer = 30
+		add_child(layer)
+		_reconnect_overlay = ColorRect.new()
+		(_reconnect_overlay as ColorRect).color = Color(0, 0, 0, 0.55)
+		_reconnect_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		layer.add_child(_reconnect_overlay)
+		var box := VBoxContainer.new()
+		box.set_anchors_preset(Control.PRESET_CENTER)
+		box.alignment = BoxContainer.ALIGNMENT_CENTER
+		box.add_theme_constant_override("separation", 16)
+		_reconnect_overlay.add_child(box)
+		_reconnect_label = Label.new()
+		_reconnect_label.add_theme_font_size_override("font_size", 28)
+		_reconnect_label.add_theme_color_override("font_color", Color("fff4d6"))
+		_reconnect_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(_reconnect_label)
+		var stop := Button.new()
+		stop.text = "Back to title"
+		stop.pressed.connect(func() -> void:
+			_reconnect_try = 0
+			_leave(""))
+		box.add_child(stop)
+	_reconnect_overlay.visible = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
 func _leave(message: String) -> void:
+	print("NET back to the title: %s" % message)
+	_reconnect_try = 0
+	if _reconnect_overlay:
+		_reconnect_overlay.visible = false
+	_reset_session()
+	_hud.show_menu(message)
+
+
+## Out of the shared game: the connection, this side's copy of the state, and every player and bullet go; the
+## world scene stays (the title screen, or a reconnect, comes next).
+func _reset_session() -> void:
 	Net.leave()
 	_end_loading()
 	_close_join_setup()
@@ -2811,7 +2906,6 @@ func _leave(message: String) -> void:
 	for c in _bullets.get_children():
 		c.queue_free()
 	_rig.target = null
-	_hud.show_menu(message)
 
 
 ## Leave the network session cleanly, then quit (quitting while connected crashed the client on exit).
@@ -2822,7 +2916,8 @@ func safe_quit() -> void:
 	for c in _bullets.get_children():
 		c.queue_free()
 	_night.stop()
-	await get_tree().process_frame
+	await get_tree().create_timer(Net.BYE_GRACE_MS / 1000.0).timeout   # the goodbye reaches the partner
+	Net.finish_parting()
 	await get_tree().process_frame
 	get_tree().quit()
 

@@ -43,6 +43,10 @@ func _ready() -> void:
 	col.add_child(_addr_edit)
 	_note = UiKit.label("", 16, UiKit.CREAM.darkened(0.15), false, true)
 	col.add_child(_note)
+	# Round 6: which side can host is decided by the internet line, not by the player; say it here too.
+	col.add_child(UiKit.label("Who hosts? The one whose Host screen shows an invite code. If neither does, both "
+		+ "install Tailscale (free), sign in to the same account, and join the host's Tailscale address.",
+		15, UiKit.CREAM.darkened(0.25), false, true))
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 14)
 	buttons.alignment = BoxContainer.ALIGNMENT_END

@@ -39,6 +39,16 @@ func test_it_is_small() -> void:
 	assert_true(one_player.size() <= 40, "a joiner's tick is %d bytes" % one_player.size())
 
 
+func test_the_fullest_packet_fits_one_datagram() -> void:
+	var ghost := Vector3(1, 0, 1)
+	var players := [[1, Vector3.ONE, 0.0, 0.0, true, ghost], [2, Vector3.ONE, 0.0, 0.0, true, ghost]]
+	var many := []
+	for i in 200:
+		many.append([i + 1, Vector3.ZERO, 0.0])
+	var size := TickCodec.encode(1, 1, 0, 0, players, many).size()
+	assert_true(size <= 1100, "the fullest tick is %d bytes" % size)
+
+
 func test_counts_over_the_limit_are_cut_when_sending() -> void:
 	var many := []
 	for i in TickCodec.MAX_CREATURES + 20:

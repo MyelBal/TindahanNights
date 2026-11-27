@@ -6,7 +6,9 @@ signal connected
 signal connection_failed(reason: String)
 signal peer_joined(id: int)
 signal peer_left(id: int)
-signal server_closed
+## The host's connection ended. `on_purpose`: the host said goodbye first (quit or went back to the title);
+## otherwise the link dropped and the guest tries to reconnect (World).
+signal server_closed(on_purpose: bool)
 ## The internet check the Host screen started has an answer: read `online` and invite_code().
 signal online_changed
 
@@ -122,6 +124,8 @@ func invite_code() -> String:
 
 func host(port: int = DEFAULT_PORT) -> Error:
 	_drop_peer()
+	finish_parting()   # the old server must let go of the port first
+	_said_bye.clear()
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(port, MAX_PLAYERS - 1)
 	if err != OK:
@@ -136,12 +140,14 @@ func host(port: int = DEFAULT_PORT) -> Error:
 ## `join_secret`: the room secret from an invite code; empty for a plain-address join.
 func join(address: String, port: int = DEFAULT_PORT, join_secret := PackedByteArray()) -> Error:
 	_drop_peer()
+	_said_bye.clear()
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(address, port)
 	if err != OK:
 		return err
 	_join_secret = join_secret
 	_join_by_code = not join_secret.is_empty()
+	last_join = {"address": address, "port": port, "secret": join_secret}
 	var sm := multiplayer as SceneMultiplayer
 	# Set on the joining side too: without it Godot lets the connection through unchecked and the host,
 	# waiting for the secret, drops it.
@@ -151,6 +157,17 @@ func join(address: String, port: int = DEFAULT_PORT, join_secret := PackedByteAr
 	_join_timer = get_tree().create_timer(JOIN_TIMEOUT_SEC)
 	_join_timer.timeout.connect(_on_join_timeout.bind(_join_timer))
 	return OK
+
+
+## The last join's address, port and room secret, so a dropped guest can reconnect by itself (World).
+var last_join := {}
+
+
+## Join the same host again (after the link dropped). ERR_UNCONFIGURED when there was no join.
+func rejoin() -> Error:
+	if last_join.is_empty():
+		return ERR_UNCONFIGURED
+	return join(str(last_join.address), int(last_join.port), last_join.secret)
 
 
 ## Offline play: the local player is the "host" with id 1.
@@ -165,14 +182,56 @@ func leave() -> void:
 
 
 ## The connection goes; the open port stays (host() calls this first, after the Host screen opened it).
+## Leaving a partner on purpose says goodbye first (_bye) and keeps the old connection open a moment
+## (_parting), so the goodbye arrives before the disconnect: Godot drops packets that come in the same poll as
+## the disconnect, and the partner would then wait for a reconnect that never comes.
 func _drop_peer() -> void:
 	_join_timer = null
 	link = LinkGovernor.new()   # solo play after a slow session must not keep its backed-off rates
 	var p := multiplayer.multiplayer_peer
-	if p != null and not (p is OfflineMultiplayerPeer):
+	if p is ENetMultiplayerPeer and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED \
+			and not multiplayer.get_peers().is_empty():
+		_bye.rpc()
+		(p as ENetMultiplayerPeer).host.flush()
+		_parting.append({"peer": p, "close_ms": Time.get_ticks_msec() + BYE_GRACE_MS})
+	elif p != null and not (p is OfflineMultiplayerPeer):
 		p.close()
 	(multiplayer as SceneMultiplayer).auth_callback = Callable()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+
+
+const BYE_GRACE_MS := 300
+## Connections left on purpose, still open for BYE_GRACE_MS so the goodbye is resent if lost: {peer, close_ms}.
+var _parting: Array[Dictionary] = []
+## Peer ids that said goodbye before their connection ended (the host's 1 on the guest's side).
+var _said_bye := {}
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _bye() -> void:
+	_said_bye[multiplayer.get_remote_sender_id()] = true
+
+
+## Whether peer `id` left on purpose (said goodbye) rather than losing the link.
+func left_on_purpose(id: int) -> bool:
+	return _said_bye.has(id)
+
+
+## Close every parting connection now (quitting the game, or hosting again on the same port).
+func finish_parting() -> void:
+	for d in _parting:
+		(d.peer as MultiplayerPeer).close()
+	_parting.clear()
+
+
+func _poll_parting() -> void:
+	var now := Time.get_ticks_msec()
+	for i in range(_parting.size() - 1, -1, -1):
+		var p: MultiplayerPeer = _parting[i].peer
+		p.poll()   # nobody else polls it now: this resends the goodbye if it was lost
+		if now >= int(_parting[i].close_ms):
+			p.close()
+			_parting.remove_at(i)
 
 
 ## Both sides: a connection is being checked. The joining side sends its secret and is done; the host turns
@@ -211,7 +270,7 @@ func _remote_ip(id: int) -> String:
 
 func _unreachable() -> String:
 	if _join_by_code:
-		return "Could not reach your partner. Ask them for a fresh code (it changes each time they host) and check their Host screen says \"Open to the internet\"."
+		return "Could not reach your partner. Ask them for a fresh code (it changes each time they host). If their Host screen says it cannot host online, you host instead, or both use Tailscale (free)."
 	return "Could not reach the host (timed out). Same Wi-Fi? On the host PC: network set to Private, and Tindahan Nights allowed in the firewall."
 
 
@@ -228,11 +287,13 @@ func my_id() -> int:
 ## for the tick rate; GameState asks it how often to send snapshots and how much capsule may be on the way.
 var link := LinkGovernor.new()
 ## ENet drops a peer whose reliable messages go unanswered for 5 s (after a few resends). A relay that queued
-## for seconds, then a burst at 6 PM, dropped the partner to the title screen (user test 2026-11-27): wait 15 s
-## of silence before giving up (40 s at most for a message resent the whole time).
+## for seconds, then a burst at 6 PM, dropped the partner to the title screen (user test 2026-11-27). Round 6:
+## she still dropped after about 10 s of a dead relay, so a link now rides out 35 s of silence (60 s at most for
+## a message resent the whole time); past that the guest reconnects by itself (World) and the host keeps her
+## place (GameState.AWAY_KEEP_SEC).
 const PEER_TIMEOUT_LIMIT := 32
-const PEER_TIMEOUT_MIN_MS := 15000
-const PEER_TIMEOUT_MAX_MS := 40000
+const PEER_TIMEOUT_MIN_MS := 35000
+const PEER_TIMEOUT_MAX_MS := 60000
 const STAT_EVERY := 10.0
 var _stat_t := 0.0
 
@@ -282,6 +343,8 @@ var _ping_log := OS.get_cmdline_user_args().has("--log")
 
 
 func _process(delta: float) -> void:
+	if not _parting.is_empty():
+		_poll_parting()
 	var p := multiplayer.multiplayer_peer
 	if not (p is ENetMultiplayerPeer) or p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED \
 			or multiplayer.get_peers().is_empty():
@@ -407,5 +470,6 @@ func _fail(reason: String) -> void:
 
 
 func _on_server_closed() -> void:
+	var on_purpose := left_on_purpose(1)
 	leave()
-	server_closed.emit()
+	server_closed.emit(on_purpose)

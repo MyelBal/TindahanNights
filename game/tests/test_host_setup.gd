@@ -139,6 +139,13 @@ func test_every_router_answer_says_what_to_do() -> void:
 	assert_true(HostSetup.online_message("refused", true).contains("send the code"))
 	assert_eq(HostSetup.online_message("refused", false).contains("send the code"), false)
 	assert_true(HostSetup.online_message("martian", false).contains("Could not check"), "unknown fails closed")
+	# Round 6: which side can host, said plainly, and what to do when this side cannot.
+	assert_true(HostSetup.online_message("open", true).contains("You can host online"))
+	assert_true(HostSetup.online_message("cgnat", false).contains("This PC cannot host online"))
+	for state in ["cgnat", "no_router", "refused", "martian"]:
+		var low := HostSetup.online_message(state, false).to_lower()
+		assert_true(low.contains("ask your partner to host"), state)
+		assert_true(low.contains("tailscale (free)"), state)
 	var h := _screen()
 	h.set_online({"state": "cgnat", "external_ip": "100.72.1.9"}, "")
 	assert_eq(h._code_row.visible, false, "no code behind CGNAT")

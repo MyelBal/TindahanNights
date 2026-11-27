@@ -54,6 +54,8 @@ static func start_day(s: Dictionary) -> void:
 	s.tray = {}
 	s.carrying = {}
 	s.cashier = 0
+	s.shutter = false   # every window opens in the morning (a shutter pulled at closing time stays up otherwise)
+	s.erase("win_shut")
 	s.erase("player_touch")   # yesterday's clock must not keep the tindera waiting
 	s.spawn_timer = 3.0
 	s.log = {"sales": 0, "tips": 0, "lost_fake": 0, "lost_change": 0, "utang": 0, "served": 0,

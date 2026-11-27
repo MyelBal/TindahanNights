@@ -16,7 +16,10 @@ extends RefCounted
 
 const VERSION := 1
 const MAX_PLAYERS := 8
-const MAX_CREATURES := 64   # per packet: more go round-robin over later ticks (NetFeed)
+## Per packet: more go round-robin over later ticks (NetFeed). 56 keeps the fullest packet (two players with
+## tower ghosts, 56 creatures: 1091 B) inside one ~1200 B datagram, under the Tailscale tunnel's 1280 B MTU: an
+## unreliable message ENet has to split is lost whole when any piece is (round 6 network check; 64 made 1219 B).
+const MAX_CREATURES := 56
 const MOVING := 1
 const GHOST := 2
 const HEAD := 15

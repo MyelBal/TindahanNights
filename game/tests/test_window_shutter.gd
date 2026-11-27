@@ -83,3 +83,12 @@ func test_each_window_serves_behind_its_own_shutter() -> void:
 	s.win_shut = {"1": true}
 	assert_eq(WindowLines.as_window(s, 1, func() -> Variant: return StoreRules.handover(s, 2)), "shutter")
 	assert_true(not bool(s.shutter), "the main window's own state is back after serving at window 1")
+
+
+func test_every_window_opens_in_the_morning() -> void:
+	var s := _store()
+	WindowLines.set_shut(s, 0, false)
+	WindowLines.set_shut(s, 1, false)
+	StoreRules.start_day(s)
+	assert_true(not WindowLines.is_shut(s, 0))
+	assert_true(not WindowLines.is_shut(s, 1))
