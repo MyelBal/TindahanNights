@@ -66,6 +66,9 @@ var _ch_stage: ChapterStage
 var _in_memory := false
 var _mem_in := MemInput.new()       # my keys in a memory scene, sent when they change
 var _mem_view := MemoryView.new()   # partner: the scene run locally between the host's snapshots
+var _fog := FogMap.new()            # the forest ground seen this trip (both maps draw it)
+const FOG_EVERY := 0.25             # s between fog updates (a player walks under 2 m meanwhile)
+var _fog_t := 0.0
 var _bosses_out := 0   # bosses alive tonight (boss_arrive / boss_down): the boss theme plays while > 0
 var _exp: ExpeditionWorld
 var _town_portal: Portal
@@ -291,6 +294,7 @@ func _ready() -> void:
 	add_child(map_layer)
 	_minimap = MapView.new()
 	_minimap.world = self
+	_minimap.fog = _fog
 	_minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	_minimap.size = Vector2(230, 230)
 	_minimap.position = Vector2(-250, -250)
@@ -298,6 +302,7 @@ func _ready() -> void:
 	map_layer.add_child(_minimap)
 	_fullmap = MapView.new()
 	_fullmap.world = self
+	_fullmap.fog = _fog
 	_fullmap.mode = "full"
 	_fullmap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_fullmap.visible = false
@@ -353,6 +358,7 @@ func _process(_delta: float) -> void:
 	_update_lane_arrows()
 	_update_caves(_delta)
 	_update_house_labels()
+	_update_fog(_delta)
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
 	if is_instance_valid(_me) and GameState.s.get("phase", "") != "expedition":
 		var p := _me.global_position
@@ -1359,8 +1365,19 @@ func _set_memory(on: bool) -> void:
 	_refresh_cursor()
 
 
+## The forest map lights up around both players as they walk (FogMap); the fog only exists in the forest.
+func _update_fog(delta: float) -> void:
+	_fog_t -= delta
+	if _fog_t > 0.0 or GameState.s.get("phase", "") != "expedition":
+		return
+	_fog_t = FOG_EVERY
+	for p: Node3D in _players.get_children():
+		_fog.reveal(p.global_position)
+
+
 func _on_game_event(name: String, _data: Dictionary) -> void:
 	if name == "expedition_start":
+		_fog.clear()   # every trip starts dark (a new forest seed)
 		_exp.begin(int(_data.seed))
 		_apply_phase(false)
 		var idx := 0 if multiplayer.is_server() else 1

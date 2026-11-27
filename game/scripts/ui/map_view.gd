@@ -30,6 +30,10 @@ const BIOME_COLORS := {"town": Color("5f9a3e"), "hills": Color("5a8f3b"), "lake"
 	"river": Color("4f8fc0"), "bank": Color("d8c38f"), "rice": Color("9cc25a"), "bamboo": Color("3f7a2c"),
 	"palms": Color("7fb352")}
 const BIOME_PX := 2.0  # meters per texel
+## The forest map: ground nobody has walked near yet, and the seen ground by forest biome (ExpeditionRules.biome).
+const FOG_DARK := Color("15121a")
+const FOREST_COLORS := {"meadow": Color("5b8a3a"), "bamboo": Color("648f40"), "deep": Color("2f5a26"),
+	"paddy": Color("6a9a74"), "kogon": Color("9aa854")}
 
 static var _biome_tex: ImageTexture
 
@@ -83,6 +87,8 @@ var world: Node
 var radius_px := 104.0
 var meters := 15.0  # minimap shows this many meters from center to edge
 var _turn := 0.0    # screen rotation applied to world offsets (0 = north up)
+## The forest's fog of war (World owns it; both maps share it). null: the whole forest shows.
+var fog: FogMap
 
 
 func _ready() -> void:
@@ -158,9 +164,12 @@ func _draw() -> void:
 	if world == null:
 		return
 	var mini := mode == "mini"
+	var forest: bool = GameState.s.get("phase", "") == "expedition"
 	var origin := Vector3.ZERO
 	var scale := 0.0
 	_turn = 0.0
+	if forest and not mini and _me():
+		origin = _me().global_position   # the forest is far from the town center the full map shows otherwise
 	if mini:
 		var me := _me()
 		if me:
@@ -172,23 +181,27 @@ func _draw() -> void:
 		scale = radius_px / meters
 		# Grass map in a thin double ring: green ground with mottled patches, like the town from above.
 		draw_circle(_center(), radius_px + 7.0, Color(Ornate.INK, 0.9))
-		draw_circle(_center(), radius_px, GRASS)
-		if GameState.s.get("phase", "") != "expedition":
+		draw_circle(_center(), radius_px, FOG_DARK if forest else GRASS)
+		if forest:
+			_forest_ground(origin, scale, meters)
+		else:
 			var ring := PackedVector2Array()
 			for i in 48:
 				ring.append(_center() + Vector2.from_angle(TAU * i / 48.0) * radius_px)
 			_biome_underlay(ring, origin, scale)
-		_grass_patches(origin, scale, radius_px - 2.0)
+			_grass_patches(origin, scale, radius_px - 2.0)
 	else:
 		scale = minf(size.x, size.y) * 0.46 / FULL_HALF
 		draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM, 0.95))
 		var side := FULL_HALF * 2.0 * scale
 		var r := Rect2(_center() - Vector2(side, side) * 0.5, Vector2(side, side))
-		draw_rect(r, GRASS)
-		if GameState.s.get("phase", "") != "expedition":
+		draw_rect(r, FOG_DARK if forest else GRASS)
+		if forest:
+			_forest_ground(origin, scale, -1.0)
+		else:
 			_biome_underlay(PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end,
 				Vector2(r.position.x, r.end.y)]), origin, scale)
-		_grass_patches(origin, scale, -1.0)
+			_grass_patches(origin, scale, -1.0)
 	var lim := radius_px - 4.0
 	var inside := func(pt: Vector2) -> bool:
 		return not mini or pt.distance_to(_center()) <= lim
@@ -275,6 +288,8 @@ func _expedition_pins(origin: Vector3, scale: float, lim: float, mini: bool) -> 
 				var pt := _to_px(o + ft.pos, origin, scale)
 				if mini and pt.distance_to(_center()) > lim:
 					continue
+				if fog and not fog.is_seen(o + ft.pos):
+					continue   # still in the dark: found by walking there
 				if ft.kind == "chest" and not e.opened.has(ft.id):
 					draw_rect(Rect2(pt - Vector2(3.5, 3), Vector2(7, 6)), GOLD)
 				elif ft.kind == "lot" and BranchRules.find(GameState.s, ft.id).is_empty():
@@ -296,6 +311,34 @@ func _expedition_pins(origin: Vector3, scale: float, lim: float, mini: bool) -> 
 		hp = _clip(hp, lim - 10.0)
 	draw_circle(hp, 10.0, Color("c37bff"))
 	draw_string(f, hp + Vector2(-5, 5), "H", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, CREAM)
+
+
+## The forest floor the two of you have seen, square by square in its biome color, around `origin`; the rest
+## stays FOG_DARK. `clip`: the minimap's radius in meters (a square is drawn only when it fits inside), or < 0.
+func _forest_ground(origin: Vector3, scale: float, clip: float) -> void:
+	var e: Dictionary = GameState.s.get("expedition", {})
+	var o := ExpeditionRules.ORIGIN
+	var here := Vector2(origin.x - o.x, origin.z - o.z)
+	var span := clip if clip > 0.0 else FULL_HALF
+	var lo := FogMap.cell_of(here - Vector2(span, span))
+	var hi := FogMap.cell_of(here + Vector2(span, span))
+	var fit := clip - FogMap.CELL * 0.71   # a square's center this close keeps all of it inside the circle
+	var colors := {}   # chunk -> color, for this draw
+	for kx in range(lo.x, hi.x + 1):
+		for kz in range(lo.y, hi.y + 1):
+			var k := Vector2i(kx, kz)
+			if fog and not fog.has_cell(k):
+				continue
+			var mid := FogMap.center(k)
+			if clip > 0.0 and mid.distance_squared_to(here) > fit * fit:
+				continue
+			var chunk := Vector2i(floori(mid.x / ExpeditionRules.CHUNK), floori(mid.y / ExpeditionRules.CHUNK))
+			if not colors.has(chunk):
+				colors[chunk] = FOREST_COLORS.get(ExpeditionRules.biome(int(e.get("seed", 0)), chunk.x, chunk.y), GRASS)
+			var a := Vector3(o.x + kx * FogMap.CELL, 0, o.z + kz * FogMap.CELL)
+			var c := FogMap.CELL
+			draw_colored_polygon(PackedVector2Array([_to_px(a, origin, scale), _to_px(a + Vector3(c, 0, 0), origin, scale),
+				_to_px(a + Vector3(c, 0, c), origin, scale), _to_px(a + Vector3(0, 0, c), origin, scale)]), colors[chunk])
 
 
 func _players(origin: Vector3, scale: float, inside: Callable) -> void:
