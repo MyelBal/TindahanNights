@@ -3435,6 +3435,12 @@ func _run_test_flags() -> void:
 					_me.bot = false
 					if _args.has("angkas-at"):
 						get_tree().create_timer(0.3).timeout.connect(func() -> void: GameState.request("ride")))
+	if _args.has("pos-log"):  # online test: every physics frame, each player's drawn position and net_pos (POS lines,
+		# wall-clock ms so two processes on one PC line up): how far behind and how smooth the partner is drawn
+		get_tree().physics_frame.connect(func() -> void:
+			for p: Player in _players.get_children():
+				print("POS %d %s %.3f %.3f %.3f %.3f" % [int(Time.get_unix_time_from_system() * 1000.0) % 100000000, p.name,
+					p.global_position.x, p.global_position.z, p.net_pos.x, p.net_pos.z]))
 	if _args.has("snap-log"):  # online test: each second, snapshots seen (urgent/soft) and the night counters on this peer
 		var st := Timer.new()
 		st.wait_time = 1.0

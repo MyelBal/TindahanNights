@@ -844,9 +844,10 @@ func _bike_model() -> Node3D:
 	# diamond frame, fork, saddle, handlebar with grips, a chainring and pedals.
 	var root := Node3D.new()
 	var m := VoxelMesher.new()
-	# Bright red, the frame two voxels thick and the fork, fenders and chain guard red too: with thin red
-	# lines between grey rims and spokes the bike read as grey (user: "the bike is color grey").
-	var red := Color("e8322a")
+	# Grey (user 2026-11-27: "the bike in the memory chapter scene is grey then in game bikes is different": the
+	# memory's bike grey; the bikes in the game are hers pink and his blue, VehicleModels). The frame two voxels
+	# thick so it still reads against the rims.
+	var red := Color("6b7079")
 	var tire := Color("1f1f24")
 	var rim := Color("d9dde4")
 	var r := 6
