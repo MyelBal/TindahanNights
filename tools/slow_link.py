@@ -12,20 +12,72 @@ A relay-like link (2026-11-27: the real DERP relay was fine for minutes, then th
     --burst-kb 4000 --peak-kbit 8000
                         a token bucket: the first 4000 KB go at 8000 kbit/s, then --kbit is the sustained rate
 
-Prints, every 5 s per direction, the bytes and packets carried, the rate and the current queue delay.
+A DERP relay that stalls (user test 2026-11-27 round 6: the game froze for a second or two now and then, and
+a longer outage dropped the partner to the title):
+    --stall-every 40,70 --stall-sec 1,2
+                        every 40-70 s (random) the link carries nothing for 1-2 s in both directions; what was
+                        sent meanwhile waits and comes through at the end (the relay's TCP holds it)
+    --loss 3            and 3% of packets are lost on the way
+    --blackout 120,45   at 120 s the link is dead for 45 s: everything sent is lost (the relay went away)
+
+Prints, every 5 s per direction, the bytes and packets carried, the rate and the current queue delay; and a
+STALL or BLACKOUT line when one starts.
 """
 import argparse
 import heapq
+import random
 import socket
 import threading
 import time
 
 
+class Weather:
+    """Stalls and blackouts shared by both directions, and the packet loss."""
+
+    def __init__(self, t0, every=None, stall=None, loss=0.0, blackout=None, seed=1):
+        self.t0 = t0
+        self.every = every
+        self.stall = stall
+        self.loss = loss / 100.0
+        self.rng = random.Random(seed)
+        self.stalls = 0
+        self.stall_s = 0.0
+        self.lost = 0
+        self.until = 0.0   # the current stall's end (monotonic)
+        self.next_at = t0 + self.rng.uniform(*every) if every else float("inf")
+        self.blackout = (t0 + blackout[0], t0 + blackout[0] + blackout[1]) if blackout else None
+        self.lock = threading.Lock()
+
+    def stalled(self, now):
+        """Whether nothing goes through right now (a stall, or a blackout)."""
+        with self.lock:
+            if now >= self.next_at:
+                d = self.rng.uniform(*self.stall)
+                self.until = now + d
+                self.next_at = now + self.rng.uniform(*self.every)
+                self.stalls += 1
+                self.stall_s += d
+                print("STALL t=%5.0fs for %.1f s" % (now - self.t0, d), flush=True)
+            return now < self.until or self.dead(now)
+
+    def dead(self, now):
+        return self.blackout is not None and self.blackout[0] <= now < self.blackout[1]
+
+    def drops(self, now):
+        """Whether a packet sent now is lost: in a blackout, or by the random loss."""
+        with self.lock:
+            if self.dead(now) or (self.loss > 0 and self.rng.random() < self.loss):
+                self.lost += 1
+                return True
+            return False
+
+
 class Lane:
     """One direction: packets leave no earlier than `delay` after arriving, and no faster than `rate` bytes/s."""
 
-    def __init__(self, name, delay, rate, overhead=0, burst=0.0, peak=0.0):
+    def __init__(self, name, delay, rate, overhead=0, burst=0.0, peak=0.0, weather=None):
         self.name = name
+        self.weather = weather
         self.delay = delay
         self.rate = rate
         self.overhead = overhead
@@ -43,6 +95,8 @@ class Lane:
 
     def push(self, data, sock, addr):
         now = time.monotonic()
+        if self.weather and self.weather.drops(now):
+            return
         with self.lock:
             start = max(now, self.free_at)
             cost = len(data) + self.overhead
@@ -63,6 +117,9 @@ class Lane:
     def pump(self):
         while True:
             now = time.monotonic()
+            if self.weather and self.weather.stalled(now):
+                time.sleep(0.001)   # held, not lost: it all comes through when the stall ends
+                continue
             with self.lock:
                 due = []
                 while self.heap and self.heap[0][0] <= now:
@@ -87,13 +144,24 @@ def main():
     ap.add_argument("--overhead", type=int, default=0, help="extra wire bytes per packet (relay ~170)")
     ap.add_argument("--burst-kb", type=float, default=0.0, help="token bucket size, KB at the peak rate")
     ap.add_argument("--peak-kbit", type=float, default=0.0, help="rate while the bucket has tokens")
+    ap.add_argument("--stall-every", default="", help="LO,HI seconds between stalls (random)")
+    ap.add_argument("--stall-sec", default="1,2", help="LO,HI seconds a stall lasts (random)")
+    ap.add_argument("--loss", type=float, default=0.0, help="percent of packets lost")
+    ap.add_argument("--blackout", default="", help="AT,SECONDS: the link is dead (all lost) for SECONDS from AT")
+    ap.add_argument("--seed", type=int, default=1, help="random seed for stalls and loss")
     a = ap.parse_args()
+
+    def pair(text):
+        return tuple(float(x) for x in text.split(",")) if text else None
+
+    t0 = time.monotonic()
+    weather = Weather(t0, pair(a.stall_every), pair(a.stall_sec), a.loss, pair(a.blackout), a.seed)
 
     rate = a.kbit * 1000.0 / 8.0
     peak = a.peak_kbit * 1000.0 / 8.0
     burst = a.burst_kb * 1024.0
-    up = Lane("joiner->host", a.delay_ms / 1000.0, rate, a.overhead, burst, peak)
-    down = Lane("host->joiner", a.delay_ms / 1000.0, rate, a.overhead, burst, peak)
+    up = Lane("joiner->host", a.delay_ms / 1000.0, rate, a.overhead, burst, peak, weather)
+    down = Lane("host->joiner", a.delay_ms / 1000.0, rate, a.overhead, burst, peak, weather)
     front = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     front.bind(("127.0.0.1", a.listen))
     back = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -123,7 +191,9 @@ def main():
         threading.Thread(target=f, daemon=True).start()
     print("slow_link %d -> %d: %.0f ms each way, %.0f kbit/s each way, %d B/packet overhead, burst %.0f KB at %.0f kbit/s" % (
         a.listen, a.target, a.delay_ms, a.kbit, a.overhead, a.burst_kb, a.peak_kbit or a.kbit), flush=True)
-    t0 = time.monotonic()
+    if a.stall_every or a.loss or a.blackout:
+        print("weather: stalls every %s s for %s s, %.1f%% loss, blackout %s" % (
+            a.stall_every or "-", a.stall_sec, a.loss, a.blackout or "-"), flush=True)
     seen = {lane.name: (0, 0) for lane in (down, up)}
     while a.seconds <= 0 or time.monotonic() - t0 < a.seconds:
         time.sleep(5)
@@ -133,6 +203,10 @@ def main():
             print("LINK t=%5.0fs %s %8d KB carried, %6.1f KB/s %4d pkt/s, queue %5.0f ms, bucket %5.0f KB" % (
                 time.monotonic() - t0, lane.name, lane.bytes // 1024, (lane.bytes - b0) / 5120.0,
                 (lane.packets - p0) // 5, lane.queue_s * 1000, lane.tokens / 1024), flush=True)
+        if weather.dead(time.monotonic()):
+            print("BLACKOUT t=%5.0fs" % (time.monotonic() - t0), flush=True)
+    print("WEATHER stalls %d (%.1f s in all), packets lost %d" % (weather.stalls, weather.stall_s, weather.lost),
+          flush=True)
 
 
 if __name__ == "__main__":
