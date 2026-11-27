@@ -220,6 +220,42 @@ func my_id() -> int:
 	return multiplayer.get_unique_id()
 
 
+# ------------------------------------------------------------------ link check (the joining side)
+## The round trip as the game feels it: a reliable message on the game's channel to the host and back. ENet's
+## own figure misses a backed-up send queue; this one does not. Logged when slow (or every time with --log),
+## so the logs of an online test say whether the link was the problem.
+const PING_EVERY := 2.0
+const PING_SLOW_MS := 250
+var last_rtt_ms := -1
+var _ping_t := 0.0
+var _ping_log := OS.get_cmdline_user_args().has("--log")
+
+
+func _process(delta: float) -> void:
+	var p := multiplayer.multiplayer_peer
+	if not (p is ENetMultiplayerPeer) or multiplayer.is_server() \
+			or p.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+		_ping_t = 0.0
+		return
+	_ping_t += delta
+	if _ping_t >= PING_EVERY:
+		_ping_t = 0.0
+		_ping.rpc_id(1, Time.get_ticks_msec())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _ping(sent_ms: int) -> void:
+	if multiplayer.is_server():
+		_pong.rpc_id(multiplayer.get_remote_sender_id(), sent_ms)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _pong(sent_ms: int) -> void:
+	last_rtt_ms = Time.get_ticks_msec() - sent_ms
+	if _ping_log or last_rtt_ms >= PING_SLOW_MS:
+		print("NET rtt %d ms at %.0f s" % [last_rtt_ms, Time.get_ticks_msec() / 1000.0])
+
+
 ## Non-loopback IPv4 addresses for the host to read out: the real Wi-Fi/Ethernet one first, then the
 ## other LAN ones, then Tailscale.
 static func local_addresses() -> PackedStringArray:

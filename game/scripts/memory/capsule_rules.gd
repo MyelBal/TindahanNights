@@ -168,6 +168,32 @@ static func unpack(blob: PackedByteArray, raw_size: int, folder: String) -> bool
 	return true
 
 
+## A packed capsule's fingerprint: the partner keeps the one it last unpacked, so a capsule it already has is
+## not sent again (35 MB per join over a slow link).
+static func blob_hash(blob: PackedByteArray) -> String:
+	var h := HashingContext.new()
+	h.start(HashingContext.HASH_SHA256)
+	h.update(blob)
+	return h.finish().hex_encode()
+
+
+const COPY_MARK := ".capsule_hash"
+
+
+## True when `folder` holds a complete unpacked copy of the capsule with this hash.
+static func has_copy(folder: String, hash: String) -> bool:
+	if hash == "" or not FileAccess.file_exists(folder + "/capsule.json"):
+		return false
+	return FileAccess.get_file_as_string(folder + "/" + COPY_MARK).strip_edges() == hash
+
+
+## Record that `folder` holds the capsule with this hash (after a successful unpack).
+static func mark_copy(folder: String, hash: String) -> void:
+	var f := FileAccess.open(folder + "/" + COPY_MARK, FileAccess.WRITE)
+	if f:
+		f.store_string(hash)
+
+
 ## Split a blob into network-sized pieces.
 static func chunks(blob: PackedByteArray, size := CHUNK) -> Array:
 	var out := []
