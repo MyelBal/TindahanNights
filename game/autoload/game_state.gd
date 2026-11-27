@@ -548,7 +548,10 @@ func _request(action: String, args: Array) -> void:
 		"staff_off":
 			r = {"result": "staff_off", "who": args[0], "off": StaffRules.set_day_off(s, str(args[0]), bool(args[1]))}
 		"tier_up":
-			r = {"result": StoreTiers.upgrade(s), "name": StoreTiers.tier(s).name, "refund": int(s.get("tier_refund", 0))}
+			# [tier seen]: required, so a double click upgrades once (fail closed without it)
+			var ok_tier := args.size() == 1 and args[0] is int
+			r = {"result": StoreTiers.upgrade(s, int(args[0])) if ok_tier else "bad", "name": StoreTiers.tier(s).name,
+				"refund": int(s.get("tier_refund", 0))}
 			s.erase("tier_refund")   # told once, in the result (a client used to read and erase its own stale copy)
 		"gun_buy":
 			r = {"result": GunRules.buy(s, args[0]), "gun": args[0]}

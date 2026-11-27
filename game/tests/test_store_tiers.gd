@@ -61,3 +61,41 @@ func test_shelves_hold_more_in_a_bigger_store() -> void:
 	s.bodega.kape = 40
 	s.carrying = {"1": "kape"}
 	assert_eq(StoreRules.stock_shelf(s, 1, "kape"), StoreTiers.shelf_max(s), "a full box fills the bigger shelf")
+
+
+# Round 6: SN Save No opens on day 22 (StoreTiers.TIERS "day").
+func test_the_top_store_opens_on_its_day() -> void:
+	var s := StoreRules.new_game()
+	s.store_tier = 4
+	s.rep = 100
+	s.money = 100000
+	s.day = 21
+	assert_eq(StoreTiers.upgrade(s, 4), "day")
+	assert_eq(int(s.money), 100000, "nothing paid")
+	s.day = 22
+	assert_eq(StoreTiers.upgrade(s, 4), "ok")
+	assert_eq(int(s.store_tier), 5)
+
+
+# A double click on Upgrade: both requests carry the tier seen (Dale), only one buys.
+func test_a_double_click_buys_one_tier_sequential() -> void:
+	var s := StoreRules.new_game()
+	s.store_tier = 2
+	s.rep = 100
+	s.money = 100000
+	assert_eq(StoreTiers.upgrade(s, 2), "ok")
+	assert_eq(StoreTiers.upgrade(s, 2), "stale")
+	assert_eq(int(s.store_tier), 3)
+	assert_eq(int(s.money), 100000 - int(StoreTiers.TIERS[2].cost))
+
+
+func test_two_requests_in_flight_buy_one_tier_concurrent() -> void:
+	# Both left the client before either answer came back: the host handles them one after the other.
+	var s := StoreRules.new_game()
+	s.store_tier = 2
+	s.rep = 100
+	s.money = 100000
+	var results := [StoreTiers.upgrade(s, 2), StoreTiers.upgrade(s, 2)]
+	assert_eq(results.count("ok"), 1)
+	assert_eq(results.count("stale"), 1)
+	assert_eq(int(s.store_tier), 3)

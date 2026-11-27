@@ -5,16 +5,21 @@ extends RefCounted
 ## outside (StoreInterior._tier_exterior): sliding glass doors, a light-box pole sign, a warehouse annex and
 ## awning, then a tall facade. A bigger store draws tougher creatures at night (night_mult).
 
+## Costs from the economy simulation (tests/sim_economy.gd, docs/STRATEGY.md), round 6: at the old prices
+## (1500/4000/5500/7000) an efficient couple had the top store by day 10 of 24 and nothing left to save for.
+## SN Save No also opens only on day 22 ("day"), the week before Christmas Eve: a careful couple buys it then,
+## one or two nights before the finale, and an average couple saves up for it by the finale itself (the sim
+## puts them 2.2x apart in savings, too far apart for a price alone to time both).
 const TIERS := [
 	{"name": "Sari-sari Store", "sign": "SARI-SARI STORE", "cost": 0, "rep": 0, "price": 1.0, "pace": 1.0,
 		"board": Color("c7362f"), "band": Color("c7362f"), "text": Color("fff4d6")},
 	{"name": "Dale", "sign": "DALE  discount mart", "cost": 1500, "rep": 55, "price": 1.08, "pace": 0.9,
 		"board": Color("c81d7e"), "band": Color("f7e1ee"), "text": Color("ffffff")},   # magenta with white letters
-	{"name": "Osev", "sign": "OSEV  mini-mart", "cost": 4000, "rep": 65, "price": 1.16, "pace": 0.8,
+	{"name": "Osev", "sign": "OSEV  mini-mart", "cost": 5000, "rep": 65, "price": 1.16, "pace": 0.8,
 		"board": Color("d8231f"), "band": Color("ffd23b"), "text": Color("ffffff")},   # red with white letters
-	{"name": "PureG", "sign": "PureG  grocery", "cost": 5500, "rep": 72, "price": 1.25, "pace": 0.7,
+	{"name": "PureG", "sign": "PureG  grocery", "cost": 10000, "rep": 72, "price": 1.25, "pace": 0.7,
 		"board": Color("f7d117"), "band": Color("1f8a34"), "text": Color("17702a")},   # green walls, yellow board, green letters
-	{"name": "SN Save No", "sign": "SN SAVE NO  supermarket", "cost": 7000, "rep": 80, "price": 1.33, "pace": 0.62,
+	{"name": "SN Save No", "sign": "SN SAVE NO  supermarket", "cost": 22000, "rep": 80, "day": 22, "price": 1.33, "pace": 0.62,
 		"board": Color("ffd200"), "band": Color("1c2a8c"), "text": Color("1c2a8c")},   # yellow facade, navy letters
 	{"name": "WalkerMart", "sign": "WALKERMART", "cost": 0, "rep": 0, "price": 1.4, "pace": 0.55, "soon": true,
 		"board": Color("2f3442"), "band": Color("ffd166"), "text": Color("ffd166")},
@@ -47,12 +52,19 @@ static func night_mult(s: Dictionary) -> float:
 	return 1.0 + 0.06 * (clampi(int(s.get("store_tier", 1)), 1, TIERS.size()) - 1)
 
 
-static func upgrade(s: Dictionary) -> String:
+## `seen`: the tier the player saw when they pressed Upgrade; the request upgrades only from that tier, so a
+## double click (or a resent request) never buys two tiers. -1 skips the check (tests, the simulation).
+## Returns "ok", "stale", "max", "soon", "day" (opens on a later day), "rep" or "money".
+static func upgrade(s: Dictionary, seen := -1) -> String:
+	if seen >= 0 and seen != int(s.get("store_tier", 1)):
+		return "stale"
 	var nt := next_tier(s)
 	if nt.is_empty():
 		return "max"
 	if nt.get("soon", false):
 		return "soon"
+	if int(s.get("day", 1)) < int(nt.get("day", 0)):
+		return "day"
 	if int(s.rep) < int(nt.rep):
 		return "rep"
 	if int(s.money) < int(nt.cost):

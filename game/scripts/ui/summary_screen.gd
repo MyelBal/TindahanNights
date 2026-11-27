@@ -476,8 +476,11 @@ func _store_cards(s: Dictionary) -> void:
 		_body.add_child(_card(GOLD, "flag", StoreTiers.tier(s).name, "Next: %s, coming soon" % nt.name if not nt.is_empty() else "Top tier reached", "", -1, Callable()))
 	else:
 		var why := "" if int(s.rep) >= int(nt.rep) else "Needs reputation %d" % int(nt.rep)
+		if int(s.get("day", 1)) < int(nt.get("day", 0)):
+			why = "Opens on day %d, the week before Christmas" % int(nt.day)
+		var seen := int(s.get("store_tier", 1))
 		_body.add_child(_card(GOLD, "flag", "Upgrade to " + str(nt.name), why if why != "" else "Faster customers, higher prices",
-			"Upgrade  ₱%d" % int(nt.cost), int(nt.cost) if why == "" else -1, func() -> void: GameState.request("tier_up")))
+			"Upgrade  ₱%d" % int(nt.cost), int(nt.cost) if why == "" else -1, func() -> void: GameState.request("tier_up", [seen])))
 	# The staff: one card, the staff screen does the rest (roster, profiles, hiring, days off).
 	var on := 0
 	var off := 0

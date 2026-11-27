@@ -659,6 +659,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 							toast("The new building covers part of the lot: towers there were packed up, ₱%d back." % back, GOLD)
 					elif data.result == "rep":
 						toast("Your reputation is not high enough yet.", RED)
+					elif data.result == "day":
+						toast("That store opens later in the month.", RED)
 				"pet_pick":
 					if data.result == "ok":
 						toast("You picked up %s. P to put %s down." % [PetRules.PETS[data.pid].name, "them"], ROSE)

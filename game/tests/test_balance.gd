@@ -42,5 +42,8 @@ func test_three_weeks_of_business_reach_every_tier() -> void:
 	print("BALANCE ", " ".join(line), " | tiers on days ", tier_day)
 	assert_true(tier_day.has(2) and int(tier_day[2]) <= 6, "Dale within the first week")
 	assert_true(tier_day.has(3) and int(tier_day[3]) <= 10, "Osev by day 10")
-	assert_true(tier_day.has(4) and int(tier_day[4]) <= 15, "PureG within about two weeks")
-	assert_true(tier_day.has(5) and int(tier_day[5]) <= 23, "SN Save No in about three weeks")
+	# Round 6 prices (StoreTiers, docs/STRATEGY.md): this plain loop (walkers only at night, no second window)
+	# earns less than tests/sim_economy.gd's average couple, so it is the floor: PureG before the act 3 gate
+	# (night 23), and SN Save No never before it opens on day 22. The sim times the top tier per couple.
+	assert_true(tier_day.has(4) and int(tier_day[4]) <= 22, "PureG before the act 3 gate")
+	assert_true(not tier_day.has(5) or int(tier_day[5]) >= 22, "SN Save No not before day 22")
