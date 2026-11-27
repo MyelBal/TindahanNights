@@ -88,6 +88,7 @@ func _ensure_built() -> void:
 		add_child(h)
 		_hearts.append(h)
 	cam = Camera3D.new()
+	cam.name = "MemoryCam"   # (VIEW log lines name the camera)
 	cam.fov = 45.0
 	var attrs := CameraAttributesPractical.new()
 	attrs.dof_blur_far_enabled = true
@@ -144,9 +145,7 @@ func activate(on: bool) -> void:
 	elif not _built:
 		return
 	visible = on
-	_golden.visible = on
-	if on:
-		cam.make_current()
+	_golden.visible = on   # (World._sync_camera puts the view on `cam`)
 
 
 # ------------------------------------------------------------------ posing (every frame, every peer)

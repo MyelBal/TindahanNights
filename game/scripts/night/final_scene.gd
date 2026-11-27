@@ -195,7 +195,7 @@ func _build_camera() -> void:
 	_look = s[1]
 	_cam.look_at(_look)
 	_cam.fov = s[2]
-	_cam.make_current()
+	world.set_cutscene_camera(_cam)
 	create_tween().tween_property(_attrs, "exposure_multiplier", DARK_EXPOSURE, 1.4)
 
 
@@ -707,7 +707,7 @@ func _wake() -> void:
 	_hidden.clear()
 	for l: Light3D in world._lamps:
 		create_tween().tween_property(l, "light_energy", 1.8 * float(world._night_amount), 1.5)
-	world._blend_to(world._rig.camera)
+	world.set_cutscene_camera(null)
 
 
 ## Every peer, from "final_down": his death scene (if his body has not already started it).
@@ -748,7 +748,7 @@ func _start_death() -> void:
 		_cam.global_transform = cur.global_transform
 		_cam.fov = cur.fov
 		_look = cur.global_position - cur.global_basis.z * 10.0
-	_cam.make_current()
+	world.set_cutscene_camera(_cam)
 
 
 ## His body through the death scene: the staff drops and he sinks to his knees, head thrown back; then light
@@ -835,4 +835,4 @@ func _hand_back() -> void:
 	_hidden.clear()
 	for l: Light3D in world._lamps:
 		create_tween().tween_property(l, "light_energy", 1.8 * float(world._night_amount), 1.5)
-	world._blend_to(world._rig.camera)
+	world.set_cutscene_camera(null)

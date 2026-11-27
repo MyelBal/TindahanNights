@@ -28,6 +28,7 @@ extends Node3D
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
 ##   --ending-move=S                  a finale dawn: press Continue then Move S s in, open the store 3 s later
 ##   --close-at=S                     closing time S s in: the closing screen (--storebot --summary-tab=ID picks a tab)
+##   --fps-at=S / --home-at=S         press T at S s / (host) leave the forest at S s
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -1320,16 +1321,16 @@ func is_first_person() -> bool:
 
 
 func _set_fps_combat(on: bool, quiet := false) -> void:
-	if on == _fps_combat or not is_instance_valid(_me):
+	if on == _fps_combat or not is_instance_valid(_me) or (on and _in_memory):
 		return
 	if on and _build_mode:
 		set_build_mode(false)   # building happens in the overhead view: first person ends it
 	_fps_combat = on
 	_me.set_fps(on, _me.aim_yaw - PI, true)
 	_rig.input_enabled = not on
-	_blend_to(_me.fps_cam if on else _rig.camera)
+	_sync_camera(not _in_memory)
 	_refresh_cursor()
-	if quiet:
+	if quiet or _in_memory:
 		return
 	_store_ui.toast("First person: look with the mouse, click to shoot. T to go back." if on else "Back to the overhead view.", Color("fff4d6"))
 
@@ -1342,10 +1343,14 @@ func _set_memory(on: bool) -> void:
 	var later := int(GameState.s.get("memory", {}).get("chapter", 1)) >= 2
 	_mem_stage.activate(on and not later)
 	_ch_stage.activate(on and later)
-	if not on and is_instance_valid(_me):
-		# The memory's camera is not ours any more: hand the view back now. _apply_phase only switches cameras
-		# when the view mode flips, so the partner was once left on the hidden memory set (a grey screen).
-		(_me.fps_cam if (_fps_on or _fps_combat) else _rig.camera).make_current()
+	if on and is_instance_valid(_me):
+		# A fight view has no place in a story scene: drop it quietly here, while the stage owns the view.
+		_me._unlock()
+		_set_fps_combat(false, true)
+	# Cut (no blend) both ways: the stage's view starts the scene, and at its end the partner was once left on
+	# the hidden memory set (a grey screen) when only a view-mode flip switched cameras.
+	_sync_camera(false)
+	_log_view("memory")
 	# Chapters 2+ light their own sets (weather, time of day): the town's sun and fill stay off meanwhile.
 	for light in ["Sun", "SkyFill"]:
 		var l := get_node_or_null(light) as Light3D
@@ -1522,10 +1527,10 @@ func _apply_phase(move: bool) -> void:
 		_fps_on = day
 		_me.set_fps(day, face)
 		_rig.input_enabled = not day
-		_blend_to(_me.fps_cam if day else _rig.camera)
+		_sync_camera()
 	_refresh_cursor()
 	if _args.has("log"):   # online tests read the view each phase set up (the partner once kept the day view all night)
-		print("VIEW phase=%s store_fp=%s pos=%s" % [phase, _fps_on, _me.global_position.snapped(Vector3.ONE * 0.1)])
+		_log_view("phase")
 
 
 var _warmed_level := -1   # the graphics level the shaders were last warmed for
@@ -1580,26 +1585,74 @@ func throw_ball(from: Vector3, to: Vector3) -> void:
 		_store.throw_ball(from, to, thrower)
 
 
-## Smoothly fly a temporary camera from the current view to `cam`, then hand over.
-func _blend_to(cam: Camera3D) -> void:
+var _cam_goal: Camera3D       # the camera the view is on, or blending to
+var _cam_tween: Tween
+var _cutscene_cam: Camera3D   # FinalScene's shot camera while it runs
+
+
+## The camera the view should be on, decided in one place. User test 2026-11-27 round 6: after the forest the
+## guest sat on a solid screen in third person with her gun out during the memory, because leaving her
+## first-person fight blended the view back to the town camera after the memory stage had taken it.
+## A story scene wins, then a cutscene, then first person (the store or a fight), else the overhead rig.
+func _wanted_camera() -> Camera3D:
+	if _in_memory:
+		return _ch_stage.cam if _ch_stage.visible else _mem_stage.cam
+	if is_instance_valid(_cutscene_cam):
+		return _cutscene_cam
+	if is_instance_valid(_me) and (_fps_on or _fps_combat):
+		return _me.fps_cam
+	return _rig.camera
+
+
+## Put the view on _wanted_camera(): a short blend, or a cut. Nothing else makes a world camera current.
+func _sync_camera(blend := true) -> void:
+	var cam := _wanted_camera()
+	if cam == null:
+		return
 	var from := get_viewport().get_camera_3d()
-	if from == null or from == cam:
+	if cam == _cam_goal and (from == cam or (_cam_tween != null and _cam_tween.is_running())):
+		return   # already there, or on the way
+	_cam_goal = cam
+	if _cam_tween != null:
+		_cam_tween.kill()
+		_cam_tween = null
+	if not blend or from == null or from == cam:
 		cam.make_current()
 		return
 	if _blend_cam == null:
 		_blend_cam = Camera3D.new()
 		_blend_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-		_blend_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 		add_child(_blend_cam)
-	_blend_cam.global_transform = from.global_transform
-	_blend_cam.fov = from.fov
+	var start := from.global_transform
+	var start_fov := from.fov
+	_blend_cam.global_transform = start
+	_blend_cam.fov = start_fov
 	_blend_cam.attributes = null
 	_blend_cam.make_current()
-	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_method(func(t: float) -> void:
-		_blend_cam.global_transform = from.global_transform.interpolate_with(cam.global_transform, t)
-		_blend_cam.fov = lerpf(from.fov, cam.fov, t), 0.0, 1.0, 0.9)
-	tw.tween_callback(cam.make_current)
+	_cam_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_cam_tween.tween_method(func(t: float) -> void:
+		_blend_cam.global_transform = start.interpolate_with(cam.global_transform, t)
+		_blend_cam.fov = lerpf(start_fov, cam.fov, t), 0.0, 1.0, 0.9)
+	_cam_tween.tween_callback(func() -> void:
+		if _cam_goal == cam and is_instance_valid(cam):   # a newer goal never loses to an old blend's end
+			cam.make_current()
+			_log_view("blend"))
+
+
+## --log: what the view is (online tests read it: the partner once kept the day view all night, and once sat
+## on the town camera during a memory).
+func _log_view(why: String) -> void:
+	if not _args.has("log") or not is_instance_valid(_me):
+		return
+	var cur := get_viewport().get_camera_3d()
+	print("VIEW %s phase=%s store_fp=%s fight_fp=%s memory=%s cam=%s pos=%s" % [why, GameState.s.phase, _fps_on,
+		_fps_combat, _in_memory, cur.name if cur else "none", _me.global_position.snapped(Vector3.ONE * 0.1)])
+
+
+## FinalScene's shot camera takes the view (a cut) while it runs; null hands the view back with a blend.
+func set_cutscene_camera(cam: Camera3D) -> void:
+	_cutscene_cam = cam
+	_sync_camera(cam == null)
 
 
 ## Called by the local player when clicking something in the store.
@@ -1753,6 +1806,8 @@ func _input(event: InputEvent) -> void:
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit:
 		return   # typing (the capsule letter, a name): keys are letters, not game controls
+	if _in_memory:
+		return   # a story scene reads its own keys (MemInput): no build, ride, lock or pet keys under it
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_B:
 			if GameState.s.phase in ["night", "dawn"]:
@@ -3498,6 +3553,10 @@ func _run_test_flags() -> void:
 				GameState.s.queue.clear()
 				for k in GameState.s.get("lines", {}):
 					GameState.s.lines[k].clear())
+	if _args.has("fps-at"):  # test flag (any mode): --fps-at=S presses T at S s (first person in a fight)
+		get_tree().create_timer(float(_args["fps-at"])).timeout.connect(toggle_view)
+	if _args.has("home-at"):  # online test (host): --home-at=S leaves the forest at S s (the portal home)
+		get_tree().create_timer(float(_args["home-at"])).timeout.connect(func() -> void: GameState.request("go_home"))
 	if _args.has("open-loadout-at"):  # test flag (any mode): --open-loadout-at=S opens the armory the way O does
 		get_tree().create_timer(float(_args["open-loadout-at"])).timeout.connect(func() -> void:
 			print("LOADOUT allowed=%s" % _store_ui.loadout_open())

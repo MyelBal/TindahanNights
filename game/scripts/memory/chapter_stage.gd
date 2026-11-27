@@ -81,8 +81,7 @@ func activate(on: bool) -> void:
 		_cut = true
 		_set = ""
 		_walked = 0.0
-		_sky = 0.0
-		cam.make_current()
+		_sky = 0.0   # (World._sync_camera puts the view on `cam`)
 
 
 static func origin(set_name: String) -> Vector3:
@@ -1447,6 +1446,7 @@ func _ensure_built() -> void:
 		ff.visible = false
 		_fireflies.append(ff)
 	cam = Camera3D.new()
+	cam.name = "ChapterCam"   # (VIEW log lines name the camera)
 	cam.fov = 45.0
 	var attrs := CameraAttributesPractical.new()
 	attrs.dof_blur_far_enabled = true

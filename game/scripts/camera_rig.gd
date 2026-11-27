@@ -29,6 +29,7 @@ func _ready() -> void:
 	# Moved every rendered frame, so it must not be physics-interpolated itself.
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
+	camera.name = "RigCam"   # (VIEW log lines name the camera)
 	camera.fov = 32.0
 	camera.near = 0.5
 	camera.far = 140.0

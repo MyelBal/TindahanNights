@@ -754,6 +754,13 @@ func _local_control(delta: float) -> void:
 	_in_sprint = false
 	_in_dash = false
 	_in_moved = false
+	if _in_story():
+		# User test 2026-11-27 round 6: the guest could shoot during the memory after the forest. A story scene
+		# plays on its own stage; the hidden body stands still with no gun, ability or lock.
+		velocity = Vector3.ZERO
+		moving = false
+		_unlock()
+		return
 	var drv := _driver_node()
 	if drv:   # angkas: sitting behind the partner, carried along (seen from behind, not first person)
 		if fps_combat and get_tree().current_scene.has_method("_set_fps_combat"):
@@ -1624,6 +1631,12 @@ func _rmb_lock(held: bool) -> void:
 	elif not held and _rmb_lock_was:
 		_unlock()
 	_rmb_lock_was = held
+
+
+## A memory chapter is playing (World._in_memory). False in tests that run the player without a World.
+func _in_story() -> bool:
+	var sc := get_tree().current_scene if is_inside_tree() else null
+	return sc != null and sc.get("_in_memory") == true
 
 
 func _unlock() -> void:
