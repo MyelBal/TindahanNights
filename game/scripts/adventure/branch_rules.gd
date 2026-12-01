@@ -77,11 +77,13 @@ static func buy(s: Dictionary, id: String, pos: Vector3) -> String:
 	return "ok"
 
 
-## Host: upgrade a branch. Returns "ok", "none", "max" or "money".
-static func upgrade(s: Dictionary, id: String) -> String:
+## Host: upgrade a branch from the level the player saw (-1 = any). Returns "ok", "none", "stale", "max" or "money".
+static func upgrade(s: Dictionary, id: String, seen := -1) -> String:
 	var b := find(s, id)
 	if b.is_empty():
 		return "none"
+	if seen >= 0 and seen != int(b.level):
+		return "stale"
 	var cost := upgrade_cost(int(b.level))
 	if cost < 0:
 		return "max"

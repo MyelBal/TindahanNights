@@ -84,7 +84,7 @@ func test_ground_unit_towers_stay_off_the_roof() -> void:
 	TowerRules.pad_positions = all
 	TowerRules.lot_from = 1
 	TowerRules.roof_from = 1
-	var s := {"store_tier": 2, "towers": {}, "money": 99999, "loadout": TowerRules.ALL.duplicate()}
+	var s := {"store_tier": 2, "towers": {}, "money": 99999, "loadout": TowerRules.ALL.duplicate(), "tower_owned": TowerRules.ALL.duplicate()}
 	s.store_tier = 1
 	assert_eq(TowerRules.build(s, 1, "turret"), "closed", "no roof pads on the sari-sari store")
 	s.store_tier = 3

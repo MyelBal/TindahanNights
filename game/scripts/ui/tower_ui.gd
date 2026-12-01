@@ -144,7 +144,7 @@ func _tower_panel() -> void:
 				b.text = "%s\nNeeds its blueprint (chests)" % nm
 				UiKit.paint(b, Color("5a4f63"), 16)
 			b.disabled = not ok or need_bp
-			b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad, b_id]))
+			b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad, b_id, lv]))
 			col.add_child(b)
 			col.add_child(_text(TowerRules.blurb(t.type, b_id), 13, CREAM.darkened(0.15), true))
 	elif cost > 0:
@@ -152,7 +152,7 @@ func _tower_panel() -> void:
 		var ok := int(GameState.s.money) >= cost
 		var b := _button("Upgrade to level 2  ₱%d" % cost, GOLD if ok else Color("7a6f68"))
 		b.disabled = not ok
-		b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad]))
+		b.pressed.connect(func() -> void: GameState.request("upgrade", [_pad, "a", lv]))
 		right.add_child(b)
 	else:
 		right.add_child(_text("Fully evolved: " + TowerRules.blurb(t.type, br), 16, TowerModels.evolve_color(t.type, br)))

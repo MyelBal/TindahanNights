@@ -315,6 +315,8 @@ static func mark_stocked(s: Dictionary, pid: String) -> void:
 static func take_item(s: Dictionary, pid: String) -> String:
 	if s.phase != "day":
 		return "closed"
+	if str(front(s).get("state", "")) == "paying":
+		return "busy"   # what is on the tray is sold already
 	if int(s.shelf.get(pid, 0)) <= 0:
 		return "empty"
 	s.shelf[pid] -= 1
@@ -325,6 +327,8 @@ static func take_item(s: Dictionary, pid: String) -> String:
 static func return_item(s: Dictionary, pid: String) -> String:
 	if int(s.tray.get(pid, 0)) <= 0:
 		return "none"
+	if str(front(s).get("state", "")) == "paying":
+		return "busy"   # handed over: taking it back and still being paid would be free goods
 	s.tray[pid] -= 1
 	if s.tray[pid] == 0:
 		s.tray.erase(pid)
@@ -382,6 +386,8 @@ static func resolve_cash(s: Dictionary, given: int) -> Dictionary:
 		_rep(s, -1)
 		return {"result": "short", "diff": due - given}
 	var over := given - due
+	if int(s.money) + int(c.total) - over < 0:
+		return {"result": "till", "diff": over}   # more change than there is money: nothing handed over
 	s.money += int(c.total) - over
 	s.log.sales += int(c.total)
 	s.log.lost_change += over
@@ -477,6 +483,8 @@ static func crate_cost(s: Dictionary, pid: String, crates := 1) -> int:
 
 
 static func buy_crates(s: Dictionary, pid: String, crates: int) -> bool:
+	if crates < 1 or crates > MAX_BULK_CRATES or not Catalog.PRODUCTS.has(pid):
+		return false
 	var cost: int = crate_cost(s, pid, crates)
 	if cost > s.money or Catalog.info(pid).unlock_day > s.day + 1:
 		return false

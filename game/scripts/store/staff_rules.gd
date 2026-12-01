@@ -242,7 +242,11 @@ static func player_busy(s: Dictionary) -> bool:
 ## Click the tindera: she serves the window (on, the default) or stands aside so you serve (off).
 ## Returns the new state. Switching her on hands her the window: what is on the player's tray goes back on
 ## the shelves (she never takes over an order half picked by someone else).
-static func toggle_tindera(s: Dictionary) -> bool:
+## `seen_on` is what the player saw (two clicks, or both players clicking, are one change). Not while the front
+## customer is paying: their goods are already sold, and clearing the tray would put them back on the shelf.
+static func toggle_tindera(s: Dictionary, seen_on: bool) -> bool:
+	if tindera_on(s) != seen_on or str(StoreRules.front(s).get("state", "")) == "paying":
+		return tindera_on(s)
 	s["tindera_on"] = not tindera_on(s)
 	if s.tindera_on:
 		for pid in s.get("tray", {}):

@@ -376,6 +376,11 @@ func _request(action: String, args: Array) -> void:
 	var peer := multiplayer.get_remote_sender_id()
 	if peer == 0:
 		peer = 1
+	var why := RequestRules.refusal(action, args, str(s.phase))
+	if why != "":   # answered, so a button waiting for its result comes back; the fields a result has are not there
+		print("REQUEST refused (%s): %s from %d" % [why, action.left(RequestRules.MAX_TEXT), peer])
+		_emit("result", {"action": action.left(RequestRules.MAX_TEXT), "peer": peer, "result": "refused", "why": why}, true)
+		return
 	var r := {}
 	if action in ["take", "return", "handover", "grab", "put_back", "stock", "cash", "ewallet", "utang"]:
 		s.player_touch = s.clock  # the tindera waits while a player is working
@@ -430,8 +435,8 @@ func _request(action: String, args: Array) -> void:
 		"build":
 			r = {"result": TowerRules.build(s, int(args[0]), args[1]), "pad": int(args[0]), "type": args[1]}
 		"upgrade":
-			var br := str(args[1]) if args.size() > 1 else "a"
-			r = {"result": TowerRules.upgrade(s, int(args[0]), br), "pad": int(args[0])}
+			# [pad, branch, the level the player saw]: a second click on the same button upgrades nothing
+			r = {"result": TowerRules.upgrade(s, int(args[0]), str(args[1]), int(args[2])), "pad": int(args[0])}
 			var tw: Dictionary = s.towers.get(str(args[0]), {})
 			if not tw.is_empty():
 				r["name"] = TowerRules.display_name(tw.type, int(tw.level), TowerRules.branch_of(tw))
@@ -449,7 +454,7 @@ func _request(action: String, args: Array) -> void:
 				at = StoreNav.free_floor(at, StoreNav.PET_R)
 			r = {"pid": PetRules.put_down(s, peer, at)}
 		"tindera_toggle":
-			r = {"on": StaffRules.toggle_tindera(s)}
+			r = {"on": StaffRules.toggle_tindera(s, bool(args[0]))}
 		"tower_unlock":
 			r = {"type": args[0], "result": TowerRules.unlock(s, args[0])}
 		"store_up":   # [line, the level the buyer saw]: a repeat of the same click is "stale" and charges nothing
@@ -539,7 +544,7 @@ func _request(action: String, args: Array) -> void:
 					if r.result == "ok":
 						r["name"] = BranchRules.find(s, f.id).name
 		"branch_up":
-			r = {"result": BranchRules.upgrade(s, str(args[0])), "id": str(args[0])}
+			r = {"result": BranchRules.upgrade(s, str(args[0]), int(args[1])), "id": str(args[0])}
 		"go_home":
 			if s.phase == "expedition":
 				s.phase = "dawn"
@@ -569,9 +574,10 @@ func _request(action: String, args: Array) -> void:
 			if w and w.has_method("skip_prep"):
 				w.skip_prep()
 		"speed":   # the fight at 1x or 2x (every peer follows s.night.speed)
-			if s.has("night"):
-				s.night["speed"] = 1 if int(s.night.get("speed", 1)) == 2 else 2
-				r = {"speed": int(s.night.speed)}
+			var now := int(s.night.get("speed", 1))
+			if int(args[0]) == now:   # the speed the player saw: both pressing J at once is one change, not two
+				s.night["speed"] = 1 if now == 2 else 2
+			r = {"speed": int(s.night.get("speed", 1))}
 	r["action"] = action
 	r["peer"] = peer
 	_emit("result", r)   # before the snapshot it belongs to (EventGate: the partner handles it once that lands)

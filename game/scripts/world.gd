@@ -658,7 +658,7 @@ func _portal_frame(delta: float) -> void:
 				GameState.request("buy_lot", [lot.cx, lot.cz])
 				_portal_cd = 1.0
 			elif br != "" and Input.is_action_just_pressed("interact"):
-				GameState.request("branch_up", [br])
+				GameState.request("branch_up", [br, int(BranchRules.find(GameState.s, br).get("level", 0))])
 				_portal_cd = 0.5
 			elif not mo.is_empty():   # F at a picnic blanket, a carved tree or a shrine
 				_portal_cd = 1.0
@@ -671,6 +671,11 @@ func _portal_frame(delta: float) -> void:
 						_store_ui.toast(ForestMoments.carving(int(GameState.s.expedition.seed), int(mo.cx), int(mo.cz)), Color("ffc4d6"))
 						if is_instance_valid(_me):
 							_me._float_heart(_me.global_position + Vector3(0, 2.0, 0))
+
+
+## Test flags: upgrade the tower on `pad` from the level it has now.
+func _test_upgrade(pad: int, branch: String) -> void:
+	GameState.request("upgrade", [pad, branch, int(GameState.s.towers.get(str(pad), {}).get("level", 0))])
 
 
 ## Test flag --purify-test=LV (host): build the purifiers and two turrets close together, then every 8 s cast
@@ -693,7 +698,7 @@ func _purify_test(lv: int) -> void:
 	for i in kinds.size():
 		GameState.request("build", [order[i], kinds[i]])
 		for k in lv - 1:
-			GameState.request("upgrade", [order[i], "a"])
+			_test_upgrade(order[i], "a")
 		built.append(_towers.pads[order[i]])
 	var mid := Vector3.ZERO
 	for p in built:
@@ -1763,7 +1768,7 @@ func store_interact(kind: String, pid: String) -> void:
 			_store.toggle_fridge()
 		"staff":
 			if pid == "tindera":
-				GameState.request("tindera_toggle")
+				GameState.request("tindera_toggle", [StaffRules.tindera_on(s)])
 			elif pid == "manager":
 				_store_ui.toast("Ma'am Cora: \"I order stock every morning. Keep the shelves full, hija!\"", Color("c9f2b0"))
 			else:
@@ -1912,7 +1917,7 @@ func _input(event: InputEvent) -> void:
 		elif event.keycode == KEY_N and GameState.s.phase == "night":
 			GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
 		elif event.keycode == KEY_J and GameState.s.phase == "night":
-			GameState.request("speed")
+			GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))])
 		elif event.keycode == KEY_O and is_instance_valid(_store_ui) and not _store_ui.has_modal():
 			_store_ui.open_loadout()   # the tower loadout screen (by day and in the build phase)
 		elif event.keycode == KEY_I and is_instance_valid(_store_ui) and not _in_memory:
@@ -3398,8 +3403,8 @@ func _run_test_flags() -> void:
 				for k in mini(8, order.size()):
 					var pad: int = order[k]
 					GameState.request("build", [pad, kinds[k]])
-					GameState.request("upgrade", [pad, "a"])
-					GameState.request("upgrade", [pad, "a" if k % 2 == 0 else "b"])
+					_test_upgrade(pad, "a")
+					_test_upgrade(pad, "a" if k % 2 == 0 else "b")
 				GameState.request("skip_prep"))
 		if _args.has("night-clock"):  # test flag: jump the night clock to S seconds once the fight starts
 			get_tree().create_timer(6.0).timeout.connect(func() -> void:
@@ -3590,7 +3595,7 @@ func _run_test_flags() -> void:
 				order.sort_custom(func(x, y): return RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[x]) + (_towers.pads[x] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3 < RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[y]) + (_towers.pads[y] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3)
 				GameState.request("build", [order[0], "bakod"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
-					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(order[0], "b" if spec.ends_with("b") else "a")
 				GameState.request("skip_prep"))
 		if _args.has("lechon"):  # test flag: own the Lechon Pit at level N (b = Mayon Pit) right beside the south lane
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
@@ -3607,7 +3612,7 @@ func _run_test_flags() -> void:
 				order.sort_custom(func(x, y): return RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[x]) + (_towers.pads[x] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3 < RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[y]) + (_towers.pads[y] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3)
 				GameState.request("build", [order[0], "lechon"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
-					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(order[0], "b" if spec.ends_with("b") else "a")
 				GameState.request("skip_prep"))
 		if _args.has("purify-test"):  # test flag: a Kampana, a Parol and two turrets at level N by the south lane; every 8 s the final boss's Gaze or Blight lands on them
 			get_tree().create_timer(3.5).timeout.connect(_purify_test.bind(clampi(int(str(_args["purify-test"])) if str(_args["purify-test"]).is_valid_int() else 1, 1, 3)))
@@ -3626,7 +3631,7 @@ func _run_test_flags() -> void:
 				order.sort_custom(func(x, y): return RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[x]) + (_towers.pads[x] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3 < RamRules.dist_to_path(LaneMap.path("south_w"), _towers.pads[y]) + (_towers.pads[y] as Vector3).distance_to(Vector3(-6, 0, 13)) * 0.3)
 				GameState.request("build", [order[0], "kampana"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
-					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(order[0], "b" if spec.ends_with("b") else "a")
 				GameState.request("skip_prep"))
 		if _args.has("parol"):  # test flag: own the Parol Beacon at level N (b = Star of Bethlehem) near the store, plus a turret beside it
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
@@ -3643,7 +3648,7 @@ func _run_test_flags() -> void:
 				order.sort_custom(func(x, y): return (_towers.pads[x] as Vector3).distance_to(Vector3(-3, 0, 9)) < (_towers.pads[y] as Vector3).distance_to(Vector3(-3, 0, 9)))
 				GameState.request("build", [order[0], "parol"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
-					GameState.request("upgrade", [order[0], "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(order[0], "b" if spec.ends_with("b") else "a")
 				GameState.request("build", [order[1], "turret"])
 				GameState.request("skip_prep"))
 		if _args.has("barracks"):  # test flag: own the Tanod Outpost at level N (b = Bayanihan Brigade) by the south lane
@@ -3662,7 +3667,7 @@ func _run_test_flags() -> void:
 				var pad: int = order[0]
 				GameState.request("build", [pad, "barracks"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
-					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(pad, "b" if spec.ends_with("b") else "a")
 				if _args.has("near-pad") and is_instance_valid(_me):   # stand by its tanods (on the lane) so the shots frame them
 					_me.teleport(_towers.pads[pad] + Vector3(3.5, 0, -3.5))
 					get_tree().create_timer(1.0).timeout.connect(func() -> void:
@@ -3691,7 +3696,7 @@ func _run_test_flags() -> void:
 				var pad: int = order[0]
 				GameState.request("build", [pad, "airfield"])
 				for k in clampi(int(spec.substr(0, 1)), 1, 3) - 1:
-					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(pad, "b" if spec.ends_with("b") else "a")
 				if _args.has("air-select"):   # and select it (build mode: leaving it drops the pick) with the wave
 					# under way: each jet's reach follows under it
 					GameState.request("skip_prep")
@@ -3717,7 +3722,7 @@ func _run_test_flags() -> void:
 				var pad: int = order[0]
 				GameState.request("build", [pad, "garage"])
 				for k in lvl - 1:
-					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(pad, "b" if spec.ends_with("b") else "a")
 				GameState.request("skip_prep"))
 		if _args.has("railgun"):  # test flag: own the railgun at level N (1-3, b = Forked Kulog) on the pad nearest the store
 			get_tree().create_timer(3.5).timeout.connect(func() -> void:
@@ -3733,7 +3738,7 @@ func _run_test_flags() -> void:
 				var pad: int = order[0]
 				GameState.request("build", [pad, "railgun"])
 				for k in lvl - 1:
-					GameState.request("upgrade", [pad, "b" if spec.ends_with("b") else "a"])
+					_test_upgrade(pad, "b" if spec.ends_with("b") else "a")
 				if spec.ends_with("b"):
 					s["blueprints"] = s.get("blueprints", {})
 					s.blueprints["bp_prism"] = true
@@ -3750,11 +3755,11 @@ func _run_test_flags() -> void:
 						break
 					GameState.request("build", [i, "turret"])
 					for u in (int(spec[1]) - 1 if spec.size() > 1 else 0):
-						GameState.request("upgrade", [i, "a"])
+						_test_upgrade(i, "a")
 					built += 1
 				print("STARTER built %d turrets, money left %d" % [built, int(GameState.s.money)]))
 		if _args.has("fast"):  # test flag: fight at 2x once the night starts
-			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("speed"))
+			get_tree().create_timer(3.0).timeout.connect(func() -> void: GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))]))
 		if _args.has("call-next"):  # test flag: call the next wave early at S seconds (game time)
 			get_tree().create_timer(float(_args["call-next"])).timeout.connect(func() -> void: GameState.request("skip_prep"))
 		if _args.has("throw-ball"):  # test flag: throw a ball for the pets at --throw-ball=S seconds (outside)
@@ -4056,7 +4061,7 @@ func _storebot(delta: float) -> void:
 			var tw: Dictionary = s.towers[key]
 			var c := TowerRules.upgrade_cost(tw.type, int(tw.level))
 			if c > 0 and int(s.money) >= c + 200 and int(tw.level) < int(_args.get("tower-cap", "3")):
-				GameState.request("upgrade", [int(key), "b" if int(key) % 2 == 1 or _args.has("branch-b") else "a"])
+				_test_upgrade(int(key), "b" if int(key) % 2 == 1 or _args.has("branch-b") else "a")
 				return
 		if _args.has("select"):
 			_towers.select(int(_args["select"]))

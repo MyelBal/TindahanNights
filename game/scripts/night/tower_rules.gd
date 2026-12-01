@@ -607,6 +607,8 @@ static func equip(s: Dictionary, type: String, slot: int, seat_name := "host") -
 	if not seat_name in SEATS:
 		return "bad"
 	var l := loadout(s, seat_name).duplicate()
+	if type != "" and not TOWERS.has(type):
+		return "bad"
 	if type != "" and not owned(s, type):
 		return "locked"
 	if slot < 0 or slot >= LOADOUT_SIZE:
@@ -747,8 +749,10 @@ static func fits(pad: int, type: String) -> bool:
 static func pad_usable(s: Dictionary, pad: int) -> bool:
 	if is_roof(pad):
 		return StoreLayout.roof_open(pad - roof_from, int(s.get("store_tier", 1)))
-	if pad < lot_from or pad >= pad_positions.size():
-		return pad >= 0
+	if pad < 0 or (not pad_positions.is_empty() and pad >= pad_positions.size()):
+		return false   # no such pad
+	if pad < lot_from or pad_positions.is_empty():
+		return true
 	return StoreLayout.pad_open(pad_positions[pad], int(s.get("store_tier", 1)))
 
 
@@ -766,6 +770,8 @@ static func clear_covered(s: Dictionary) -> int:
 static func build(s: Dictionary, pad: int, type: String) -> String:
 	if not TOWERS.has(type):
 		return "bad"
+	if not owned(s, type):
+		return "locked"
 	if not pad_usable(s, pad):
 		return "closed"
 	if not fits(pad, type):
@@ -785,10 +791,13 @@ static func build(s: Dictionary, pad: int, type: String) -> String:
 
 ## `branch` ("a" or "b") picks the evolution when going from level 2 to 3. Branch B needs its blueprint
 ## (LootRules.BRANCH_BP, found in expedition chests): returns "blueprint" without it.
-static func upgrade(s: Dictionary, pad: int, branch := "a") -> String:
+## `seen` is the level the player saw (-1 = any, for tests): a repeat of the same click is "stale" and free.
+static func upgrade(s: Dictionary, pad: int, branch := "a", seen := -1) -> String:
 	var t: Dictionary = s.towers.get(str(pad), {})
 	if t.is_empty():
 		return "none"
+	if seen >= 0 and seen != int(t.level):
+		return "stale"
 	var cost := upgrade_cost(t.type, int(t.level))
 	if cost < 0:
 		return "max"

@@ -31,6 +31,7 @@ func _set_pads(pts: Array) -> void:
 func _state() -> Dictionary:
 	var s := StoreRules.new_game()
 	s.money = 5000
+	s["tower_owned"] = TowerRules.ALL.duplicate()
 	return s
 
 

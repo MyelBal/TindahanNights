@@ -112,7 +112,7 @@ func _ready() -> void:
 	_speed.custom_minimum_size = Vector2(200, 0)
 	_speed.visible = false
 	_speed.focus_mode = Control.FOCUS_NONE
-	_speed.pressed.connect(func() -> void: GameState.request("speed"))
+	_speed.pressed.connect(func() -> void: GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))]))
 	add_child(_speed)
 	_view = UiKit.button("First person  [T]", Color("c9f2b0"), "md")
 	_view.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -555,6 +555,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 				if news != "":
 					toast(news, Color("ffb3d9"))
 				return
+			if str(data.get("result", "")) == "refused":
+				return   # not a request the host takes (RequestRules): it has none of the fields below
 			match data.action:
 				"take", "return":
 					if data.result == "empty":
@@ -587,6 +589,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					match data.result:
 						"short": toast("\"That's not enough change!\" (₱%d short)" % data.diff, RED)
 						"over": toast("You gave ₱%d too much change — a loss!" % data.diff, RED)
+						"till": toast("You do not have that much to give. Count it again.", RED)
 						"ok": toast("Ka-ching! Correct change." + (" Tip ₱%d" % data.tip if int(data.tip) > 0 else ""), GREEN)
 				"ewallet":
 					match data.result:
@@ -620,7 +623,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 					elif data.result == "blueprint":
 						toast("That evolution needs its blueprint. Find it in expedition chests.", RED)
 				"sell":
-					toast("Sold for ₱%d" % data.refund, GOLD)
+					if int(data.refund) > 0:   # 0: the second click of a double click, the tower was gone already
+						toast("Sold for ₱%d" % data.refund, GOLD)
 				"staff_off":
 					var nm := str(StaffRules.STAFF.get(data.who, {}).get("name", ""))
 					toast(("%s has the day off." if data.off else "%s is back at work.") % nm, Color("ffd166"))
@@ -760,7 +764,7 @@ func _sound_for(name: String, data: Dictionary) -> void:
 			if int(data.by) == my_id:
 				sfx.play("coin", null, -12.0)
 		"result":
-			if int(data.peer) != my_id:
+			if int(data.peer) != my_id or str(data.get("result", "")) == "refused":
 				return
 			var r = data.get("result", "")
 			match data.action:
