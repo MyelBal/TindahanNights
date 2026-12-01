@@ -284,7 +284,7 @@ Measured (relay pair, 22 ms each way, 1 Mbit/s with a 6 MB burst, per-packet cos
   29 relay stalls (43.8 s in all, 4032 packets lost): 29 round trips over 500 ms (worst 3.2 s), median 56 ms,
   p90 69 ms, no disconnect, no reconnect needed, 0 script errors. 158 SNAPS lines: biggest snapshot 1023 B,
   none went reliably. The 4,370,214 B capsule copy arrived during day 1. Not covered: the final boss night
-  (it needs the finale act; seen solo with --final-boss, all phases and his death).
+  (it needs the finale act; run solo with --final-boss, checked from its log only).
 
 Also in round 6, on the wire:
 - Shots (2d2d87b): the shooter draws its own rounds the frame the trigger is pulled; others get one 26-byte
