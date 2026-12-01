@@ -75,7 +75,8 @@ var quality := GraphicsQuality.HIGH:
 var fullscreen := false:
 	set(v):
 		fullscreen = v
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED)
+		if DisplayServer.get_name() != "headless":   # a headless "fullscreen" window is 64 px wide
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if v else DisplayServer.WINDOW_MODE_WINDOWED)
 		_save("video", "fullscreen", v)
 
 

@@ -36,6 +36,8 @@ extends Node3D
 ##   --frame-log                      FRAME lines every 5 s (frame ms, script ms, creatures, bullets)
 ##   --move-test=S (--night-now)     walk, sprint and jump in third then first person; MOVE lines (speeds, jump height)
 ##   --soak                           (host, --storebot --autopay) the first dawn goes to the forest, then home
+##   --monkey=SEED [--fuzz]           a careless stranger clicks and presses everything (tests/qa_monkey.gd, tools/monkey.sh)
+##   --ff=N                           the whole game runs N times faster
 ##   --shop-door=I [--shop-open-at=S]  stand at walk-in shop I's door (ShopRules) at 2 s; open it at S s
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -97,6 +99,7 @@ var _see_exp_synced := false
 
 var _boot_t := 0
 var _hitch_watch := 20.0
+var _ff := 1.0   # --ff=N: the whole game runs N times faster (QA runs)
 
 
 ## Harbor town's dressing over the barangay's layout (HarborDressing), on every peer, while the save's town is
@@ -348,7 +351,11 @@ func _ready() -> void:
 	var testing := false
 	for k in ["solo", "host", "join", "shot", "storebot"]:
 		testing = testing or _args.has(k)
-	if not testing or _args.has("intro"):
+	if Game.has_meta("left"):   # back from a game (_leave): the menu with what happened, and no autostart flags
+		_hud.show_menu(str(Game.get_meta("left")))
+		for k in ["solo", "host", "join", "final-boss", "night-now", "expedition", "memory", "ending-move"]:
+			_args.erase(k)
+	elif not testing or _args.has("intro"):
 		_hud.play_intro(_rig)
 	_run_test_flags()
 
@@ -411,6 +418,7 @@ func _process(_delta: float) -> void:
 	if _hitstop > 0.0:   # a beat of hit-stop on your own kills (real seconds, not scaled)
 		_hitstop -= _delta / maxf(Engine.time_scale, 0.01)
 		ts *= 0.12
+	ts *= _ff
 	if Engine.time_scale != ts:
 		Engine.time_scale = ts
 	if _grass_stream and is_instance_valid(_me):
@@ -1711,12 +1719,15 @@ func _sync_camera(blend := true) -> void:
 	_blend_cam.attributes = null
 	_blend_cam.make_current()
 	_cam_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# The goal is read from _cam_goal, never captured: quitting to the title frees the player and their camera
+	# in the middle of a blend.
 	_cam_tween.tween_method(func(t: float) -> void:
-		_blend_cam.global_transform = start.interpolate_with(cam.global_transform, t)
-		_blend_cam.fov = lerpf(start_fov, cam.fov, t), 0.0, 1.0, 0.9)
+		if is_instance_valid(_cam_goal):
+			_blend_cam.global_transform = start.interpolate_with(_cam_goal.global_transform, t)
+			_blend_cam.fov = lerpf(start_fov, _cam_goal.fov, t), 0.0, 1.0, 0.9)
 	_cam_tween.tween_callback(func() -> void:
-		if _cam_goal == cam and is_instance_valid(cam):   # a newer goal never loses to an old blend's end
-			cam.make_current()
+		if is_instance_valid(_cam_goal):
+			_cam_goal.make_current()
 			_log_view("blend"))
 
 
@@ -2831,7 +2842,30 @@ func _leave(message: String) -> void:
 	if _reconnect_overlay:
 		_reconnect_overlay.visible = false
 	_reset_session()
-	_hud.show_menu(message)
+	# The whole world is built anew for the title. A session leaves too much behind to undo piece by piece: a
+	# grown store had replaced the sari-sari's fittings for good (the next New game had no shelves at all), and
+	# the finale's red sky, a memory scene, the pets and the staff of the last town all stayed.
+	Game.set_meta("left", message)
+	_show_closing()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	get_tree().reload_current_scene()
+
+
+## What stays on screen for the second or two the title takes to build.
+func _show_closing() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 120
+	var bg := ColorRect.new()
+	bg.color = Color("1d1426")
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.add_child(bg)
+	var l := UiKit.label("Closing the store...", 30, Color("ffd166"), false)
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	bg.add_child(l)
+	add_child(layer)
 
 
 ## Out of the shared game: the connection, this side's copy of the state, and every player and bullet go; the
@@ -2842,6 +2876,11 @@ func _reset_session() -> void:
 	_close_join_setup()
 	GameState.s = StoreRules.new_game()
 	_night.stop()
+	if is_instance_valid(_final_scene):
+		_final_scene.queue_free()
+	_bosses_out = 0
+	if _in_memory:
+		_set_memory(false)
 	_apply_night(0.0)
 	_store_ui.show_store(false)
 	_minimap.visible = false
@@ -2850,6 +2889,7 @@ func _reset_session() -> void:
 	_fps_on = false
 	_in_game = false
 	for c in _players.get_children():
+		c.process_mode = Node.PROCESS_MODE_DISABLED   # its last frame would read a state that is gone
 		c.queue_free()
 	for c in _bullets.get_children():
 		c.queue_free()
@@ -2879,6 +2919,16 @@ func _parse_args() -> void:
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		_args[kv[0]] = kv[1] if kv.size() > 1 else ""
+	_ff = clampf(float(_args.get("ff", "1")), 1.0, 20.0)
+	if _args.has("monkey") and not get_tree().root.has_node("Monkey") and ResourceLoader.exists("res://tests/qa_monkey.gd"):
+		var m: Node = (load("res://tests/qa_monkey.gd") as GDScript).new()
+		m.name = "Monkey"
+		m.rng.seed = int(_args["monkey"])
+		m.fuzz = _args.has("fuzz")
+		get_tree().root.add_child.call_deferred(m)   # on the root: it outlives a reload of the title
+		get_tree().create_timer(float(_args.get("real-quit", "120")), true, false, true).timeout.connect(get_tree().quit)
+	if _args.has("monkey") and get_tree().root.has_node("Monkey"):
+		get_tree().root.get_node("Monkey").world = self
 	if _args.has("testsave") or _args.has("storebot") or _args.has("shot"):
 		GameState.save_path = "user://save_test.dat"
 	# GPU safety (docs/LIMITS.md): automated test runs are capped and light unless --hq is given.

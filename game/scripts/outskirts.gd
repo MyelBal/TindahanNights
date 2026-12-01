@@ -108,6 +108,10 @@ func progress() -> float:
 ## a stutter at startup); the main thread only places the finished ones, within a small time budget.
 const IN_FLIGHT := 8
 const PLACE_BUDGET_USEC := 5000
+## Headless runs load on the main thread: the dummy renderer's mesh list is not thread-safe, and a chunk loading
+## while the game built its own meshes corrupted the heap (a two-player test crashed five minutes later). The
+## real renderer's list is thread-safe.
+var _threads := DisplayServer.get_name() != "headless"
 var _pending := {}   # chunk -> resource path being loaded in the background
 
 
@@ -122,6 +126,13 @@ func _process(_d: float) -> void:
 		var src := _source(c)
 		if src == "":   # not cached yet: build it here (one per frame, then saved for next time)
 			_build_chunk(c)
+			break
+		if not _threads:
+			var ready := ResourceLoader.load(src) as PackedScene
+			if ready == null:
+				_build_chunk(c)
+			else:
+				_place(ready.instantiate() as Node3D)
 			break
 		if ResourceLoader.load_threaded_request(src) != OK:
 			_build_chunk(c)

@@ -310,7 +310,7 @@ func set_hover(kind: String, pid: String) -> void:
 				_prompt.text = "%s (%s)" % [StaffRules.STAFF[pid].name, StaffRules.STAFF[pid].role]
 		"pet":
 			var info: Dictionary = PetRules.PETS[pid]
-			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [PetRules.display_name(s, pid), PetRules.bond(s, pid), int(s.pets[pid].today)]
+			_prompt.text = "[Click] Pet %s   (bond %d/5, petted %d/3 today)" % [PetRules.display_name(s, pid), PetRules.bond(s, pid), int(s.get("pets", {}).get(pid, {}).get("today", 0))]
 			_prompt.text += "   [P] Pick up"
 			_prompt.text += "   [Right-click] Pet panel"
 			if str(s.get("treat_hold", {}).get(str(my_id), "")) != "":
@@ -472,6 +472,8 @@ func _refresh() -> void:
 
 
 func _on_event(name: String, data: Dictionary) -> void:
+	if not is_inside_tree():   # leaving for the title: this world is already out
+		return
 	_sound_for(name, data)
 	if name == "next_wave":
 		toast("Next wave called early!  +₱%d" % int(data.get("bonus", 0)), GOLD)
@@ -888,7 +890,7 @@ func _paying() -> bool:
 # ------------------------------------------------------------------ payment modals
 
 func _open_payment(c: Dictionary) -> void:
-	_close_modal()
+	_drop_modal()
 	_modal_kind = c.pay + str(c.id)
 	match c.pay:
 		"cash": _modal = _cash_panel(c)
@@ -916,7 +918,7 @@ func show_mode(build: bool, night: bool) -> void:
 func open_pet_panel(pid: String) -> void:
 	if not PetRules.PETS.has(pid):
 		return
-	_close_modal()
+	_drop_modal()
 	_modal_kind = "pet"
 	var p := PetPanel.new(pid)
 	p.closed.connect(_close_modal)
@@ -931,7 +933,7 @@ func open_pet_panel(pid: String) -> void:
 func open_loadout(page := "towers") -> void:
 	if not loadout_open():
 		return
-	_close_modal()
+	_drop_modal()
 	_modal_kind = "loadout"
 	var lp := LoadoutPanel.new()
 	lp.page = page
@@ -955,6 +957,7 @@ func open_shop(i: int) -> void:
 		"guns":
 			open_loadout("character")
 		"vehicles", "pets":
+			_drop_modal()
 			_modal_kind = "shop"
 			var sc := SummaryScreen.new()
 			sc.shop = id
@@ -969,7 +972,7 @@ func open_shop(i: int) -> void:
 func open_inventory(highlight := "") -> void:
 	if str(GameState.s.phase) == "memory":
 		return
-	_close_modal()
+	_drop_modal()
 	_modal_kind = "inventory"
 	var ip := InventoryPanel.new()
 	ip.highlight = highlight if highlight != "" else _last_find
@@ -1026,10 +1029,17 @@ func has_modal() -> bool:
 	return _modal_kind != ""
 
 
-func _close_modal() -> void:
-	if _modal:
+## Make room for the panel about to open. It says nothing: modal_changed(false) made its listeners refresh, a
+## refresh opened the payment panel again inside the call that was opening it, and the first one stayed on
+## screen for good.
+func _drop_modal() -> void:
+	if is_instance_valid(_modal):
 		_modal.queue_free()
-		_modal = null
+	_modal = null
+
+
+func _close_modal() -> void:
+	_drop_modal()
 	if _modal_kind != "":
 		_modal_kind = ""
 		modal_changed.emit(false)
@@ -1107,14 +1117,15 @@ func _cash_panel(c: Dictionary) -> Control:
 	counter.add_theme_stylebox_override("panel", cs)
 	_given_tray = Control.new()
 	_given_tray.custom_minimum_size = Vector2(760, 70)
-	_given_tray.draw.connect(func() -> void:
+	var tray := _given_tray   # this panel's own: the next one replaces _given_tray while this one fades
+	tray.draw.connect(func() -> void:
 		var x := 6.0
 		if _given_stack.is_empty():
-			_given_tray.draw_string(_given_tray.get_theme_default_font(), Vector2(10, 42), "Counter: nothing yet",
+			tray.draw_string(tray.get_theme_default_font(), Vector2(10, 42), "Counter: nothing yet",
 				HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("6b4a2f"))
 		for v in _given_stack:
 			var sz := Peso.size_of(v, 0.8)
-			Peso.draw(_given_tray, v, Rect2(Vector2(x, (70 - sz.y) * 0.5), sz))
+			Peso.draw(tray, v, Rect2(Vector2(x, (70 - sz.y) * 0.5), sz))
 			x += sz.x * (0.6 if Peso.is_coin(v) else 0.45)
 			if x > 720:
 				break)
@@ -1328,7 +1339,7 @@ func _utang_panel(c: Dictionary) -> Control:
 
 
 func _open_summary() -> void:
-	_close_modal()
+	_drop_modal()
 	_modal_kind = "summary"
 	_modal = SummaryScreen.new()  # full-screen closing time (results, shop tabs, wallet, close store)
 	add_child(_modal)
@@ -1342,7 +1353,7 @@ func _update_summary_shop() -> void:
 
 
 func _open_dawn() -> void:
-	_close_modal()
+	_drop_modal()
 	_modal_kind = "dawn"
 	_modal = DawnScreen.new()  # full-screen night report and the way on (portal or store)
 	add_child(_modal)
@@ -1350,7 +1361,7 @@ func _open_dawn() -> void:
 
 
 func _open_night() -> void:
-	_close_modal()
+	_drop_modal()
 	_modal_kind = "night"
 	var p := _panel(Color("0d0b1a", 0.92))
 	p.set_anchors_preset(Control.PRESET_CENTER)

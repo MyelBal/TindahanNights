@@ -1692,7 +1692,7 @@ func _creature_near(at: Vector2) -> Node3D:
 
 ## Tab: the lock moves to the next creature (LockRules.pick_ahead, not the one locked now).
 func lock_next() -> void:
-	var picked := _pick_ahead(lock_target)
+	var picked := _pick_ahead(lock_target if is_instance_valid(lock_target) else null)   # it may have just died
 	if picked:
 		_lock_on(picked)
 
