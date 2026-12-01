@@ -1,5 +1,5 @@
 GLSL Studies (https://github.com/gokayfem/glsl-studies)
-Parts of shaders/fx_noise.gdshaderinc, shaders/portal.gdshader and shaders/water.gdshader are adapted from it.
+Parts of shaders/fx_noise.gdshaderinc, shaders/portal.gdshader and shaders/water.gdshader, and the combat effects (shaders/fx_*.gdshader), are adapted from it.
 
 MIT License
 

@@ -603,31 +603,17 @@ const SKILL_COLOR := {"gaze": Color(0.55, 0.25, 0.95, 0.4), "blight": Color(0.45
 func warn(skill: String, at: Vector3, r: float) -> void:
 	if not SKILL_COLOR.has(skill) or r <= 0.0:
 		return
-	var m := MeshInstance3D.new()
-	var disc := CylinderMesh.new()
-	disc.top_radius = r
-	disc.bottom_radius = r
-	disc.height = 0.06
-	disc.radial_segments = 48
-	disc.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = SKILL_COLOR[skill]
-	disc.material = mat
-	m.mesh = disc
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := FxKit.ground(skill, Color(SKILL_COLOR[skill], 1.0), r)
 	m.position = Vector3(at.x, 0.12, at.z)
-	m.scale = Vector3(0.05, 1.0, 0.05)
 	add_child(m)
 	Snd.play(world, "zap" if skill == "gaze" else "magic", at, 2.0)
 	if not _cutscene and _death_t < 0.0:
 		_pose("cast")   # rooted while he casts (the host holds him CAST_SEC): the window to hit him hardest
 		_cast_t = FinalBossRules.CAST_SEC
 	var tw := create_tween()
-	tw.tween_property(m, "scale", Vector3.ONE, FinalBossRules.WARN).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mat, "albedo_color:a", 0.8, 0.08)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.5)
+	var step := func(k: float) -> void: FxKit.at(m, k)
+	tw.tween_method(step, 0.0, 1.0, FinalBossRules.WARN).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_method(step, 1.0, 2.0, 0.6)
 	tw.tween_callback(m.queue_free)
 
 
@@ -655,22 +641,7 @@ func _show_boss(on: bool) -> void:
 func _blink_fx(at: Vector3) -> void:
 	Snd.play(world, "magic", at, 4.0)
 	Snd.play(world, "rumble", at, -2.0)
-	var col := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.6
-	cyl.bottom_radius = 2.2
-	cyl.height = 12.0
-	cyl.radial_segments = 16
-	cyl.rings = 1
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.albedo_color = Color(0.5, 0.15, 0.9, 0.5)
-	cyl.material = mat
-	col.mesh = cyl
-	col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var col := FxKit.column(Color(0.5, 0.15, 0.9))
 	add_child(col)
 	col.global_position = at + Vector3(0, 6.0, 0)
 	var light := OmniLight3D.new()
@@ -679,13 +650,15 @@ func _blink_fx(at: Vector3) -> void:
 	light.light_energy = 0.0
 	add_child(light)
 	light.global_position = at + Vector3(0, 3.0, 0)
+	FxKit.play(col, 0.8)
+	var ring := FxKit.ground("shock", Color(0.6, 0.25, 1.0), 5.0)
+	add_child(ring)
+	ring.global_position = at + Vector3(0, 0.15, 0)
+	FxKit.play(ring, 0.6)
 	var tw := create_tween().set_parallel()
-	tw.tween_property(col, "scale", Vector3(0.1, 1.3, 0.1), 0.7).set_ease(Tween.EASE_IN)
-	tw.tween_property(mat, "albedo_color:a", 0.0, 0.7)
 	tw.tween_property(light, "light_energy", 7.0, 0.08)
 	tw.chain().tween_property(light, "light_energy", 0.0, 0.6)
-	tw.chain().tween_callback(col.queue_free)
-	tw.tween_callback(light.queue_free)
+	tw.chain().tween_callback(light.queue_free)
 	DeathFx.poof(world, at + Vector3(0, 2.0, 0), at.y, 2.5, [Color("0d0812"), Color("2a1238"), Color("7a2cff"), Color("17121c")])
 
 

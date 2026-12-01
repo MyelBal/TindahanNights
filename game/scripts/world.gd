@@ -2321,70 +2321,32 @@ func _kidlat_fx(aim: Vector3, pts: PackedVector3Array, lv := 1, bolt := 0) -> vo
 	var ground := pts[0] if not pts.is_empty() else aim + Vector3(0, 0.2, 0)
 	var root := Node3D.new()
 	add_child(root)
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = c.lightened(0.75)
-	var glow := StandardMaterial3D.new()   # the coloured sheath round the white core
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glow.albedo_color = Color(c, 0.45)
 	var sky := ground + Vector3(randf_range(-1.5, 1.5), 16.0, randf_range(-1.5, 1.5))
-	_bolt(root, sky, ground, 0.1 * w, mat, glow, 9)
-	for p in pts:   # arcs out to each creature struck
+	var arcs: Array = []   # out to each creature struck
+	for p in pts:
 		if p.distance_to(ground) > 0.3:
-			_bolt(root, ground, p, 0.05 * w, mat, glow, 5)
-	var ring := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.9
-	tm.outer_radius = 1.0
-	tm.rings = 40
-	ring.mesh = tm
-	ring.material_override = glow
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(ring)
-	ring.global_position = aim + Vector3(0, 0.12, 0)
-	ring.scale = Vector3(0.3, 0.3, 0.3)
+			arcs.append(TowerRules.bolt_points(ground, p, randi()))
+	var ring := FxKit.ground("kidlat", c, float(st.radius))
+	ring.position = aim + Vector3(0, 0.12, 0)
+	var parts := [FxKit.bolt([TowerRules.bolt_points(sky, ground, randi(), 12)], c, 0.7 * w), FxKit.bolt(arcs, c, 0.4 * w), ring]
+	for part in parts:
+		root.add_child(part)
 	var light := OmniLight3D.new()
 	light.light_color = c
 	light.light_energy = 9.0
 	light.omni_range = 10.0 + float(st.radius) * 2.0
 	root.add_child(light)
 	light.global_position = ground + Vector3(0, 2.0, 0)
-	var r := float(st.radius)
 	var tw := root.create_tween().set_parallel(true)
-	tw.tween_property(ring, "scale", Vector3(r, 0.6, r), 0.25).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(func(k: float) -> void:
+		for part in parts:
+			FxKit.at(part, k), 0.0, 1.0, linger)
 	tw.tween_property(light, "light_energy", 0.0, linger)
-	tw.tween_property(mat, "albedo_color:a", 0.0, linger).set_ease(Tween.EASE_IN)
-	tw.tween_property(glow, "albedo_color:a", 0.0, linger).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(root.queue_free)
 	Snd.play(self, "zap", ground, 4.0)
 	Snd.play(self, "boom", ground, -4.0 if bolt == 0 else -9.0)
 	if is_instance_valid(_me) and _me.global_position.distance_to(ground) < 18.0:
 		_rig.shake(0.22 + 0.06 * lv)
-
-
-## A jagged line of `segs` pieces from `a` to `b`: a white core inside a coloured sheath.
-func _bolt(root: Node3D, a: Vector3, b: Vector3, thick: float, core: Material, sheath: Material, segs: int) -> void:
-	var prev := a
-	var wobble := a.distance_to(b) * 0.06
-	for k in range(1, segs + 1):
-		var p := a.lerp(b, float(k) / segs)
-		if k < segs:
-			p += Vector3(randf_range(-wobble, wobble), randf_range(-wobble, wobble) * 0.4, randf_range(-wobble, wobble))
-		var span := prev.distance_to(p)
-		if span > 0.001:
-			for layer in [[thick, core], [thick * 2.6, sheath]]:
-				var seg := MeshInstance3D.new()
-				var bm := BoxMesh.new()
-				bm.size = Vector3(float(layer[0]), float(layer[0]), span)
-				seg.mesh = bm
-				seg.material_override = layer[1]
-				seg.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(seg)
-				seg.global_position = (prev + p) * 0.5
-				seg.look_at(p, Vector3.UP if absf((p - prev).normalized().y) < 0.99 else Vector3.RIGHT)
-		prev = p
 
 
 ## Test: once a creature is within 9 m (retrying every 0.5 s), open the Kidlat aim mode with the marker on
@@ -2490,30 +2452,11 @@ func _melee_fx(origin: Vector3, dir: Vector3, reach := 3.6, who := 0, tint := Co
 	var p := _players.get_node_or_null(str(who))
 	if p and p.has_method("whirl"):
 		p.whirl()
-	# The gust: a pale ring sweeping out to the reach, a second fainter one behind it, and a swirl of
-	# broom straws and leaves flung around and outward.
-	for i in 2:
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.92
-		tm.outer_radius = 1.0
-		tm.rings = 40
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(tint, 0.75 - i * 0.3)
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		tm.material = m
-		ring.mesh = tm
-		ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		add_child(ring)
-		ring.global_position = origin + Vector3(0, 0.2 + i * 0.35, 0)   # below eye level: first person sees it sweep out
-		ring.scale = Vector3(1.1, 0.4, 1.1)
-		var tw := ring.create_tween().set_parallel(true)
-		tw.tween_interval(i * 0.07)
-		tw.chain().tween_property(ring, "scale", Vector3(reach, 0.25, reach), GunRules.WHIRL_SEC).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-		tw.tween_property(m, "albedo_color:a", 0.0, GunRules.WHIRL_SEC + 0.1)
-		tw.chain().tween_callback(ring.queue_free)
+	# The gust: wind ribbons spinning out to the reach, and a swirl of broom straws and leaves flung around.
+	var gust := FxKit.ground("whirl", tint, reach)
+	add_child(gust)
+	gust.global_position = origin + Vector3(0, 0.3, 0)   # below eye level: first person sees it sweep out
+	FxKit.play(gust, GunRules.WHIRL_SEC + 0.1)
 	var cols := [Color("d9c27a"), Color("bfa15a"), Color("7fbf5a"), Color("e9dca8")]
 	for i in 18:
 		var bit := MeshInstance3D.new()
@@ -2556,23 +2499,14 @@ func request_heal(origin: Vector3) -> void:
 @rpc("authority", "call_local", "unreliable")
 func _heal_fx(origin: Vector3, tint := Color("7ee081"), radius := 4.0) -> void:
 	Snd.play(self, "chime", origin, 0.0)
-	for i in 3:
-		var ring := MeshInstance3D.new()
-		var tm := TorusMesh.new()
-		tm.inner_radius = 0.95
-		tm.outer_radius = 1.0
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.albedo_color = tint
-		tm.material = m
-		ring.mesh = tm
-		add_child(ring)
-		ring.global_position = origin + Vector3(0, 0.1 + i * 0.5, 0)
-		ring.scale = Vector3(0.3, 1, 0.3)
-		var tw := ring.create_tween()
-		tw.tween_interval(i * 0.1)
-		tw.tween_property(ring, "scale", Vector3(radius, 1, radius), 0.5)
-		tw.tween_callback(ring.queue_free)
+	var bloom := FxKit.ground("heal", tint, radius)
+	add_child(bloom)
+	bloom.global_position = origin + Vector3(0, 0.12, 0)
+	FxKit.play(bloom, 0.8)
+	var sparks := FxKit.bits(tint.lightened(0.3), 16)
+	add_child(sparks)
+	sparks.global_position = origin + Vector3(0, 0.4, 0)
+	FxKit.play(sparks, 0.7)
 
 
 ## Secret preview (capsule editor, title screen only): play memory chapter `ch` solo on a throwaway save,
@@ -3327,6 +3261,12 @@ func _run_test_flags() -> void:
 					GameState.s.pets[pid].bond = 5
 					GameState.s.pets[pid]["acc"] = accs[maxi(0, PetRules.ORDER.find(pid)) % accs.size()]
 				GameState.touch())
+		if _args.has("fx-gallery"):  # test flag: every combat effect on an empty stage, then a stress run (FxGallery)
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				var g := FxGallery.new()
+				g.world = self
+				g.shot = str(_args.get("shot", "user://fx.png"))
+				add_child(g))
 		if _args.has("pet-gallery"):  # test flag: every pet in every accessory, shot from the front and the side
 			get_tree().create_timer(2.0).timeout.connect(_pet_gallery.bind(str(_args.get("shot", "user://pets.png"))))
 		if _args.has("night-now"):  # test flag: skip the day and start the night right away

@@ -478,8 +478,8 @@ const BOLT_REDRAW := 0.05   # seconds between re-jagging the bolt
 
 
 ## Every peer, every frame: the thunderbolt (user's reference: a wide jagged bolt, not a straight laser).
-## Each ray is a zigzag from the orb to its creature, re-jagged every BOLT_REDRAW, drawn as one glow mesh
-## and one white-hot core mesh (crossed ribbons, seen from every side); from level 2 short forks crackle off
+## Each ray is a zigzag from the orb to its creature, re-jagged every BOLT_REDRAW, drawn as one mesh
+## of crossed ribbons (fx_bolt.gdshader: a white-hot thread in a glow); from level 2 short forks crackle off
 ## it. Lights at both ends flicker with it.
 func _draw_beam(delta: float) -> void:
 	_beam_seen += delta
@@ -501,18 +501,9 @@ func _draw_beam(delta: float) -> void:
 			l.omni_range = 9.0 if k == 0 else 5.0
 			l.shadow_enabled = false
 			_beam_vis.add_child(l)
-		for k in 2:
-			var mi := MeshInstance3D.new()
-			mi.name = "Glow" if k == 0 else "Core"
-			mi.mesh = ImmediateMesh.new()
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			var m := StandardMaterial3D.new()
-			m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			m.cull_mode = BaseMaterial3D.CULL_DISABLED
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			mi.material_override = m
-			_beam_vis.add_child(mi)
+		var bolt := FxKit.bolt([], c, 1.0)
+		bolt.name = "Bolt"
+		_beam_vis.add_child(bolt)
 		_arc_t = 0.0
 	_arc_t -= delta
 	if _arc_t <= 0.0:
@@ -527,9 +518,9 @@ func _draw_beam(delta: float) -> void:
 					var at: Vector3 = pts[randi_range(2, pts.size() - 3)]
 					var out := Vector3(randf_range(-1, 1), randf_range(-0.8, 0.4), randf_range(-1, 1)).normalized()
 					bolts.append(TowerRules.bolt_points(at, at + out * randf_range(1.0, 2.2), randi(), 4))
-		var w: float = BEAM_WIDTH.get(lv, 0.3)
-		_bolt_mesh(_beam_vis.get_node("Glow") as MeshInstance3D, bolts, w, Color(c.r, c.g, c.b, 0.55))
-		_bolt_mesh(_beam_vis.get_node("Core") as MeshInstance3D, bolts, w * 0.25, Color(1.0, 0.97, 0.8, 1.0))
+		var mi := _beam_vis.get_node("Bolt") as MeshInstance3D
+		mi.mesh = FxKit.ribbons(bolts, float(BEAM_WIDTH.get(lv, 0.3)) * 1.6)   # the sheath thins toward the ribbon's edge
+		mi.set_instance_shader_parameter("tint", c)
 		if lv >= 3:
 			_flash(_beam_pts[1], c, 0.2)
 	var flick := 0.7 + 0.3 * sin(_t * 53.0) * sin(_t * 31.0)
@@ -541,51 +532,6 @@ func _draw_beam(delta: float) -> void:
 	l1.global_position = _beam_pts[0]
 	l1.light_color = c
 	l1.light_energy = (2.0 + lv) * flick
-
-
-## Rebuild `mi`'s ImmediateMesh: every bolt (a polyline) as two crossed ribbons `w` wide, tapering at its tip.
-func _bolt_mesh(mi: MeshInstance3D, bolts: Array, w: float, col: Color) -> void:
-	(mi.material_override as StandardMaterial3D).albedo_color = col
-	var im := mi.mesh as ImmediateMesh
-	im.clear_surfaces()
-	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	for pts in bolts:
-		var n: int = pts.size()
-		for i in n - 1:
-			var a: Vector3 = pts[i]
-			var b: Vector3 = pts[i + 1]
-			var d := (b - a).normalized()
-			var side := d.cross(Vector3.UP)
-			if side.length() < 0.1:
-				side = d.cross(Vector3.RIGHT)
-			side = side.normalized()
-			var up := side.cross(d).normalized()
-			var wa := w * (1.0 - 0.5 * float(i) / float(n - 1))
-			var wb := w * (1.0 - 0.5 * float(i + 1) / float(n - 1))
-			for v: Vector3 in [side, up]:
-				var a0 := a - v * wa * 0.5
-				var a1 := a + v * wa * 0.5
-				var b0 := b - v * wb * 0.5
-				var b1 := b + v * wb * 0.5
-				for p in [a0, a1, b1, a0, b1, b0]:
-					im.surface_add_vertex(p)
-	im.surface_end()
-
-
-func _beam_seg(a: Vector3, b: Vector3, c: Color, thick: float, energy: float) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(thick, thick, maxf(a.distance_to(b), 0.01))
-	var m := _emissive(c, energy)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color.a = 0.55 if energy < 5.0 else 1.0
-	bm.material = m
-	mi.mesh = bm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_beam_vis.add_child(mi)
-	mi.global_position = (a + b) * 0.5
-	if a.distance_to(b) > 0.01:
-		mi.look_at(b, Vector3.UP, true)
 
 
 func _exit_tree() -> void:
@@ -1609,20 +1555,14 @@ func fx(kind: String, from: Vector3, to: Vector3, lv: int) -> void:
 @rpc("authority", "call_local", "unreliable")
 func fx_chain(points: PackedVector3Array) -> void:
 	_snd("zap", points[0], -6.0)
+	var lines: Array = []
 	for i in range(1, points.size()):
-		var a := points[i - 1]
-		var b := points[i]
-		# A jagged bolt: four zig-zag segments, a thin white core over a thicker cyan glow.
-		var prev := a
-		for k in range(1, 5):
-			var p := a.lerp(b, k / 4.0)
-			if k < 4:
-				p += Vector3(randf_range(-0.35, 0.35), randf_range(-0.2, 0.4), randf_range(-0.35, 0.35))
-			_streak(prev, p, Color("3fd8ff"), 0.12, 0.18)
-			_streak(prev, p, Color("ffffff"), 0.04, 0.12)
-			prev = p
-		_flash(b, Color("bff4ff"), 0.32)
-		_light(b, Color("7df9ff"), 2.5, 0.18)
+		lines.append(TowerRules.bolt_points(points[i - 1], points[i], randi()))
+		_flash(points[i], Color("bff4ff"), 0.32)
+		_light(points[i], Color("7df9ff"), 2.5, 0.18)
+	var mi := FxKit.bolt(lines, Color("3fd8ff"), 0.5)
+	_fx_add(mi)
+	FxKit.play(mi, 0.18)
 
 
 func _fx_root() -> Node:
@@ -1665,44 +1605,42 @@ func _emissive(c: Color, energy := 5.0) -> StandardMaterial3D:
 
 
 func _streak(a: Vector3, b: Vector3, c: Color, thick: float, life: float) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3(thick, thick, maxf(a.distance_to(b), 0.01))
-	bm.material = _emissive(c, 2.5)   # bright but colored (5 blew out to white at the muzzle)
-	mi.mesh = bm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var length := a.distance_to(b)
+	if length < 0.01:
+		return
+	var mi := FxKit.tracer(c, 1.0, 1.0)
 	_fx_add(mi)
 	mi.global_position = (a + b) * 0.5
-	if a.distance_to(b) > 0.01:
-		mi.look_at(b, Vector3.UP, true)
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3(0.1, 0.1, 1.0), life)
-	tw.tween_callback(mi.queue_free)
+	mi.look_at(b, Vector3.UP if absf((b - a).y / length) < 0.99 else Vector3.RIGHT)
+	mi.scale = Vector3(thick * 3.0, thick * 3.0, length)   # the bright thread is about a third of the ribbon
+	FxKit.play(mi, life)
 
 
 func _flash(at: Vector3, c: Color, size: float) -> void:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = size
-	sm.height = size * 2.0
-	sm.material = _emissive(c, 2.5)   # a muzzle flash, not a white blob on the barrel
-	mi.mesh = sm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := FxKit.orb("flash", c, size * 2.4)
 	_fx_add(mi)
 	mi.global_position = at
-	var tw := mi.create_tween()
-	tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.12)
-	tw.tween_callback(mi.queue_free)
+	FxKit.play(mi, 0.12)
+
+
+const DARK_BALL := 0.2   # a projectile color darker than this is an iron ball or a bomb, not a glowing orb
 
 
 ## `boom_r` > 0: on arrival it explodes like a bomb with that radius, whatever its flight.
 func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, arc: bool, meteor := false, boom_r := 0.0) -> void:
-	var mi := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = size
-	sm.height = size * 2.0
-	sm.material = _emissive(c, 3.0)
-	mi.mesh = sm
+	var mi: MeshInstance3D
+	if c.get_luminance() < DARK_BALL:   # iron balls and bombs: the solid ball itself, with a lit fuse
+		mi = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = size
+		sm.height = size * 2.0
+		sm.material = _emissive(c, 3.0)
+		mi.mesh = sm
+		var fuse := FxKit.orb("fire", Color("ff9a3a"), size * 0.9)
+		fuse.position = Vector3(0, size, 0)
+		mi.add_child(fuse)
+	else:
+		mi = FxKit.orb("fire" if meteor or c.h < 0.14 or c.h > 0.95 else "magic", c, size * 2.0)
 	_fx_add(mi)
 	mi.global_position = a
 	var tw := mi.create_tween()
@@ -1715,7 +1653,7 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 		# A trail of embers (fire for arcs and meteors, sparkles for magic).
 		if t - last[0] > 0.06:
 			last[0] = t
-			_ember(p, c if not arc else Color("ffb347"), size * (0.8 if meteor else 0.55)), 0.0, 1.0, travel)
+			_ember(p, c if not arc else Color("ffb347"), size * (1.4 if meteor else 0.9)), 0.0, 1.0, travel)
 	tw.tween_callback(func() -> void:
 		if boom_r > 0.0:
 			_explosion(b, c, boom_r, true)
@@ -1723,24 +1661,16 @@ func _projectile(a: Vector3, b: Vector3, c: Color, size: float, travel: float, a
 			_explosion(b, c, size * (5.0 if meteor else 3.2), meteor or level >= 3)
 		else:
 			_burst(b, Color("e3c7ff"), 8)
+			_pulse(b, c, 0.9)
 		mi.queue_free())
 
 
 ## A fading glowing puff left behind a projectile.
 func _ember(at: Vector3, c: Color, size: float) -> void:
-	var mi := MeshInstance3D.new()
-	var bm := BoxMesh.new()
-	bm.size = Vector3.ONE * size
-	bm.material = _emissive(c, 3.0)
-	mi.mesh = bm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := FxKit.orb("ember", c, size)
 	_fx_add(mi)
 	mi.global_position = at
-	mi.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
-	var tw := mi.create_tween().set_parallel(true)
-	tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.35)
-	tw.tween_property(mi, "global_position", at + Vector3(0, 0.35, 0), 0.35)
-	tw.chain().tween_callback(mi.queue_free)
+	FxKit.play(mi, 0.35)
 
 
 ## A short burst of light (explosions, lightning).
@@ -1763,89 +1693,36 @@ func _explosion(at: Vector3, c: Color, radius: float, scorch: bool) -> void:
 	var w := _fx_root()
 	if w and w.has_method("shake_at"):
 		w.shake_at(at, 0.9 if scorch else 0.4)
-	var ball := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = 0.5
-	sm.height = 1.0
-	var bm := _emissive(Color("ffd27a"), 6.0)
-	bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.material = bm
-	ball.mesh = sm
-	ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hot := c if c.get_luminance() >= DARK_BALL else Color("ff8a2a")   # an iron ball's blast is fire, not iron
+	var ball := FxKit.orb("fireball", hot, radius * 1.15)
 	_fx_add(ball)
-	ball.global_position = at
-	ball.scale = Vector3.ONE * 0.3
-	var tw := ball.create_tween().set_parallel(true)
-	tw.tween_property(ball, "scale", Vector3.ONE * radius * 1.1, 0.28).set_ease(Tween.EASE_OUT)
-	tw.tween_property(bm, "albedo_color", Color(c, 0.0), 0.4)
-	tw.tween_property(bm, "emission", c, 0.25)
-	tw.chain().tween_callback(ball.queue_free)
-	_pulse(at - Vector3(0, 0.75, 0), c.lightened(0.3), radius * 1.4)
-	_burst(at, c.lightened(0.35), 26 if scorch else 16)
+	ball.global_position = at + Vector3(0, radius * 0.45, 0)
+	FxKit.play(ball, 0.6)
+	_pulse(at - Vector3(0, 0.75, 0), hot.lightened(0.3), radius * 1.4)
+	_burst(at, hot.lightened(0.2), 26 if scorch else 16)
 	_burst(at, Color("3a332e"), 10)   # smoke and dirt
-	_light(at, c, 6.0 if scorch else 3.5, 0.35)
+	_light(at, hot, 6.0 if scorch else 3.5, 0.35)
 	if scorch:
-		var burn := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = radius * 0.7
-		cm.bottom_radius = radius * 0.7
-		cm.height = 0.02
-		var smat := StandardMaterial3D.new()
-		smat.albedo_color = Color(0.08, 0.05, 0.04, 0.85)
-		smat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		smat.emission_enabled = true
-		smat.emission = Color("ff5a1a")
-		smat.emission_energy_multiplier = 1.5
-		cm.material = smat
-		burn.mesh = cm
-		burn.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var burn := FxKit.ground("scorch", Color("ff5a1a"), radius)
 		_fx_add(burn)
 		burn.global_position = Vector3(at.x, 0.03, at.z)
-		var t2 := burn.create_tween()
-		t2.tween_property(smat, "emission_energy_multiplier", 0.0, 1.5)
-		t2.tween_property(smat, "albedo_color:a", 0.0, 2.5)
-		t2.tween_callback(burn.queue_free)
+		FxKit.play(burn, 4.0)
 
 
 ## Little cubes flying out (explosions, level-ups).
 func _burst(at: Vector3, c: Color, n: int) -> void:
-	for i in n:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3.ONE * randf_range(0.06, 0.14)
-		bm.material = _emissive(c, 1.6)
-		mi.mesh = bm
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_fx_add(mi)
-		mi.global_position = at
-		var dir := Vector3(randf_range(-1, 1), randf_range(0.3, 1.4), randf_range(-1, 1)).normalized()
-		var tw := mi.create_tween().set_parallel(true)
-		tw.tween_property(mi, "global_position", at + dir * randf_range(0.6, 1.6), 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-		tw.tween_property(mi, "scale", Vector3.ONE * 0.05, 0.45)
-		tw.chain().tween_callback(mi.queue_free)
+	var mi := FxKit.bits(c, n)
+	_fx_add(mi)
+	mi.global_position = at
+	mi.rotation.y = randf() * TAU
+	FxKit.play(mi, 0.45)
 
 
 func _pulse(at: Vector3, c: Color, radius: float) -> void:
-	var mi := MeshInstance3D.new()
-	var tm := TorusMesh.new()
-	tm.inner_radius = 0.9
-	tm.outer_radius = 1.0
-	# Low glow, and it starts outside the tower's footprint and fades as it rolls out: a small bright ring
-	# at the base bloomed into the "white blob shining at the tower" the user saw on every ring.
-	var m := _emissive(c, 0.8)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.albedo_color = Color(c, 0.55)
-	tm.material = m
-	mi.mesh = tm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mi := FxKit.ground("shock", c, radius)
 	_fx_add(mi)
 	mi.global_position = at + Vector3(0, 0.15, 0)
-	var start := minf(1.2, radius)
-	mi.scale = Vector3(start, 1.0, start)
-	var tw := mi.create_tween().set_parallel(true)
-	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), 0.5).set_ease(Tween.EASE_OUT)
-	tw.tween_property(m, "albedo_color:a", 0.0, 0.5).set_ease(Tween.EASE_IN)
-	tw.chain().tween_callback(mi.queue_free)
+	FxKit.play(mi, 0.55)
 
 
 # ------------------------------------------------------------------ the final boss's statuses and purify

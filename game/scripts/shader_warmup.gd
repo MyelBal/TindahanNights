@@ -36,6 +36,8 @@ static func plan() -> Array:
 		items.append({"kind": "tower", "key": type, "level": 3, "branch": "b"})
 	items.append({"kind": "flash", "key": "flash"})
 	items.append({"kind": "flash", "key": "debris"})
+	for sh in FxKit.SHADERS:
+		items.append({"kind": "fx", "key": sh})
 	items.append({"kind": "material", "key": "voxel"})
 	items.append({"kind": "material", "key": "grass"})
 	return items
@@ -105,6 +107,8 @@ func _make(item: Dictionary) -> Node3D:
 				bm.material = mat
 				mi.mesh = bm
 			holder.add_child(mi)
+		"fx":
+			holder.add_child(FxKit.sample(str(item.key)))
 		"material":
 			var mat: Material = _materials[0] if item.key == "voxel" and not _materials.is_empty() else (GrassField.shared_material() if item.key == "grass" else null)
 			if mat == null:

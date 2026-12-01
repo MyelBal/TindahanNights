@@ -50,7 +50,7 @@ static func licenses() -> String:
 			out.append("")
 			out.append(FileAccess.get_file_as_string(p).strip_edges())
 	out.append("")
-	out.append("SHADERS (the portal and the water)")
+	out.append("SHADERS (the portal, the water and the combat effects)")
 	if FileAccess.file_exists(SHADER_LICENSE):
 		out.append(FileAccess.get_file_as_string(SHADER_LICENSE).strip_edges())
 	return "\n".join(out)

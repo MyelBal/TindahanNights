@@ -1319,24 +1319,13 @@ func _show_kidlat_mark(st: Dictionary) -> void:
 func _dash_fx(c: Color) -> void:
 	var dir := Vector3(velocity.x, 0, velocity.z).normalized() if Vector2(velocity.x, velocity.z).length() > 0.1 else _aim
 	for i in 3:
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(0.08, 0.08, 2.6)
-		mi.mesh = bm
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		m.albedo_color = Color(c, 0.7)
-		mi.material_override = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mi := FxKit.tracer(Color(c, 0.8), 0.3, 2.6)
 		mi.top_level = true
 		add_child(mi)
 		mi.global_position = global_position + Vector3(0, 0.5 + i * 0.45, 0) - dir * 1.2
 		if dir.length() > 0.01:
 			mi.look_at(mi.global_position + dir, Vector3.UP)
-		var tw := mi.create_tween()
-		tw.tween_property(m, "albedo_color:a", 0.0, 0.35)
-		tw.tween_callback(mi.queue_free)
+		FxKit.play(mi, 0.35)
 
 
 ## The Ipo-ipo spin (V) on every peer: the body turns a full circle; in first person the arms sweep wide.
