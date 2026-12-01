@@ -18,8 +18,9 @@ const SHADOW_CUT := 40.0
 static var _live: Array[Outskirts] = []
 
 var material: Material
-var _water_mat: StandardMaterial3D
-var _paddy_mat: StandardMaterial3D
+const WATER_SHADER := preload("res://shaders/water.gdshader")
+var _water_mat: ShaderMaterial
+var _paddy_mat: ShaderMaterial
 var _todo: Array[Vector2i] = []
 var done := false
 
@@ -89,17 +90,8 @@ func _ready() -> void:
 				_todo.append(Vector2i(cx, cz))
 	_total = _todo.size()
 	_todo.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
-	_water_mat = StandardMaterial3D.new()
-	_water_mat.albedo_color = Color(0.25, 0.55, 0.72, 0.7)
-	_water_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_water_mat.roughness = 0.05
-	_water_mat.metallic = 0.25
-	_water_mat.emission_enabled = true
-	_water_mat.emission = Color("1c4c6b")
-	_water_mat.emission_energy_multiplier = 0.3
-	_paddy_mat = _water_mat.duplicate()
-	_paddy_mat.albedo_color = Color(0.42, 0.58, 0.5, 0.62)  # shallow, muddy paddy water
-	_paddy_mat.emission = Color("2a4a3a")
+	_water_mat = water_material(Color(0.25, 0.55, 0.72, 0.7), Color("1c4c6b"), 1.0)
+	_paddy_mat = water_material(Color(0.42, 0.58, 0.5, 0.62), Color("2a4a3a"), 0.35)  # shallow, muddy, nearly still
 	_build_meadow()
 	_build_lake()
 
@@ -480,6 +472,16 @@ func _build_meadow() -> void:
 	add_child(mi)
 
 
+## The rippling water (water.gdshader): its color and alpha, its own glow, and how strong the ripples are.
+static func water_material(color: Color, glow: Color, ripple: float) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = WATER_SHADER
+	mat.set_shader_parameter("water", color)
+	mat.set_shader_parameter("glow", glow)
+	mat.set_shader_parameter("ripple", ripple)
+	return mat
+
+
 func _build_lake() -> void:
 	var mi := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
@@ -487,15 +489,7 @@ func _build_lake() -> void:
 	cm.bottom_radius = TerrainRules.LAKE_R + 0.6
 	cm.height = 0.05
 	cm.radial_segments = 48
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.52, 0.7, 0.72)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.05
-	mat.metallic = 0.25
-	mat.emission_enabled = true
-	mat.emission = Color("1c4c6b")
-	mat.emission_energy_multiplier = 0.3
-	cm.material = mat
+	cm.material = water_material(Color(0.22, 0.52, 0.7, 0.72), Color("1c4c6b"), 0.6)
 	mi.mesh = cm
 	mi.position = Vector3(TerrainRules.LAKE_C.x, TerrainRules.WATER_Y, TerrainRules.LAKE_C.y)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

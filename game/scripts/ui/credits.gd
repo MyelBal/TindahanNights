@@ -1,11 +1,13 @@
 class_name Credits
 extends RefCounted
 ## The credits and every license the game must carry: the engine (Godot, MIT) and the two fonts (SIL Open
-## Font License 1.1, full texts shipped in res://fonts), and the CC0 music tracks in res://music (MUSIC; the
+## Font License 1.1, full texts shipped in res://fonts), the MIT shader code, and the CC0 music tracks in res://music (MUSIC; the
 ## same list as game/music/CREDITS.md). Everything else (voxel models, effects, sounds, the other music) is made
 ## in code for this game. Shown from the pause menu (Credits).
 
 const FONT_LICENSES := ["res://fonts/OFL-Fredoka.txt", "res://fonts/OFL-Nunito.txt"]
+## Shader code by others (MIT): the full texts must travel with the game.
+const SHADER_LICENSE := "res://licenses/glsl-studies.txt"
 ## The music that is not made in code: [where it plays, title, author, license]. CC0 needs no credit; they are
 ## named anyway, as thanks.
 const MUSIC := [
@@ -47,6 +49,10 @@ static func licenses() -> String:
 		if FileAccess.file_exists(p):
 			out.append("")
 			out.append(FileAccess.get_file_as_string(p).strip_edges())
+	out.append("")
+	out.append("SHADERS (the portal and the water)")
+	if FileAccess.file_exists(SHADER_LICENSE):
+		out.append(FileAccess.get_file_as_string(SHADER_LICENSE).strip_edges())
 	return "\n".join(out)
 
 
