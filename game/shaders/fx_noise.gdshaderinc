@@ -1,10 +1,12 @@
-// Value noise for the effect shaders. Adapted from GLSL Studies (MIT, Gokay Aydogan); the hash is David Hoskins'
-// "Hash without Sine" (MIT). Full texts: res://licenses/glsl-studies.txt.
+// Value noise for the effect shaders, after GLSL Studies (MIT, Gokay Aydogan; res://licenses/glsl-studies.txt).
+// The hash is done on integers: the studies' float hash magnified the rounding of its input, and two neighboring
+// cells could disagree about the corner they share, which drew hard straight edges through the noise.
 
-float fx_hash(vec2 p) {
-	vec3 p3 = fract(vec3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return fract((p3.x + p3.y) * p3.z);
+float fx_hash(vec2 cell) {
+	uvec2 q = uvec2(ivec2(cell)) * uvec2(1597334673u, 3812015801u);
+	uint n = (q.x ^ q.y) * 1597334673u;
+	n = (n ^ (n >> 15u)) * 2246822519u;
+	return float((n ^ (n >> 13u)) & 0xffffu) / 65535.0;
 }
 
 float fx_noise(vec2 p) {

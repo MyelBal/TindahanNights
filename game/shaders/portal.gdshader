@@ -44,7 +44,7 @@ void fragment() {
 	// Stars in the core.
 	vec2 su = q * 16.0;
 	vec2 cell = floor(su);
-	float h = fx_hash(cell + vec2(19.3, 47.1));
+	float h = fx_hash(cell + vec2(19.0, 47.0));
 	float star = (1.0 - smoothstep(0.01, 0.13, length(fract(su) - 0.5))) * step(0.84, h);
 	col += vec3(0.9, 0.97, 1.0) * star * (0.5 + 0.5 * sin(TIME * 2.0 + h * 40.0)) * (1.0 - smoothstep(0.16, 0.62, r));
 	float d = 0.93 - r;
