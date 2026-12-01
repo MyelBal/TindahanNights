@@ -543,6 +543,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("Sunset! The portal pulls you home.", Color("c37bff"))
 		"prep":
 			toast("Build phase! Press B to place towers on the glowing pads.", GOLD)
+		"save_failed":
+			toast("The game could not be saved. Is the disk full? Your last save is kept.", RED)
 		"store_fell":
 			toast("The store was wrecked! Repairs at dawn...", RED)
 		"house_hit":

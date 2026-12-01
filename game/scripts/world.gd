@@ -2519,12 +2519,14 @@ func _heal_fx(origin: Vector3, tint := Color("7ee081"), radius := 4.0) -> void:
 ## Secret preview (capsule editor, title screen only): play memory chapter `ch` solo on a throwaway save,
 ## then return to the title. Nothing is saved to the real game and no reward is kept.
 var _watching := 0
+var _watch_save := ""   # the save path to go back to (a test run's is not the real one)
 
 
 func watch_chapter(ch: int) -> void:
 	if _in_game or not GameState.chapters.has(ch):
 		return
 	_watching = ch
+	_watch_save = GameState.save_path
 	GameState.save_path = "user://save_preview.dat"
 	_start_solo(false)
 	_after_terrain(func() -> void:
@@ -2536,8 +2538,9 @@ func _end_watch() -> void:
 	Game.set_meta("watched", true)   # the --watch test flag runs once, not again on the reloaded title
 	Net.leave()
 	GameState.s = StoreRules.new_game()
-	GameState.save_path = "user://save.dat"
-	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_preview.dat"))
+	GameState.save_path = _watch_save
+	for end in ["", ".bak", ".tmp"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://save_preview.dat" + end))
 	get_tree().reload_current_scene()
 
 

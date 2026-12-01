@@ -96,6 +96,7 @@ func begin(continue_save := false) -> void:
 	if continue_save and has_save():
 		s = load_save()
 	else:
+		SaveFile.set_aside(save_path)   # New game over an old one: that town is kept as save.dat.old
 		s = StoreRules.new_game()
 	if not s.has("towers"):
 		s.towers = {}
@@ -121,23 +122,19 @@ func _day_start_news() -> Dictionary:
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(save_path)
+	return SaveFile.exists(save_path)
 
 
 ## Day number of the save, or 0.
 func save_day() -> int:
 	if not has_save():
 		return 0
-	var d := load_save()
-	return int(d.get("day", 0))
+	return int(SaveFile.read(save_path).get("day", 0))   # 0: damaged beyond its backup, so no Continue
 
 
 func load_save() -> Dictionary:
-	var f := FileAccess.open(save_path, FileAccess.READ)
-	if f == null:
-		return StoreRules.new_game()
-	var v = f.get_var()
-	if not v is Dictionary:
+	var v := SaveFile.read(save_path)
+	if v.is_empty():
 		return StoreRules.new_game()
 	PetRules.migrate(v)   # older saves: Queenchie's built-in headband becomes her heart_band accessory
 	return v
@@ -147,9 +144,9 @@ func load_save() -> Dictionary:
 func save_game() -> void:
 	if not is_host():
 		return
-	var f := FileAccess.open(save_path, FileAccess.WRITE)
-	if f:
-		f.store_var(s)
+	if not SaveFile.write(save_path, s):
+		push_error("SAVE could not be written (disk full?): the last save is kept")
+		event.emit("save_failed", {})
 
 
 func _process(delta: float) -> void:
