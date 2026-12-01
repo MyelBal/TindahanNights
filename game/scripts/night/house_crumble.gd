@@ -82,6 +82,26 @@ func setup(voxels: Dictionary, voxel_size: float, seed_value: int) -> HouseCrumb
 	return self
 
 
+## Blow it apart instead of letting it fall: every brick flies from `from` (this node's space) at once, and those
+## that come down within `pit_r` of `pit` fall in and are gone.
+func blast(from: Vector3, power: float, pit: Vector3, pit_r: float, seed_value: int) -> HouseCrumble:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value
+	_pit = Vector2(pit.x, pit.z)
+	_pit_r2 = pit_r * pit_r
+	for b in _bricks:
+		var out: Vector3 = ((b.at as Vector3) - from).normalized()
+		b.v = out * power * rng.randf_range(0.45, 1.0) + Vector3(0, power * rng.randf_range(0.35, 0.8), 0)
+		b.spin = (b.spin as Vector3) * 2.0
+		b.delay = rng.randf_range(0.0, 0.12)
+	return self
+
+
+var _pit := Vector2.ZERO
+var _pit_r2 := -1.0   # below 0: no pit
+const PIT_GONE := -5.0   # a brick this far down the pit is gone
+
+
 func _process(delta: float) -> void:
 	if _done:
 		return
@@ -99,7 +119,11 @@ func _process(delta: float) -> void:
 		at += v * delta
 		b.rot = (b.rot as Vector3) + (b.spin as Vector3) * delta
 		var floor_y: float = float(b.size) * 0.5
-		if at.y <= floor_y:
+		if _pit_r2 > 0.0 and Vector2(at.x, at.z).distance_squared_to(_pit) < _pit_r2:
+			if at.y < PIT_GONE:
+				b.rest = true
+				b.size = 0.001
+		elif at.y <= floor_y:
 			at.y = floor_y
 			if absf(v.y) > 3.0:   # one small bounce, then it lies there
 				v = Vector3(v.x * 0.35, -v.y * 0.25, v.z * 0.35)
@@ -110,7 +134,7 @@ func _process(delta: float) -> void:
 		b.v = v
 		b.at = at
 	_dust_t -= delta
-	if moving and _dust_t <= 0.0 and _t < SPREAD_SEC + 1.0:
+	if moving and _pit_r2 < 0.0 and _dust_t <= 0.0 and _t < SPREAD_SEC + 1.0:
 		_dust_t = 0.25
 		_dust()
 	_write()

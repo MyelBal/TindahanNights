@@ -8,13 +8,14 @@ extends RefCounted
 ## fx_ground.gdshader kinds. GAZE, BLIGHT and UNMAKING run t 0..1 through the warning and 1..2 as they land.
 const GROUND := {"shock": 0, "gaze": 1, "blight": 2, "unmaking": 3, "heal": 4, "whirl": 5, "kidlat": 6, "scorch": 7}
 ## fx_orb.gdshader kinds.
-const ORB := {"magic": 0, "fire": 1, "flash": 2, "fireball": 3, "ember": 4}
+const ORB := {"magic": 0, "fire": 1, "flash": 2, "fireball": 3, "ember": 4, "flame": 5}
 const SHADERS := {
 	"ground": preload("res://shaders/fx_ground.gdshader"),
 	"orb": preload("res://shaders/fx_orb.gdshader"),
 	"bolt": preload("res://shaders/fx_bolt.gdshader"),
 	"column": preload("res://shaders/fx_column.gdshader"),
 	"bits": preload("res://shaders/fx_bits.gdshader"),
+	"pit": preload("res://shaders/fx_pit.gdshader"),
 }
 const BIT_SETS := 4   # how many different cube bursts of each size are built (one is picked each time)
 
@@ -97,6 +98,17 @@ static func column(c: Color) -> MeshInstance3D:
 		_meshes["column"] = cm
 	var mi := _node(_meshes["column"], "column", c)
 	mi.set_instance_shader_parameter("seed", randf() * 50.0)
+	return mi
+
+
+## A pit into the underworld, drawn on a flat disc of `radius` (its depth is in the shader); t 0..1 opens it.
+static func pit(c: Color, radius: float) -> MeshInstance3D:
+	if not _meshes.has("pit"):
+		var pm := PlaneMesh.new()
+		pm.size = Vector2(2, 2)
+		_meshes["pit"] = pm
+	var mi := _node(_meshes["pit"], "pit", c)
+	mi.scale = Vector3(radius, 1.0, radius)
 	return mi
 
 
@@ -208,4 +220,6 @@ static func sample(name: String) -> GeometryInstance3D:
 			return column(Color.WHITE)
 		"bits":
 			return bits(Color.WHITE, 8)
+		"pit":
+			return pit(Color.WHITE, 1.0)
 	return null

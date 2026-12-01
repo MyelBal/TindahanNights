@@ -107,6 +107,11 @@ var hold := false
 var stride := 1.0
 ## Every peer: the final boss's cutscene pose: "speak", "raise" (arms up) or "" (none).
 var pose := ""
+## Every peer: the final boss climbing out of his pit, seconds since the ground broke (-1: not; SitanClimb).
+var climb := -1.0
+## Every peer: how far under the ground its body is drawn (FinalScene: climbing out of the pit). Looks only.
+var sunk := 0.0
+var _sunk_drawn := 0.0
 var _ability_t := 0.0
 var _lunge := 0.0
 var _wp := 0
@@ -412,7 +417,12 @@ func _physics_process(delta: float) -> void:
 	if _far and _flash <= 0.0 and _status_t <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 4 != 0:
 		return
 	var pa := Prof.begin()
+	if _model:   # _animate eases the height from where it was: take the last offset off first
+		_model.position.y += _sunk_drawn
 	_animate(_anim_dt)
+	if _model:
+		_model.position.y -= sunk
+		_sunk_drawn = sunk
 	Prof.end("creature animate", pa)
 	_anim_dt = 0.0
 
@@ -978,6 +988,14 @@ func _animate(delta: float) -> void:
 		var bob := (0.32 if _hops else 0.07) * absf(sin(f * (0.5 if _hops else 1.0)))
 		_model.position.y = bob if _moving else lerpf(_model.position.y, 0.0, k)
 
+	if sunk > 0.05 and _staff == null:   # scrambling up over the pit's rim: hand over hand, chest to the ground
+		_arm_l.rotation.x = -2.2 + sin(_t * 13.0) * 0.8
+		_arm_r.rotation.x = -2.2 - sin(_t * 13.0) * 0.8
+		_leg_l.rotation.x = sin(_t * 13.0) * 0.6
+		_leg_r.rotation.x = -sin(_t * 13.0) * 0.6
+		_body.rotation.x = 0.55
+		_head.rotation.x = -0.5
+
 	var sc: float = _s["scale"]
 	_burn_fx(delta)
 	if _status_t > 0.0 and _flash <= 0.0:
@@ -1008,6 +1026,9 @@ var _lift_t := 0.0
 ## when he waits. Hits do not make him flinch or swell (user: "make him wont buldge in bullets"): only a
 ## faint flash. The cutscene poses ("speak", "raise") override the arms.
 func _animate_sitan(delta: float, k: float, f: float) -> void:
+	if climb >= 0.0:
+		_animate_climb()
+		return
 	var leg := 0.0
 	var arm_l := 0.05
 	var arm_r := -0.35
@@ -1019,8 +1040,7 @@ func _animate_sitan(delta: float, k: float, f: float) -> void:
 		_atk_t += delta
 		var u := fmod(_atk_t - ATTACK_WINDUP + ATTACK_COOLDOWN * 4.0, ATTACK_COOLDOWN) / ATTACK_COOLDOWN
 		if _last_u > 0.8 and u < 0.2:
-			_slash_fx()
-			Snd.play(self, "thud", global_position, 2.0)
+			_slam_fx()
 		_last_u = u
 		rate = k * 1.6
 		if u < 0.14:          # the slam
@@ -1074,6 +1094,20 @@ func _animate_sitan(delta: float, k: float, f: float) -> void:
 		_flash -= delta
 		for mi: MeshInstance3D in _mats:
 			mi.set_instance_shader_parameter("flash", 0.3 * clampf(_flash / FLASH_SEC, 0.0, 1.0))
+
+
+## The final boss on his way out of the pit. The node stands where he ends; the pose's z counts from the rim.
+func _animate_climb() -> void:
+	var p := SitanClimb.pose_at(climb)
+	_model.position = Vector3(0, float(p.y), float(p.z) - SitanClimb.REST_Z)
+	_model.scale = Vector3.ONE * float(_s["scale"])
+	_body.rotation = Vector3(float(p.lean), float(p.yaw), float(p.roll))
+	_head.rotation = Vector3(float(p.head), float(p.head_y), 0.0)
+	_arm_l.rotation = Vector3(float(p.arm_l), 0.0, float(p.arm_lz))
+	_arm_r.rotation = Vector3(float(p.arm_r), 0.0, float(p.arm_rz))
+	_staff.rotation = Vector3(float(p.staff), 0.0, float(p.staff_z))
+	_leg_l.rotation.x = float(p.leg_l)
+	_leg_r.rotation.x = float(p.leg_r)
 
 
 ## The final boss in his cutscene: "speak" (arms low, head down at the town, nodding with the words),
@@ -1144,6 +1178,40 @@ func aim_point() -> Vector3:
 	if flyer and _model:
 		return _model.global_position + Vector3(0, 0.9, 0)
 	return global_position + Vector3(0, 0.9, 0)
+
+
+## The final boss's blow: where the staff lands (the wall he stands at) a blast, a shock over the ground, stones
+## and a shake. Every peer plays it from its own copy of the strike.
+func _slam_fx() -> void:
+	var host := _fx_parent()
+	if host == null or not is_inside_tree():
+		return
+	var ahead := global_basis.z * 2.2
+	var ground := global_position + ahead
+	Snd.play(self, "boom", ground, 0.0)
+	Snd.play(self, "thud", ground, 3.0)
+	var w := get_tree().current_scene
+	if w and w.has_method("shake_at"):
+		w.shake_at(ground, 0.8, 45.0)
+	var ring := FxKit.ground("shock", Color("b04bff"), 6.0)
+	host.add_child(ring)
+	ring.global_position = ground + Vector3(0, 0.14, 0)
+	FxKit.play(ring, 0.55)
+	var crack := FxKit.ground("scorch", Color("ff5a2a"), 2.6)
+	host.add_child(crack)
+	crack.global_position = ground + Vector3(0, 0.1, 0)
+	FxKit.play(crack, 2.5)
+	var blast := FxKit.orb("fireball", Color("e2482a"), 2.6)
+	host.add_child(blast)
+	blast.global_position = ground + Vector3(0, 1.8, 0)
+	FxKit.play(blast, 0.7)
+	for c in [Color("3b3532"), Color("ff7a3a")]:
+		var bits := FxKit.bits(c, 28)
+		bits.scale = Vector3.ONE * 3.0
+		bits.custom_aabb = AABB(Vector3(-3, -3, -3), Vector3(6, 6, 6))
+		host.add_child(bits)
+		bits.global_position = ground + Vector3(0, 1.0, 0)
+		FxKit.play(bits, 0.7)
 
 
 ## A pale claw-swipe arc in front of the creature when it strikes.

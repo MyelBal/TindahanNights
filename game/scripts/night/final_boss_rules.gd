@@ -22,15 +22,36 @@ const STAGES := ["", "summon", "awake", "down"]
 ## Cutscene beats (seconds from the summon), the same on every peer.
 const BEATS := {
 	"dark": 0.0,        # letterbox in, the lights die, the music stops
-	"spotlights": 1.5,  # the town's spotlights wake and sweep toward the cave
-	"rumble": 5.0,      # the ground shakes, dust pours from the cave
-	"burst": 7.5,       # the cave mouth breaks open
-	"emerge": 8.5,      # he walks out
-	"speak": 11.0,      # his three lines
-	"bleed": 21.5,      # he raises his arms: the sky turns red, the rot begins
-	"awake": 24.0,      # letterbox out, his name, the fight
+	"spotlights": 1.0,  # the town's spotlights wake and sweep toward the cave
+	"rumble": 3.2,      # the caves shake, the ground between them cracks and glows
+	"burst": 5.0,       # the caves blow apart, the pit opens and he climbs out of it (SitanClimb)
+	"speak": 15.5,      # his three lines
+	"bleed": 26.0,      # he raises his arms: the sky turns red, the rot begins
+	"awake": 28.5,      # letterbox out, his name, the fight
 }
 const LINE_SEC := 3.5   # each line's share of the "speak" beat
+
+## The caves that break when he comes: his lane's, and any other whose mouth is within TWIN_DIST of it (the two
+## south caves stand side by side). A pit into the underworld opens in the middle of them, TWIN_R wide (metres
+## from its middle) for a pair, ONE_R for a single cave. He climbs out over its town-side rim (SitanClimb) and
+## ends REST_OUT beyond it, which is where the host stands him from the start.
+const TWIN_DIST := 8.0
+const TWIN_R := 5.0
+const ONE_R := 3.8
+const REST_OUT := SitanClimb.REST_Z
+
+## What climbs out of the pit with him: a pack while he speaks, then GOON_PACK more every GOON_EVERY seconds of
+## the fight, never more than GOON_ALIVE at once nor GOON_TOTAL in all. Light creatures: their HP together stays
+## a small share of his (test_final_boss_rules), so they distract a defense but do not decide the fight.
+const GOONS := {"boss_sitan": ["walker", "duwende", "runner", "duwende", "walker", "runner"]}
+const GOON_FIRST := 6
+const GOON_FIRST_AT := 8.4   # seconds into the cutscene: they scramble out round him while he hauls himself up
+const GOON_GAP := 0.6
+const GOON_PACK := 2
+const GOON_EVERY := 14.0
+const GOON_ALIVE := 10
+const GOON_TOTAL := 30
+const GOON_CLIMB := 1.1      # seconds each takes to climb over the rim (held and untargetable meanwhile)
 
 ## His death scene (seconds from his fall), the same on every peer: he sinks to his knees and says his last
 ## line, light cracks out of him, he bursts, the rot heals and the sky clears, VICTORY, then the dawn.
@@ -118,6 +139,59 @@ static func advance(s: Dictionary, from: String, to: String) -> bool:
 	f["stage"] = to
 	s.night["final"] = f
 	return true
+
+
+## The lanes whose caves break for him (his own first). Fails closed: an unknown lane breaks only its own.
+static func broken_caves(lane: String) -> Array:
+	var out := [lane]
+	if not LaneMap.LANES.has(lane):
+		return out
+	var at := CaveMouth.spawn_point(lane)
+	for other in LaneMap.ORDER:
+		if other != lane and sqrt(_flat_d2(at, CaveMouth.spawn_point(other))) <= TWIN_DIST:
+			out.append(other)
+	return out
+
+
+## The pit's middle (on the ground) and its radius.
+static func pit_at(lane: String) -> Vector3:
+	var lanes := broken_caves(lane)
+	var sum := Vector3.ZERO
+	for l in lanes:
+		sum += CaveMouth.spawn_point(l)
+	sum /= float(lanes.size())
+	return Vector3(sum.x, 0.0, sum.z)
+
+
+static func pit_r(lane: String) -> float:
+	return TWIN_R if broken_caves(lane).size() > 1 else ONE_R
+
+
+## A spot `from_rim` metres beyond the pit's rim on the town side (negative: inside it), turned `angle` radians
+## round the pit.
+static func pit_side(lane: String, from_rim: float, angle := 0.0) -> Vector3:
+	var town := -CaveMouth.out_dir(lane)
+	town.y = 0.0
+	return pit_at(lane) + town.normalized().rotated(Vector3.UP, angle) * (pit_r(lane) + from_rim)
+
+
+## The pack's creature number `i`: its type, its lane (the broken caves' in turn) and where it climbs out.
+static func goon(boss: String, lane: String, i: int) -> Dictionary:
+	var kinds: Array = GOONS.get(boss, [])
+	if kinds.is_empty() or i < 0 or i >= GOON_TOTAL:
+		return {}
+	var lanes := broken_caves(lane)
+	var angle := (float(i % GOON_FIRST) / float(GOON_FIRST - 1) - 0.5) * 2.2
+	return {"type": str(kinds[i % kinds.size()]), "lane": str(lanes[i % lanes.size()]), "at": pit_side(lane, -0.3, angle)}
+
+
+## How many of them are due in all `t` seconds into the cutscene, or `fight` seconds into the fight (-1: not yet).
+static func goons_due(t: float, fight: float) -> int:
+	if fight >= 0.0:
+		return mini(GOON_TOTAL, GOON_FIRST + GOON_PACK * int(floor(fight / GOON_EVERY)))
+	if t < GOON_FIRST_AT:
+		return 0
+	return mini(GOON_FIRST, 1 + int(floor((t - GOON_FIRST_AT) / GOON_GAP)))
 
 
 ## His lane: the cave the last sub-boss came out of, else the first of the night's open lanes.

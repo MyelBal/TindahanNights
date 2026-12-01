@@ -178,6 +178,84 @@ func test_a_strong_defense_beats_him_and_a_weak_one_does_not() -> void:
 	assert_true(turrets * secs < hp, "level-2 turrets are not enough: %d vs %d" % [int(turrets * secs), hp])
 
 
+func test_both_twin_caves_break_and_the_pit_opens_between_them() -> void:
+	var both := FinalBossRules.broken_caves("south_w")
+	both.sort()
+	assert_eq(both, ["south_e", "south_w"])
+	assert_almost(FinalBossRules.pit_at("south_w").x, FinalBossRules.pit_at("south_e").x, 0.01, "one pit whichever of the two he takes")
+	assert_eq(FinalBossRules.broken_caves("east"), ["east"], "a lone cave breaks alone")
+	assert_almost(FinalBossRules.pit_r("east"), FinalBossRules.ONE_R)
+	assert_eq(FinalBossRules.broken_caves("nowhere"), ["nowhere"], "an unknown lane breaks no one else's")
+	for lane in LaneMap.ORDER:
+		var pit := FinalBossRules.pit_at(lane)
+		for l in FinalBossRules.broken_caves(lane):
+			assert_true(_d(pit, CaveMouth.spawn_point(l)) < FinalBossRules.pit_r(lane), "the pit swallows cave " + l)
+		assert_true(_d(FinalBossRules.pit_side(lane, 1.5), pit) > FinalBossRules.pit_r(lane), "he blinks back beside it, not over it")
+		assert_true(_d(FinalBossRules.pit_side(lane, 1.5), LaneMap.path(lane)[0]) < _d(pit, LaneMap.path(lane)[0]), "on the town side")
+
+
+func test_his_climb_fits_its_beat_and_ends_where_the_host_stands_him() -> void:
+	var b := FinalBossRules.BEATS
+	assert_true(SitanClimb.END <= float(b.speak) - float(b.burst), "done before he speaks")
+	assert_almost(FinalBossRules.REST_OUT, SitanClimb.REST_Z)
+	var p := SitanClimb.pose_at(SitanClimb.END)
+	assert_almost(float(p.y), 0.0, 0.02, "standing on the ground")
+	assert_almost(float(p.z), SitanClimb.REST_Z, 0.02)
+	p = SitanClimb.pose_at(0.0)
+	assert_true(float(p.y) < -12.0, "all of him is under the ground when it breaks (%.1f)" % float(p.y))
+
+
+func test_his_climb_never_jumps() -> void:
+	var last := SitanClimb.pose_at(0.0)
+	var dt := 1.0 / 120.0
+	for i in range(1, int(SitanClimb.END / dt)):
+		var p := SitanClimb.pose_at(i * dt)
+		for k in p:
+			var d := absf(float(p[k]) - float(last[k]))
+			assert_true(d < (0.35 if k in ["y", "z"] else 0.3), "%s jumps %.2f at %.2f s" % [k, d, i * dt])
+		last = p
+
+
+func test_his_planted_claw_stays_on_the_rim_while_he_hauls() -> void:
+	for i in 40:
+		var c := SitanClimb.CLAW_HIT + 0.02 + (SitanClimb.FOOT_HIT - 0.45 - SitanClimb.CLAW_HIT) * i / 40.0
+		var p := SitanClimb.pose_at(c)
+		var hip := Vector2(float(p.z), float(p.y) + SitanClimb.HIP)
+		var shoulder := hip + Vector2(sin(float(p.lean)), cos(float(p.lean))) * SitanClimb.TORSO
+		var a := float(p.arm_l) + float(p.lean)
+		var hand := shoulder + Vector2(-sin(a), -cos(a)) * SitanClimb.ARM
+		assert_true(hand.distance_to(Vector2(SitanClimb.GRIP_Z, 0.0)) < 0.12, "hand at %s, %.2f s" % [hand, c])
+
+
+func test_his_planted_foot_stays_put_while_he_rises_over_it() -> void:
+	for i in 30:
+		var c := SitanClimb.FOOT_HIT + 0.2 + (SitanClimb.FOOT2_HIT - 0.1 - SitanClimb.FOOT_HIT - 0.2) * i / 30.0
+		var p := SitanClimb.pose_at(c)
+		var foot := Vector2(float(p.z) - sin(float(p.leg_l)) * SitanClimb.HIP, float(p.y) + SitanClimb.HIP - cos(float(p.leg_l)) * SitanClimb.HIP)
+		assert_true(foot.distance_to(Vector2(SitanClimb.FOOT_Z, 0.0)) < 0.3, "foot at %s, %.2f s" % [foot, c])
+
+
+func test_his_goons_come_in_bounded_packs() -> void:
+	var zs: GDScript = load("res://scripts/zombie.gd")
+	assert_eq(FinalBossRules.goons_due(0.0, -1.0), 0, "none before the ground breaks")
+	assert_true(FinalBossRules.GOON_FIRST_AT >= float(FinalBossRules.BEATS.burst))
+	assert_eq(FinalBossRules.goons_due(float(FinalBossRules.BEATS.speak), -1.0), FinalBossRules.GOON_FIRST, "the first pack is out as he speaks")
+	assert_eq(FinalBossRules.goons_due(24.0, 0.0), FinalBossRules.GOON_FIRST)
+	assert_eq(FinalBossRules.goons_due(24.0, FinalBossRules.GOON_EVERY), FinalBossRules.GOON_FIRST + FinalBossRules.GOON_PACK)
+	assert_eq(FinalBossRules.goons_due(24.0, 1.0e6), FinalBossRules.GOON_TOTAL, "never more than the total")
+	assert_eq(FinalBossRules.goon("nobody", "south_w", 0), {}, "an unknown boss brings none")
+	assert_eq(FinalBossRules.goon("boss_sitan", "south_w", FinalBossRules.GOON_TOTAL), {})
+	var hp := 0
+	for i in FinalBossRules.GOON_TOTAL:
+		var g := FinalBossRules.goon("boss_sitan", "south_w", i)
+		assert_true(zs.STATS.has(g.type) and not str(g.type).begins_with("boss"), "a real creature, never a boss: " + str(g.type))
+		assert_true(not (g.type in FolkloreModels.FLYING), "they climb: no flyers")
+		assert_true(LaneMap.LANES.has(g.lane))
+		assert_true(_d(g.at, FinalBossRules.pit_at("south_w")) < FinalBossRules.pit_r("south_w") + 0.5, "at the pit")
+		hp += int(zs.STATS[g.type].hp)
+	assert_true(hp < FinalBossRules.HP_BASE * 0.1, "all of them together are under a tenth of his health (%d)" % hp)
+
+
 func test_his_death_scene_runs_kneel_crack_burst_title_end() -> void:
 	assert_eq(FinalBossRules.death_beat_at(0.0), "kneel")
 	assert_eq(FinalBossRules.death_beat_at(3.2), "crack")

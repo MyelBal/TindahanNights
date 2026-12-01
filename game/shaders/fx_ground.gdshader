@@ -16,28 +16,6 @@ void vertex() {
 	meters = length(MODEL_MATRIX[0].xyz);
 }
 
-// How far `x` is from the nearest edge between random cells (0 on a crack).
-float crack(vec2 x) {
-	vec2 n = floor(x);
-	vec2 f = fract(x);
-	float d1 = 8.0;
-	float d2 = 8.0;
-	for (int j = -1; j <= 1; j++) {
-		for (int i = -1; i <= 1; i++) {
-			vec2 g = vec2(float(i), float(j));
-			vec2 d = g + vec2(fx_hash(n + g), fx_hash(n + g + 57.0)) - f;
-			float k = dot(d, d);
-			if (k < d1) {
-				d2 = d1;
-				d1 = k;
-			} else if (k < d2) {
-				d2 = k;
-			}
-		}
-	}
-	return sqrt(d2) - sqrt(d1);
-}
-
 float sq(float x) {
 	return x * x;
 }

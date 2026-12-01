@@ -279,9 +279,55 @@ func demon_prepare(lines: Array, dur: float) -> void:
 	_demon_lines.resize(lines.size())
 	var text := lines.duplicate()
 	_demon_task = WorkerThreadPool.add_task(func() -> void:
+		_roar_ready.call_deferred(_roar_samples(2.6))
 		for i in text.size():
 			_demon_ready.call_deferred(i, _demon_samples(str(text[i]), dur)))
 	_tasks.append(_demon_task)
+
+
+func _roar_ready(samples: PackedFloat32Array) -> void:
+	_streams["_roar"] = _wav(samples)
+
+
+## The final boss's roar (built with his voice by demon_prepare; silent if it is not ready).
+func roar() -> void:
+	if _streams.has("_roar"):
+		play("_roar", null, 8.0, 0.0)
+
+
+## His roar: three growling voices that swell, crack upward and fall away, over a sub that drops, with an echo.
+static func _roar_samples(dur: float) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(int((dur + 0.8) * RATE))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 666
+	var n := int(dur * RATE)
+	var phase := [0.0, 0.0, 0.0]
+	var detune := [1.0, 1.503, 0.747]
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var f := lerpf(52.0, 96.0, smoothstep(0.0, 0.3, k)) * lerpf(1.0, 0.45, smoothstep(0.45, 1.0, k))
+		var x := 0.0
+		for v in 3:
+			phase[v] = fmod(float(phase[v]) + f * float(detune[v]) / RATE, 1.0)
+			x += (float(phase[v]) * 2.0 - 1.0) * 0.34
+		var growl := 0.62 + 0.38 * sin(i * TAU * lerpf(19.0, 31.0, k) / RATE)
+		x = (x + rng.randf_range(-0.55, 0.55)) * growl
+		lp += (x - lp) * lerpf(0.1, 0.34, sin(PI * minf(1.0, k * 1.3)))
+		var env := minf(1.0, k / 0.06) * pow(1.0 - k, 0.8)
+		out[i] = clampf(lp * 2.2, -1.0, 1.0) * env + sin(i * TAU * lerpf(44.0, 26.0, k) / RATE) * 0.4 * env
+	var dry := out.duplicate()
+	for tap in [[0.19, 0.35], [0.41, 0.22]]:
+		var d := int(float(tap[0]) * RATE)
+		for i in range(d, out.size()):
+			out[i] += dry[i - d] * float(tap[1])
+	var peak := 0.001
+	for v in out:
+		peak = maxf(peak, absf(v))
+	for i in out.size():
+		out[i] = out[i] / peak * 0.95
+	return out
 
 
 func _demon_ready(i: int, samples: PackedFloat32Array) -> void:

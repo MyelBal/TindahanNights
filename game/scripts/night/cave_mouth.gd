@@ -67,6 +67,7 @@ static func build(lane: String) -> Node3D:
 	for x in range(-6, 6):
 		m.add(Vector3i(x, 11, -1), wood.lightened(0.08))
 	_mesh(body, m)
+	root.set_meta("voxels", m.voxels())   # what it breaks into (FinalScene)
 	# The dark at the back of the tunnel.
 	var back := MeshInstance3D.new()
 	var bm := BoxMesh.new()

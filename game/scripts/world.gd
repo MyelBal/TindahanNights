@@ -1453,6 +1453,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 				Vector3(float(_data.get("tx", 0.0)), 0.0, float(_data.get("tz", 0.0))))
 	if name == "final_down" and is_instance_valid(_final_scene):
 		_final_scene.end()
+	if name == "dawn" and is_instance_valid(_final_scene):
+		_final_scene.lost()   # nothing to do if he fell: his death scene is what brought the dawn
 	if name == "boss_arrive":
 		# The boss theme cuts in over a sting; the night theme comes back when the last boss is down.
 		_bosses_out += 1
@@ -2908,9 +2910,48 @@ func _update_house_labels() -> void:
 		if night:
 			_house_bars[i].set_hp(int(s.houses[str(i)].hp), HouseRules.HP)
 		# Wrecked: the house comes down brick by brick and lies in rubble until the dawn repair.
-		var down: bool = night and int(s.houses.get(str(i), {}).get("hp", 1)) <= 0
+		var hp := int(s.houses.get(str(i), {}).get("hp", HouseRules.HP)) if night else HouseRules.HP
+		_house_beaten(i, hp)
+		var down: bool = night and hp <= 0
 		if down != _house_down.has(i):
 			_set_house_down(i, down)
+
+
+var _house_hp := {}     # house index -> its health when last looked at
+var _house_from := {}   # house index -> where its last blow came from
+var _house_hurts := {}  # house index -> HouseHurt, made at its first hit
+
+
+## House `i` has `hp` now: if that is less than before, show the blow (HouseHurt), from the nearest creature at it.
+func _house_beaten(i: int, hp: int) -> void:
+	var was := int(_house_hp.get(i, hp))
+	_house_hp[i] = hp
+	if hp == was:
+		return
+	if hp > was:
+		if _house_hurts.has(i):
+			_house_hurts[i].calm()
+		return
+	if not _house_hurts.has(i):
+		var house := get_node_or_null("House_%d" % i) as Node3D
+		if house == null:
+			return
+		var h := HouseHurt.new().setup(house, HouseRules.HOUSES[i].rect)
+		add_child(h)
+		_house_hurts[i] = h
+	var c := HouseRules.center(i)
+	var from := c
+	var best := INF
+	var en := get_node_or_null("Enemies")
+	for e in en.get_children() if en else []:
+		var d: float = (e.global_position as Vector3).distance_squared_to(c)
+		if d < best:
+			best = d
+			from = e.global_position
+	_house_from[i] = from
+	_house_hurts[i].hit(was - hp, float(hp) / HouseRules.HP, from)
+	if hp <= 0:
+		_house_hurts[i].collapse()
 
 
 var _shop_signs: Array[Label3D] = []
@@ -2983,6 +3024,11 @@ func _set_house_down(i: int, down: bool) -> void:
 		var c := HouseCrumble.new().setup(house.get_meta("voxels", {}), TownBuilder.S, i * 7919)
 		c.name = "HouseRubble_%d" % i
 		add_child(c)
+		# Sitan's blow smashes it away from him; a raider's lets it come down brick by brick.
+		if is_instance_valid(_final_scene) and _house_from.has(i):
+			var f: Vector3 = _house_from[i]
+			var mid := HouseRules.center(i)
+			c.blast(mid + (f - mid).normalized() * 4.0 + Vector3(0, 0.6, 0), 7.5, Vector3.ZERO, 0.0, i * 7919 + 1)
 		_house_down[i] = c
 		Snd.play(self, "thud", HouseRules.center(i), 2.0)
 	else:

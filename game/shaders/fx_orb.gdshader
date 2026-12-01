@@ -51,6 +51,15 @@ void fragment() {
 		col = mix(col, vec3(1.0, 0.84, 0.42), smoothstep(0.5, 0.95, heat));
 		al = (1.0 - smoothstep(shape - 0.16, shape, r)) * (1.0 - smoothstep(0.55, 1.0, t + (1.0 - n2) * 0.25)) * 0.95;
 		al *= 1.0 - smoothstep(0.25, 0.7, p.y);   // it stands on the ground: no hard cut where the quad goes under
+	} else if (k == 5) {   // flame: tongues licking upward off whatever burns, deep orange, never white
+		float up = 0.5 - p.y * 0.5;   // 0 at the foot, 1 at the top
+		float n = fx_fbm(vec2(p.x * 2.4 + seed, p.y * 2.2 + TIME * 2.6));
+		float n2 = fx_noise(vec2(p.x * 5.0 - seed, p.y * 4.0 + TIME * 4.5));
+		float w = 1.3 * sqrt(up) * (1.0 - up);   // a teardrop: round at the foot, drawn out to a tip
+		float body = w - abs(p.x + (n - 0.5) * 1.1 * up) + (n2 - 0.5) * 0.7 * up;
+		float heat = clamp(body * 2.4 + (1.0 - up) * 0.25, 0.0, 1.0);
+		col = mix(vec3(c.r * 0.45, c.g * 0.15, 0.0), vec3(1.25, 0.3, 0.015), heat * heat);
+		al = smoothstep(0.0, 0.22, body) * (0.35 + 0.6 * heat);
 	} else {   // ember: a glowing puff that shrinks as it fades
 		float edge = (0.95 - 0.5 * t) * (0.65 + fx_noise(p * 2.5 + seed) * 0.35);
 		col = c * (1.1 - 0.6 * t);

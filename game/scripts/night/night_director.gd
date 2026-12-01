@@ -23,6 +23,8 @@ var _final_lane := ""
 var _fight_t := 0.0         # seconds since he woke (host)
 var _stall_until := 0.0     # he stands rooted, casting, until _fight_t reaches this
 var _blink := {}            # his blink under way: {"t", "to", "face", "moved"}
+var _goons: Array = []      # what climbed out of the pit with him, still climbing: [{z, t}]
+var _goons_out := 0         # how many have come in all
 var _skill_cd := {}         # his skills: seconds to the next cast
 var _skill_warn := {}       # and those warned, landing when this reaches 0
 
@@ -71,6 +73,8 @@ func start(night: int, players: int) -> void:
 	GameState.s.night.erase("final")
 	_last_boss_lane = ""
 	_final = null
+	_goons.clear()
+	_goons_out = 0
 	_skill_cd.clear()
 	_skill_warn.clear()
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
@@ -311,7 +315,7 @@ func _on_cleared() -> void:
 
 
 ## Host: the finale is cleared: summon the town's final boss (once: the stage machine refuses a second).
-## Every peer plays the cutscene from the event; he stands untargetable in his cave until it ends.
+## Every peer plays the cutscene from the event; he waits untargetable under his cave until it bursts.
 func _summon() -> void:
 	if not FinalBossRules.advance(GameState.s, "", "summon"):
 		return
@@ -333,7 +337,7 @@ func _spawn_final(boss: String, lane: String) -> Node3D:
 	z.path = p.slice(0, p.size() - 1)
 	z.store_pos = p[p.size() - 1]
 	z.keep_out = StoreLayout.footprint(int(GameState.s.get("store_tier", 1))).grow(0.45)
-	z.position = CaveMouth.spawn_point(lane)
+	z.position = FinalBossRules.pit_side(lane, FinalBossRules.REST_OUT) + Vector3(0, 0.2, 0)   # FinalScene draws him climbing out of the pit to here
 	z.hp_mult = float(FinalBossRules.hp(_hp_mult, int(_pending.get("players", 1)))) / float(z.STATS[boss].hp)   # the zombie script has no class_name: its constants through the instance
 	z.untargetable = true
 	z.hold = true
@@ -348,8 +352,56 @@ func _spawn_final(boss: String, lane: String) -> Node3D:
 	return z
 
 
-## Host: blink him in front of the next standing house of his tour, or, when none is left, back to his cave
-## mouth to walk his lane to the store (no blink if he never toured: he is already on it).
+## Host: what climbs out of the pit: the pack while he speaks, then a few more through the fight. Each is held
+## and untargetable while it climbs, and the first ones until he wakes.
+func _tick_goons(delta: float, fight: float) -> void:
+	for g: Dictionary in _goons.duplicate():
+		if not is_instance_valid(g.z):
+			_goons.erase(g)
+			continue
+		g.t = float(g.t) + delta
+		if fight >= 0.0 and float(g.t) >= FinalBossRules.GOON_CLIMB:
+			g.z.hold = false
+			g.z.untargetable = false
+			_goons.erase(g)
+	if _goons_out >= FinalBossRules.goons_due(_final_t, fight):
+		return
+	if enemies.get_child_count() > FinalBossRules.GOON_ALIVE:   # he is one of them
+		return
+	var g := FinalBossRules.goon(str(GameState.s.night.final.get("boss", "")), _final_lane, _goons_out)
+	_goons_out += 1
+	if not g.is_empty():
+		_goons.append({"z": _spawn_goon(g), "t": 0.0})
+
+
+func _spawn_goon(g: Dictionary) -> Node3D:
+	var p := LaneMap.path(g.lane)
+	var z := ZOMBIE_SCENE.instantiate()
+	z.type = g.type
+	z.path = p.slice(0, p.size() - 1)
+	z.store_pos = p[p.size() - 1]
+	z.keep_out = StoreLayout.footprint(int(GameState.s.get("store_tier", 1))).grow(0.45)
+	z.position = g.at
+	var town := -CaveMouth.out_dir(g.lane)
+	z.rotation.y = atan2(town.x, town.z)
+	z.hp_mult = _hp_mult
+	z.untargetable = true
+	z.hold = true
+	z.set_meta("lane", g.lane)
+	# Never _on_killed: it counts the wave's creatures, and the last one of those ends the night.
+	z.killed.connect(_on_goon_killed)
+	z.hit_store.connect(_on_hit_store.bind(z))
+	enemies.add_child(z, true)
+	return z
+
+
+func _on_goon_killed(type: String, by: int) -> void:
+	var coins := StoreRules.night_kill(GameState.s, type)
+	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
+
+
+## Host: blink him in front of the next standing house of his tour, or, when none is left, back to his pit
+## to walk his lane to the store (no blink if he never toured: he is already on it).
 func _final_next(z: Node3D) -> void:
 	_wire_final(z)   # a fallen house rewires its raiders to the plain store handler (_retarget_store)
 	while not _tour.is_empty():
@@ -373,7 +425,7 @@ func _final_next(z: Node3D) -> void:
 	z.path = lp.slice(0, lp.size() - 1)
 	z._wp = 0
 	z.store_pos = lp[lp.size() - 1]
-	_blink_to(z, CaveMouth.spawn_point(_final_lane), lp[mini(1, lp.size() - 1)])
+	_blink_to(z, FinalBossRules.pit_side(_final_lane, 1.5), lp[mini(1, lp.size() - 1)])
 
 
 ## Host: his strikes go to _on_final_hit (his tour's house, else the store), never the plain handlers.
@@ -405,21 +457,19 @@ func _on_final_hit(dmg: int, z: Node) -> void:
 		_final_next(z)
 
 
-## Host, while he is out: the cutscene's beats (he waits in the cave, walks out, stops to speak), then the
+## Host, while he is out: the cutscene's beats (he is held where his climb out of the pit ends), then the
 ## fight: his skills on a cycle, each warned WARN seconds before it lands on the towers around him.
 func _final_tick(delta: float) -> void:
 	var st := FinalBossRules.stage(GameState.s)
 	if st == "summon":
 		_final_t += delta
+		_tick_goons(delta, -1.0)
 		if is_instance_valid(_final):
-			var out := FinalBossRules.beat_at(_final_t) == "emerge"
-			_final.hold = not out
-			_final.stride = 3.0 if out else 1.0
+			_final.hold = true
 		if _final_t >= float(FinalBossRules.BEATS.awake) and FinalBossRules.advance(GameState.s, "summon", "awake"):
 			if is_instance_valid(_final):
 				_final.untargetable = false
 				_final.hold = false
-				_final.stride = 1.0
 				_fight_t = 0.0
 				_stall_until = 0.0
 				_final_next(_final)
@@ -433,6 +483,7 @@ func _final_tick(delta: float) -> void:
 	if not is_instance_valid(_final) or towers == null:
 		return
 	_fight_t += delta
+	_tick_goons(delta, _fight_t)
 	_tick_blink(delta)
 	_final.hold = not _blink.is_empty() or _fight_t < _stall_until
 	for k in FinalBossRules.SKILL_ORDER:
@@ -482,6 +533,11 @@ func _on_final_killed(type: String, by: int) -> void:
 			print("FINAL down; dawn in %.1f s" % float(FinalBossRules.DEATH_BEATS.end))
 		GameState.touch()
 		GameState.host_event("final_down", {"boss": type})
+		# His goons fall with him: they must not go on beating at the store while everyone watches him die.
+		for e in enemies.get_children():
+			if e != _final and not e.health.is_dead():
+				e.untargetable = false
+				e.apply_hit(int(e.health.max_hp) * 10, 0, e.global_position + Vector3(0, 0.6, 0))
 		get_tree().create_timer(float(FinalBossRules.DEATH_BEATS.end)).timeout.connect(_finish)
 
 

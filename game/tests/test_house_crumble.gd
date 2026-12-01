@@ -28,6 +28,25 @@ func test_the_roof_goes_first_and_the_ground_row_last() -> void:
 	assert_true(HouseCrumble.fall_delay(4.0, 5.0) < HouseCrumble.fall_delay(1.0, 5.0))
 
 
+func test_a_blast_throws_bricks_outward_and_the_pit_swallows_some() -> void:
+	var c := HouseCrumble.new().setup(_house_voxels(), 0.25, 3)
+	var pit := Vector3(1.0, 0, 0.75)   # the middle of the little house
+	c.blast(pit + Vector3(0, -1.0, 0), 4.0, pit, 1.2, 5)
+	for i in 500:
+		c._process(0.02)
+	assert_true(c._done, "every brick came to rest")
+	var gone := 0
+	for b in c._bricks:
+		var d := Vector2(b.at.x - pit.x, b.at.z - pit.z).length()
+		if b.at.y < 0.0:
+			gone += 1
+			assert_true(d < 1.2 and float(b.size) < 0.01, "only inside the pit, and no longer drawn")
+		else:
+			assert_true(d >= 1.2, "nothing lies on the open pit")
+	assert_true(gone < c._bricks.size(), "some lie around it")
+	c.free()
+
+
 func test_the_bricks_land_and_stay_as_rubble() -> void:
 	var c := HouseCrumble.new().setup(_house_voxels(), 0.25, 3)
 	for i in 400:   # 8 s at 50 fps
