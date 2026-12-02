@@ -190,7 +190,7 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 ## Terrain chunks are cached on disk (user://terrain_cache/<key>/x_z.scn): built once, loaded on every
 ## later launch, so startup no longer spends seconds of CPU rebuilding the same hills. The key changes
 ## whenever the terrain rules change, so an old cache is never used by mistake.
-const CACHE_VERSION := 4  # 2: compressed files; 3: grass tufts and bushes on the hills; 4: one grass palette, fades
+const CACHE_VERSION := 5  # 2: compressed files; 3: grass tufts and bushes on the hills; 4: one grass palette, fades; 5: no dirt on trails
 var _cache_dir := ""
 var _said_baked := false
 
@@ -300,9 +300,8 @@ func _make_chunk(c: Vector2i) -> Node3D:
 			for y in range(bottom, top):
 				var col: Color
 				if y == top - 1:
+					# A trail's dirt is LanePaths': it rises the night its lane opens (the ground under it is the hill's).
 					col = Color("cdbb8c") if lake else ground_color(b, vx, vz, x, z)
-					if TerrainRules.on_trail(x, z):
-						col = Color("8a6b4a") if (vx + vz) % 3 else Color("7d5f40")   # dirt trail
 				else:
 					col = Color("7a5a3e").darkened(0.06 * ((y + vx) % 2))
 				m.add(Vector3i(vx, y, vz), col)

@@ -707,6 +707,9 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
   - store bot harness; 79 tests
 
 ## Learnings
+- 2026-12-02: a new `class_name` file is unknown to a headless `-s` test run until the project is imported once (`godot --headless --path game --import`); before that every script that names it fails with "Identifier not declared".
+- 2026-12-02: a rule that refuses something new (a tower on a pad still in the ground) broke old tests that built on made-up pads with no day or phase. Give such tests the state they mean (night 6: every path open) instead of weakening the rule.
+- 2026-12-02: the night-start camera takes the view back for a few seconds, so a fixed `--tour` camera misses anything that happens right at night start. `--replay-at=S` replays the paths rising and the towers coming up later, for screenshots.
 - A reliable event sent before an unreliable state snapshot arrives first: a handler that reads the state reads the old one. Stamp events with the snapshot that carries their state and hold them until it lands (EventGate). Any "only the host switched" bug: check this first.
 - Never send player input every frame over a relay. Send held keys on change, reliably, and latch presses as taps with the time the player saw, so the host can judge them where the player saw them.
 - An online test must run what the user's session runs: their 144 Hz screens (`--max-fps=144`; tests cap at 60) and the 35 MB capsule on (`--capsule` in tools/relay_pair.sh). Round 3 passed at 60 fps with the capsule skipped and missed a 230 packets/s flood and a capsule that never finished.

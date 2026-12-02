@@ -76,7 +76,78 @@ func setup(pad_index: int, t: String, lv: int, br := "a") -> void:
 	pad = pad_index
 	type = t
 	branch = br
+	_lift_root = Node3D.new()
+	_lift_root.name = "Lift"
+	add_child(_lift_root)
+	_roof = TowerRules.is_roof(pad)
+	if _roof:
+		_lift_root.position.y = -ROOF_PIVOT
+		_lift_root.add_child(TowerHatch.roof_lid())
 	_set_level(lv, false)
+
+
+# ---------------------------------------------------------------- the lift (TowerLift)
+
+## The tower's form rides this node: down its pad's shaft by day, or flipped under its rooftop panel.
+var _lift_root: Node3D
+var _roof := false
+const ROOF_PIVOT := TowerHatch.LID_HALF   # the rooftop panel turns about its middle
+## How far down the shaft the tower waits: its own height and a little more, so nothing pokes out of the doors.
+var _depth := 3.0
+## 0 = down (hidden), 1 = up; `doors` 0 shut .. 1 open; `lift_busy` while a move runs (the hatch lamp blinks).
+var lift := 1.0
+var doors := 1.0
+var lift_busy := false
+var _lift_up := true
+var _lift_t := 99.0
+
+
+## Every peer: start rising (up) or sinking after `delay` seconds; `instant` puts it there now (a loaded game).
+func lift_to(up: bool, delay := 0.0, instant := false) -> void:
+	if instant or stage != null:
+		_lift_up = up or stage != null   # the armory's stage is always a night
+		_lift_t = 99.0
+		_apply_lift(TowerLift.at(_lift_up, _lift_t))
+		return
+	if up == _lift_up:
+		return
+	_lift_up = up
+	_lift_t = -delay
+
+
+func _lift_step(delta: float) -> void:
+	if TowerLift.done(_lift_up, _lift_t) and _lift_t > 90.0:
+		return   # settled
+	var was_done := TowerLift.done(_lift_up, _lift_t)
+	_lift_t += delta
+	var st := TowerLift.at(_lift_up, _lift_t)
+	_apply_lift(st)
+	if _lift_up and _lift_t >= TowerLift.LIFT_FROM and _lift_t - delta < TowerLift.LIFT_FROM:
+		_snd("build", global_position)   # the lift starts: a clank
+	if _lift_up and TowerLift.done(true, _lift_t) and not was_done:
+		_burst(global_position + Vector3(0, 0.15, 0), Color("cfd6dd"), 10)   # dust as it locks in place
+	if TowerLift.done(_lift_up, _lift_t):
+		_lift_t = 99.0
+
+
+func _apply_lift(st: Dictionary) -> void:
+	lift = float(st.lift)
+	doors = float(st.doors)
+	lift_busy = bool(st.busy)
+	var up := lift >= 0.99
+	if _roof:
+		_lift_root.rotation.x = PI * (1.0 - lift)
+		if _model:
+			_model.visible = _lift_root.rotation.x < PI * 0.55   # under the panel: inside the roof
+	else:
+		_lift_root.position.y = -(1.0 - lift) * _depth
+		_lift_root.visible = lift > 0.001
+	if _ring_root:
+		_ring_root.visible = up
+	for j in _jets:
+		(j as Node3D).visible = up
+	if _fence:
+		_fence.visible = up
 
 
 ## Level passed to effects: 4 = evolved branch B (its own colors).
@@ -95,13 +166,20 @@ func _set_level(lv: int, celebrate: bool) -> void:
 	# the previous form stayed inside the new one (user: "when upgrading tower their previous form isnt
 	# replaced").
 	if _model and is_instance_valid(_model):
-		remove_child(_model)
+		_model.get_parent().remove_child(_model)
 		_model.queue_free()
 	var r := TowerModels.build(type, level, branch)
 	var model: Node3D = r.root
 	model.name = "Model"
-	add_child(model)
+	_lift_root.add_child(model)
 	_model = model
+	if _roof:
+		model.position.y = ROOF_PIVOT   # stands on the panel's top face
+		var deck := model.get_node_or_null(TowerModels.DECK) as Node3D
+		if deck:
+			deck.visible = false   # the panel is its deck up here
+	_depth = TowerModels.height(model) + 0.4
+	_apply_lift(TowerLift.at(_lift_up, _lift_t))
 	_head = r.head
 	_muzzle = r.muzzle
 	_barrel = r.get("barrel")
@@ -257,6 +335,7 @@ func _process(delta: float) -> void:
 
 func _process_tower(delta: float) -> void:
 	_t += delta
+	_lift_step(delta)
 	_status_show(delta)
 	_track(delta)
 	_boost_star(delta)
@@ -264,8 +343,8 @@ func _process_tower(delta: float) -> void:
 		_draw_beam(delta)
 	if type == "garage":
 		_drive(delta)
-	if type == "airfield":
-		_fly(delta)
+	if type == "airfield" and lift >= 0.99:
+		_fly(delta)   # the jets take off once the base is up
 	if type == "barracks":
 		if _is_night():
 			_troops_show(delta)
@@ -274,7 +353,7 @@ func _process_tower(delta: float) -> void:
 	if type == "garage" and not _is_night() and not _vehicles.is_empty():
 		_exit_tree_vehicles()   # a vehicle still out when the night ended
 		_vehicles.clear()
-	if type == "bakod":
+	if type == "bakod" and lift >= 0.99:
 		_fence_show()
 	if type == "lechon" and _muzzle:   # the pig turns on its spit
 		_muzzle.rotation.x += delta * 1.2
@@ -299,6 +378,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _host_tower(delta: float) -> void:
+	if lift < 0.98 and stage == null:
+		return   # still down its shaft (or on the way): nothing to aim from
 	# Blighted: it reloads at BLIGHT_RATE (its damage share is in _beacon_boost).
 	_cd -= delta * (FinalBossRules.BLIGHT_RATE if float(status.get("blight", 0.0)) > 0.0 else 1.0)
 	_freeze_cd -= delta

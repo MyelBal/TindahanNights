@@ -371,11 +371,10 @@ func _ground() -> void:
 			var d := _path_dist(x, z)
 			var c: Color
 			var is_grass := false
-			if _lane_cells.has(Vector2i(x, z)):
-				c = Color("8a6b4a") if _rng.randf() < 0.7 else COBBLE[_rng.randi() % COBBLE.size()].darkened(0.15)
-				if _rng.randf() < 0.08:
-					c = Color("6e543a")
-			elif d < 4.0:
+			# A creature path is not dug into the ground: its dirt is LanePaths' (it rises the night the path
+			# opens). The ground under it is what is around it, without grass tufts that would poke through.
+			var on_lane := _lane_cells.has(Vector2i(x, z))
+			if d < 4.0:
 				# Cobbles: 3x3 stones with darker grout lines, each stone its own shade.
 				var gx := posmod(x + (1 if posmod(floori(z / 3.0), 2) == 0 else 0), 3)
 				var gz := posmod(z, 3)
@@ -388,7 +387,7 @@ func _ground() -> void:
 				c = _pick(DIRT)
 			else:
 				c = TerrainRules.grass_color(x * S, z * S)   # the one mainland palette (same noise as before)
-				is_grass = true
+				is_grass = not on_lane
 			_put(Vector3i(x, -1, z), c, 0.04)
 			if is_grass and not _no_grass.has(Vector2i(x, z)) and not _m.has(Vector3i(x, 0, z)) and not _props_m.has(Vector3i(x, 0, z)):
 				if _rng.randf() < 0.75:
@@ -400,7 +399,7 @@ func _ground() -> void:
 					else:
 						grass_points.append(gp)
 						grass_colors.append(c)
-			elif d >= 4.0 and d < 6.0 and _rng.randf() < 0.05 and not StoreLayout.PLAZA.has_point(Vector2((x + 0.5) * S, (z + 0.5) * S)):
+			elif not on_lane and d >= 4.0 and d < 6.0 and _rng.randf() < 0.05 and not StoreLayout.PLAZA.has_point(Vector2((x + 0.5) * S, (z + 0.5) * S)):
 				_in_props = true
 				_put(Vector3i(x, 0, z), COBBLE[_rng.randi() % 4].darkened(0.1), 0.06)  # pebbles at the road edge
 				_in_props = false
@@ -632,12 +631,11 @@ func _build_pads() -> void:
 			continue
 		var cx := floori(cand.x / S)
 		var cz := floori(cand.z / S)
+		# The pad itself is a steel trapdoor (PadHatch, drawn by the TowerManager): its towers live underground by
+		# day. Here the ground only keeps clear of grass tufts and props.
 		for x in range(-3, 4):
 			for z in range(-3, 4):
-				var r := Vector2(x, z).length()
-				if r <= 3.2:
-					var col := Color("9b968c") if r < 2.3 else Color("6f6a62")
-					_put(Vector3i(cx + x, 0, cz + z), col, 0.05)
+				if Vector2(x, z).length() <= 3.2:
 					_no_grass[Vector2i(cx + x, cz + z)] = true
 		pads.append(Vector3((cx + 0.5) * S, 0.25, (cz + 0.5) * S))
 

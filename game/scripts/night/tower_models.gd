@@ -18,34 +18,67 @@ static func build(type: String, level: int, branch := "a") -> Dictionary:
 	return r
 
 
-## Every tower stands on the same designed base: an octagonal stone plinth with a trim ring in the line's
-## color, a rune plate facing out, and gold level studs (one per level). Evolved forms glow brighter.
+## Every tower stands on the same designed base: the steel lift deck it rides up its pad's shaft on
+## (TowerLift; user: "revise the base and foundation of the towers"). Flush with the trapdoor's collar when up:
+## diamond plate with a hazard-striped edge, a trim in the line's color, four lock clamps at the corners, a
+## glowing rune plate at the front and gold level studs (one per level). Evolved forms glow brighter.
+const DECK := "Deck"
+const DECK_HALF := 11   # voxels: 22 x 22 (1.375 m), inside the hatch's 1.44 m opening (TowerHatch.HOLE)
+
+
 static func _plinth(r: Dictionary, type: String, level: int, branch: String) -> void:
 	var accent: Color = evolve_color(type, branch) if level >= 3 else ACCENT.get(type, Color("ffd166"))
+	var deck := Node3D.new()
+	deck.name = DECK
+	(r.root as Node3D).add_child(deck)
 	var m := VoxelMesher.new()
-	var stone := Color("6f6a73")
-	for x in range(-11, 11):
-		for z in range(-11, 11):
-			var d := Vector2(x + 0.5, z + 0.5)
-			var rr := d.length()
-			if rr < 8.2 or rr > 11.0 or absf(d.x) + absf(d.y) > 14.5:
-				continue
-			for y in (2 if rr < 10.0 else 1):
-				m.add(Vector3i(x, y, z), stone.lightened(0.08 if y == 1 else 0.0).darkened(0.12 if (x + z) % 3 == 0 else 0.0))
-	_mesh(r.root, m)
-	# Trim ring in the line color: plain studs, still and barely lit. It used to glow and spin at the foot
-	# of every tower, which read as a shining white blob at the base (user, 2026-11-28).
-	var ring := _ring(r.root, 0.6, 0.14, accent)
-	for c in ring.get_children():
-		var mat := ((c as MeshInstance3D).mesh as BoxMesh).material as StandardMaterial3D
-		mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL   # lit by the scene like the stone
-		mat.emission_enabled = false
-		mat.albedo_color = accent.darkened(0.15)
-		(c as MeshInstance3D).scale = Vector3(0.8, 0.5, 0.8)
-	# Rune plate and level studs on the front (+Z).
-	_glow(r.root, Vector3(0, 1.0, 10.15), Vector3(3.0, 1.2, 0.4), accent, 1.5 + level)
+	var steel := Color("4a525c")
+	var plate := Color("6b7480")
+	var h := DECK_HALF
+	for x in range(-h, h):
+		for z in range(-h, h):
+			var edge := mini(mini(x + h, h - 1 - x), mini(z + h, h - 1 - z))
+			for y in range(-4, 0):
+				var c := steel.darkened(0.08 * float((x + y + z) % 2))
+				if y == -1:
+					if edge == 0:
+						c = Color("f2c14e") if posmod(x + z, 4) < 2 else Color("22252a")   # hazard stripes
+					elif edge == 2:
+						c = accent.darkened(0.2)   # the line's trim
+					else:
+						c = plate.darkened(0.1 if (posmod(x, 3) == 0) != (posmod(z, 3) == 0) else 0.0)   # diamond plate
+				m.add(Vector3i(x, y, z), c)
+	for sx in [-1, 1]:   # lock clamps: the deck is bolted in place up here
+		for sz in [-1, 1]:
+			var cx: int = -h + 1 if sx < 0 else h - 3
+			var cz: int = -h + 1 if sz < 0 else h - 3
+			_box(m, Vector3i(cx, 0, cz), Vector3i(cx + 1, 0, cz + 1), Color("2b3036"))
+	_mesh(deck, m)
+	_glow(deck, Vector3(0, 0.25, h - 1.5), Vector3(4.0, 0.5, 1.0), accent, 1.5 + level)
 	for i in level:
-		_glow(r.root, Vector3((i - (level - 1) * 0.5) * 2.2, 0.5, 11.1), Vector3(1.1, 0.8, 0.4), Color("ffd166"), 3.0)
+		_glow(deck, Vector3((i - (level - 1) * 0.5) * 2.2, 0.25, -h + 1.5), Vector3(1.1, 0.5, 1.1), Color("ffd166"), 3.0)
+
+
+## The height of a built model above its deck (metres), for how deep its shaft must be.
+static func height(model: Node3D) -> float:
+	var top := 0.0
+	for n in model.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		var box := mi.mesh.get_aabb()
+		var rel := model.global_transform.affine_inverse() * mi.global_transform if mi.is_inside_tree() else _rel(model, mi)
+		top = maxf(top, (rel * box).end.y)
+	return top
+
+
+static func _rel(root: Node3D, n: Node3D) -> Transform3D:
+	var tr := Transform3D()
+	var p: Node = n
+	while p and p != root:
+		tr = (p as Node3D).transform * tr
+		p = p.get_parent()
+	return tr
 
 
 static func _build_body(type: String, level: int, branch := "a") -> Dictionary:

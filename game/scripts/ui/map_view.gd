@@ -15,6 +15,7 @@ const ROSE := Color("ff7aa8")
 const SHOP := Color("ffd166")   # a walk-in shop's name on its house (ShopRules) while it is open
 const ENEMY := Color("ff4d4d")
 const LANE := Color("9c7a4e")
+const GHOST := Color("ff8a5a")   # a path that opens next night (LaneReveal.coming)
 const GRASS := Color("5f9a3e")
 ## Darker and lighter grass patches and trees at fixed world spots (so they scroll with the map).
 const PATCHES := [[-12, -18, 4.0, 0], [8, -20, 5.0, 1], [-18, 2, 6.0, 0], [16, 4, 5.0, 1], [-6, 14, 5.5, 1],
@@ -211,8 +212,12 @@ func _draw() -> void:
 		_players(origin, scale, inside)
 		_frame(mini)
 		return
-	# Lanes
-	for lane in LaneMap.LANES:
+	# Lanes: the ones in the ground, and the next night's as a dashed ghost (LaneReveal). The ghosts go first,
+	# so a stretch they share with an open path is drawn solid.
+	var shown := LaneReveal.revealed(GameState.s)
+	var ghosts := LaneReveal.coming(GameState.s)
+	for lane in ghosts + shown:
+		var ghost: bool = not shown.has(lane)
 		var pts := PackedVector2Array()
 		for p in LaneMap.LANES[lane]:
 			pts.append(_to_px(p, origin, scale))
@@ -223,7 +228,11 @@ func _draw() -> void:
 				if mini:
 					a = _clip(a, lim)
 					b = _clip(b, lim)
-				draw_line(a, b, LANE, maxf(2.0, LaneMap.WIDTH * scale * 0.8))
+				var w := maxf(2.0, LaneMap.WIDTH * scale * 0.8)
+				if ghost:
+					draw_dashed_line(a, b, Color(GHOST, 0.75), maxf(1.5, w * 0.5), maxf(4.0, w * 1.2))
+				else:
+					draw_line(a, b, LANE, w)
 	# Houses and the store
 	var tier := int(GameState.s.get("store_tier", 1))
 	var plaza := plaza_rect(tier)
@@ -259,7 +268,7 @@ func _draw() -> void:
 		var pads: PackedVector3Array = tm.pads
 		for i in pads.size():
 			var pt := _to_px(pads[i], origin, scale)
-			if not inside.call(pt) or not TowerRules.pad_usable(GameState.s, i):
+			if not inside.call(pt) or not TowerRules.pad_usable(GameState.s, i) or not LaneReveal.pad_open(GameState.s, i):
 				continue
 			if towers.has(str(i)):
 				var t: Dictionary = towers[str(i)]

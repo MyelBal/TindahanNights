@@ -18,8 +18,12 @@ var _t := 0.0
 var _marker_a: Array[float] = []   # the alpha last written to each pad marker's material
 
 
-var _lot_marks := {}   # lot pad index -> its drawn disc (the town's pads are voxels)
+var _hatches := {}      # pad index -> its trapdoor (TowerHatch.ground) or rooftop collar (TowerHatch.roof)
+var _hatch_on := {}     # pad index -> shown now (a town pad stays in the ground until its path rises)
+var _pad_lane := {}     # town pad index -> the path it belongs to (LaneReveal.pad_lane)
 var _pick_bodies := {}  # pad index -> its click body
+var _lift_seen := false # the first sync puts the towers where the phase has them, without a show
+var _lift_up := false
 
 
 func setup(pad_positions: PackedVector3Array, lot_from := -1, roof_from := -1) -> void:
@@ -28,8 +32,15 @@ func setup(pad_positions: PackedVector3Array, lot_from := -1, roof_from := -1) -
 	TowerRules.pad_positions = pad_positions
 	TowerRules.lot_from = lot_from if lot_from >= 0 else pad_positions.size()
 	TowerRules.roof_from = roof_from if roof_from >= 0 else pad_positions.size()
-	for i in range(TowerRules.lot_from, pads.size()):
-		_lot_marks[i] = _lot_disc(pads[i])
+	for i in pads.size():
+		var hatch := TowerHatch.roof(true) if TowerRules.is_roof(i) else TowerHatch.ground()
+		hatch.position = pads[i] - Vector3(0, TowerHatch.HEIGHT, 0)
+		hatch.visible = false
+		add_child(hatch)
+		_hatches[i] = hatch
+		_hatch_on[i] = false
+		if i < TowerRules.lot_from:
+			_pad_lane[i] = LaneReveal.pad_lane(pads[i])
 	for i in pads.size():
 		var body := StaticBody3D.new()
 		body.collision_layer = PICK_LAYER
@@ -70,8 +81,13 @@ func setup(pad_positions: PackedVector3Array, lot_from := -1, roof_from := -1) -
 func _process(delta: float) -> void:
 	_t += delta
 	_follow_jets()
+	_hatches_step()
 	var night: bool = GameState.s.phase in ["night", "dawn"]
 	for i in _markers.size():
+		if not _hatch_on.get(i, false):
+			_markers[i].visible = false
+			continue
+		_markers[i].visible = true
 		var free := not _towers.has(i)
 		var a := 0.0
 		if free and build_mode:
@@ -211,42 +227,55 @@ func _dash_mesh(root: Node3D, segs: Array, color := RANGE_COLOR) -> void:
 	root.add_child(mi)
 
 
-## A stone pad disc like the town's (outer ring darker), for pads on the store's lot.
-func _lot_disc(at: Vector3) -> Node3D:
-	var root := Node3D.new()
-	root.position = Vector3(at.x, at.y - 0.25, at.z)   # on the ground, or up on the roof
-	for d in [[0.8, Color("6f6a62"), 0.24], [0.58, Color("9b968c"), 0.25]]:
-		var mi := MeshInstance3D.new()
-		var cm := CylinderMesh.new()
-		cm.top_radius = d[0]
-		cm.bottom_radius = d[0]
-		cm.height = d[2]
-		cm.radial_segments = 20
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = d[1]
-		mat.roughness = 0.95
-		cm.material = mat
-		mi.mesh = cm
-		mi.position.y = d[2] * 0.5
-		root.add_child(mi)
-	add_child(root)
-	return root
+## Every frame: which pads are out of the ground, and each trapdoor's doors and lamp from its tower's lift.
+func _hatches_step() -> void:
+	var s := GameState.s
+	var open := LaneReveal.revealed(s)
+	var paths := get_tree().get_first_node_in_group(&"lane_paths") if is_inside_tree() else null
+	for i in _hatches:
+		var on := _pad_shown(s, i, open)
+		if on and not _hatch_on[i] and i < TowerRules.lot_from and paths and not paths.front_passed(_pad_lane[i], pads[i]):
+			on = false   # its path is still rising toward it
+		if on != _hatch_on[i]:
+			_show_hatch(i, on)
+		if not on or TowerRules.is_roof(i):
+			continue
+		var tw: Tower = _towers.get(i)
+		if tw == null:
+			continue
+		TowerHatch.pose(_hatches[i], tw.doors, "busy" if tw.lift_busy else ("up" if tw.lift >= 0.99 else "idle"))
 
 
-## Lot pads show (and take clicks) only while the store's building leaves them free.
-func _sync_lot_pads(s: Dictionary) -> void:
-	for i in _lot_marks:
-		var open := TowerRules.pad_usable(s, i)
-		(_lot_marks[i] as Node3D).visible = open
-		if _pick_bodies.has(i):
-			(_pick_bodies[i].get_child(0) as CollisionShape3D).disabled = not open
-		if i < _markers.size():
-			_markers[i].visible = open
+func _pad_shown(s: Dictionary, i: int, open_lanes: Array) -> bool:
+	if i >= TowerRules.lot_from:
+		return TowerRules.pad_usable(s, i)   # the store's lot and roof: free while the store leaves them so
+	return s.towers.has(str(i)) or open_lanes.has(_pad_lane[i])
+
+
+## A pad comes out of the ground (it pops up with its path) or goes away (the store grew over it).
+func _show_hatch(i: int, on: bool) -> void:
+	_hatch_on[i] = on
+	var h: Node3D = _hatches[i]
+	if _pick_bodies.has(i):
+		(_pick_bodies[i].get_child(0) as CollisionShape3D).disabled = not on
+	var home := pads[i] - Vector3(0, TowerHatch.HEIGHT, 0)
+	if not on:
+		h.visible = false
+		return
+	h.visible = true
+	if not _lift_seen or i >= TowerRules.lot_from:
+		h.position = home
+		return
+	h.position = home - Vector3(0, 0.45, 0)
+	h.scale = Vector3.ONE * 0.7
+	var tw := h.create_tween().set_parallel()
+	tw.tween_property(h, "position", home, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(h, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _sync() -> void:
 	var s := GameState.s
-	_sync_lot_pads(s)
+	var up := TowerLift.up_in(str(s.get("phase", "")))
 	for key in s.towers:
 		var pad := int(key)
 		var t: Dictionary = s.towers[key]
@@ -257,14 +286,49 @@ func _sync() -> void:
 			tw.position = pads[pad]
 			add_child(tw)
 			_towers[pad] = tw
+			# Built just now at night: up its shaft. Otherwise where the phase has it.
+			tw.lift_to(false, 0.0, true)
+			if up and _lift_seen:
+				tw.lift_to(true)
+			elif up:
+				tw.lift_to(true, 0.0, true)
 		else:
 			(_towers[pad] as Tower).set_level(int(t.level), TowerRules.branch_of(t))
 	for pad in _towers.keys():
 		if not s.towers.has(str(pad)):
 			(_towers[pad] as Tower).queue_free()
 			_towers.erase(pad)
+	for i in _hatches:   # a rooftop pad's own panel is the tower's while one stands there
+		if TowerRules.is_roof(i):
+			(_hatches[i].get_node("Lid") as Node3D).visible = not _towers.has(i)
+	_lift_all(s, up)
 	if selected_pad >= 0:
 		_update_ring()
+
+
+## Dev (World --replay-at): the towers sink at once and rise again in order, for a screenshot of the show.
+func replay_lift() -> void:
+	for pad in _towers:
+		(_towers[pad] as Tower).lift_to(false, 0.0, true)
+	_lift_seen = true
+	_lift_up = false
+	_lift_all(GameState.s, TowerLift.up_in(str(GameState.s.phase)))
+
+
+## The phase turned day or night: every tower rides its lift, one after another (TowerLift.delays).
+func _lift_all(s: Dictionary, up: bool) -> void:
+	if _lift_seen and up == _lift_up:
+		return
+	var first := not _lift_seen
+	_lift_seen = true
+	_lift_up = up
+	var keys := []
+	for key in s.towers:   # build order
+		if _towers.has(int(key)):
+			keys.append(key)
+	var wait := TowerLift.delays(keys, up)
+	for key in keys:
+		(_towers[int(key)] as Tower).lift_to(up, float(wait[key]), first)
 
 
 func _on_event(name: String, data: Dictionary) -> void:

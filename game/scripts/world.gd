@@ -367,7 +367,6 @@ func _process(_delta: float) -> void:
 		if _delta > 0.05:
 			print("HITCH %.0f ms at %.1f s phase=%s" % [_delta * 1000.0, Time.get_ticks_msec() / 1000.0, GameState.s.get("phase", "")])
 	_update_lane_arrows()
-	_update_caves(_delta)
 	_update_house_labels()
 	_update_shop_signs()
 	_shop_frame()
@@ -936,7 +935,7 @@ func _update_holo() -> void:
 	_holo_pad = -1
 	var best := 2.2 if not _args.has("holo-near") else 99.0
 	for i in _towers.pads.size():
-		if GameState.s.towers.has(str(i)) or not TowerRules.pad_usable(GameState.s, i):
+		if GameState.s.towers.has(str(i)) or not TowerRules.pad_usable(GameState.s, i) or not LaneReveal.pad_open(GameState.s, i):
 			continue
 		var d := Vector2(_towers.pads[i].x - p.x, _towers.pads[i].z - p.z).length()
 		if d < best:
@@ -1131,47 +1130,16 @@ func _build_lane_arrows() -> void:
 ## Build phase: the big red INCOMING arrow of each open path travels from its entrance along the path to
 ## the store, then starts again at the entrance; all paths' arrows reach the store together (LaneFlow).
 ## A path opened for the first time tonight says NEW PATH.
-var _caves := {}  # lane -> Node3D (CaveMouth)
-var _cave_parts := {}  # lane -> [Plug Node3D, Glow OmniLight3D]
+var _caves := {}  # lane -> Node3D (CaveMouth): where its creatures come from (FinalScene breaks them)
+var _lane_paths: LanePaths
 
 
-## A cave mouth at the start of every lane's trail: where the creatures come from.
+## The paths' dirt and their caves, thickets and balete trees (LanePaths): each rises the night its lane opens.
 func _build_caves() -> void:
-	for lane in LaneMap.LANES:
-		var c := CaveMouth.build(lane)
-		add_child(c)
-		_caves[lane] = c
-		_cave_parts[lane] = [c.get_node("Plug"), c.get_node("Glow")]   # looked up once, not by name every frame
-
-
-## Open lanes' caves stand open (the boulder sinks away, rumbling, the night a lane opens) and glow red
-## inside at night; lanes not yet open stay sealed.
-func _update_caves(delta: float) -> void:
-	var s := GameState.s
-	var night_on: bool = s.get("phase", "") == "night"
-	var open: Array = s.get("night", {}).get("lanes", []) if night_on else LaneMap.lanes_for_night(int(s.get("day", 1)) - 1)
-	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
-	for lane in _caves:
-		var c: Node3D = _caves[lane]
-		var plug := _cave_parts[lane][0] as Node3D
-		var glow := _cave_parts[lane][1] as OmniLight3D
-		var target := -3.4 if open.has(lane) else 0.0
-		if not c.has_meta("set"):   # first frame: start in place, no rumble
-			c.set_meta("set", true)
-			plug.position.y = target
-		var moving := absf(plug.position.y - target) > 0.01
-		if moving and not plug.get_meta("rumbling", false) and _in_game:
-			Snd.play(self, "thud", c.global_position, 2.0)
-		if moving or plug.position.y != target or plug.position.x != 0.0 or plug.get_meta("rumbling", false) or plug.visible != (plug.position.y > -3.3):   # settled caves are left alone
-			plug.set_meta("rumbling", moving)
-			plug.position.y = move_toward(plug.position.y, target, 0.9 * delta)
-			plug.position.x = sin(Time.get_ticks_msec() * 0.06) * 0.05 if moving else 0.0
-			plug.visible = plug.position.y > -3.3
-		var glow_goal := (3.0 * pulse) if night_on and open.has(lane) else 0.0
-		if glow_goal > 0.0 or glow.light_energy > 0.001:   # a dark, closed cave stays dark
-			glow.light_energy = lerpf(glow.light_energy, glow_goal, 1.0 - exp(-3.0 * delta))
-			if glow_goal == 0.0 and glow.light_energy <= 0.001:
-				glow.light_energy = 0.0   # settled: exactly dark, and skipped from now on
+	_lane_paths = LanePaths.new()
+	_lane_paths.name = "LanePaths"
+	add_child(_lane_paths)
+	_caves = _lane_paths.origins
 
 
 func _update_lane_arrows() -> void:
@@ -3377,6 +3345,14 @@ func _run_test_flags() -> void:
 			get_tree().create_timer(2.0).timeout.connect(func() -> void:
 				GameState.s.phase = "summary"
 				GameState._advance_phase())
+		if _args.has("morning-at"):  # test flag: --morning-at=S: sunrise S s in, then the store opens (towers sink)
+			get_tree().create_timer(float(_args["morning-at"])).timeout.connect(func() -> void:
+				_night._finish()
+				get_tree().create_timer(1.5).timeout.connect(func() -> void: GameState.request("continue")))
+		if _args.has("replay-at"):  # test flag: --replay-at=S replays tonight's paths rising and the towers coming up (shots)
+			get_tree().create_timer(float(_args["replay-at"])).timeout.connect(func() -> void:
+				_lane_paths.replay_rise()
+				_towers.replay_lift())
 		if _args.has("dawn-at"):  # test flag: --dawn-at=S brings the sunrise S s in (the dawn screen; --store-hp for repairs)
 			get_tree().create_timer(float(_args["dawn-at"])).timeout.connect(func() -> void: _night._finish())
 		if _args.has("ending-move"):  # test flag: --ending-move=S (with a finale's --dawn-at) presses the ending's

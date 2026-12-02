@@ -2,7 +2,7 @@ extends TestCase
 
 
 func _state(money := 1000) -> Dictionary:
-	return {"money": money, "towers": {}}
+	return {"money": money, "towers": {}, "day": 6, "phase": "night"}   # night 6: every path is open (LaneReveal)
 
 
 func test_build_spends_money_and_takes_pad() -> void:

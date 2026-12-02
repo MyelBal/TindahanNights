@@ -772,8 +772,8 @@ static func build(s: Dictionary, pad: int, type: String) -> String:
 		return "bad"
 	if not owned(s, type):
 		return "locked"
-	if not pad_usable(s, pad):
-		return "closed"
+	if not pad_usable(s, pad) or not LaneReveal.pad_open(s, pad):
+		return "closed"   # also a pad whose path has not risen yet (it is still in the ground)
 	if not fits(pad, type):
 		return "roof"
 	if s.towers.has(str(pad)):
