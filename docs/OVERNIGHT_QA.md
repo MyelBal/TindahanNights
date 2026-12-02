@@ -64,7 +64,7 @@ The rest are below. The rules fixes (1, 5 to 12) have tests; the UI and quit-to-
 | 14 | Towers read a creature freed earlier the same frame (script errors in normal nights) | campaign bot | Fixed `ad10798` |
 | 15 | Camera blend after quitting to the title read a freed camera (errors) | monkey seed 3 | Fixed `fc60eb6` |
 | 16 | Tab lock-on with a creature that had just died (script error) | monkey seed 5 | Fixed `fc60eb6` |
-| 17 | Joiner: Sitan's death camera read his copy after it left the tree (1 error) | pair run | Fixed (in the last commit) |
+| 17 | Joiner: Sitan's death camera read his copy after it left the tree (1 error) | pair run | Fixed `ad10798` |
 | 18 | "Sold for ₱0" toast on the second click of a double click on Sell | request fuzz | Fixed `687bad7` |
 | 19 | A test preview of a memory chapter set the save path back to the REAL save, even in test runs | reading the code | Fixed `de85275` |
 
@@ -80,7 +80,9 @@ The rest are below. The rules fixes (1, 5 to 12) have tests; the UI and quit-to-
 - `--ff=N` (new test flag): the whole game runs N times faster.
 - Seven monkey seeds of 1 to 4.5 minutes each, about 60,000 actions in all, through the menu, day, closing,
   night, dawn, memory and back to the title.
-- A campaign bot at 10x: day 1 to day 35 (2 runs).
+- A campaign bot at 10x: day 1 to day 35 before the supplier fix, day 1 to day 21 after it. After it, the supplier
+  stepped in 10 times and the store earned ₱53 to ₱185 every day again (before: ₱0 every day from day 10). The
+  bot still lost the store every night, so the repair bill took that money each dawn (see "Not fixed").
 - The two-player relay pair with the finale: host and joiner both went through Sitan's whole scene; the joiner
   logged every beat (dark 0, spotlights 1.0, rumble 3.2, burst 5.0, speak 15.5, bleed 26.0, awake 28.5, death
   70.0 to 79.5) and "FINAL scene gone, caves back: 2".
@@ -95,7 +97,8 @@ The rest are below. The rules fixes (1, 5 to 12) have tests; the UI and quit-to-
 - **The campaign bot loses the store almost every night** and never reaches the finale on its own. The bot plays
   badly: it builds on random pads and keeps ₱200 in hand. Its runs say nothing about balance. It does show that
   a losing player falls into a spiral: repair bills, -8 reputation per fall, then no money for stock. The
-  supplier fix stops the dead end, not the spiral. Worth a look by hand: is losing three nights in a row
+  supplier fix stops the dead end, not the spiral: after it the store sold ₱53 to ₱185 a day again, and each
+  night's repair bill (₱63 to ₱204) took all of it, because the bot never kept enough to build a tower. Worth a look by hand: is losing three nights in a row
   recoverable for a real player?
 - "Lambda capture was freed" engine errors (3 to 17 per run). They are harmless (the call is skipped) but noisy;
   they come from timers whose node was freed first. Not traced.
