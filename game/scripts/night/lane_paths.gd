@@ -19,12 +19,6 @@ const DIRT := [Color("8a6b4a"), Color("8a6b4a"), Color("7d5f40"), Color("8f7352"
 
 const RISE_SHADER := preload("res://shaders/lane_rise.gdshader")
 const GHOST_SHADER := preload("res://shaders/lane_ghost.gdshader")
-const MIST_SHADER := preload("res://shaders/mist_bank.gdshader")
-## The mist banks round each origin (FogRules): [offset in the origin's frame (+Z into the hill), size (w, h)].
-## A few big soft cards over the mouth, its flanks and the trail in front of it.
-const MIST_CARDS := [[Vector3(0, 3.2, 1.5), Vector2(14, 9)], [Vector3(-6, 2.6, -1), Vector2(11, 7)],
-	[Vector3(6, 2.8, 0), Vector2(11, 7)], [Vector3(-1.5, 2.0, -5.5), Vector2(12, 6)], [Vector3(2, 5.0, 6), Vector2(16, 9)],
-	[Vector3(2.5, 1.6, -3), Vector2(10, 5)], [Vector3(-3, 4.0, -1.5), Vector2(12, 8)]]
 
 static var _cells := {}    # LaneReveal.cells(CELL), built once per run (it does not change)
 
@@ -36,9 +30,6 @@ var _shown := {}           # lane -> "open" | "ghost" | "" as drawn
 var _rise_t := {}          # lane -> seconds into its rise (only while rising)
 var _samples := {}         # lane -> [[Vector2 point, along], ...] a coarse copy of its cells (front_passed)
 var _last_phase := ""
-var _mist: Array[Node3D] = []   # one bank per origin, shown or not as a whole
-static var _mist_mat: ShaderMaterial
-static var _mist_mesh: QuadMesh
 
 
 func _ready() -> void:
@@ -84,10 +75,6 @@ func _ready() -> void:
 			k += 1
 		_samples[lane] = pts
 		_shown[lane] = "?"
-		var bank := _mist_bank(o)
-		add_child(bank)
-		_mist.append(bank)
-	set_fog(0.0, Color.WHITE)
 
 
 func _process(delta: float) -> void:
@@ -115,16 +102,6 @@ func _process(delta: float) -> void:
 		if want == "ghost":
 			FxKit.at(_smoke[lane], 0.18 + 0.08 * sin(Time.get_ticks_msec() * 0.0015 + hash(lane) % 7))
 	_last_phase = phase
-
-
-## The mist round every origin, open or not (FogRules level 0..1, its colour): World calls it every frame.
-func set_fog(level: float, tint: Color) -> void:
-	var on := level > 0.01
-	for b in _mist:
-		b.visible = on
-	if on:
-		_mist_mat.set_shader_parameter("amount", clampf(level, 0.0, 1.0))
-		_mist_mat.set_shader_parameter("tint", tint)
 
 
 ## Dev (World --replay-at): tonight's new paths rise again, for a screenshot of the show.
@@ -200,30 +177,6 @@ func _along_near(lane: String, p: Vector2) -> float:
 			best = d
 			at = float(sm[1])
 	return at
-
-
-## A bank of mist cards (mist_bank.gdshader) standing round origin `o`, in its frame.
-static func _mist_bank(o: Node3D) -> Node3D:
-	if _mist_mat == null:
-		_mist_mat = ShaderMaterial.new()
-		_mist_mat.shader = MIST_SHADER
-		_mist_mesh = QuadMesh.new()
-		_mist_mesh.size = Vector2.ONE
-	var bank := Node3D.new()
-	bank.name = "Mist_" + str(o.name)
-	bank.transform = o.transform
-	for i in MIST_CARDS.size():
-		var card := MeshInstance3D.new()
-		var size: Vector2 = MIST_CARDS[i][1]
-		card.mesh = _mist_mesh
-		card.material_override = _mist_mat
-		card.position = MIST_CARDS[i][0]
-		card.scale = Vector3(size.x, size.y, 1.0)
-		card.extra_cull_margin = maxf(size.x, size.y)   # it turns to face the camera in the shader
-		card.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		card.set_instance_shader_parameter("seed", float(hash(str(o.name)) % 97) * 0.37 + i * 2.3)
-		bank.add_child(card)
-	return bank
 
 
 static var _ghost: ShaderMaterial

@@ -1141,6 +1141,10 @@ func _build_caves() -> void:
 	_lane_paths.name = "LanePaths"
 	add_child(_lane_paths)
 	_caves = _lane_paths.origins
+	_town_mist = TownMist.new()
+	_town_mist.name = "TownMist"
+	add_child(_town_mist)
+	_town_mist.setup(_lane_paths.origins)
 
 
 func _update_lane_arrows() -> void:
@@ -1360,26 +1364,32 @@ func _set_memory(on: bool) -> void:
 
 
 ## The forest map lights up around both players as they walk (FogMap); the fog only exists in the forest.
-var _mist := 0.0   # the mist's level now (FogRules), eased toward the phase's
+var _mist := FogRules.NONE   # the mist's look now (FogRules), eased toward the phase's
+var _town_mist: TownMist
 
 
-## The mist over the town and its paths: thick through the build phase, thinner in the fight, a haze by day.
+## The mist over the town, its edge and its paths: thick through the build phase, thinner in the fight, by
+## morning a clear town under a hazy horizon.
 func _town_mist_step(delta: float) -> void:
 	if _env == null:
 		return
-	var goal := 0.0 if _in_memory else FogRules.target(GameState.s)
+	var goal: Dictionary = FogRules.NONE if _in_memory else FogRules.target(GameState.s)
 	_mist = FogRules.step(_mist, goal, delta)
-	if _mist < 0.005 and goal == 0.0:
-		_mist = 0.0
-	var d := FogRules.depth(_mist)
 	var tint := Color("c9d3df").lerp(Color("3a4168"), _night_amount)
-	_env.fog_enabled = _mist > 0.0
-	_env.fog_density = float(d.density)
-	_env.fog_depth_begin = float(d.begin)
-	_env.fog_depth_end = float(d.end)
+	_env.fog_enabled = float(_mist.density) > 0.005
+	_env.fog_density = float(_mist.density)
+	# The fog is measured from the camera: zoomed out past the usual distance, the band moves out with it, so the
+	# town under the player reads the same at any zoom (the high view was washed out whole).
+	var zoom := 0.0
+	var cam := get_viewport().get_camera_3d()
+	if cam and is_instance_valid(_me):
+		zoom = maxf(0.0, cam.global_position.distance_to(_me.global_position) - FogRules.CAMERA_DIST)
+	_env.fog_depth_begin = float(_mist.begin) + zoom
+	_env.fog_depth_end = float(_mist.end) + zoom
+	_env.fog_depth_curve = float(_mist.curve)
 	_env.fog_light_color = tint
-	if _lane_paths:
-		_lane_paths.set_fog(_mist, tint.lightened(0.12))
+	if _town_mist:
+		_town_mist.set_fog(float(_mist.mist), tint.lightened(0.12))
 
 
 func _update_fog(delta: float) -> void:
@@ -2024,7 +2034,6 @@ func _build_environment() -> void:
 	# out on every graphics level (the volumetric haze above is High and Ultra only, and stops at 80 m).
 	env.fog_enabled = false
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_curve = 1.0
 	env.fog_sky_affect = 0.35
 	env.fog_aerial_perspective = 0.0
 	var we := WorldEnvironment.new()

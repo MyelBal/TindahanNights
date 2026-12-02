@@ -104,6 +104,27 @@ static func is_dike(x: float, z: float) -> bool:
 	return px < DIKE or pz < DIKE
 
 
+## Is (x, z) a paddy of the rice field? The field is RICE, but its outer paddies are planted or left as meadow
+## paddy by paddy, so it ends in a ragged, stepped edge instead of one long straight line against the town's
+## ground (user: "not look like instant cut off ... not limited to straight line"). Left paddies stay flat.
+static func in_rice(x: float, z: float) -> bool:
+	if not RICE.has_point(Vector2(x, z)):
+		return false
+	var cx := floori((x - RICE.position.x) / PADDY)
+	var cz := floori((z - RICE.position.y) / PADDY)
+	var nx := ceili(RICE.size.x / PADDY)
+	var nz := ceili(RICE.size.y / PADDY)
+	var ring := mini(mini(cx, nx - 1 - cx), mini(cz, nz - 1 - cz))   # 0: the outer paddies
+	if ring >= RICE_RAGGED.size():
+		return true
+	var roll := float(hash(Vector2i(cx, cz)) % 1000) / 1000.0
+	return roll < float(RICE_RAGGED[ring])
+
+
+## The chance a paddy is planted, by how far in from the field's edge it is (0 = the outer row).
+const RICE_RAGGED := [0.45, 0.8]
+
+
 ## Biome at world x, z (one of BIOMES).
 static func biome(x: float, z: float) -> String:
 	if outside(x, z) <= 0.0:
@@ -115,7 +136,7 @@ static func biome(x: float, z: float) -> String:
 		return "river"
 	if rd < RIVER_HALF + BANK:
 		return "bank"
-	if RICE.has_point(Vector2(x, z)):
+	if in_rice(x, z):
 		return "rice"
 	if BAMBOO.has_point(Vector2(x, z)):
 		return "bamboo"

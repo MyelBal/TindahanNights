@@ -190,7 +190,7 @@ static func ground_color(b: String, vx: int, vz: int, x: float, z: float) -> Col
 ## Terrain chunks are cached on disk (user://terrain_cache/<key>/x_z.scn): built once, loaded on every
 ## later launch, so startup no longer spends seconds of CPU rebuilding the same hills. The key changes
 ## whenever the terrain rules change, so an old cache is never used by mistake.
-const CACHE_VERSION := 5  # 2: compressed files; 3: grass tufts and bushes on the hills; 4: one grass palette, fades; 5: no dirt on trails
+const CACHE_VERSION := 6  # 2: compressed files; 3: grass tufts and bushes on the hills; 4: one grass palette, fades; 5: no dirt on trails; 6: ragged rice field edge
 var _cache_dir := ""
 var _said_baked := false
 
