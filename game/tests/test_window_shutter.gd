@@ -92,3 +92,20 @@ func test_every_window_opens_in_the_morning() -> void:
 	StoreRules.start_day(s)
 	assert_true(not WindowLines.is_shut(s, 0))
 	assert_true(not WindowLines.is_shut(s, 1))
+
+
+# User: "in multiplayer shutter (g) should work on your windows only". The sari-sari store has one window:
+# the partner helps at the host's, but it is not theirs, so G must not pull its shutter.
+func test_a_partner_without_a_window_of_their_own_has_no_shutter() -> void:
+	var s := _store()
+	s.store_tier = 1
+	assert_eq(WindowLines.own_window(s, 1), 0, "the host's window")
+	assert_eq(WindowLines.own_window(s, 2), -1, "the partner only helps at it")
+	assert_eq(WindowLines.player_window(s, 2), 0, "they still serve there")
+
+
+func test_each_player_owns_only_their_own_window() -> void:
+	var s := _store()
+	assert_eq(WindowLines.own_window(s, 1), 0)
+	assert_eq(WindowLines.own_window(s, 2), 1)
+	assert_eq(WindowLines.own_window(s, 7), -1, "not a player in this game")

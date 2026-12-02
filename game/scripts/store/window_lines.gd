@@ -79,6 +79,13 @@ static func player_window(s: Dictionary, peer: int) -> int:
 	return maxi(k, 0)
 
 
+## The window that is the player's own, or -1: a partner without one (the sari-sari store has a single window)
+## serves at the host's window but it is not theirs, so its shutter is not theirs to pull (user: "in
+## multiplayer shutter (g) should work on your windows only").
+static func own_window(s: Dictionary, peer: int) -> int:
+	return window_of(s, "p%d" % peer)
+
+
 static func tray(s: Dictionary, k: int) -> Dictionary:
 	if not s.has("trays"):
 		s["trays"] = {}

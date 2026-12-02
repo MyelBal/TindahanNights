@@ -89,3 +89,20 @@ func test_every_find_has_a_picture() -> void:
 	assert_eq(LootIcon.kind_of("bp_motor"), "bp_ride")
 	assert_eq(LootIcon.kind_of("bp_rifle"), "bp_gun")
 	assert_eq(LootIcon.kind_of("kape"), "")
+
+
+# User: "check the vehicle equip stays even after exploration, it still be equipped by the morning". The ride
+# is a choice the player made with X: no phase change takes it away (it hides in first person in the store).
+func test_the_ride_stays_on_through_the_forest_the_morning_and_the_next_night() -> void:
+	var s := StoreRules.new_game()
+	s.vehicles = {"bike": true}
+	s.memories = [1]
+	VehicleRules.toggle(s, "1", "", false)
+	assert_true(bool(s.riding["1"]))
+	ExpeditionRules.start(s)
+	s.phase = "dawn"   # home through the portal (GameState "go_home")
+	StoreRules.next_day(s)
+	assert_eq(s.phase, "day")
+	StoreRules.night_start(s, 5)
+	assert_true(bool(s.riding.get("1", false)), "still on the bike the next night")
+	assert_eq(VehicleRules.best(s), "bike")

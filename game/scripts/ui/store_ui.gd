@@ -191,8 +191,9 @@ func _process(_d: float) -> void:
 	_night_hud.visible = night  # the forest has its own top bar in CombatHud
 	_night_sub.visible = night and _night_sub.visible
 	_hp_label.visible = false  # replaced by the graphic CombatHud
-	_shut.visible = GameState.s.phase == "day"
-	var my_shut := WindowLines.is_shut(GameState.s, WindowLines.player_window(GameState.s, Net.my_id()))
+	var own := WindowLines.own_window(GameState.s, Net.my_id())
+	_shut.visible = GameState.s.phase == "day" and own >= 0   # helping at the host's window: not my shutter
+	var my_shut := own >= 0 and WindowLines.is_shut(GameState.s, own)
 	if _shut_pending and (my_shut != _shut_seen or Time.get_ticks_msec() > _shut_sent_ms + SHUT_TIMEOUT_MS):
 		_shut_pending = false   # the host answered (or the request was lost: the button works again)
 	_shut.disabled = _shut_pending
@@ -221,6 +222,7 @@ func _process(_d: float) -> void:
 ## G or the Shutter button: my own window's shutter (WindowLines.set_shut). One request per press, carrying
 ## the state I saw, and none while one is on its way (the button greys out until the state flips).
 const SHUT_TIMEOUT_MS := 3000
+const NOT_YOUR_SHUTTER := "This is the host's window: only they can pull its shutter. You get your own window when the store grows."
 var _shut_pending := false
 var _shut_seen := false
 var _shut_sent_ms := 0
@@ -229,7 +231,11 @@ var _shut_sent_ms := 0
 func request_shutter() -> void:
 	if _shut_pending or GameState.s.phase != "day":
 		return
-	_shut_seen = WindowLines.is_shut(GameState.s, WindowLines.player_window(GameState.s, Net.my_id()))
+	var own := WindowLines.own_window(GameState.s, Net.my_id())
+	if own < 0:
+		toast(NOT_YOUR_SHUTTER, CREAM)
+		return
+	_shut_seen = WindowLines.is_shut(GameState.s, own)
 	_shut_pending = true
 	_shut_sent_ms = Time.get_ticks_msec()
 	_shut.disabled = true
@@ -591,6 +597,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("You said sorry. Your suki understands.", GREEN)
 					elif data.result == "sorry":
 						toast("Sold out... the customer left disappointed. -reputation", RED)
+				"shutter":
+					if data.result == "not_yours":
+						toast(NOT_YOUR_SHUTTER, CREAM)
 				"cash":
 					match data.result:
 						"short": toast("\"That's not enough change!\" (₱%d short)" % data.diff, RED)

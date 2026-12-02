@@ -399,10 +399,13 @@ func _request(action: String, args: Array) -> void:
 			if r.result == "revealed":
 				_emit("aswang_reveal", {})
 		"shutter":   # args: [the state the player saw: down?]; only a real bool counts (fail closed)
-			if args.size() == 1 and args[0] is bool and s.phase == "day":
-				r = {"result": WindowLines.set_shut(s, win, bool(args[0]))}
+			var own := WindowLines.own_window(s, peer)   # never the window a partner only helps at (fail closed)
+			if own < 0:
+				r = {"result": "not_yours"}
+			elif args.size() == 1 and args[0] is bool and s.phase == "day":
+				r = {"result": WindowLines.set_shut(s, own, bool(args[0]))}
 				if r.result != "stale":
-					_emit("window_shut", {"k": win, "peer": peer, "down": r.result == "down"})
+					_emit("window_shut", {"k": own, "peer": peer, "down": r.result == "down"})
 		"cash":
 			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_cash(s, int(args[0])))
 		"ewallet":
