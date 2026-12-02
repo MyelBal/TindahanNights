@@ -20,18 +20,21 @@ var _band_mat := StandardMaterial3D.new()
 
 
 ## Sets up a preview SubViewport (staff, tower and pet screens) for the player's graphics level. It renders only
-## while its container is visible (a closed panel is freed, a hidden one stops drawing); the level's render
-## scale, edge smoothing and mesh detail apply to it too, and at Smooth the preview also draws at half
-## resolution (it is a small picture on a busy screen). MSAA stays as the screen asked for it from High up.
+## while its container is visible (a closed panel is freed, a hidden one stops drawing); the level's lamp
+## shadows and mesh detail apply to it, but it always draws at full resolution with the MSAA the screen asked
+## for: Smooth's 0.67 render scale plus a half-size container drew it at a third of the window's resolution,
+## a blur next to the crisp UI (user: "why the preview towers is so blurry not as in game HD"). It is a small
+## picture, so full resolution costs little; Smooth and Medium have no SSAO in a preview (apply_env), so MSAA
+## does not streak there.
 static func tune_preview(svc: SubViewportContainer, vp: SubViewport) -> void:
-	var q := GraphicsQuality.current()
 	var msaa := vp.msaa_3d
 	vp.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
-	GraphicsQuality.apply_viewport(vp, q)
-	if q >= GraphicsQuality.HIGH:
-		vp.msaa_3d = msaa
-	if q == GraphicsQuality.SMOOTH and svc != null:
-		svc.stretch_shrink = 2
+	GraphicsQuality.apply_viewport(vp, GraphicsQuality.current())
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = 1.0
+	vp.msaa_3d = msaa
+	if svc != null:
+		svc.stretch_shrink = 1
 
 
 ## The graphics level's say on a preview's environment (glow stays: it is half of the look) and its lamp.
