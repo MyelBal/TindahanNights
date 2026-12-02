@@ -10,8 +10,11 @@ const DAMAGE := 10
 const HIT_MASK := 1 | 4
 ## Gap (m) between the round's back face and the start of its tracer tail.
 const BACK_GAP := 0.05
-## Seconds over which the visuals shifted to the shooter's model gun slide back onto the true path.
-const VIS_BLEND := 0.12
+## The furthest a round flies: where its visuals join the true path when it hits nothing.
+const REACH := SPEED * LIFETIME
+## Your own first-person round's body shows only from this far out: closer, half a metre from the camera, it
+## filled the view as a big pale block (its thin tracer still shows it leaving the gun).
+const OWN_FP_HIDE := 1.5
 
 var dir := Vector3.FORWARD
 var shooter := 1
@@ -24,6 +27,8 @@ var _age := 0.0
 var _tail: MeshInstance3D
 var _round: MeshInstance3D
 var _vis_off := Vector3.ZERO   # local-space shift of the visuals, from the shooter's eye-height origin to the gun in their model
+var _own_fp := false           # my own round in first person (OWN_FP_HIDE)
+var _converge := REACH         # metres along the true path where the shifted visuals join it (where it will land)
 var _tail_full := 1.0
 
 
@@ -137,6 +142,18 @@ func _ready() -> void:
 	if mm != Vector3.INF and mm.distance_to(global_position) <= 2.5:
 		_vis_off = global_transform.basis.inverse() * (mm - global_position)
 		flash_at = mm
+		# The tracer runs straight from the gun to where the round will land and joins the true path only
+		# there. It used to slide onto the true path within 0.12 s, and a first-person round's true path is
+		# the line of sight: the round and its tail sat over the crosshair and hid the target (user: "the
+		# bullets oftenly blocks the view of the player as if its coming through the eyes").
+		var q := PhysicsRayQueryParameters3D.create(global_position, global_position + dir * REACH, HIT_MASK)
+		var ex: Array[RID] = _exclude.duplicate()
+		if owner_node is CollisionObject3D:
+			ex.append((owner_node as CollisionObject3D).get_rid())   # not the shooter's own body
+		q.exclude = ex
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			_converge = global_position.distance_to(hit.position)
 	Snd.play(self, "shoot", global_position, -9.0)
 	# Muzzle flash in the round's color (bigger for max-level guns).
 	var tint: Color = get_meta("tint", Color("ffb347"))
@@ -144,6 +161,7 @@ func _ready() -> void:
 	var sm := SphereMesh.new()
 	# Your own first-person view: the flash sits half a meter from the camera, so keep it small and ease it in.
 	var own_fp: bool = owner_node != null and shooter == multiplayer.get_unique_id() and bool(owner_node.get("fps")) and bool(owner_node.get("fps_combat"))
+	_own_fp = own_fp
 	if own_fp:
 		sm.radius = 0.05 if not get_meta("max", false) else 0.08
 	else:
@@ -234,13 +252,15 @@ func _grow_tail() -> void:
 	var tail_n := tail_len(_age, _tail_full)
 	_tail.visible = tail_n > 0.0   # nothing to show until the round has flown past the gap
 	_tail.scale.z = maxf(tail_n / _tail_full, 0.01)
-	var k := vis_blend(_age)
+	var k := vis_blend(_age * SPEED, _converge)
 	_tail.position = Vector3(0, 0, BACK_GAP + tail_n * 0.5) + _vis_off * k
 	if _round:
 		_round.position = Vector3(0, 0, -0.275) + _vis_off * k
+		_round.visible = not _own_fp or _age * SPEED >= OWN_FP_HIDE
 
 
-## How much of the visual shift toward the model gun is left `age` seconds after the shot: 1 at once, 0 from
-## VIS_BLEND on (linear), so the tracer starts at the visible gun and joins the true path.
-static func vis_blend(age: float) -> float:
-	return clampf(1.0 - age / VIS_BLEND, 0.0, 1.0)
+## How much of the visual shift toward the gun is left once the round has flown `travelled` m of a path whose
+## visuals join it `converge` m out: 1 at the muzzle, 0 at the landing point, falling evenly in between, so the
+## drawn round moves along the straight line from the gun to where it lands.
+static func vis_blend(travelled: float, converge: float) -> float:
+	return clampf(1.0 - travelled / maxf(converge, 0.01), 0.0, 1.0)
