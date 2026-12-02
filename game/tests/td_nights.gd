@@ -11,7 +11,6 @@ extends SceneTree
 ## left out.
 
 const NIGHTS := 24
-const BOSS_NIGHTS := {6: ["boss_kapre"], 15: ["boss_aswang"], 23: ["boss"], 24: ["boss_kapre", "boss_aswang", "boss"]}
 const ZOMBIE := preload("res://scripts/zombie.gd")
 const WD := preload("res://scripts/wave_director.gd")   # no class_name
 
@@ -25,7 +24,7 @@ func _init() -> void:
 	wd.load_waves()
 	wd.calendar = true
 	for n in range(1, NIGHTS + 1):
-		wd.must_bosses = BOSS_NIGHTS.get(n, [])
+		wd.must_bosses = CampaignRules.bosses_on_time(n)
 		var tier: int = int(tiers[n - 1]) if n - 1 < tiers.size() else 1
 		var night_hp := WD.hp_mult(n, wd.night_count()) * StoreTiers.night_mult({"store_tier": tier})
 		var groups := {}   # type -> {count, hp_sum}

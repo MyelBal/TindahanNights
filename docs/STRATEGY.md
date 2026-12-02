@@ -39,11 +39,17 @@ on **day 10** and the average couple on **day 12**, with two weeks of money and 
 | Tier | Price | Reputation | Efficient couple buys it | Average couple buys it |
 |---|---|---|---|---|
 | Dale | ₱1500 | 55 | day 4-5 | day 2-6 |
-| Osev | ₱5000 | 65 | day 5-8 | day 9-10 |
-| PureG | ₱10000 | 72 | day 11 | day 14-16 |
-| SN Save No | ₱22000, from day 22 | 80 | **day 22** (5 of 5 seeds) | **day 23-24** (4 of 5 seeds; seed 23 ends ₱5483 short) |
+| Osev | ₱5000 | 65 | day 8 | day 9-10 |
+| PureG | ₱10000 | 72 | day 11-12 | day 14-16 |
+| SN Save No | ₱22000, from day 22 | 80 | **day 22** (5 of 5 seeds) | **day 24** in 1 of 5 seeds (see below) |
 
-(Seeds 7, 11, 23, 31, 43.) The efficient couple saves about 2.2 times faster than the average one, so a price
+(Seeds 7, 11, 23, 31, 43; re-run on 2026-12-02 after the early bosses left the calendar nights.) Those bosses
+paid ₱180-300 each on most nights, so the average couple now ends the month poorer: seeds 7 and 31 end night 24
+with ₱22890-23776, just short of the ₱22600 the bot wants in hand (price plus its reserve) at the day-24 summary;
+seeds 11 and 23 bought PureG on day 16 and end about ₱8000 short. The simulation leaves out the chapter rewards
+(₱4150 by night 23), which would cover seeds 7 and 31. Before the change it was day 23-24 in 4 of 5 seeds. The
+price stays at ₱22000 for now: SN Save No is optional (Christmas Eve needs PureG), and ₱20000 would bring the
+average couple back to about 3 of 5 seeds without the rewards. The efficient couple saves about 2.2 times faster than the average one, so a price
 alone cannot put both near the finale: a price that times the average couple for day 24 gives the efficient one
 the top store a week early. SN Save No therefore opens on **day 22**, the week before Christmas Eve, and costs
 what an average couple can save by the finale.
@@ -100,7 +106,7 @@ DPS the couple's defense money buys; above 1.0 is a wall). Average couple, seed 
 | | Nights 1-2 | Nights 3-8 | Night 6 (Kapre Lord) | Nights 9-24 |
 |---|---|---|---|---|
 | Before the boss fix | 0.83, 4.86 | walls (1.01-5.66) | 2.32 | 0.36-0.73 |
-| After | 0.83, 0.98 | 0.34-0.60 | 0.60 | 0.32-0.50 |
+| After | 0.83, 0.98 | 0.34-0.60 | 0.60 | 0.32-0.47 |
 
 Read the shape, not the numbers: the checker buys unlimited Turrets, but the town has a fixed set of pads and
 late money goes into upgrades and evolutions, so the late "trivial" readings are not a real finding. Night 2

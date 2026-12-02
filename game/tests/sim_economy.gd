@@ -41,6 +41,7 @@ func _run(skill: String, seed: int) -> void:
 	s.peers = [1, 2]
 	StoreRules.start_day(s)
 	var waves = load("res://scripts/wave_director.gd").new()
+	waves.calendar = true   # the December calendar decides the bosses (every gate met on time)
 	var bought := {}
 	print("SIM %s (seed %d)" % [skill, seed])
 	print("SIM day tier money_start day_net night_bounty defense restock money_end rep (gear spending is taken off money_end)")
@@ -65,6 +66,7 @@ func _run(skill: String, seed: int) -> void:
 		# Night: every creature of the real spawn queue killed (a defended night), bounty paid by night_kill.
 		StoreRules.night_start(s, 10)
 		var bounty := 0
+		waves.must_bosses = CampaignRules.bosses_on_time(day)
 		for spawn in waves.build_spawn_queue(day, 2, seed + day):
 			bounty += StoreRules.night_kill(s, str(spawn.type))
 		var defense := int(round(bounty * float(k.defense_share)))

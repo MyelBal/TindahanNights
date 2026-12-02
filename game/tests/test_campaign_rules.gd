@@ -320,3 +320,13 @@ func test_the_ending_waits_for_the_siege_and_the_first_choice_stands() -> void:
 	assert_eq(CampaignRules.choose_ending(s, "move"), "dup")
 	assert_eq(str(CampaignRules.data(s).ending), "stay")
 	assert_true(not CampaignRules.ending_due(s))
+
+
+func test_the_boss_nights_when_every_gate_is_met_on_time() -> void:
+	assert_eq(CampaignRules.bosses_on_time(6), ["boss_kapre"])
+	assert_eq(CampaignRules.bosses_on_time(15), ["boss_aswang"])
+	assert_eq(CampaignRules.bosses_on_time(23), ["boss"])
+	assert_eq(CampaignRules.bosses_on_time(24), CampaignRules.FINALE_BOSSES)
+	assert_eq(CampaignRules.bosses_on_time(2), [])
+	CampaignRules.bosses_on_time(24).clear()
+	assert_eq(CampaignRules.bosses_on_time(24).size(), 3, "a copy, never the constant")

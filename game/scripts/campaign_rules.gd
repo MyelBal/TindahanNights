@@ -195,6 +195,15 @@ static func night_bosses(s: Dictionary) -> Array:
 	return []
 
 
+## The bosses the barangay's night `n` brings when every act's gate is met on time (the simulations:
+## tests/sim_economy.gd, tests/td_nights.gd): an act's boss on its last night, every boss on the finale.
+static func bosses_on_time(n: int) -> Array:
+	for a in ACTS.size():
+		if int(ACTS[a].last) == n:
+			return FINALE_BOSSES.duplicate() if a == FINALE else [str(ACTS[a].boss)]
+	return []
+
+
 ## "December 9 · Act 2: Moving up" (the finale reads "Finale: Christmas Eve", after it "The barangay").
 static func calendar_line(s: Dictionary) -> String:
 	var a := act(s)
