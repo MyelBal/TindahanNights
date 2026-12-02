@@ -920,3 +920,7 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - `--aswang` forces a disguised customer: use it to see aswang paths (shutter, reveal) on demand; without it they are random.
 - A sign or label on a building: check its top edge against the lowest eave, not its centre (Label3D is centred; a two-line sign at the wall's height hid its first line under the roof).
 - Delegated agents on a long job can die on API silences mid-edit: have them commit every passing step, so a restart loses minutes, not the uncommitted half of a feature.
+- Headless runs use the dummy renderer, whose mesh list is not thread-safe: a ResourceLoader.load_threaded_request of a scene with meshes races the main thread and corrupts the heap (a crash minutes later, far from the cause). Outskirts loads on the main thread when DisplayServer is headless.
+- QA monkey (tools/monkey.sh): run it with APPDATA pointed at an empty folder so it never touches the real save, settings or capsule; headless clicks need get_window().get_final_transform() (the headless window is 64 px).
+- Quit to title reloads the world scene: a session leaves too much state behind (grown store, finale, memory, pets) to undo piece by piece.
+- Every request goes through RequestRules.refusal first; a new action needs a SPEC line, or it is refused (test_request_rules checks both ways).
