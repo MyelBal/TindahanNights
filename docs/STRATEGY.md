@@ -77,6 +77,35 @@ From the middle of the month the night pays about as much as the day: defend wel
 - **Days 22-24.** Buy SN Save No the morning it opens if you have it; otherwise every peso of the last days.
   The finale (night 24) is a siege with the final boss: spend everything left on towers the evening before.
 
+## Losing a night (bayanihan)
+
+A wrecked store is rebuilt by morning, and it still costs: 8 reputation and the bounty the rest of the night
+would have paid. The dawn's repair bills (the store and the neighbors' houses) never take more than half the
+wallet; the barangay covers the rest and the dawn screen says how much (`StoreRules.BILL_SHARE`). Before this
+a lost night's bill could take everything, and with no money for stock or towers the next night was lost too.
+
+## Boss nights
+
+Only the acts' boss nights bring a boss while the December calendar runs: the Kapre Lord on night 6, the
+Aswang Matriarch on night 15, the Tikbalang King on night 23, all three in the siege on night 24 (and on any
+advent night that repeats a boss night). Until 2026-12-02 the old waves also brought the Kapre Lord on night 2,
+two bosses on night 3 and one or two every night after. After the finale the endless nights rotate bosses again.
+
+## Night pressure (tools/td_pressure.py)
+
+`python tools/td_pressure.py --checker PATH/td_curve_check.py` builds the 24 nights with the real WaveDirector
+and runs the tower-defense curve checker from the gamedev-skills repo on them (pressure = DPS the night needs /
+DPS the couple's defense money buys; above 1.0 is a wall). Average couple, seed 7, 30 DPS from the players' guns:
+
+| | Nights 1-2 | Nights 3-8 | Night 6 (Kapre Lord) | Nights 9-24 |
+|---|---|---|---|---|
+| Before the boss fix | 0.83, 4.86 | walls (1.01-5.66) | 2.32 | 0.36-0.73 |
+| After | 0.83, 0.98 | 0.34-0.60 | 0.60 | 0.32-0.50 |
+
+Read the shape, not the numbers: the checker buys unlimited Turrets, but the town has a fixed set of pads and
+late money goes into upgrades and evolutions, so the late "trivial" readings are not a real finding. Night 2
+(0.98) is the tightest: it is the first night with duwende, flyers and brutes together.
+
 ## Branches (forest lots)
 
 | | Cost | Pays each morning | Pays for itself in |

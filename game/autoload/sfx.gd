@@ -339,6 +339,35 @@ func _demon_ready(i: int, samples: PackedFloat32Array) -> void:
 		_demon_task = -1
 
 
+## A voice from below at a dawn (OmenRules): one line in the final boss's voice, built off the main thread and
+## played once it is ready (a moment after the dawn screen opens). A newer line replaces one still being built.
+var _omen_text := ""
+var _omen_tasks := {}   # task id -> true while it runs
+
+
+func omen(text: String, dur: float) -> void:
+	if text.is_empty():
+		return
+	_omen_text = text
+	var id := WorkerThreadPool.add_task(func() -> void:
+		_omen_ready.call_deferred(text, _demon_samples(text, dur)))
+	_omen_tasks[id] = true
+	_tasks.append(id)
+
+
+func _omen_ready(text: String, samples: PackedFloat32Array) -> void:
+	# A task is waited on once, when it is done (one that finishes later is waited here next time, or at exit).
+	for id in _omen_tasks.keys():
+		if WorkerThreadPool.is_task_completed(id):
+			WorkerThreadPool.wait_for_task_completion(id)
+			_omen_tasks.erase(id)
+			_tasks.erase(id)
+	if text != _omen_text:
+		return   # a newer line was asked for
+	_streams["_omen"] = _wav(samples)
+	play("_omen", null, 6.0, 0.0)
+
+
 func demon(i: int) -> void:
 	if i < 0 or i >= _demon_lines.size() or _demon_lines[i] == null:
 		return

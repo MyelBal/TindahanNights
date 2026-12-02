@@ -68,6 +68,26 @@ their own small icon (chains, a sickly drop) and tint.
 Host decides (cooldowns live on the host); event `purify {from, pads}` plays the effect and clears the
 statuses everywhere. Events `tower_fx {pads, kind, sec}` apply statuses everywhere.
 
+## A voice from below (the month before him)
+
+Added 2026-12-02. He used to appear out of nowhere on night 24, though his entrance lines talk about the month
+("that kept my children out of the dark", "Twenty-four nights... you lit your stars"). Now he speaks at four
+dawns before the finale, unnamed ("A voice from below"); the title card on night 24 names him. `OmenRules`
+(pure, tested) picks at most one line per survived dawn, in order, never twice:
+
+| Dawn | Line |
+|---|---|
+| The first night survived | "A little light... down here in my dark. How sweet." |
+| After the Kapre Lord falls (night 6) | "My Kapre... sleeps. You will answer for every child." |
+| After the Aswang Matriarch (night 15) | "Your light grows... I can see it from below." |
+| After the Tikbalang King (night 23) | "Christmas Eve... I am coming up to meet you." |
+
+The host puts the line in `s.night.omen` at dawn (NightDirector._finish); every peer's dawn screen shows it
+(`OmenBanner`: the screen darkens, the words come one by one in his demon voice, `Sfx.omen`, then the report
+is back; it never takes input). A wrecked dawn brings no line; it waits for a survived one. Heard lines are
+kept in `s.campaign.omens`. The acts' bosses come only on their own nights now (WaveDirector.calendar), so
+each line follows the fight it names. Preview: `res://tools/dawn_shot.tscn -- OUT_PREFIX kapre --testsave`.
+
 ## The nightmare (environment)
 
 - Sky: tween to blood red over 3 s at the end of the cutscene (sky top, horizon, ground, fog, moon), the

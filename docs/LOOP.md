@@ -924,3 +924,6 @@ It should feel like home, battlefield and keepsake, with reward and challenge at
 - QA monkey (tools/monkey.sh): run it with APPDATA pointed at an empty folder so it never touches the real save, settings or capsule; headless clicks need get_window().get_final_transform() (the headless window is 64 px).
 - Quit to title reloads the world scene: a session leaves too much state behind (grown store, finale, memory, pets) to undo piece by piece.
 - Every request goes through RequestRules.refusal first; a new action needs a SPEC line, or it is refused (test_request_rules checks both ways).
+- An added system that takes over a job (the calendar's boss nights) must retire the old one (the authored and endless waves' own bosses): grep every place that still does the job. Feeding the real data to an outside check (tools/td_pressure.py) found it in one run.
+- GDScript lambdas capture locals by value when they are created: `var id := -1; id = add_task(func(): use(id))` gives the task -1. Pass what the callback needs as arguments, or look it up when it runs.
+- A tool that shows a game screen needs the autoloads: run it as a scene (`godot --path game res://tools/x.tscn`), not with `-s` (a `-s` script cannot compile code that names GameState).

@@ -100,6 +100,9 @@ The rest are below. The rules fixes (1, 5 to 12) have tests; the UI and quit-to-
   supplier fix stops the dead end, not the spiral: after it the store sold ₱53 to ₱185 a day again, and each
   night's repair bill (₱63 to ₱204) took all of it, because the bot never kept enough to build a tower. Worth a look by hand: is losing three nights in a row
   recoverable for a real player?
+  **Update, later on 12-02 (`a9c08cb`):** a dawn's repair bills now take at most half the wallet (bayanihan),
+  and the early nights lost the bosses that were never meant to be there (the Kapre Lord on night 2, two
+  bosses on night 3...), which the night pressure check (docs/STRATEGY.md) showed as walls on nights 2 to 8.
 - "Lambda capture was freed" engine errors (3 to 17 per run). They are harmless (the call is skipped) but noisy;
   they come from timers whose node was freed first. Not traced.
 

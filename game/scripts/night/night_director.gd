@@ -566,6 +566,7 @@ func _finish() -> void:
 		for e in enemies.get_children():
 			e.queue_free()
 	StoreRules.night_end(GameState.s)
+	OmenRules.at_dawn(GameState.s)   # a voice from below, at a few dawns before the finale
 	GameState.touch()
 	GameState.host_event("dawn", GameState.s.night)
 	get_tree().create_timer(0.5).timeout.connect(stop)

@@ -60,6 +60,8 @@ func _ready() -> void:
 	body.add_child(_next(s))
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.35)
+	if str(n.get("omen", "")) != "":   # a voice from below (OmenRules), over the report
+		add_child(OmenBanner.new(str(n.omen)))
 	# The siege's dawn: Christmas morning and the choice come first (the campaign's act may land just after
 	# the dawn event, so the state is watched too).
 	GameState.changed.connect(_check_ending)
