@@ -8,7 +8,7 @@
 6. One forest branch early (lot ₱700, ₱90 a morning): it pays for itself in 8 days; a second only before day 11.
 7. Guns: SMG first (₱350), then the Rifle for brutes and bosses; Barong vest (₱300) before night 6.
 8. Night 15 is the Aswang: Kampanaryo stuns + Lechon Pit burn; PureG (₱10000) by about day 14 (act 3 gate: night 23).
-9. SN Save No (₱22000) opens on day 22: a careful couple buys it that morning; start saving from day 16.
+9. SN Save No (₱20000) opens on day 22: a careful couple buys it that morning; start saving from day 16.
 10. Split: one serves and counts change, the other restocks and calls the shutter on aswangs; swap at night.
 
 The ten lines above are the short version. The rest explains them, with the numbers they come from.
@@ -41,15 +41,13 @@ on **day 10** and the average couple on **day 12**, with two weeks of money and 
 | Dale | ₱1500 | 55 | day 4-5 | day 2-6 |
 | Osev | ₱5000 | 65 | day 8 | day 9-10 |
 | PureG | ₱10000 | 72 | day 11-12 | day 14-16 |
-| SN Save No | ₱22000, from day 22 | 80 | **day 22** (5 of 5 seeds) | **day 24** in 1 of 5 seeds (see below) |
+| SN Save No | ₱20000, from day 22 | 80 | **day 22** (5 of 5 seeds) | **day 23-24** (3 of 5 seeds; see below) |
 
 (Seeds 7, 11, 23, 31, 43; re-run on 2026-12-02 after the early bosses left the calendar nights.) Those bosses
-paid ₱180-300 each on most nights, so the average couple now ends the month poorer: seeds 7 and 31 end night 24
-with ₱22890-23776, just short of the ₱22600 the bot wants in hand (price plus its reserve) at the day-24 summary;
-seeds 11 and 23 bought PureG on day 16 and end about ₱8000 short. The simulation leaves out the chapter rewards
-(₱4150 by night 23), which would cover seeds 7 and 31. Before the change it was day 23-24 in 4 of 5 seeds. The
-price stays at ₱22000 for now: SN Save No is optional (Christmas Eve needs PureG), and ₱20000 would bring the
-average couple back to about 3 of 5 seeds without the rewards. The efficient couple saves about 2.2 times faster than the average one, so a price
+paid ₱180-300 each on most nights, so the average couple ended the month poorer: at ₱22000 it bought SN Save No
+in 1 of 5 seeds (4 of 5 before). The price is now ₱20000: the efficient couple still cannot buy it before day 22
+(the opening day holds it), and the average couple is back to 3 of 5. Seeds 11 and 23 bought PureG on day 16 and
+end a few thousand short; the chapter rewards the simulation leaves out (₱4150 by night 23) close most of that. The efficient couple saves about 2.2 times faster than the average one, so a price
 alone cannot put both near the finale: a price that times the average couple for day 24 gives the efficient one
 the top store a week early. SN Save No therefore opens on **day 22**, the week before Christmas Eve, and costs
 what an average couple can save by the finale.
@@ -79,7 +77,7 @@ From the middle of the month the night pays about as much as the day: defend wel
 - **Days 8-14.** Osev (₱5000), then save for PureG (₱10000). The act 2 gate wants Osev by night 15. Pets
   arrive from day 2: pat them every day (bond); Sisiw's bond adds 5% to every bounty per level.
 - **Days 15-21.** PureG by about day 14 (the act 3 gate wants it by night 23), then put money into the
-  defense for the Aswang (night 15) and into saving: SN Save No costs ₱22000 and opens on day 22.
+  defense for the Aswang (night 15) and into saving: SN Save No costs ₱20000 and opens on day 22.
 - **Days 22-24.** Buy SN Save No the morning it opens if you have it; otherwise every peso of the last days.
   The finale (night 24) is a siege with the final boss: spend everything left on towers the evening before.
 

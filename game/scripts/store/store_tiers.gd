@@ -19,7 +19,7 @@ const TIERS := [
 		"board": Color("d8231f"), "band": Color("ffd23b"), "text": Color("ffffff")},   # red with white letters
 	{"name": "PureG", "sign": "PureG  grocery", "cost": 10000, "rep": 72, "price": 1.25, "pace": 0.7,
 		"board": Color("f7d117"), "band": Color("1f8a34"), "text": Color("17702a")},   # green walls, yellow board, green letters
-	{"name": "SN Save No", "sign": "SN SAVE NO  supermarket", "cost": 22000, "rep": 80, "day": 22, "price": 1.33, "pace": 0.62,
+	{"name": "SN Save No", "sign": "SN SAVE NO  supermarket", "cost": 20000, "rep": 80, "day": 22, "price": 1.33, "pace": 0.62,
 		"board": Color("ffd200"), "band": Color("1c2a8c"), "text": Color("1c2a8c")},   # yellow facade, navy letters
 	{"name": "WalkerMart", "sign": "WALKERMART", "cost": 0, "rep": 0, "price": 1.4, "pace": 0.55, "soon": true,
 		"board": Color("2f3442"), "band": Color("ffd166"), "text": Color("ffd166")},
