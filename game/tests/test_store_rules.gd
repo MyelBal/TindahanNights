@@ -210,6 +210,38 @@ func test_night_bounty_and_store_damage() -> void:
 	assert_eq(s.store_hp, 250)
 
 
+func test_a_wrecked_dawn_never_takes_more_than_half_the_wallet() -> void:
+	var s := StoreRules.new_game()
+	s.money = 300
+	StoreRules.night_start(s, 3)
+	StoreRules.night_store_hit(s, 10000)   # wrecked: the whole store to rebuild
+	HouseRules.hit(s, 0, 30)   # a dent, not a fall (a fall costs reputation of its own)
+	var bill := StoreRules.store_hp_max(s) * StoreRules.REPAIR_PER_HP + 30 * HouseRules.REPAIR_PER_HP
+	StoreRules.night_end(s)
+	assert_eq(int(s.money), 150, "half the wallet is kept for stock and towers")
+	assert_eq(int(s.night.repair) + int(s.night.house_repair), 150)
+	assert_eq(int(s.night.bayanihan), bill - 150, "the barangay covered the rest, and the dawn screen says so")
+	assert_eq(int(s.store_hp), StoreRules.store_hp_max(s), "rebuilt all the same")
+	assert_eq(int(s.rep), 42, "a wrecked night still costs reputation")
+
+
+func test_a_small_bill_is_paid_in_full() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.night_start(s, 3)
+	StoreRules.night_store_hit(s, 30)
+	StoreRules.night_end(s)
+	assert_eq(int(s.night.get("bayanihan", -1)), 0, "nobody chips in for a scratch")
+
+
+func test_an_empty_wallet_pays_nothing_at_dawn() -> void:
+	var s := StoreRules.new_game()
+	s.money = 1   # half of 1 is 0
+	StoreRules.night_start(s, 3)
+	StoreRules.night_store_hit(s, 10000)
+	StoreRules.night_end(s)
+	assert_eq(int(s.money), 1)
+
+
 func test_the_damage_tally_never_counts_past_the_store_hp() -> void:
 	var s := StoreRules.new_game()
 	StoreRules.night_start(s, 3)

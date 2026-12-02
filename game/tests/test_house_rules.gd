@@ -23,7 +23,7 @@ func test_house_falls_costs_rep_and_is_repaired_at_dawn() -> void:
 	assert_eq(int(s.rep), rep - HouseRules.FALL_REP)
 	assert_eq(int(s.night.houses_lost), 1)
 	var m := int(s.money)
-	var paid := HouseRules.night_end(s)
+	var paid := int(HouseRules.night_end(s).paid)
 	assert_eq(paid, HouseRules.HP * HouseRules.REPAIR_PER_HP)
 	assert_eq(int(s.money), m - paid)
 	assert_eq(HouseRules.hp(s, 0), HouseRules.HP, "rebuilt by morning")

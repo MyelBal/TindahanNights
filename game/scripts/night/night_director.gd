@@ -56,6 +56,7 @@ func start(night: int, players: int) -> void:
 	# The campaign decides the night's difficulty (advent nights hold their boss night's) and its bosses.
 	var n := maxi(1, CampaignRules.wave_night(GameState.s, night))
 	_waves.must_bosses = CampaignRules.night_bosses(GameState.s)
+	_waves.calendar = CampaignRules.act(GameState.s) < CampaignRules.AFTER
 	_waves.roster = TownRules.roster(GameState.s)
 	# A capped night (WaveDirector.cap_crowd) has fewer creatures, each standing for several.
 	_crowd = _waves.crowd_mult(n)

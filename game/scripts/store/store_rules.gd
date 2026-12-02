@@ -759,16 +759,25 @@ static func night_wire(s: Dictionary, dealt: int, killed: bool) -> void:
 	s.night["wire_kills"] = int(s.night.get("wire_kills", 0)) + int(killed)
 
 
+## Bayanihan: a dawn's repair bills (the store and the neighbors' houses) never take more than this share of
+## the wallet; the barangay chips in the rest. A couple who lost the store used to pay a bill as big as a whole
+## day's sales, had nothing left for stock or towers, lost the next night too and never got out (the overnight
+## campaign bot, docs/OVERNIGHT_QA.md). A wrecked night still costs reputation and the bounty it never paid.
+const BILL_SHARE := 0.5
+
+
 ## Dawn: repair the store (cost scales with damage; a fallen store also costs reputation).
 static func night_end(s: Dictionary) -> void:
+	var budget := int(floor(int(s.money) * BILL_SHARE))
 	var missing := store_hp_max(s) - int(s.store_hp)
 	var repair := int(round(missing * REPAIR_PER_HP * (1.0 - CampaignRules.bonus(s, "repair"))))
-	var paid := mini(repair, int(s.money))
+	var paid := mini(repair, budget)
 	s.money -= paid
 	s.night.repair = paid
 	s.night["repair_hp"] = missing   # what the bill is for: a raised max HP adds to tonight's damage
 	s.store_hp = store_hp_max(s)
 	if s.night.destroyed:
 		_rep(s, -8)
-	HouseRules.night_end(s)  # the neighbors' houses are patched up too
+	var houses := HouseRules.night_end(s, budget - paid)  # the neighbors' houses are patched up too
+	s.night["bayanihan"] = (repair - paid) + (houses.cost - houses.paid)   # what the barangay covered
 	s.phase = "dawn"

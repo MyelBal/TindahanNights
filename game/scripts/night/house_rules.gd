@@ -93,15 +93,18 @@ static func hit(s: Dictionary, id: int, dmg: int) -> String:
 	return "hit"
 
 
-## Dawn: patch every house back to full. The store pays what it can; returns the amount paid.
-static func night_end(s: Dictionary) -> int:
+## Dawn: patch every house back to full. The store pays what it can, at most `budget` (-1: no limit; the rest
+## is the barangay's bayanihan, StoreRules.BILL_SHARE). Returns {cost: the whole bill, paid: what the store paid}.
+static func night_end(s: Dictionary, budget := -1) -> Dictionary:
 	ensure(s)
 	var cost := 0
 	for k in s.houses:
 		cost += (HP - int(s.houses[k].hp)) * REPAIR_PER_HP
 		s.houses[k].hp = HP
 	var paid := mini(cost, int(s.money))
+	if budget >= 0:
+		paid = mini(paid, budget)
 	s.money = int(s.money) - paid
 	if s.has("night") and s.night is Dictionary:
 		s.night.house_repair = paid
-	return paid
+	return {"cost": cost, "paid": paid}

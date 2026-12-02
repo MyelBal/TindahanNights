@@ -118,6 +118,9 @@ func _night_card(n: Dictionary) -> Control:
 	v.add_child(_row("build", "Store repairs  (%d HP%s)" % [int(n.get("repair_hp", n.get("damage", 0))),
 		", -%d%% from chapter perks" % int(round(repair_perk * 100.0)) if repair_perk > 0.0 and repair > 0 else ""], -repair, RED))
 	v.add_child(_row("heart", "Neighbors' houses" + ("  (%d wrecked, reputation down)" % lost if lost > 0 else ""), -houses, RED))
+	var helped := int(n.get("bayanihan", 0))
+	if helped > 0:   # StoreRules.BILL_SHARE: the rest of the bill, covered by the barangay (not money in the wallet)
+		v.add_child(S.text_label("Bayanihan: the neighbors covered ₱%d of the repairs, so half your wallet is still yours." % helped, 16, GREEN, true))
 	var sep := ColorRect.new()
 	sep.color = Color(CREAM, 0.15)
 	sep.custom_minimum_size = Vector2(0, 2)

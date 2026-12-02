@@ -395,6 +395,38 @@ func test_a_nights_must_bosses_join_its_last_wave() -> void:
 	d.free()
 
 
+func _bosses_in(waves: Array) -> Dictionary:
+	var out := {}
+	for w in waves:
+		for t in w.types:
+			if str(t).begins_with("boss"):
+				out[t] = int(out.get(t, 0)) + int(w.types[t])
+	return out
+
+
+func test_the_calendar_brings_bosses_only_on_their_nights() -> void:
+	var d := _make()
+	d.calendar = true
+	for n in [2, 3, 4, 5, 7, 14]:
+		var ws: Array = d.waves_for_night(n)
+		assert_eq(_bosses_in(ws), {}, "no boss on night %d of the calendar" % n)
+		assert_true(not bool(ws.back().get("boss", false)), "night %d's last wave is not a boss wave" % n)
+		var sum := 0
+		for t in ws.back().types:
+			sum += int(ws.back().types[t])
+		assert_eq(sum, int(ws.back().count), "the count follows the types")
+		var q: Array = d.build_spawn_queue(n, 2, 7)
+		assert_eq(q.filter(func(e): return str(e.type).begins_with("boss")).size(), 0, "no default boss sneaks in on night %d" % n)
+	d.must_bosses = ["boss_kapre"]
+	assert_eq(_bosses_in(d.waves_for_night(6)), {"boss_kapre": 1}, "the Kapre Lord alone on his night")
+	d.must_bosses = ["boss_kapre", "boss_aswang", "boss"]
+	assert_eq(_bosses_in(d.waves_for_night(24)), {"boss_kapre": 1, "boss_aswang": 1, "boss": 1}, "the siege: the three")
+	d.calendar = false
+	d.must_bosses = []
+	assert_true(not _bosses_in(d.waves_for_night(8)).is_empty(), "after the calendar the endless nights rotate bosses again")
+	d.free()
+
+
 func test_the_call_bonus_is_what_the_button_promises() -> void:
 	assert_eq(WaveDirector.call_bonus(9.0), int(round(9.0 * WaveDirector.CALL_BONUS_PER_SEC)))
 	assert_eq(WaveDirector.call_bonus(0.0), 0)

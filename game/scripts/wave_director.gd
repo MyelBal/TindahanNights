@@ -58,6 +58,11 @@ var night := 0
 ## Bosses tonight's last wave must bring (CampaignRules.night_bosses: an act's boss night, the siege);
 ## set before the night is built.
 var must_bosses: Array = []
+## The town's December calendar is running (CampaignRules.act before AFTER): its acts decide the bosses, so a
+## night brings only `must_bosses` and none of the authored or endless ones. Before this, the Kapre Lord came on
+## night 2, the Aswang Matriarch and the Tikbalang King on night 3 and a boss every night after, so the acts'
+## boss nights (6, 15, 23) were nothing new. After the finale the endless nights rotate bosses again.
+var calendar := false
 var running := false
 ## The finale with a final boss: the clock never brings sunrise; only clearing the night (then him) ends it.
 var no_sunrise := false
@@ -97,6 +102,8 @@ func waves_for_night(n: int) -> Array:
 	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
 	var out := ten_waves(base, newcomers(n))
 	swap_roster(out, roster)
+	if calendar:
+		keep_bosses(out, must_bosses)
 	add_bosses(out, must_bosses)
 	var lanes := LaneMap.lanes_for_night(n)
 	var crowd := cap_crowd(out, CAP_PER_LANE * lanes.size())
@@ -132,6 +139,23 @@ static func add_bosses(waves: Array, bosses: Array) -> void:
 			last.types[b] = 1
 			last.count = int(last.count) + 1
 	last["boss"] = true
+
+
+## Take every boss out of `waves` (in place) except the kinds in `allowed`; a wave left with no boss is no
+## longer a boss wave (build_spawn_queue would otherwise bring a default one).
+static func keep_bosses(waves: Array, allowed: Array) -> void:
+	for w in waves:
+		var gone := false
+		for t in (w.types as Dictionary).keys():
+			if str(t).begins_with("boss") and not allowed.has(t):
+				w.count = int(w.count) - int(w.types[t])
+				w.types.erase(t)
+				gone = true
+		if gone and not (w.types as Dictionary).keys().any(func(t): return str(t).begins_with("boss")):
+			w.erase("boss")
+		if (w.types as Dictionary).is_empty():
+			w.types["walker"] = 2   # never an empty wave
+			w.count = 2
 
 
 ## Late nights stay readable and the frame rate holds: at most this many creatures (bosses aside) per
