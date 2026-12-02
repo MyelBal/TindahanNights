@@ -63,6 +63,10 @@ func place(x: float) -> void:
 	_knock = 0.0
 	visible = true
 	position = Vector3(x, Z.HOVER if flyer else 0.0, _lane_z)
+	# A teleport: with physics interpolation on (project.godot) the renderer would draw it sliding from where it
+	# fell for a tick, so the dead creature flashed back up after its death burst (user: "after the killing
+	# effect the creature model comes up breifly then dissapear").
+	reset_physics_interpolation()
 	progress = x - _start_x
 
 
@@ -87,9 +91,12 @@ func _process(delta: float) -> void:
 			block.set_meta("hp", int(block.get_meta("hp", 0)) - int(_s.dmg))
 	x += (walk - _knock) * delta
 	_knock = move_toward(_knock, 0.0, Z.KNOCK_DECAY * delta)
-	if x > _end_x:   # reached the store end: walks in again from the start
+	var wrapped := x > _end_x
+	if wrapped:   # reached the store end: walks in again from the start
 		x = _start_x - randf() * 2.0
 	position.x = maxf(x, _start_x - 6.0)
+	if wrapped:
+		reset_physics_interpolation()   # a teleport, not a slide back down the lane (see place)
 	progress = position.x - _start_x
 	position.y = (Z.HOVER + sin(_t * 2.0) * 0.15) if flyer else absf(sin(_t * 7.0)) * 0.05
 	var sw := sin(_t * 8.0 * float(_s.speed) * 0.4) * (0.0 if walk <= 0.0 else 0.6)
