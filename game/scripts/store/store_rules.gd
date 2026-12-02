@@ -70,6 +70,30 @@ static func start_day(s: Dictionary) -> void:
 			s.bodega[pid] = int(s.bodega.get(pid, 0)) + Catalog.CRATE_UNITS
 			s.shelf[pid] = int(s.shelf.get(pid, 0)) + 4
 			s.log.unlocked.append(pid)
+	s.log.supplier_help = supplier_help(s)
+
+
+## A store with nothing left to sell and no money to buy a box could never earn again (an overnight test run sat at
+## ₱0 with empty shelves from day 10 to day 35). The supplier fronts a box of each of the HELP_KINDS cheapest goods
+## on sale, free, on any morning that finds it so. Returns the products sent.
+const HELP_KINDS := 2
+
+
+static func supplier_help(s: Dictionary) -> Array:
+	var on_sale := Catalog.unlocked(int(s.day), int(s.get("store_tier", 1)))
+	if on_sale.is_empty():
+		return []
+	var cheapest := on_sale.duplicate()
+	cheapest.sort_custom(func(a, b): return crate_cost(s, a) < crate_cost(s, b))
+	if int(s.money) >= crate_cost(s, cheapest[0]):
+		return []
+	for pid in on_sale:
+		if int(s.shelf.get(pid, 0)) > 0 or int(s.bodega.get(pid, 0)) > 0:
+			return []
+	var sent := cheapest.slice(0, HELP_KINDS)
+	for pid in sent:
+		s.bodega[pid] = int(s.bodega.get(pid, 0)) + Catalog.CRATE_UNITS
+	return sent
 
 
 ## Seconds between customers: busier with reputation and later days; day 1 is 30% calmer.

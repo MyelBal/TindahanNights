@@ -118,7 +118,8 @@ func _day_start_news() -> Dictionary:
 		if int(PetRules.PETS[pid].unlock_day) == int(s.day):
 			lost_today.append(pid)
 	return {"day": s.day, "store": StoreTiers.tier(s).name, "unlocked": lg.get("unlocked", []), "staff_left": lg.get("staff_left", []),
-		"branch_income": int(lg.get("branch_income", 0)), "pets_new": lg.get("pets_new", []), "pets_lost": lost_today}
+		"branch_income": int(lg.get("branch_income", 0)), "pets_new": lg.get("pets_new", []), "pets_lost": lost_today,
+		"supplier_help": lg.get("supplier_help", [])}
 
 
 func has_save() -> bool:

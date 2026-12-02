@@ -492,6 +492,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("Day %d — %s is open!" % [data.day, "The sari-sari store" if store_name == "Sari-sari Store" else store_name], GOLD)
 			for pid in data.get("unlocked", []):   # (from the event: see GameState._day_start_news)
 				toast("New product: %s! A free box from the supplier." % Catalog.info(pid).name, GREEN)
+			if not (data.get("supplier_help", []) as Array).is_empty():
+				toast("Mang Ben the supplier: \"Empty shelves? Here, a box of %s on me. Pay me back by selling!\"" % " and a box of ".join((data.supplier_help as Array).map(func(p): return Catalog.info(str(p)).name)), GOLD)
 			for who in data.get("staff_left", []):
 				toast("%s left: you could not pay the wage." % StaffRules.STAFF[who].name, RED)
 			if int(data.get("branch_income", 0)) > 0:

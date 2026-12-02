@@ -225,7 +225,7 @@ func _build_camera() -> void:
 
 ## Where the camera wants to be for `beat`: [position, look-at point, fov].
 func _shot(beat: String) -> Array:
-	var b := _boss.global_position if is_instance_valid(_boss) else FinalBossRules.pit_side(lane, FinalBossRules.REST_OUT)
+	var b := _boss.global_position if is_instance_valid(_boss) and _boss.is_inside_tree() else FinalBossRules.pit_side(lane, FinalBossRules.REST_OUT)   # a partner's copy leaves the tree as he dies
 	var up := Vector3.UP
 	if beat.begins_with("die_"):
 		var c := _corpse_at

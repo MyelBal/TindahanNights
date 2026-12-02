@@ -234,7 +234,7 @@ func _track(delta: float) -> void:
 		var gs := get_tree().root.get_node_or_null("GameState")
 		var mode: String = gs.s.towers.get(str(pad), {}).get("mode", "first") if gs else "first"
 		var i := _pick_snap(float(_st.range), mode, TowerRules.hits_air(type))
-		if i >= 0:
+		if i >= 0 and is_instance_valid(enemies[i]):   # the list is this frame's snapshot: it may have died since
 			_aim_at = (enemies[i] as Node3D).global_position
 	if _aim_at == Vector3.INF:
 		return
@@ -1464,7 +1464,7 @@ func _enemies() -> Array:
 
 ## Is this snapshot entry still a live creature? The snapshot is built once per frame, so anything that
 ## iterates it must skip the ones killed (or freed) since: use this in every loop over _enemies().
-static func _alive(e: Object) -> bool:
+static func _alive(e: Variant) -> bool:   # untyped: a typed parameter refuses a freed object before the check
 	return is_instance_valid(e) and not e.health.is_dead()
 
 

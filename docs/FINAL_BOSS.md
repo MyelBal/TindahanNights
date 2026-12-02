@@ -26,8 +26,9 @@ the four agents of evil). The harbor town gets its own later, with the same mach
 |---|---|---|
 | `fight` | The finale's ten waves, as now. | host |
 | `summon` | Night cleared on the finale: stage moves `fight -> summon` once (conditional transition, never twice). The night clock stops ("Dawn will not come"). Event `final_boss {lane, at}`. | host |
-| cutscene | About 24 s, the same on every peer from the event: letterbox, lights die, spotlights wake and sweep to the cave, rumble, the cave mouth bursts, Sitan walks out, speaks three lines, raises his arms: the sky bleeds red and the rot begins. Players cannot move; towers cannot fire at him. | all |
-| `awake` | Letterbox out, title card, his bar. Sitan is targetable. He blinks in violet smoke in front of each standing neighbor's house (nearest first, 1.2 s, untargetable mid-blink) and smashes it; then blinks back to his cave mouth and walks his lane to the store. His skills begin; each cast roots him 2.5 s, staff raised (the window to hit him). | host |
+| cutscene | 28.5 s, the same on every peer from the event (`FinalBossRules.BEATS`: dark 0, spotlights 1.0, rumble 3.2, burst 5.0, speak 15.5, bleed 26.0, awake 28.5): letterbox, lights die, spotlights wake and sweep to the caves, rumble; at the burst BOTH twin caves blow apart at once (`broken_caves`) and leave a glowing pit from the underworld (`pit_at`, `FxKit.pit`); Sitan climbs out of it with real limb movement (`SitanClimb.pose_at`: hands grip the rim, a knee comes up, he hauls himself out and stands, impacts and a roar), cut between camera shots; his goons scramble out round him from 8.4 s; he speaks three lines, raises his arms: the sky bleeds red and the rot begins. Players cannot move; towers cannot fire at him. | all |
+| `awake` | Letterbox out, title card, his bar. Sitan is targetable. He blinks in violet smoke in front of each standing neighbor's house (nearest first, 1.2 s, untargetable mid-blink) and smashes it: each blow shows on the house (`HouseHurt`: cracks, smoke, fire, tilting walls; the killing blow blasts it away from him, `HouseCrumble.blast`); then blinks back to his cave mouth and walks his lane to the store. His skills begin; each cast roots him 2.5 s, staff raised (the window to hit him). | host |
+| goons | From the pit: a pack of `GOON_FIRST` (6) during the cutscene, then `GOON_PACK` (2) every `GOON_EVERY` (14 s) of the fight, never more than `GOON_ALIVE` (10) alive nor `GOON_TOTAL` (30) in all. Light creatures, their HP together a small share of his; each pays its bounty once (`_on_goon_killed`, never the night-ending `_on_killed`) and they all die with him. | host |
 | `down` | He dies: his death scene (9.5 s, every peer): he kneels facing the camera and says his last line, light cracks out of him, he bursts, the rot heals and the sky clears, VICTORY; then the normal finale dawn (ending, Stay / Move on). If the store falls first, the night is lost as usual and the finale is tried again. | host |
 
 Sitan is spawned at the start of the cutscene (so every peer has the node to animate) with `untargetable` on:
@@ -35,7 +36,7 @@ towers skip him, bullets pass through, skills wait. The host clears it at `awake
 
 ## Sitan
 
-- Lane: the cave of the last sub-boss to die (fallback: the night's first open lane). That cave breaks.
+- Lane: the cave of the last sub-boss to die (fallback: the night's first open lane). Both twin caves break at once; the pit stays until the scene ends, and the caves are rebuilt when it does (also when the store falls first: `FinalScene.lost()` clears the red sky and the rot at that dawn).
 - Size: about 8 m tall (three brutes). Slow (0.8 m/s), heavy steps that shake the camera when near.
 - HP: `FinalBossRules.hp(s)` = a fixed base times the night's HP scaling and players (one boss, never capped).
 - Store damage: a slam that takes a big share of the store; the fight must be won before he reaches it.

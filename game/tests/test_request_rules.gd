@@ -97,3 +97,24 @@ func _paying() -> Dictionary:
 		"max_patience": 10.0, "seed": 1, "served_at": 0.0, "name": "Test"}]
 	s.tray = {"kape": 1}
 	return s
+
+
+# Overnight QA 2026-12-02: a store at ₱0 with nothing to sell could never earn again.
+func test_a_broke_empty_store_gets_a_box_to_start_over() -> void:
+	var s := StoreRules.new_game()
+	s.day = 12
+	s.money = 0
+	for pid in s.shelf:
+		s.shelf[pid] = 0
+		s.bodega[pid] = 0
+	StoreRules.start_day(s)
+	var sent: Array = s.log.supplier_help
+	assert_eq(sent.size(), StoreRules.HELP_KINDS)
+	for pid in sent:
+		assert_eq(int(s.bodega[pid]), Catalog.CRATE_UNITS)
+	StoreRules.start_day(s)
+	assert_eq(s.log.supplier_help, [], "not while there is stock")
+	var t := StoreRules.new_game()
+	t.money = 0
+	StoreRules.start_day(t)
+	assert_eq(t.log.supplier_help, [], "a stocked store gets nothing")
