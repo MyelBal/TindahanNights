@@ -371,6 +371,7 @@ func _process(_delta: float) -> void:
 	_update_shop_signs()
 	_shop_frame()
 	_update_fog(_delta)
+	_town_mist_step(_delta)
 	_log_shots(_delta)
 	_sync_pets(_delta)
 	# Safety net: anyone who slips under the ground (a chunk not built yet, a gap) lands back on top.
@@ -1359,6 +1360,28 @@ func _set_memory(on: bool) -> void:
 
 
 ## The forest map lights up around both players as they walk (FogMap); the fog only exists in the forest.
+var _mist := 0.0   # the mist's level now (FogRules), eased toward the phase's
+
+
+## The mist over the town and its paths: thick through the build phase, thinner in the fight, a haze by day.
+func _town_mist_step(delta: float) -> void:
+	if _env == null:
+		return
+	var goal := 0.0 if _in_memory else FogRules.target(GameState.s)
+	_mist = FogRules.step(_mist, goal, delta)
+	if _mist < 0.005 and goal == 0.0:
+		_mist = 0.0
+	var d := FogRules.depth(_mist)
+	var tint := Color("c9d3df").lerp(Color("3a4168"), _night_amount)
+	_env.fog_enabled = _mist > 0.0
+	_env.fog_density = float(d.density)
+	_env.fog_depth_begin = float(d.begin)
+	_env.fog_depth_end = float(d.end)
+	_env.fog_light_color = tint
+	if _lane_paths:
+		_lane_paths.set_fog(_mist, tint.lightened(0.12))
+
+
 func _update_fog(delta: float) -> void:
 	_fog_t -= delta
 	if _fog_t > 0.0 or GameState.s.get("phase", "") != "expedition":
@@ -1997,6 +2020,13 @@ func _build_environment() -> void:
 	env.volumetric_fog_albedo = Color("ffe8cf")
 	env.volumetric_fog_anisotropy = 0.6
 	env.volumetric_fog_length = 80.0
+	# The mist over the paths (FogRules, _town_mist_step): plain distance fog, so it reaches the caves 45+ m
+	# out on every graphics level (the volumetric haze above is High and Ultra only, and stops at 80 m).
+	env.fog_enabled = false
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_curve = 1.0
+	env.fog_sky_affect = 0.35
+	env.fog_aerial_perspective = 0.0
 	var we := WorldEnvironment.new()
 	we.name = "WorldEnvironment"
 	we.environment = env
