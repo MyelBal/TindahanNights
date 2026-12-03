@@ -334,3 +334,7 @@ func _lift_all(s: Dictionary, up: bool) -> void:
 func _on_event(name: String, data: Dictionary) -> void:
 	if name == "result" and data.get("action", "") in ["build", "upgrade", "sell"] and int(data.peer) == multiplayer.get_unique_id():
 		select(selected_pad)
+		if data.get("result", "") == "ok" and data.action != "sell":
+			var touch := get_node_or_null("/root/Touch")
+			if touch:
+				touch.buzz(25, 0.5)   # the phone: a tower went up under your finger

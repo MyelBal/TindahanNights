@@ -728,6 +728,9 @@ func _hurt(dmg: int) -> void:
 	if w and w.has_method("shake_at"):
 		w.shake_at(global_position, 0.3)
 	hurt.emit(dmg)
+	var touch := get_node_or_null("/root/Touch")
+	if touch:   # the phone: a hit taken is felt (a knock down longer)
+		touch.buzz(120 if hp == 0 else 35, 0.8 if hp == 0 else 0.55)
 	_show_hurt.rpc()
 	if hp == 0:
 		downed = true
