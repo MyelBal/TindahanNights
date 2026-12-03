@@ -241,7 +241,12 @@ func _draw_notch() -> Dictionary:
 		"mag": int(st.mag), "reload": (1.0 - float(player.reload_t) / maxf(0.01, float(st.reload))) if float(player.reload_t) > 0.0 else -1.0,
 		"pump_t": _pump_t, "key": "" if _touch_on() else "R", "font": get_theme_default_font()})
 	if not phone.is_empty():
-		d["ring"] = phone
+		var hud: TouchHud = get_node("/root/Touch").hud
+		if hud != null and (hud.editing or Touch.layout.has("gun")):
+			d["medal"] = 0.0   # the player moved the gun button away (or is moving it): TouchHud draws it
+		elif hud != null:
+			d["press"] = hud.press_of("gun")
+			d["wheel"] = hud.gun_in_notch()   # (no gun button in build mode: the medallion shows, without the caret)
 	VitalsNotch.draw(self, d)
 	return lay
 

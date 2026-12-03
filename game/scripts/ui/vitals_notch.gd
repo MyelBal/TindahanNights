@@ -83,8 +83,10 @@ static func layout(size: Vector2, phone: Dictionary) -> Dictionary:
 	# The tab's top a little under the button's centre: the button sits in it like the medallion does on a PC,
 	# and the round buttons of the fire cluster (their lowest one) stay clear above the wings.
 	var top := c.y + r * 0.35
+	# The gun button is drawn here as the notch's medallion (TouchHud keeps only its touch area), so it reads as
+	# part of the HUD (user 2026-12-03: "integrate the gun selection button to it").
 	return {"cx": c.x, "top": top, "bottom": size.y, "wing": PHONE.wing, "gap": r * 2.0 + 16.0, "h": size.y - top,
-		"slant": PHONE.slant, "medal": 0.0}
+		"slant": PHONE.slant, "medal": r - 3.0, "medal_c": c, "wheel": true}
 
 
 ## Draw it. `d`: layout() plus hp (0..100), trail (0..100), hurt_t, gun, ammo, mag, reload (0..1 while
@@ -127,20 +129,24 @@ static func draw(ci: CanvasItem, d: Dictionary) -> void:
 	# --- the medallion (a PC: the gun in hand; a phone's is the gun button)
 	var reload := float(d.reload)
 	if float(d.medal) > 0.0:
-		var mc := Vector2(cx, top + 4.0)
+		var mc: Vector2 = d.get("medal_c", Vector2(cx, top + 4.0))
 		var mr := float(d.medal)
-		ci.draw_circle(mc, mr + 3.0, Color(INK, 0.95))
-		ci.draw_arc(mc, mr + 3.0, 0, TAU, 40, Color(LINE, 0.85), 1.8, true)
+		var press := float(d.get("press", 0.0))   # a phone: the finger on it (TouchHud's press animation)
+		mr *= 1.0 - 0.06 * press
+		ci.draw_circle(mc, mr + 3.0, Color(INK, 0.95).lerp(Color("3a2a10"), press))
+		ci.draw_arc(mc, mr + 3.0, 0, TAU, 40, Color(LINE, 0.85).lerp(GOLD, press), 1.8, true)
 		ci.draw_arc(mc, mr - 2.0, 0, TAU, 40, Color(GOLD, 0.35), 1.0, true)
-		Icons.draw(ci, str(d.gun), Rect2(mc - Vector2(mr, mr) * 0.62, Vector2(mr, mr) * 1.24), CREAM)
+		# The gun in hand, plain white.
+		Icons.draw(ci, str(d.gun), Rect2(mc - Vector2(mr, mr) * 0.6, Vector2(mr, mr) * 1.2), WHITE)
+		if bool(d.get("wheel", false)):   # a phone: a small gold caret says a tap opens the gun wheel
+			var tip := mc + Vector2(0, -mr * 0.8)
+			ci.draw_colored_polygon(PackedVector2Array([tip + Vector2(-mr * 0.15, mr * 0.1), tip + Vector2(0, -mr * 0.06),
+				tip + Vector2(mr * 0.15, mr * 0.1)]), GOLD)
 		if reload >= 0.0:
 			ci.draw_arc(mc, mr + 7.0, -PI * 0.5, -PI * 0.5 + TAU * reload, 40, GOLD, 3.0, true)
 		var pk := pump_scale(float(d.pump_t))
 		if pk > 1.0:
 			ci.draw_arc(mc, mr + 7.0 + (pk - 1.0) * 30.0, 0, TAU, 40, Color(GOLD, (pk - 1.0) * 1.6), 2.5, true)
-	elif reload >= 0.0 and d.has("ring"):   # a phone: the reload runs round the gun button
-		var rc: Vector2 = d.ring.center
-		ci.draw_arc(rc, float(d.ring.r) + 6.0, -PI * 0.5, -PI * 0.5 + TAU * reload, 40, GOLD, 3.5, true)
 	# --- right wing: the rounds
 	var rx := cx + gap * 0.5 + 16.0
 	var rw := wing - 30.0

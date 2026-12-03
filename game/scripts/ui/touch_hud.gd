@@ -568,7 +568,7 @@ func _draw_all() -> void:
 	if editing and _btn.has("stick"):
 		_edit_ring("stick", home, rr)
 	for n in _btn:
-		if n != "stick":
+		if n != "stick" and not (n == "gun" and gun_in_notch()):
 			_draw_button(n, _btn[n], a)
 	_draw_drawer(a)
 	_draw_wheel(a)
@@ -636,6 +636,17 @@ func _draw_button(n: String, b: Dictionary, a: float) -> void:
 		_outlined(c + Vector2(0, -r - 6.0), str(_ctx.use_label), int(0.16 * _u), Color(GOLD, a), a)
 	if editing:
 		_edit_ring(str(b.key), c, r)
+
+
+## The gun button at its own place is drawn by the vitals notch (VitalsNotch, as its medallion): here it is only
+## the touch area. Moved by the player, or while editing the layout, it is drawn here as any button.
+func gun_in_notch() -> bool:
+	return not editing and _btn.has("gun") and not _touch().layout.has("gun")
+
+
+## 0..1: how far button `n` is pressed in (the press animation), for whoever draws it.
+func press_of(n: String) -> float:
+	return float(_press_k.get(n, 0.0))
 
 
 ## A button that switches something on stays lit while it is on: AIM (the sights, TouchHud's own toggle) and
