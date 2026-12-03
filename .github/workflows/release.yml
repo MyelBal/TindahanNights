@@ -1,0 +1,218 @@
+name: Release
+
+# Every push to main runs the tests and the boot check. When the push changed the game (game/) since the last
+# release, it also builds the phone APK and the Windows zip and publishes them as the next release
+# (1.0.1 -> 1.0.2 ...), so this link always gives the newest phone build:
+#   https://github.com/MyelBal/TindahanNights/releases/latest/download/TindahanNights.apk
+# tools/ci_plan.sh decides what runs and picks the version.
+#
+# Run it by hand (Actions > Release > Run workflow):
+#   build    builds both files and attaches them to the run, without publishing
+#   release  builds and publishes even when the game did not change
+#
+# Secrets (Settings > Secrets and variables > Actions), from .keys/ on the dev PC:
+#   ANDROID_KEYSTORE_BASE64  .keys/tindahan-release.keystore, base64
+#   ANDROID_KEYSTORE_USER    KEYSTORE_USER in .keys/release.env
+#   ANDROID_KEYSTORE_PASSWORD  KEYSTORE_PASSWORD in .keys/release.env
+# Every APK must be signed with that one key, or phones refuse the update: the build checks the certificate.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "build: files attached to the run only. release: publish even without game changes."
+        type: choice
+        options: [build, release]
+        default: build
+
+# One run at a time, in push order: two runs at once would pick the same version.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: 4.7.2-stable
+  # The release key's certificate (public). A build signed by any other key is not published.
+  RELEASE_CERT_SHA256: ca4feeb4d84810921659415fe541d3ea27cc7d8dcc88c7ccee7e7ea941dad1f6
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash  # bash -eo pipefail: a failing command inside a pipe fails the step
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # the tags and the history since the last release
+
+      - name: Plan
+        id: plan
+        env:
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'push' }}
+        run: bash tools/ci_plan.sh | tee -a "$GITHUB_OUTPUT"
+
+      - name: Install Godot
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
+          bin="Godot_v${GODOT_VERSION}_linux.x86_64"
+          mkdir -p "$RUNNER_TEMP/godot" && cd "$RUNNER_TEMP/godot"
+          curl -fsSLO "$base/SHA512-SUMS.txt"
+          curl -fsSLO "$base/$bin.zip"
+          grep " $bin.zip\$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q "$bin.zip"
+          echo "GODOT=$PWD/$bin" >> "$GITHUB_ENV"
+
+      - name: Import the project
+        run: timeout 900 "$GODOT" --headless --path game --import
+
+      - name: Tests
+        working-directory: game
+        run: |
+          "$GODOT" --headless --path . -s res://tests/run_tests.gd 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          grep -q " 0 failed" "$RUNNER_TEMP/tests.log"
+
+      - name: Boot check
+        run: bash tools/boot_check.sh
+
+      - name: Install export templates and Android settings
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
+          tpz="Godot_v${GODOT_VERSION}_export_templates.tpz"
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSLO "$base/$tpz"
+          grep " $tpz\$" SHA512-SUMS.txt | sha512sum -c -
+          dest="$HOME/.local/share/godot/export_templates/${GODOT_VERSION/-/.}"
+          mkdir -p "$dest"
+          unzip -q "$tpz" && mv templates/* "$dest/" && rm "$tpz"
+          # Godot wants a debug keystore configured even for a release export.
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey \
+            -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US" -noprompt
+          mkdir -p "$HOME/.config/godot"
+          cat > "$HOME/.config/godot/editor_settings-${GODOT_VERSION%.*}.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME_17_X64"
+          export/android/debug_keystore = "$RUNNER_TEMP/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Set the version
+        if: steps.plan.outputs.build == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          # Only in this checkout: the repo keeps its own version, and the release tag records the built one.
+          sed -i "s/^config\/version=\"[0-9.]*\"/config\/version=\"$VERSION\"/" game/project.godot
+          sed -i -e "s/^application\/file_version=\"[0-9.]*\"/application\/file_version=\"$VERSION.0\"/" \
+                 -e "s/^application\/product_version=\"[0-9.]*\"/application\/product_version=\"$VERSION.0\"/" \
+                 -e "s/^version\/code=[0-9]*/version\/code=$CODE/" \
+                 -e "s/^version\/name=\"[0-9.]*\"/version\/name=\"$VERSION\"/" game/export_presets.cfg
+          grep -E '^config/version=' game/project.godot
+          grep -E '^(application/(file|product)_version|version/(code|name))=' game/export_presets.cfg
+
+      - name: Bake the terrain
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          # The first launch loads the hills instead of building them (as tools/export_windows.ps1 does on the PC).
+          timeout 300 "$GODOT" --headless --path game --quit-after 1500 -- --solo --testsave > /dev/null 2>&1 || true
+          cache="$HOME/.local/share/godot/app_userdata/Tindahan Nights/terrain_cache"
+          key="$(ls "$cache" 2>/dev/null | head -1)"
+          if [ -z "$key" ]; then
+            echo "::warning::No terrain cache was built: the first launch will build the hills itself."
+            exit 0
+          fi
+          mkdir -p "game/terrain_bake/$key"
+          cp "$cache/$key"/*.scn "game/terrain_bake/$key/"
+          echo "terrain bake $key: $(ls "game/terrain_bake/$key" | wc -l) chunks, $(du -sh game/terrain_bake | cut -f1)"
+
+      - name: Build the APK
+        if: steps.plan.outputs.build == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEYSTORE_USER }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CODE: ${{ steps.plan.outputs.code }}
+        run: |
+          export GODOT_ANDROID_KEYSTORE_RELEASE_PATH="$RUNNER_TEMP/release.keystore"
+          echo "$KEYSTORE_BASE64" | base64 -d > "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          mkdir -p export
+          apk="$PWD/export/TindahanNights.apk"
+          "$GODOT" --headless --path game --export-release Android "$apk" || true
+          rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
+          [ -f "$apk" ] || { echo "::error::The Android export wrote no APK."; exit 1; }
+          tools_dir="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          cert="$("$tools_dir/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          if [ "$cert" != "$RELEASE_CERT_SHA256" ]; then
+            echo "::error::The APK is not signed with the release key (got '$cert')."
+            exit 1
+          fi
+          badging="$("$tools_dir/aapt2" dump badging "$apk" 2>/dev/null | sed -n 1p)"
+          echo "$badging"
+          grep -q "versionCode='$CODE'" <<< "$badging"
+          echo "APK: $(du -h "$apk" | cut -f1)"
+
+      - name: Build the Windows zip
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          # Same as tools/export_signed.ps1: the official, code-signed Godot program renamed to the game's name,
+          # next to the game pack, so Windows Smart App Control lets it run.
+          base="https://github.com/godotengine/godot/releases/download/$GODOT_VERSION"
+          win="Godot_v${GODOT_VERSION}_win64.exe"
+          out="$RUNNER_TEMP/signed"
+          mkdir -p "$out"
+          "$GODOT" --headless --path game --export-pack Windows "$out/TindahanNights.pck" || true
+          [ -f "$out/TindahanNights.pck" ] || { echo "::error::The Windows export wrote no pack."; exit 1; }
+          cd "$RUNNER_TEMP/godot"
+          curl -fsSLO "$base/$win.zip"
+          grep " $win.zip\$" SHA512-SUMS.txt | sha512sum -c -
+          unzip -q -o "$win.zip" "$win"
+          cp "$win" "$out/TindahanNights.exe"
+          cd "$out" && zip -q "$GITHUB_WORKSPACE/export/TindahanNights_signed.zip" TindahanNights.exe TindahanNights.pck
+          echo "zip: $(du -h "$GITHUB_WORKSPACE/export/TindahanNights_signed.zip" | cut -f1)"
+
+      - name: Attach the files to the run
+        if: steps.plan.outputs.build == 'true' && steps.plan.outputs.publish != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: TindahanNights-${{ steps.plan.outputs.version }}
+          path: |
+            export/TindahanNights.apk
+            export/TindahanNights_signed.zip
+          retention-days: 7
+
+      - name: Publish the release
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          LAST: ${{ steps.plan.outputs.last }}
+        run: |
+          notes="$RUNNER_TEMP/notes.md"
+          {
+            echo "Built automatically from $(git rev-parse --short HEAD)."
+            echo
+            echo "## Downloads"
+            echo
+            echo "- **TindahanNights.apk**: Android 7 or newer (64-bit). It installs over the old version and keeps your saves."
+            echo "- **TindahanNights_signed.zip**: Windows 10 or 11. Unzip it and run \`TindahanNights.exe\`."
+            echo
+            echo "## Changes${LAST:+ since $LAST}"
+            echo
+            git log --no-merges -n 60 --format='- %s' ${LAST:+"$LAST..HEAD"} -- game/
+            echo
+            echo "Both players need version **$VERSION** to play together."
+          } > "$notes"
+          gh release create "v$VERSION" export/TindahanNights.apk export/TindahanNights_signed.zip \
+            --target "$GITHUB_SHA" --title "Tindahan Nights $VERSION" --notes-file "$notes"
