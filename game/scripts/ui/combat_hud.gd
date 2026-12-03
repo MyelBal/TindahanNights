@@ -127,6 +127,8 @@ func _process(delta: float) -> void:
 	var n := _slots().size()   # 4 guns, or 5+ towers in build mode
 	var w := SLOT * n + GAP * (n - 1)
 	_bar.position = Vector2((size.x - w) * 0.5, size.y - SLOT - 22)
+	# A phone has no hotbar: the gun wheel (TouchHud) picks guns, a tap on a pad picks towers.
+	_bar.visible = not _touch_on()
 	_bar.size = Vector2(w, SLOT)
 	# Repaint at 30 Hz, or at once when a shown number changes (the animated bits are smooth enough at 30).
 	_since_draw += delta
@@ -144,7 +146,7 @@ func _process(delta: float) -> void:
 
 ## True when the screen point is on the hotbar (world clicks there are ignored).
 func hotbar_has_point(p: Vector2) -> bool:
-	return visible and Rect2(_bar.global_position, _bar.size).has_point(p)
+	return visible and _bar.visible and Rect2(_bar.global_position, _bar.size).has_point(p)
 
 
 func _slots() -> Array:
@@ -197,6 +199,11 @@ func _draw() -> void:
 		_draw_top()
 	if _touch_on():
 		_draw_vitals_touch()
+		if build:   # (the PC shows this over its hotbar; a phone has none)
+			var f := get_theme_default_font()
+			var hint := "BUILD   tap a glowing pad for a tower, a tower to upgrade it"
+			draw_string_outline(f, Vector2(0, size.y - 34), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Ornate.INK)
+			draw_string(f, Vector2(0, size.y - 34), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, CREAM)
 	else:
 		_draw_vitals()
 
@@ -447,7 +454,7 @@ func _draw_bar() -> void:
 		var kb := Rect2(r.position + Vector2(-6, -6), Vector2(18, 18))
 		_bar.draw_style_box(_box(GOLD if sl.on else CREAM, 9, false), kb)
 		_bar.draw_string(f, kb.position + Vector2(0, 14), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, PLUM)
-	var title := ("BUILD  tap a glowing pad twice   pick a tower below" if _touch_on() else "BUILD  click a glowing pad   1-5 other tower   right click: none") if build else ""
+	var title := "BUILD  click a glowing pad   1-5 other tower   right click: none" if build else ""
 	if title != "":
 		_bar.draw_string(f, Vector2(-120, -22), title, HORIZONTAL_ALIGNMENT_CENTER, _bar.size.x + 240, 15, CREAM)
 

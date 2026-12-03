@@ -4,7 +4,7 @@ extends RefCounted
 ## rounded where it helps. draw(ci, kind, rect, color) fits the icon inside `rect`.
 ## Kinds: heart, bullet, pistol, smg, shotgun, rifle, reload, walis, dash, heal, coin, build, skip, map,
 ## gear, lock, turret, wizard, cannon, salt, play, book, flag, keys, door, power, back, speaker, note,
-## mouse, screen.
+## mouse, screen, burst (damage), clock (rate), target (range), snow (slow).
 
 
 static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
@@ -16,6 +16,24 @@ static func draw(ci: CanvasItem, kind: String, r: Rect2, c: Color) -> void:
 			ci.draw_circle(o + Vector2(-3.4, -2.2) * u, 4.2 * u, c)
 			ci.draw_circle(o + Vector2(3.4, -2.2) * u, 4.2 * u, c)
 			ci.draw_colored_polygon(_pts(o, u, [[-7.4, -0.8], [7.4, -0.8], [0, 7.6]]), c)
+		"burst":   # damage: an eight-point star
+			var pts := PackedVector2Array()
+			for i in 16:
+				pts.append(o + Vector2.from_angle(TAU * i / 16.0 - PI * 0.5) * (7.4 if i % 2 == 0 else 3.4) * u)
+			ci.draw_colored_polygon(pts, c)
+		"clock":   # fire rate
+			ci.draw_arc(o, 6.2 * u, 0, TAU, 28, c, 1.8 * u, true)
+			ci.draw_line(o, o + Vector2(0, -4.2) * u, c, 1.8 * u, true)
+			ci.draw_line(o, o + Vector2(3.2, 1.2) * u, c, 1.8 * u, true)
+		"target":  # range
+			ci.draw_arc(o, 6.6 * u, 0, TAU, 28, c, 1.5 * u, true)
+			ci.draw_arc(o, 3.6 * u, 0, TAU, 20, c, 1.5 * u, true)
+			ci.draw_circle(o, 1.4 * u, c)
+		"snow":    # slow / freeze
+			for i in 3:
+				var d := Vector2.from_angle(PI * i / 3.0) * 7.0 * u
+				ci.draw_line(o - d, o + d, c, 1.6 * u, true)
+			ci.draw_circle(o, 1.8 * u, c)
 		"bullet":
 			ci.draw_rect(Rect2(o + Vector2(-2.2, -2) * u, Vector2(4.4, 9) * u), c)
 			ci.draw_colored_polygon(_pts(o, u, [[-2.2, -2], [2.2, -2], [1.4, -5.6], [0, -7.2], [-1.4, -5.6]]), c)

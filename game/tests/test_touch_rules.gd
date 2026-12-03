@@ -48,10 +48,10 @@ func test_a_phone_draws_the_ui_bigger_a_pc_and_a_tablet_as_designed() -> void:
 func test_each_moment_shows_only_the_buttons_that_mean_something() -> void:
 	assert_true(TouchRules.buttons({}).is_empty(), "a menu: no controls")
 	var tp := TouchRules.buttons({"mode": "tp", "can_build": true, "guns": 3, "heal": true, "can_view": true})
-	for b in ["fire", "reload", "heal", "pause", "more", "view"]:
+	for b in ["fire", "reload", "heal", "pause", "more", "view", "gun"]:
 		assert_true(tp.has(b), b)
-	for b in ["gun", "build", "map"]:
-		assert_true(not tp.has(b), b + ": the game's own hotbar, mode button and minimap take that tap")
+	for b in ["build", "map"]:
+		assert_true(not tp.has(b), b + ": the game's own mode button and minimap take that tap")
 	assert_true(not tp.has("ads"), "no sights overhead")
 	var fp := TouchRules.buttons({"mode": "fp", "guns": 3})
 	assert_true(fp.has("ads") and fp.has("lock") and not fp.has("view"))
@@ -61,7 +61,7 @@ func test_each_moment_shows_only_the_buttons_that_mean_something() -> void:
 	assert_true(mem.has("q") and mem.has("e") and mem.has("use") and not mem.has("fire"))
 	assert_eq(TouchRules.buttons({"mode": "down"}), ["pause"] as Array[String])
 	for b in tp + fp + store + mem:
-		assert_true(TouchRules.ACTIONS.has(b) or b in ["pause", "more"], "every button presses something: " + b)
+		assert_true(TouchRules.ACTIONS.has(b) or b in ["pause", "more", "gun"], "every button presses something: " + b)
 
 
 func test_every_button_presses_an_action_the_game_has() -> void:
@@ -97,3 +97,25 @@ func test_a_touch_script_parses_in_time_order_and_skips_bad_parts() -> void:
 	assert_eq(str(s[0].kind), "down")
 	assert_eq(s[1].at, Vector2(0.25, 0.7))
 	assert_eq(int(s[2].i), 0)
+
+
+func test_a_moved_button_keeps_its_corner_on_another_phone() -> void:
+	var phone := Rect2(0, 0, 1268, 571)
+	var u := 222.0
+	var fire := Vector2(1170, 473)
+	var e := TouchRules.layout_entry(fire, phone, u, 1.2)
+	assert_eq(TouchRules.layout_pos(e, phone, u), fire, "back where it was put")
+	assert_almost(float(e.s), 1.2)
+	# A narrower phone (16:9): still the same distance in from the bottom-right corner.
+	var narrow := Rect2(0, 0, 1015, 571)
+	var p := TouchRules.layout_pos(e, narrow, u)
+	assert_almost(narrow.end.x - p.x, phone.end.x - fire.x, 0.01)
+	assert_almost(narrow.end.y - p.y, phone.end.y - fire.y, 0.01)
+	# The middle of the bottom edge stays in the middle.
+	var mid := TouchRules.layout_pos(TouchRules.layout_entry(Vector2(634, 520), phone, u), narrow, u)
+	assert_almost(mid.x, 1015.0 * 0.5 + (634 - 1268 * 0.5), 0.01)
+	# Never off the screen, never too small or too big.
+	var far := TouchRules.layout_pos({"ax": 1.0, "ay": 1.0, "dx": 3.0, "dy": 3.0}, narrow, u)
+	assert_true(narrow.has_point(far) or far == narrow.end, "clamped: %s" % far)
+	assert_almost(float(TouchRules.layout_entry(fire, phone, u, 9.0).s), TouchRules.LAYOUT_MAX_S)
+	assert_eq(TouchRules.layout_pos({}, phone, u), Vector2.ZERO, "an empty entry is the top-left corner, not a crash")

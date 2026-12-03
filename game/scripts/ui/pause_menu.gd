@@ -29,21 +29,28 @@ func _ready() -> void:
 	dim.color = Color(0.05, 0.02, 0.06, 0.62)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_root.add_child(dim)
+	var phone := get_node_or_null("/root/Touch") != null and bool(get_node("/root/Touch").active)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 40)
+		margin.add_theme_constant_override("margin_" + side, 14 if phone else 40)
 	_root.add_child(margin)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 24)
 	margin.add_child(row)
 	# Side panel: the tabs.
-	var side := UiKit.panel(GOLD, PLUM, 24)
-	side.custom_minimum_size = Vector2(300, 0)
+	var side := UiKit.panel(GOLD, PLUM, 14 if phone else 24)
+	side.custom_minimum_size = Vector2(260 if phone else 300, 0)
 	row.add_child(side)
+	# (Scrolls on a short phone screen; on a PC it all fits.)
+	var side_scroll := ScrollContainer.new()
+	side_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	side.add_child(side_scroll)
 	var tabs := VBoxContainer.new()
-	tabs.add_theme_constant_override("separation", 10)
-	side.add_child(tabs)
+	tabs.add_theme_constant_override("separation", 6 if phone else 10)
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	side_scroll.add_child(tabs)
 	tabs.add_child(_title("PAUSED"))
 	tabs.add_child(_tab("Resume", GOLD, close, "play"))
 	tabs.add_child(_tab("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit(), "book"))
@@ -147,11 +154,58 @@ func _settings_page() -> void:
 	_page.add_child(_slider("Master volume", 0.0, 1.0, game.volume, func(v: float) -> void: game.volume = v, "speaker"))
 	_page.add_child(_slider("Music", 0.0, 1.0, game.music_volume, func(v: float) -> void: game.music_volume = v, "note"))
 	_page.add_child(_slider("Sound effects", 0.0, 1.0, game.sfx_volume, func(v: float) -> void: game.sfx_volume = v, "speaker"))
-	_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v, "mouse"))
+	var touch := _touch()
+	if touch == null:
+		_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v, "mouse"))
 	_page.add_child(_quality_picker(game))
 	_page.add_child(_toggle("Minimap turns with you", game.minimap_rotate, func(on: bool) -> void: game.minimap_rotate = on, "map"))
-	_page.add_child(_toggle("Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
-		func(on: bool) -> void: game.fullscreen = on, "screen"))
+	if touch == null:
+		_page.add_child(_toggle("Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
+			func(on: bool) -> void: game.fullscreen = on, "screen"))
+		return
+	# A phone: the touch controls' own settings (Touch saves each one as it changes).
+	_page.add_child(_title("TOUCH CONTROLS"))
+	_page.add_child(_btn("Edit touch controls (move, resize)", GOLD, _edit_touch_controls, "gear"))
+	_page.add_child(_slider("Button size", 0.7, 1.5, touch.control_size, func(v: float) -> void: touch.control_size = v, "keys"))
+	_page.add_child(_slider("See-through", 0.25, 1.0, touch.opacity, func(v: float) -> void: touch.opacity = v, "screen"))
+	_page.add_child(_slider("Look speed (first person)", 0.3, 3.0, touch.look_sens, func(v: float) -> void: touch.look_sens = v, "mouse"))
+	_page.add_child(_toggle("Vibration", touch.vibration, func(on: bool) -> void: touch.vibration = on, "power"))
+	_page.add_child(_toggle("Smooth 60 fps (off: 30, saves battery)", touch.fps_cap == 60,
+		func(on: bool) -> void: touch.fps_cap = 60 if on else 30, "play"))
+	_page.add_child(_ui_size_picker(touch))
+
+
+## The Touch autoload when the phone controls are on, else null.
+func _touch() -> Node:
+	var t := get_node_or_null("/root/Touch")
+	return t if t != null and t.active else null
+
+
+## The layout editor over the game; this menu steps aside until Done.
+func _edit_touch_controls() -> void:
+	var t := _touch()
+	if t == null:
+		return
+	_root.visible = false
+	t.open_layout_editor(func() -> void: _root.visible = true)
+
+
+## Text size on a phone: Small / Medium / Large (redraws the whole UI at once).
+func _ui_size_picker(touch: Node) -> Control:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 6)
+	box.add_child(UiKit.label("Text and menu size", 17, CREAM, false))
+	var btns := HBoxContainer.new()
+	btns.add_theme_constant_override("separation", 6)
+	box.add_child(btns)
+	for i in 3:
+		var b := UiKit.button(["Small", "Medium", "Large"][i], GOLD if i == int(touch.ui_size) else UiKit.MUTED, "sm")
+		b.custom_minimum_size = Vector2(110, 44)
+		b.pressed.connect(func() -> void:
+			touch.ui_size = i
+			_settings_page())
+		btns.add_child(b)
+	return box
 
 
 ## Credits: who made it, the engine and the fonts, with their full license texts (scrolls).
@@ -169,6 +223,20 @@ func _credits_page() -> void:
 
 ## Every key, grouped by what you are doing so they never mix (user: "group them so they dont mix
 ## together"): [group title, icon, accent, [[key, action], ...]]. Each key is listed once.
+## The same page on a phone: what the on-screen controls do.
+const TOUCH_GROUPS := [
+	["Move & look", "map", Color("7ee081"), [["Left thumb", "Move. Push to the edge of the ring to run."],
+		["Right side", "Drag to turn the view; two fingers pinch to zoom."], ["USE", "Talk, take, serve, revive (hold)."],
+		["JUMP / dash", "The buttons round the fire button."]]],
+	["Fight", "pistol", Color("ff8a5b"), [["FIRE", "Hold: locks on the nearest creature and shoots."],
+		["Drag FIRE", "The bullet leans: aim by hand."], ["Gun", "Bottom middle: pick a gun from the half circle."],
+		["Skills", "Heal, melee, slipper, kidlat: they shade while they recharge."]]],
+	["Build", "build", Color("ffd166"), [["Build mode", "The button at the bottom."], ["A pad", "Tap a glowing pad: pick a tower."],
+		["A tower", "Tap it: upgrade, evolve, target, sell."], ["Open ground", "Tap it to close the panel."]]],
+	["Menus", "gear", Color("bfe3ef"), [["•••", "More: ride, pets, treats, inventory, speed..."], ["II", "Pause. The Back gesture too."],
+		["Minimap", "Tap it for the big map."], ["Settings", "Edit touch controls: move and resize any button."]]],
+]
+
 const CONTROL_GROUPS := [
 	["Move & interact", "map", Color("7ee081"), [["W A S D", "Move"], ["Shift", "Run (hold)"], ["C", "Dash"],
 		["Space", "Jump"], ["F", "Interact, revive a partner (hold)"], ["X", "Ride"], ["T", "First person (night, forest)"]]],
@@ -192,9 +260,11 @@ func _controls_page() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 18)
-	for g in CONTROL_GROUPS:
+	for g in (TOUCH_GROUPS if _touch() != null else CONTROL_GROUPS):
 		grid.add_child(_control_card(g[0], g[1], g[2], g[3]))
 	_page.add_child(grid)
+	if _touch() != null:
+		_page.add_child(_btn("Edit touch controls (move, resize)", GOLD, _edit_touch_controls, "gear"))
 
 
 func _control_card(title: String, icon: String, accent: Color, rows: Array) -> Control:
@@ -287,7 +357,7 @@ func _slider(label: String, lo: float, hi: float, value: float, on_change: Calla
 	s.max_value = hi
 	s.step = 0.05
 	s.value = value
-	s.custom_minimum_size = Vector2(380, 24)
+	s.custom_minimum_size = Vector2(380, 44 if _touch() != null else 24)   # a thumb needs a taller grip
 	s.value_changed.connect(on_change)
 	box.add_child(s)
 	return box
@@ -307,7 +377,7 @@ func _quality_picker(game: Node) -> Control:
 	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(ic)
 	var l := Label.new()
-	l.text = "Graphics (F3 to try)"
+	l.text = "Graphics" if _touch() != null else "Graphics (F3 to try)"
 	l.add_theme_font_size_override("font_size", 17)
 	l.add_theme_color_override("font_color", CREAM)
 	row.add_child(l)

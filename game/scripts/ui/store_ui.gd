@@ -220,13 +220,19 @@ func _process(_d: float) -> void:
 	_touch_fit()
 
 
+## The Touch autoload when the phone controls are on, else null.
+func _touch() -> Node:
+	var t := get_node_or_null("/root/Touch")
+	return t if t != null and t.active else null
+
+
 ## Phones (the Touch autoload on): the on-screen controls take the corners, so the buttons they duplicate step
 ## aside (view, speed, call next wave and the bag are TouchHud buttons or rows of its "more" drawer), the
 ## shutter moves under the top-right buttons, and the day and chapter lines move clear of the minimap (top
 ## left) and the move stick (bottom left). Runs after every layout pass here, so it always has the last word.
 func _touch_fit() -> void:
-	var t := get_node_or_null("/root/Touch")
-	if t == null or not t.active:
+	var t := _touch()
+	if t == null:
 		return
 	_view.visible = false
 	_speed.visible = false
@@ -236,9 +242,14 @@ func _touch_fit() -> void:
 		_skip.visible = false   # "Call next wave" sits in the drawer; the build phase's Skip stays (top centre)
 	var safe: Rect2 = t.safe_rect()
 	var beside_map := safe.position.x + 12.0 + CombatHud.TOUCH_MAP + 16.0
+	# The order card and the shutter: down the right edge, under the round buttons.
+	var u: float = float(t.ui_per_inch()) * float(t.control_size)
+	var y := safe.position.y + 0.55 * u
+	_order.global_position = Vector2(safe.end.x - _order.size.x - 12.0, y)
+	if _order.visible:
+		y += _order.size.y + 8.0
 	if _shut.visible:
-		var u: float = float(t.ui_per_inch()) * float(t.control_size)
-		_shut.global_position = Vector2(safe.end.x - _shut.size.x - 12.0, safe.position.y + 0.6 * u)
+		_shut.global_position = Vector2(safe.end.x - _shut.size.x - 12.0, y)
 	_top.global_position.x = beside_map
 	if GameState.s.phase in ["night", "expedition"]:
 		_goal.global_position = Vector2(safe.position.x + 12.0, safe.position.y + 10.0 + CombatHud.TOUCH_MAP + 80.0)
@@ -370,7 +381,8 @@ func _refresh() -> void:
 	# its title (user: "display the money ... on top dont overlay it"); the panel shows its own wallet.
 	var covered := full_screen_open()
 	_top.visible = s.phase not in ["night", "expedition"] and not covered  # CombatHud shows those top bars
-	_top.text = "Day %d · %s   %s   ₱%d   %s   [Esc] Exit%s" % [s.day, CampaignRules.calendar_line(s), when, s.money, stars,
+	_top.text = "Day %d · %s   %s   ₱%d   %s%s%s" % [s.day, CampaignRules.calendar_line(s), when, s.money, stars,
+		"" if _touch() != null else "   [Esc] Exit",   # (a phone's Pause button has Exit)
 		("\nCarrying: box of " + Catalog.info(carrying).name) if carrying != "" else ""]
 	_goal.text = CampaignRules.hud_line(s)
 	if s.phase in ["day", "summary"]:

@@ -853,6 +853,20 @@ func _hotbar_slot(i: int) -> void:
 		_me.switch_gun(g)
 
 
+## The phone's Pause button: the pause menu at once, whatever is open (Esc would first end build mode or close
+## a panel; the Back gesture still does that).
+func open_pause() -> void:
+	if _in_game and not _pause.is_open() and not _tutorial.visible:
+		_pause.open()
+		_refresh_cursor()
+
+
+## The phone's gun wheel picked slot `i` (0-4): as the hotbar's slot (a locked gun says where it is sold).
+func pick_gun(i: int) -> void:
+	if not _build_mode:
+		_hotbar_slot(i)
+
+
 ## --fit-check: report each visible control whose box runs past the window's sides (once per control). Inside a
 ## ScrollContainer only the container itself counts (its content scrolls by design).
 func _fit_check(n: Node, w: float, seen: Dictionary) -> void:
@@ -1365,6 +1379,11 @@ func touch_context() -> Dictionary:
 	ctx["guns"] = slots.size()
 	ctx["gun_slots"] = slots
 	ctx["gun_slot"] = GunRules.ORDER.find(_me.gun) + 1
+	# The gun wheel (a phone's hotbar): the first five guns, and why one cannot be picked yet.
+	var wheel: Array = []
+	for g in GunRules.ORDER.slice(0, 5):
+		wheel.append({"id": g, "lock": GunRules.lock_tag(s, g)})
+	ctx["gun_list"] = wheel
 	# Cooldowns still to run, 0..1 (drawn as a shade over the button).
 	ctx["cd"] = {
 		"dash": clampf(_me.dash_cd / maxf(0.01, float(SkillRules.stats(s, "dash").cd)), 0.0, 1.0),
@@ -2043,6 +2062,8 @@ func _input(event: InputEvent) -> void:
 			if hit.kind != "":
 				_towers.select(hit.pad)
 				get_viewport().set_input_as_handled()
+			elif Touch.active:
+				_towers.select(-1)   # a phone has no right click: a tap on open ground closes the panel
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_towers.select(-1)
 

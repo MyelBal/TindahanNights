@@ -16,6 +16,9 @@ extends Node
 signal changed
 
 const SETTINGS_PATH := "user://settings.cfg"
+## Test runs (--testsave) keep their touch settings apart, so a test never moves the player's own buttons.
+const TEST_SETTINGS_PATH := "user://test_touch_settings.cfg"
+var _settings_path := SETTINGS_PATH
 const DEVICE_EMU := InputEvent.DEVICE_ID_EMULATION
 
 ## The touch controls are on (a phone, or --touch).
@@ -54,7 +57,11 @@ var ui_size := 1:
 		_save("ui_size", ui_size)
 		apply_ui_scale()
 
+## Buttons the player moved or resized (TouchLayoutEditor): layout key -> TouchRules.layout_entry().
+var layout := {}
+
 var hud: TouchHud
+var _editor: Node                # the layout editor while it is open
 var _pointer := -1            # which finger is the mouse (-1: none)
 var _owned := {}              # finger index -> true while a control holds it
 var _queue: Array[InputEvent] = []   # mouse events to send at the end of this frame
@@ -67,12 +74,20 @@ var _script_t := 0.0
 var _script_last := {}         # finger -> its last scripted position (for the drag's `relative`)
 var _controls: Array[Control] = []   # every Control on the screen's own canvas (gui_at, the relabel pass)
 var _controls_dirty := true
+# Drag-to-scroll (the mouse-finger on a list or page): Godot scrolls by drag only when it sees a touchscreen,
+# and never when the drag starts on a button, so the finger scrolls the container here instead.
+var _press_at := Vector2.ZERO          # where the mouse-finger landed
+var _scroll: ScrollContainer           # the container it is scrolling (null: not scrolling)
+var _scroll_vel := Vector2.ZERO        # px/s, for the fling after the finger lifts
+const SCROLL_SLOP := 0.09              # inches the finger travels before a press becomes a scroll
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # the back gesture and the pause menu work while paused
 	var args := OS.get_cmdline_user_args() + OS.get_cmdline_args()
 	active = OS.has_feature("mobile") or args.has("--touch")
+	if args.has("--testsave"):
+		_settings_path = TEST_SETTINGS_PATH
 	for a in args:
 		if a.begins_with("--phone="):
 			_simulate_phone(a.trim_prefix("--phone="))
@@ -107,7 +122,7 @@ func _ready() -> void:
 
 func _load() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
+	if cfg.load(_settings_path) != OK:
 		return
 	control_size = float(cfg.get_value("touch", "control_size", 1.0))
 	opacity = float(cfg.get_value("touch", "opacity", 0.75))
@@ -115,16 +130,55 @@ func _load() -> void:
 	vibration = bool(cfg.get_value("touch", "vibration", true))
 	fps_cap = int(cfg.get_value("touch", "fps_cap", 60))
 	ui_size = int(cfg.get_value("touch", "ui_size", 1))
+	if cfg.has_section("touch_layout"):
+		for k in cfg.get_section_keys("touch_layout"):
+			var e: Variant = cfg.get_value("touch_layout", k, {})
+			if e is Dictionary:
+				layout[k] = e
 
 
 func _save(key: String, value: Variant) -> void:
 	if _loading:
 		return
 	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
+	cfg.load(_settings_path)
 	cfg.set_value("touch", key, value)
-	cfg.save(SETTINGS_PATH)
+	cfg.save(_settings_path)
 	changed.emit()
+
+
+## The layout editor moved or resized a button (kept in memory while a finger drags it; save_layout writes).
+func set_layout(key: String, entry: Dictionary) -> void:
+	layout[key] = entry
+
+
+func save_layout() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(_settings_path)
+	if cfg.has_section("touch_layout"):
+		cfg.erase_section("touch_layout")
+	for k in layout:
+		cfg.set_value("touch_layout", k, layout[k])
+	cfg.save(_settings_path)
+	changed.emit()
+
+
+## Every button back where it was designed to be.
+func reset_layout() -> void:
+	layout.clear()
+	save_layout()
+
+
+## Settings > Edit touch controls. `on_close` runs when the player presses Done (or Back).
+func open_layout_editor(on_close: Callable) -> void:
+	if _editor != null or hud == null:
+		return
+	_editor = TouchLayoutEditor.new()
+	_editor.hud = hud
+	_editor.closed.connect(func() -> void:
+		_editor = null
+		on_close.call())
+	add_child(_editor)
 
 
 ## --phone=WxH@DPI: a desktop window shaped like that phone at half size (half the pixels, half the
@@ -221,6 +275,9 @@ func _touch(e: InputEventScreenTouch) -> void:
 			_pointer = -1
 		elif _pointer < 0:
 			_pointer = e.index
+			_press_at = e.position
+			_scroll = null
+			_scroll_vel = Vector2.ZERO
 			_mouse_move(e.position, 0)
 			_mouse_button(e.position, true)
 		return
@@ -231,6 +288,8 @@ func _touch(e: InputEventScreenTouch) -> void:
 			hud.release(e.index, e.position)
 	elif e.index == _pointer:
 		_pointer = -1
+		if _scroll != null:
+			return   # the press was cancelled when the scroll began: no click at the end of a scroll
 		_mouse_button(e.position, false, e.canceled)
 
 
@@ -239,6 +298,14 @@ func _drag(e: InputEventScreenDrag) -> void:
 		if hud != null:
 			hud.drag(e.index, e.position, e.relative)
 	elif e.index == _pointer:
+		if _scroll == null and e.position.distance_to(_press_at) > SCROLL_SLOP * ui_per_inch():
+			_scroll = _scroller_at(_press_at, e.position - _press_at)
+			if _scroll != null:
+				_mouse_button(e.position, false, true)   # cancel the press: the button under it must not fire
+		if _scroll != null and is_instance_valid(_scroll):
+			_scroll_by(-e.relative)
+			_scroll_vel = _scroll_vel.lerp(-e.relative / maxf(get_process_delta_time(), 0.001), 0.5)
+			return
 		_mouse_move(e.position, MOUSE_BUTTON_MASK_LEFT, e.relative)
 
 
@@ -282,6 +349,15 @@ func _flush() -> void:
 		Input.parse_input_event(m)
 
 
+## A tap at `at` (viewport coordinates) as the mouse: TouchHud passes on a quick tap its move zone took.
+func click_at(at: Vector2) -> void:
+	if _pointer >= 0:
+		return   # another finger is the mouse right now: never two at once
+	_mouse_move(at, 0)
+	_mouse_button(at, true)
+	_mouse_button(at, false)
+
+
 func _to_window() -> Transform2D:
 	return get_tree().root.get_final_transform()
 
@@ -319,6 +395,9 @@ func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
 			# The Android back gesture or button: Esc (close the panel, end building, pause). Never quits.
+			if _editor != null:
+				_editor.close()   # Back in the layout editor is Done (the pause menu under it stays open)
+				return
 			for down in [true, false]:
 				var k := InputEventKey.new()
 				k.device = DEVICE_EMU
@@ -340,6 +419,12 @@ func _process(delta: float) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_keyboard_avoid()
 		_relabel()
+		# A flung list keeps going a little and slows to a stop.
+		if _pointer < 0 and _scroll != null and is_instance_valid(_scroll) and _scroll_vel.length() > 20.0:
+			_scroll_by(_scroll_vel * delta)
+			_scroll_vel *= pow(0.02, delta)
+		elif _pointer < 0:
+			_scroll = null
 
 
 ## A visible menu, panel or button of the game (not the touch controls) under `p` (viewport coordinates):
@@ -364,6 +449,34 @@ func _all_controls() -> Array[Control]:
 			if (n as Control).get_viewport() == root:
 				_controls.append(n)
 	return _controls
+
+
+## The innermost visible ScrollContainer at `p` that can scroll the way the finger went (`dir`), unless the
+## finger landed on a slider (it drags the slider) or a text box.
+func _scroller_at(p: Vector2, dir: Vector2) -> ScrollContainer:
+	var best: ScrollContainer = null
+	var root := get_tree().root
+	for c in _all_controls():
+		if not c.is_visible_in_tree() or c.get_viewport() != root:
+			continue
+		var r := c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)
+		if not r.has_point(p):
+			continue
+		if (c is Range and not c is ScrollBar) or c is LineEdit or c is TextEdit:
+			if c.mouse_filter == Control.MOUSE_FILTER_STOP:
+				return null
+		if c is ScrollContainer:
+			var sc := c as ScrollContainer
+			var vertical := absf(dir.y) >= absf(dir.x)
+			var bar: ScrollBar = sc.get_v_scroll_bar() if vertical else sc.get_h_scroll_bar()
+			if bar.max_value - bar.page > 1.0 and (best == null or best.is_ancestor_of(sc)):
+				best = sc
+	return best
+
+
+func _scroll_by(d: Vector2) -> void:
+	_scroll.scroll_vertical += int(round(d.y))
+	_scroll.scroll_horizontal += int(round(d.x))
 
 
 ## The game's text names keys ("Shutter  [G]", "[F] Talk"); on a phone it names the buttons instead. One

@@ -10,7 +10,7 @@ const DEAD := 0.14
 const SPRINT := 0.92
 ## A press on the fire stick that never travels this far (share of its radius) is a tap: it fires at the
 ## nearest creature (auto-aim) instead of where the stick points.
-const AIM_TRAVEL := 0.32
+const AIM_TRAVEL := 0.4
 
 ## UI size settings (Touch.ui_size): how many UI pixels one inch of screen height holds. Fewer = bigger UI.
 const UI_PER_INCH := [250.0, 222.0, 196.0]   # small, medium, large
@@ -66,9 +66,10 @@ static func ui_scale(window: Vector2, dpi: float, size_pref: int) -> float:
 
 ## The buttons a moment shows, from World.touch_context(): `ctx.mode` is "tp" (overhead fight), "fp" (first
 ## person fight), "store" (first person by day), "walk" (overhead, no fight), "build", "memory", "down"
-## (knocked down) or "" (no controls: a menu or panel is open). What the game's own screen already offers as
-## something to tap is left to it: the guns and towers (the hotbar), Build / Fight mode (its button), the big
-## map (tap the minimap), the build phase's Skip.
+## (knocked down) or "" (no controls: a menu or panel is open). "gun" opens the half-circle gun wheel (the
+## phone has no hotbar). What the game's own screen already offers as something to tap is left to it: Build /
+## Fight mode (its button), the towers (a tap on a pad opens their cards), the big map (tap the minimap), the
+## build phase's Skip.
 static func buttons(ctx: Dictionary) -> Array[String]:
 	var out: Array[String] = []
 	var mode := str(ctx.get("mode", ""))
@@ -91,7 +92,7 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 			elif ctx.get("carrying", false):
 				out.append("carry")
 		"tp", "fp":
-			out.append_array(["fire", "reload", "jump", "dash", "use", "more"])
+			out.append_array(["fire", "reload", "jump", "dash", "use", "more", "gun"])
 			if mode == "fp":
 				out.append_array(["ads", "lock"])
 			if ctx.get("can_view", false):
@@ -120,13 +121,41 @@ const HINTS := {
 	"[N]": "[SKIP]", "[J]": "[SPEED]", "[K]": "[TREAT]", "[Z]": "[BALL]", "[Y]": "[PETS]", "[P]": "[CARRY]",
 	"[Space]": "[JUMP]", "[Shift]": "[stick to the edge]", "[Tab]": "[NEXT]", "[Ctrl]": "[LOCK]",
 	"[Esc]": "[Back]", "[G]": "[THROW]", "[1-5]": "[the bar]", "[WASD]": "[the stick]", "WASD": "the stick",
-	"Hold F ": "Hold USE ", "Press F ": "Press USE ",
+	"Hold F ": "Hold USE ", "Press F ": "Press USE ", "Click the window": "Press USE at the window",
+	"Click her": "Press USE on her",
 	"Right-click": "Hold AIM", "right-click": "hold AIM", "Right click": "Hold AIM", "right click": "hold AIM",
 	"Left-click": "Tap", "left-click": "tap", "Click": "Tap", "click": "tap", "the mouse": "your finger",
 	"mouse wheel": "pinch", "Scroll": "Pinch", "scroll": "pinch",
 }
 ## The key names a button's label drops on a phone: the button is what you press ("Skip build phase  [N]").
 static var _key_tag: RegEx
+
+
+## A button the player moved (the layout editor) is kept in inches (times the control size) from the screen
+## corner nearest to it, or from the middle of the bottom or top edge, so the same layout fits a narrower or
+## wider phone and a button never ends up off the screen. `c`: its centre on a screen whose safe area is
+## `safe`, `u` UI pixels per inch; `s` its size (1 = as designed).
+static func layout_entry(c: Vector2, safe: Rect2, u: float, s := 1.0) -> Dictionary:
+	var fx := (c.x - safe.position.x) / maxf(1.0, safe.size.x)
+	var ax := 0.0 if fx < 0.34 else (0.5 if fx < 0.66 else 1.0)
+	var ay := 0.0 if c.y < safe.get_center().y else 1.0
+	var d := (c - _anchor(safe, ax, ay)) / maxf(u, 1.0)
+	return {"ax": ax, "ay": ay, "dx": d.x, "dy": d.y, "s": clampf(s, LAYOUT_MIN_S, LAYOUT_MAX_S)}
+
+
+## Where a moved button's centre is now (inside the safe area).
+static func layout_pos(e: Dictionary, safe: Rect2, u: float) -> Vector2:
+	var c := _anchor(safe, float(e.get("ax", 0.0)), float(e.get("ay", 0.0))) \
+		+ Vector2(float(e.get("dx", 0.0)), float(e.get("dy", 0.0))) * u
+	return c.clamp(safe.position, safe.end)
+
+
+const LAYOUT_MIN_S := 0.6
+const LAYOUT_MAX_S := 1.6
+
+
+static func _anchor(safe: Rect2, ax: float, ay: float) -> Vector2:
+	return safe.position + safe.size * Vector2(ax, ay)
 
 
 ## Test flag --touch-script: "T:down:I:X,Y;T:drag:I:X,Y;T:up:I:X,Y;..." (seconds, finger, window share
