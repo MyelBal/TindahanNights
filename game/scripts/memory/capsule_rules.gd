@@ -32,6 +32,18 @@ static func ext(path: String) -> String:
 	return path.get_extension().to_lower()
 
 
+## A photo's type from its first bytes ("jpg", "png", "webp", or "" when it is none of them). An Android
+## photo picker hands over a content:// address with no file name, so the name cannot say.
+static func image_ext_from_bytes(head: PackedByteArray) -> String:
+	if head.size() >= 3 and head[0] == 0xFF and head[1] == 0xD8 and head[2] == 0xFF:
+		return "jpg"
+	if head.size() >= 8 and head.slice(0, 8) == PackedByteArray([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]):
+		return "png"
+	if head.size() >= 12 and head.slice(0, 4).get_string_from_ascii() == "RIFF" and head.slice(8, 12).get_string_from_ascii() == "WEBP":
+		return "webp"
+	return ""
+
+
 static func is_image(path: String) -> bool:
 	return ext(path) in IMAGE_EXT
 

@@ -55,12 +55,22 @@ func _ready() -> void:
 	var body := HBoxContainer.new()
 	body.add_theme_constant_override("separation", 24)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	main.add_child(body)
+	if _phone():
+		# A phone's screen is short: the letter and the photos scroll (drag) instead of running off the bottom.
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(body)
+		main.add_child(sc)
+	else:
+		main.add_child(body)
 	body.add_child(_letter_side())
 	body.add_child(_media_side())
 	var foot := HBoxContainer.new()
 	foot.add_theme_constant_override("separation", 12)
-	var hint := _l("Saved on this computer in user://capsule. Ctrl+Shift+L opens this again.", 14, DIM)
+	var hint := _l("Saved on this phone. Tap the title's heart three times to open this again." if _phone()
+		else "Saved on this computer in user://capsule. Ctrl+Shift+L opens this again.", 14, DIM)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	foot.add_child(hint)
@@ -175,9 +185,13 @@ func _media_side() -> Control:
 	var vl := _l("VIDEOS", 13, DIM)
 	vl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vh.add_child(vl)
-	var addv := UiKit.button("Add videos...", ROSE, "sm")
-	addv.pressed.connect(func() -> void: _pick(false))
-	vh.add_child(addv)
+	if _phone():
+		# A phone video (.mp4) must be converted with ffmpeg, which only the PC has.
+		vh.add_child(_l("Add videos on the PC", 13, DIM))
+	else:
+		var addv := UiKit.button("Add videos...", ROSE, "sm")
+		addv.pressed.connect(func() -> void: _pick(false))
+		vh.add_child(addv)
 	v.add_child(vh)
 	_videos = VBoxContainer.new()
 	v.add_child(_videos)
@@ -203,6 +217,9 @@ func _pick(photos: bool) -> void:
 func _add_files(paths: PackedStringArray) -> void:
 	var added := 0
 	for src in paths:
+		if src.begins_with("content://") or CapsuleRules.ext(src) == "":
+			added += 1 if _add_picked_photo(src) else 0
+			continue
 		if CapsuleRules.needs_convert(src):
 			_convert_video(src)
 			continue
@@ -213,6 +230,28 @@ func _add_files(paths: PackedStringArray) -> void:
 	_status.text = "Added %d file(s)." % added if added > 0 else _status.text
 	_save()
 	_refresh_media()
+
+
+## A photo from the Android picker (a content:// address): its bytes are read through Godot's file access
+## (which opens those addresses), its type taken from its first bytes, and a copy kept with the capsule.
+func _add_picked_photo(src: String) -> bool:
+	var bytes := FileAccess.get_file_as_bytes(src)
+	var e := CapsuleRules.image_ext_from_bytes(bytes.slice(0, 16))
+	if e == "":
+		_status.text = "That file is not a photo (JPG, PNG or WEBP)."
+		return false
+	var name := CapsuleRules.next_name(data, "photo." + e)
+	var f := FileAccess.open(CapsuleRules.dir + "/" + name, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_buffer(bytes)
+	f.close()
+	return CapsuleRules.add_media(data, name) == "ok"
+
+
+func _phone() -> bool:
+	var t := get_node_or_null("/root/Touch")
+	return t != null and bool(t.active)
 
 
 ## Convert a phone video (.mp4 ...) to .ogv with ffmpeg in the background, if ffmpeg is installed.

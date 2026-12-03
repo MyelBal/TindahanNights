@@ -68,10 +68,10 @@ func play_intro(rig: CameraRig) -> void:
 func _stamp_logo() -> void:
 	_fade.visible = false
 	_logo.visible = true
-	_logo.scale = Vector2(2.2, 2.2)
+	_logo.scale = Vector2(2.2, 2.2) * _logo_k()
 	_logo.modulate.a = 0.0
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(_logo, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_logo, "scale", Vector2.ONE * _logo_k(), 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_logo, "modulate:a", 1.0, 0.2)
 	tw.chain().tween_callback(func() -> void:
 		_press.visible = true
@@ -101,8 +101,10 @@ func _build_logo() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_fade.visible = false
 	_logo = Control.new()
-	_logo.position = Vector2(64, 40)
 	_logo.pivot_offset = Vector2(260, 90)
+	_logo.scale = Vector2.ONE * _logo_k()
+	# (Scaled round its pivot: on a phone, placed so the smaller logo still starts at the top-left corner.)
+	_logo.position = Vector2(16, 6) - _logo.pivot_offset * (1.0 - _logo_k()) if _phone() else Vector2(64, 40)
 	var top := _label("TINDAHAN", 96, GOLD)
 	top.add_theme_constant_override("outline_size", 22)
 	top.rotation = -0.04
@@ -115,7 +117,9 @@ func _build_logo() -> void:
 	var heart := _label("♥", 64, ROSE)
 	heart.position = Vector2(430, 92)
 	_logo.add_child(heart)
-	_press = _label("Press any key", 26, CREAM)
+	_secret_heart(heart)
+	var touch := get_node_or_null("/root/Touch")
+	_press = _label("Tap to start" if touch != null and touch.active else "Press any key", 26, CREAM)
 	_press.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_press.position = Vector2(-90, -90)
 	_press.visible = false
@@ -168,6 +172,43 @@ func _unhandled_input(event: InputEvent) -> void:
 		pause_pressed.emit()
 
 
+func _phone() -> bool:
+	var t := get_node_or_null("/root/Touch")
+	return t != null and bool(t.active)
+
+
+## The logo's size: smaller on a phone, where the menu needs the height.
+func _logo_k() -> float:
+	return 0.62 if _phone() else 1.0
+
+
+## The logo's heart is a secret button: three taps (or clicks) in a row open the memory-capsule setup
+## (Game.open_capsule_editor, also Ctrl+Shift+L on a PC). Each tap only makes the heart beat, so it reads as
+## a decoration to anyone who taps it once.
+const SECRET_TAPS := 3
+const SECRET_WINDOW_MS := 1400
+
+
+func _secret_heart(heart: Label) -> void:
+	heart.mouse_filter = Control.MOUSE_FILTER_STOP
+	heart.pivot_offset = Vector2(26, 44)
+	var taps: Array[int] = []
+	heart.gui_input.connect(func(e: InputEvent) -> void:
+		if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+			return
+		heart.accept_event()
+		var now := Time.get_ticks_msec()
+		taps.append(now)
+		while not taps.is_empty() and now - taps[0] > SECRET_WINDOW_MS:
+			taps.pop_front()
+		var beat := heart.create_tween()
+		beat.tween_property(heart, "scale", Vector2(1.25, 1.25), 0.08)
+		beat.tween_property(heart, "scale", Vector2.ONE, 0.16)
+		if taps.size() >= SECRET_TAPS:
+			taps.clear()
+			get_node("/root/Game").open_capsule_editor())
+
+
 func _label(text: String, size: int, color := CREAM) -> Label:
 	return UiKit.label(text, size, color)
 
@@ -183,11 +224,12 @@ func _build_menu() -> void:
 	# The start screen is its own painted scene (not the 3D world): light, and it hides loading.
 	backdrop = TitleBackdrop.new()
 	_menu.add_child(backdrop)
-	var panel := UiKit.panel(GOLD, Color(PLUM, 0.9), 28)
+	var phone := _phone()
+	var panel := UiKit.panel(GOLD, Color(PLUM, 0.9), 18 if phone else 28)
 	panel.custom_minimum_size = Vector2(440, 0)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.add_theme_constant_override("margin_left", 64)
+	margin.add_theme_constant_override("margin_left", 24 if phone else 64)
 	_menu.add_child(margin)
 	var center := VBoxContainer.new()
 	center.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -196,13 +238,26 @@ func _build_menu() -> void:
 	center.add_child(row)
 	row.add_child(panel)
 	_panel_box = margin
-	margin.add_theme_constant_override("margin_top", 170)
+	margin.add_theme_constant_override("margin_top", 128 if phone else 170)
+	if phone:
+		# Under the smaller logo to the bottom of the short screen; the buttons scroll (drag) inside it.
+		margin.add_theme_constant_override("margin_bottom", 10)
+		center.alignment = BoxContainer.ALIGNMENT_BEGIN
+		row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_menu.add_child(_logo)
 	_menu.add_child(_press)
 	add_child(_fade)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 14)
-	panel.add_child(col)
+	col.add_theme_constant_override("separation", 10 if phone else 14)
+	if phone:
+		var sc := ScrollContainer.new()
+		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sc.add_child(col)
+		panel.add_child(sc)
+	else:
+		panel.add_child(col)
 	col.add_child(_label("a little store, two of us, and the long nights", 18, CREAM.darkened(0.1)))
 	var pick := HBoxContainer.new()
 	pick.add_theme_constant_override("separation", 10)

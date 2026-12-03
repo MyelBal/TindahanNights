@@ -83,3 +83,12 @@ func test_pack_chunk_unpack_round_trip() -> void:
 		DirAccess.remove_absolute(f)
 	DirAccess.remove_absolute(src)
 	DirAccess.remove_absolute(dst)
+
+
+func test_a_picked_photo_is_known_by_its_first_bytes() -> void:
+	assert_eq(CapsuleRules.image_ext_from_bytes(PackedByteArray([0xFF, 0xD8, 0xFF, 0xE0, 0, 0])), "jpg")
+	assert_eq(CapsuleRules.image_ext_from_bytes(PackedByteArray([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0])), "png")
+	var webp := "RIFF".to_ascii_buffer() + PackedByteArray([1, 2, 3, 4]) + "WEBP".to_ascii_buffer()
+	assert_eq(CapsuleRules.image_ext_from_bytes(webp), "webp")
+	assert_eq(CapsuleRules.image_ext_from_bytes("hello world!".to_ascii_buffer()), "", "not a photo")
+	assert_eq(CapsuleRules.image_ext_from_bytes(PackedByteArray()), "", "an empty read (a file that could not open)")
