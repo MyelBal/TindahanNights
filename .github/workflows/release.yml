@@ -153,7 +153,9 @@ jobs:
           rm -f "$GODOT_ANDROID_KEYSTORE_RELEASE_PATH"
           [ -f "$apk" ] || { echo "::error::The Android export wrote no APK."; exit 1; }
           tools_dir="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          cert="$("$tools_dir/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          certs="$("$tools_dir/apksigner" verify --print-certs "$apk" 2>&1)"
+          echo "$certs" | grep -iE "signer|verif|error" || true
+          cert="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")"
           if [ "$cert" != "$RELEASE_CERT_SHA256" ]; then
             echo "::error::The APK is not signed with the release key (got '$cert')."
             exit 1
