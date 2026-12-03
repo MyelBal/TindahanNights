@@ -67,7 +67,7 @@ static func ui_scale(window: Vector2, dpi: float, size_pref: int) -> float:
 ## The buttons a moment shows, from World.touch_context(): `ctx.mode` is "tp" (overhead fight), "fp" (first
 ## person fight), "store" (first person by day), "walk" (overhead, no fight), "build", "memory", "down"
 ## (knocked down) or "" (no controls: a menu or panel is open). "gun" opens the half-circle gun wheel (the
-## phone has no hotbar). What the game's own screen already offers as something to tap is left to it: Build /
+## phone has no hotbar). In the store a tap on the thing itself uses it, so it has no USE. What the game's own screen already offers as something to tap is left to it: Build /
 ## Fight mode (its button), the towers (a tap on a pad opens their cards), the big map (tap the minimap), the
 ## build phase's Skip.
 static func buttons(ctx: Dictionary) -> Array[String]:
@@ -86,7 +86,8 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 		"build":
 			out.append("more")
 		"store":
-			out.append_array(["use", "jump", "bag", "more"])
+			# No USE: a tap on a shelf, box or the window uses it (TouchHud, World.tap_use).
+			out.append_array(["jump", "bag", "more"])
 			if ctx.get("pet", false):
 				out.append_array(["carry", "wear"])
 			elif ctx.get("carrying", false):
@@ -115,14 +116,13 @@ const HELD := ["fire", "ads", "use", "q", "e", "jump"]
 ## The keyboard hints in the game's text, as they read on a phone ("[F] Talk" -> "[USE] Talk"). In order: the
 ## longer names first ("[Click]" before "Click").
 const HINTS := {
-	"[Click]": "[USE]", "[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
+	"[Click]": "[Tap]", "[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
 	"[F]": "[USE]", "[B]": "[BUILD]", "[T]": "[VIEW]", "[M]": "[MAP]", "[I]": "[BAG]", "[O]": "[LOADOUT]",
 	"[R]": "[RELOAD]", "[C]": "[DASH]", "[H]": "[HEAL]", "[V]": "[MELEE]", "[L]": "[KIDLAT]", "[X]": "[RIDE]",
 	"[N]": "[SKIP]", "[J]": "[SPEED]", "[K]": "[TREAT]", "[Z]": "[BALL]", "[Y]": "[PETS]", "[P]": "[CARRY]",
 	"[Space]": "[JUMP]", "[Shift]": "[stick to the edge]", "[Tab]": "[NEXT]", "[Ctrl]": "[LOCK]",
 	"[Esc]": "[Back]", "[G]": "[THROW]", "[1-5]": "[the bar]", "[WASD]": "[the stick]", "WASD": "the stick",
-	"Hold F ": "Hold USE ", "Press F ": "Press USE ", "Click the window": "Press USE at the window",
-	"Click her": "Press USE on her",
+	"Hold F ": "Hold USE ", "Press F ": "Press USE ",
 	"Right-click": "Hold AIM", "right-click": "hold AIM", "Right click": "Hold AIM", "right click": "hold AIM",
 	"Left-click": "Tap", "left-click": "tap", "Click": "Tap", "click": "tap", "the mouse": "your finger",
 	"mouse wheel": "pinch", "Scroll": "Pinch", "scroll": "pinch",

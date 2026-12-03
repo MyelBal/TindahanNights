@@ -157,6 +157,9 @@ func _settings_page() -> void:
 	var touch := _touch()
 	if touch == null:
 		_page.add_child(_slider("Mouse sensitivity", 0.3, 2.5, game.mouse_sens, func(v: float) -> void: game.mouse_sens = v, "mouse"))
+		# The pointer changes when the menu closes (World._refresh_cursor runs then).
+		_page.add_child(_toggle("Store: point and click (right mouse held turns)", game.store_click,
+			func(on: bool) -> void: game.store_click = on, "mouse"))
 	_page.add_child(_quality_picker(game))
 	_page.add_child(_toggle("Minimap turns with you", game.minimap_rotate, func(on: bool) -> void: game.minimap_rotate = on, "map"))
 	if touch == null:

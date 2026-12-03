@@ -88,6 +88,13 @@ var mouse_sens := 1.0:
 	set(v):
 		mouse_sens = v
 		_save("input", "mouse_sens", v)
+## The store by point and click (user: "tap anywhere ... it will interact to the product being tapped not cursor
+## dependent ... in the pc they have choice"): the mouse stays free and clicks what it is on; the right button
+## held turns the view. Off: the mouse turns the view and the centre dot picks (as before).
+var store_click := false:
+	set(v):
+		store_click = v
+		_save("input", "store_click", v)
 ## Graphics level (GraphicsQuality: Smooth, Medium, High, Ultra). First run picks one from the graphics card.
 var quality := GraphicsQuality.HIGH:
 	set(v):
@@ -141,6 +148,7 @@ func _ready() -> void:
 		music_volume = cfg.get_value("audio", "music", 0.7)
 		sfx_volume = cfg.get_value("audio", "sfx", 0.9)
 		mouse_sens = cfg.get_value("input", "mouse_sens", 1.0)
+		store_click = cfg.get_value("input", "store_click", false)
 		if cfg.has_section_key("video", "quality"):
 			quality = int(cfg.get_value("video", "quality", GraphicsQuality.HIGH))
 		elif cfg.has_section_key("video", "high_quality"):   # the old on/off switch

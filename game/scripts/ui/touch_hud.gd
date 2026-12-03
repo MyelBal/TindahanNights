@@ -86,6 +86,7 @@ var _wheel_items: Array = []    # {"c", "r", "slot", "id", "lock"}
 
 # Fingers (index -> role).
 var _role := {}                 # "move", "look", "cam", "btn:<name>", "drawer", "wheel", "edit"
+var _look_tap := {}             # finger -> {p, ms, far}: a "look" finger that may be a tap on the store
 var _move_origin := Vector2.ZERO
 var _move_pos := Vector2.ZERO
 var _move_val := Vector2.ZERO
@@ -277,6 +278,7 @@ func claim(i: int, p: Vector2) -> bool:
 	# 5. The rest of the screen looks (first person) or turns the camera (overhead); build mode taps the ground.
 	if mode in ["fp", "store"]:
 		_role[i] = "look"
+		_look_tap[i] = {"p": p, "ms": Time.get_ticks_msec(), "far": false}
 		return true
 	if mode in ["tp", "walk"] or (mode == "build" and not _cam_pts.is_empty()):
 		_role[i] = "cam"
@@ -358,6 +360,8 @@ func drag(i: int, p: Vector2, rel: Vector2) -> void:
 			_set_move(TouchRules.stick(_move_origin, p, _move_r()))
 		"look":
 			_look(rel)
+			if _look_tap.has(i) and p.distance_to(_look_tap[i].p) > TAP_SLOP * _u:
+				_look_tap[i].far = true
 		"cam":
 			_cam_drag(i, p, rel)
 		"btn:fire":
@@ -386,6 +390,16 @@ func release(i: int, _p: Vector2) -> void:
 		# travel was meant for the pad: it clicks there (a hold or a drag walks, as anywhere).
 		if str(_ctx.get("mode", "")) == "build" and not _move_far and Time.get_ticks_msec() - _move_down_ms < TAP_MS:
 			_touch().click_at(_move_pos)
+	elif role == "look":
+		# The store: a quick still tap uses what is under the finger (a shelf, a box, the window), the way a
+		# finger points at things; a drag only turns the view.
+		var tap: Dictionary = _look_tap.get(i, {})
+		_look_tap.erase(i)
+		if str(_ctx.get("mode", "")) == "store" and not tap.is_empty() and not tap.far \
+				and Time.get_ticks_msec() - int(tap.ms) < TAP_MS:
+			var sc := get_tree().current_scene
+			if sc != null and sc.has_method("tap_use") and sc.tap_use(tap.p):
+				_touch().buzz(10, 0.25)
 	elif role == "cam":
 		_cam_pts.erase(i)
 	elif role.begins_with("btn:"):
@@ -401,6 +415,7 @@ func release(i: int, _p: Vector2) -> void:
 
 ## Let go of everything held (Touch: the app left the screen, a gamepad took over; a new moment).
 func release_all() -> void:
+	_look_tap.clear()   # a finger let go by a new moment is not a tap
 	for i in _role.keys():
 		release(i, Vector2.ZERO)
 	_role.clear()

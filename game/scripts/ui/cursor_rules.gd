@@ -7,8 +7,9 @@ extends RefCounted
 
 ## What the cursor should be. `busy`: a panel, the pause menu, the tutorial or the full map is open.
 ## `store_fp`: the store's first-person view. `fight_fp`: a first-person fight (night, forest or dawn).
+## `store_click`: the store by point and click (Game.store_click): the mouse stays free there.
 ## Returns {mouse: Input.MouseMode, reticle: bool}.
-static func decide(busy: bool, memory: bool, build: bool, store_fp: bool, fight_fp: bool) -> Dictionary:
+static func decide(busy: bool, memory: bool, build: bool, store_fp: bool, fight_fp: bool, store_click := false) -> Dictionary:
 	if busy or memory or build:
 		return {"mouse": Input.MOUSE_MODE_VISIBLE, "reticle": false}   # something to click
 	if fight_fp:
@@ -17,5 +18,7 @@ static func decide(busy: bool, memory: bool, build: bool, store_fp: bool, fight_
 		# (Reticle centres itself while the mouse is captured) and blooming with the spread.
 		return {"mouse": Input.MOUSE_MODE_CAPTURED, "reticle": true}
 	if store_fp:
+		if store_click:
+			return {"mouse": Input.MOUSE_MODE_VISIBLE, "reticle": false}   # the mouse points at what to use
 		return {"mouse": Input.MOUSE_MODE_CAPTURED, "reticle": false}   # the store's centre dot aims
 	return {"mouse": Input.MOUSE_MODE_HIDDEN, "reticle": true}   # third person: the crosshair follows the mouse

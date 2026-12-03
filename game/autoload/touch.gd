@@ -259,6 +259,7 @@ func _input(event: InputEvent) -> void:
 		# A real gamepad or keyboard on the phone: it plays as on a PC, the on-screen controls step aside.
 		if not device_in_use:
 			device_in_use = true
+			print("TOUCH controls hidden: %s" % event.as_text())   # the log says which device took over
 			_release_all()
 
 

@@ -27,3 +27,11 @@ func test_anything_to_click_gives_the_pointer() -> void:
 		var d := CursorRules.decide(args[0], args[1], args[2], args[3], args[4])
 		assert_eq(d.mouse, Input.MOUSE_MODE_VISIBLE, str(args))
 		assert_eq(d.reticle, false, str(args))
+
+
+func test_the_store_by_point_and_click_keeps_the_mouse_free() -> void:
+	var d := CursorRules.decide(false, false, false, true, false, true)
+	assert_eq(d.mouse, Input.MOUSE_MODE_VISIBLE)
+	assert_eq(d.reticle, false)
+	var fight := CursorRules.decide(false, false, false, false, true, true)
+	assert_eq(fight.mouse, Input.MOUSE_MODE_CAPTURED, "a fight in first person still aims with the mouse")

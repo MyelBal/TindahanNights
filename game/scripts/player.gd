@@ -348,6 +348,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not fps or locked:
 		return
 	var touch := _touch_mode()
+	if _store_click() and _click_mode_input(event):
+		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not touch:
 		add_look(event.relative * float(get_tree().root.get_node("Game").mouse_sens))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -367,6 +369,46 @@ func _unhandled_input(event: InputEvent) -> void:
 			_combat_pat_try()
 		else:
 			_use()
+
+
+## The store by point and click (PC setting, Game.store_click): the mouse stays free, the left button uses what
+## is under it, the right button held turns the view (a right click on a pet, without turning, dresses it).
+## True when the event was this mode's.
+var _turn_drag := 0.0
+
+func _click_mode_input(event: InputEvent) -> bool:
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_use()
+		return true
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_RIGHT:
+		if event.pressed:
+			_turn_drag = 0.0
+		elif _turn_drag < 6.0 and hovered_kind == "pet":
+			get_tree().current_scene.store_interact("pet_wear", hovered_pid)
+		return true
+	if event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_turn_drag += event.relative.length()
+		add_look(event.relative * float(get_tree().root.get_node("Game").mouse_sens))
+		return true
+	return false
+
+
+## Point and click in the store: the PC setting is on, it is the store's first person (not a fight) and no
+## finger plays (the phone taps instead: use_at).
+func _store_click() -> bool:
+	var g := get_node_or_null("/root/Game") if is_inside_tree() else null
+	return g != null and bool(g.get("store_click")) and fps and not fps_combat and not _touch_mode()
+
+
+## The phone: a tap on the store (TouchHud) uses what is under the finger, not what the centre faces.
+## True when there was something there to use.
+func use_at(screen: Vector2) -> bool:
+	if not fps or fps_combat or fps_cam == null:
+		return false
+	_hover_from(screen)
+	_use()
+	return hovered_kind != ""
 
 
 ## Turn the first-person view by `rel` (mouse pixels times the sensitivity setting; the touch look pad sends
@@ -533,8 +575,17 @@ func _fps_control(delta: float) -> void:
 
 
 func _update_hover() -> void:
+	_hover_from(get_viewport().get_mouse_position() if _store_click() else Vector2.INF)
+
+
+## What is in reach under screen point `at` (INF: the middle of the view): hovered_kind / pid, hover_point.
+func _hover_from(at: Vector2) -> void:
 	var from := fps_cam.global_position
-	var to := from - fps_cam.global_transform.basis.z * INTERACT_RANGE
+	var dir := -fps_cam.global_transform.basis.z
+	if at != Vector2.INF:
+		from = fps_cam.project_ray_origin(at)
+		dir = fps_cam.project_ray_normal(at)
+	var to := from + dir * INTERACT_RANGE
 	var q := PhysicsRayQueryParameters3D.create(from, to, INTERACT_LAYER)
 	if _pat_target:
 		q.exclude = [_pat_target.get_rid()]

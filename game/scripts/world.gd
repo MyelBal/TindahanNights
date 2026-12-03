@@ -1088,7 +1088,7 @@ func _refresh_cursor() -> void:
 	if not _in_game:
 		return
 	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible)
-	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on, _fps_combat)
+	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on, _fps_combat, Game.store_click and not Touch.active)
 	_hud.set_reticle(d.reticle)
 	Input.mouse_mode = d.mouse
 	if _fps_combat and (not is_instance_valid(_me) or _me.downed or GameState.s.phase not in ["night", "expedition", "dawn"]):
@@ -1341,6 +1341,11 @@ func is_first_person() -> bool:
 
 ## What the phone controls (TouchHud) should offer right now: `mode` (TouchRules.buttons; "" while a menu,
 ## panel, the map or a loading screen is up, so every finger goes to it), and what is usable this moment.
+## The phone: a quick tap on the store's view (TouchHud) uses the shelf, box or window under the finger.
+func tap_use(at: Vector2) -> bool:
+	return is_instance_valid(_me) and _fps_on and _me.use_at(at)
+
+
 func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
