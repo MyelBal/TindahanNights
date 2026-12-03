@@ -444,7 +444,9 @@ func _legend() -> void:
 			"ring": draw_arc(Vector2(35, y - 6), 5, 0, TAU, 12, row[1], 1.5)
 			_: draw_circle(Vector2(35, y - 6), 5, row[1])
 		draw_string(f, Vector2(56, y), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, CREAM)
-	draw_string(f, Vector2(24, size.y - 24), "[M] or click to close", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(CREAM, 0.6))
+	var touch := get_node_or_null("/root/Touch")
+	var close := "Tap the map or Back to close" if touch != null and touch.active else "[M] or click to close"
+	draw_string(f, Vector2(24, size.y - 24), close, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(CREAM, 0.6))
 
 
 func _grass_patches(origin: Vector3, scale: float, clip: float) -> void:

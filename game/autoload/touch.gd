@@ -1,0 +1,443 @@
+extends Node
+## Phones (Android): the touch controls, and everything a phone does differently from a PC.
+##
+## * Fingers: every touch comes here first. One that lands on an on-screen control (TouchHud: the sticks,
+##   the fire button, the look pad) belongs to it until lifted, and never reaches the game as a mouse click.
+##   Any other single finger acts as the mouse, so every menu, panel and button works unchanged (Godot's own
+##   mouse emulation is off: it turned the finger on the move stick into a left click, which is "shoot").
+## * The Android back gesture is Esc (closes the open panel or pauses); it never quits the game.
+## * Leaving the app (a call, the home button) lets go of everything held, so nothing keeps firing.
+## * The UI is drawn bigger on a small screen (TouchRules.ui_scale), inside the notch-free area.
+## * Its settings (control size, opacity, look speed, vibration, frame cap, UI size) live in settings.cfg.
+##
+## On a PC it is off, unless the test flags ask: --touch (the controls, fed by --touch-script or a real
+## touchscreen) and --phone=2400x1080@420 (a window drawn like that phone, at half size).
+
+signal changed
+
+const SETTINGS_PATH := "user://settings.cfg"
+const DEVICE_EMU := InputEvent.DEVICE_ID_EMULATION
+
+## The touch controls are on (a phone, or --touch).
+var active := false
+## Last place the mouse-finger touched (viewport coordinates): the build hologram follows it.
+var pointer_pos := Vector2(-1, -1)
+## A gamepad or keyboard was used last: the controls hide until a finger touches the screen again.
+var device_in_use := false
+
+var control_size := 1.0:
+	set(v):
+		control_size = clampf(v, 0.7, 1.5)
+		_save("control_size", control_size)
+var opacity := 0.75:
+	set(v):
+		opacity = clampf(v, 0.25, 1.0)
+		_save("opacity", opacity)
+var look_sens := 1.0:
+	set(v):
+		look_sens = clampf(v, 0.3, 3.0)
+		_save("look_sens", look_sens)
+var vibration := true:
+	set(v):
+		vibration = v
+		_save("vibration", v)
+## Frames per second cap on a phone (30 saves battery and heat, 60 is smoother).
+var fps_cap := 60:
+	set(v):
+		fps_cap = 30 if v <= 30 else 60
+		_save("fps_cap", fps_cap)
+		_apply_fps()
+## 0 small, 1 medium, 2 large (TouchRules.UI_PER_INCH).
+var ui_size := 1:
+	set(v):
+		ui_size = clampi(v, 0, 2)
+		_save("ui_size", ui_size)
+		apply_ui_scale()
+
+var hud: TouchHud
+var _pointer := -1            # which finger is the mouse (-1: none)
+var _owned := {}              # finger index -> true while a control holds it
+var _queue: Array[InputEvent] = []   # mouse events to send at the end of this frame
+var _dpi_override := 0.0
+var _kb_layer: CanvasLayer    # the layer moved up so the on-screen keyboard does not hide a text box
+var _kb_shift := 0.0
+var _loading := true
+var _script: Array = []        # --touch-script: [{t, kind, i, at}] still to play
+var _script_t := 0.0
+var _script_last := {}         # finger -> its last scripted position (for the drag's `relative`)
+var _controls: Array[Control] = []   # every Control on the screen's own canvas (gui_at, the relabel pass)
+var _controls_dirty := true
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS   # the back gesture and the pause menu work while paused
+	var args := OS.get_cmdline_user_args() + OS.get_cmdline_args()
+	active = OS.has_feature("mobile") or args.has("--touch")
+	for a in args:
+		if a.begins_with("--phone="):
+			_simulate_phone(a.trim_prefix("--phone="))
+		elif a.begins_with("--touch-script="):
+			_script = TouchRules.parse_script(a.trim_prefix("--touch-script="))
+	_load()
+	_loading = false
+	if not active:
+		return
+	Input.emulate_mouse_from_touch = false
+	Input.emulate_touch_from_mouse = false
+	# A finger on a menu or the ground is the mouse here: it must not also fire (left button = "shoot") or
+	# aim (right button = "aim"). The fire stick and the AIM button press those.
+	for pair in [["shoot", MOUSE_BUTTON_LEFT], ["aim", MOUSE_BUTTON_RIGHT]]:
+		if InputMap.has_action(pair[0]):
+			for ev in InputMap.action_get_events(pair[0]):
+				if ev is InputEventMouseButton and (ev as InputEventMouseButton).button_index == pair[1]:
+					InputMap.action_erase_event(pair[0], ev)
+	get_tree().root.size_changed.connect(apply_ui_scale)
+	var mark := func(n: Node) -> void:
+		if n is Control:
+			_controls_dirty = true   # (removed too: the list never holds a freed control)
+	get_tree().node_added.connect(mark)
+	get_tree().node_removed.connect(mark)
+	# After every other node each frame, so the relabel pass has the last word on a label's text.
+	process_priority = 1000
+	apply_ui_scale()
+	_apply_fps()
+	hud = TouchHud.new()
+	add_child(hud)
+
+
+func _load() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) != OK:
+		return
+	control_size = float(cfg.get_value("touch", "control_size", 1.0))
+	opacity = float(cfg.get_value("touch", "opacity", 0.75))
+	look_sens = float(cfg.get_value("touch", "look_sens", 1.0))
+	vibration = bool(cfg.get_value("touch", "vibration", true))
+	fps_cap = int(cfg.get_value("touch", "fps_cap", 60))
+	ui_size = int(cfg.get_value("touch", "ui_size", 1))
+
+
+func _save(key: String, value: Variant) -> void:
+	if _loading:
+		return
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("touch", key, value)
+	cfg.save(SETTINGS_PATH)
+	changed.emit()
+
+
+## --phone=WxH@DPI: a desktop window shaped like that phone at half size (half the pixels, half the
+## density), so the UI scale, the safe margins and the touch layout come out as on the phone.
+func _simulate_phone(spec: String) -> void:
+	var parts := spec.split("@")
+	var wh := parts[0].split("x")
+	if wh.size() != 2:
+		return
+	var win := Vector2i(int(wh[0]) / 2, int(wh[1]) / 2)
+	_dpi_override = (float(parts[1]) if parts.size() > 1 else 420.0) / 2.0
+	if DisplayServer.get_name() != "headless":
+		DisplayServer.window_set_size(win)
+
+
+## The screen's density (dots per inch); a PC reports 96-ish, a phone 300-560.
+func dpi() -> float:
+	if _dpi_override > 0.0:
+		return _dpi_override
+	var d := float(DisplayServer.screen_get_dpi())
+	return d if d > 0.0 else 160.0
+
+
+## Draw the UI at a size that reads well on this screen (only with the touch controls on).
+func apply_ui_scale() -> void:
+	if not active or not is_inside_tree():
+		return
+	var root := get_tree().root
+	root.content_scale_factor = TouchRules.ui_scale(Vector2(root.size), dpi(), ui_size)
+
+
+## UI pixels per inch of screen (viewport coordinates): how big a finger is on the canvas.
+func ui_per_inch() -> float:
+	var root := get_tree().root
+	var canvas_h := root.get_visible_rect().size.y
+	return dpi() * canvas_h / maxf(1.0, float(root.size.y))
+
+
+## The part of the screen free of the notch, the rounded corners and the gesture bar, in viewport
+## coordinates (the whole viewport on a PC).
+func safe_rect() -> Rect2:
+	var vis := get_tree().root.get_visible_rect()
+	if not OS.has_feature("mobile"):
+		return vis
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	var win := Rect2(Vector2.ZERO, Vector2(get_tree().root.size))
+	var inner := safe.intersection(win)
+	if inner.size.x <= 0.0 or inner.size.y <= 0.0:
+		return vis
+	var k := vis.size / win.size
+	return Rect2(inner.position * k, inner.size * k)
+
+
+func _apply_fps() -> void:
+	if active and OS.has_feature("mobile"):
+		Engine.max_fps = fps_cap
+
+
+## A short buzz (a hit taken, a tower built), if the phone has a motor and vibration is on.
+func buzz(ms: int, strength := 0.6) -> void:
+	if active and vibration and OS.has_feature("mobile"):
+		Input.vibrate_handheld(ms, strength)
+
+
+# ---------------------------------------------------------------- fingers
+
+func _input(event: InputEvent) -> void:
+	if not active:
+		return
+	if event is InputEventScreenTouch:
+		_touch(event)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag:
+		_drag(event)
+		get_viewport().set_input_as_handled()
+	elif event.device != DEVICE_EMU and (event is InputEventJoypadButton or event is InputEventKey \
+			or (event is InputEventJoypadMotion and absf(event.axis_value) > 0.5)):
+		# A real gamepad or keyboard on the phone: it plays as on a PC, the on-screen controls step aside.
+		if not device_in_use:
+			device_in_use = true
+			_release_all()
+
+
+func _touch(e: InputEventScreenTouch) -> void:
+	device_in_use = false
+	if e.pressed:
+		if hud != null and hud.claim(e.index, e.position):
+			_owned[e.index] = true
+		elif _pointer >= 0 and hud != null and hud.pinch_from_pointer(_pointer, pointer_pos, e.index, e.position):
+			# Two fingers on the ground in build mode: a pinch on the view, not a tap to build.
+			_owned[_pointer] = true
+			_owned[e.index] = true
+			_mouse_button(pointer_pos, false, true)
+			_pointer = -1
+		elif _pointer < 0:
+			_pointer = e.index
+			_mouse_move(e.position, 0)
+			_mouse_button(e.position, true)
+		return
+	# Lifted, or cancelled by the system (a call, the notification shade).
+	if _owned.has(e.index):
+		_owned.erase(e.index)
+		if hud != null:
+			hud.release(e.index, e.position)
+	elif e.index == _pointer:
+		_pointer = -1
+		_mouse_button(e.position, false, e.canceled)
+
+
+func _drag(e: InputEventScreenDrag) -> void:
+	if _owned.has(e.index):
+		if hud != null:
+			hud.drag(e.index, e.position, e.relative)
+	elif e.index == _pointer:
+		_mouse_move(e.position, MOUSE_BUTTON_MASK_LEFT, e.relative)
+
+
+## The mouse-finger's events go out at the end of the frame, in window pixels (the viewport turns them
+## back into its own coordinates on the way in, as it did with the touch).
+func _mouse_button(at: Vector2, down: bool, canceled := false) -> void:
+	pointer_pos = at
+	var m := InputEventMouseButton.new()
+	m.device = DEVICE_EMU
+	m.button_index = MOUSE_BUTTON_LEFT
+	m.pressed = down
+	m.canceled = canceled
+	m.button_mask = MOUSE_BUTTON_MASK_LEFT if down else 0
+	_send(m, at)
+
+
+func _mouse_move(at: Vector2, mask: int, rel := Vector2.ZERO) -> void:
+	pointer_pos = at
+	var m := InputEventMouseMotion.new()
+	m.device = DEVICE_EMU
+	m.button_mask = mask
+	var k := _to_window()
+	m.relative = k.basis_xform(rel)
+	m.screen_relative = m.relative
+	_send(m, at)
+
+
+func _send(m: InputEventMouse, at: Vector2) -> void:
+	var p := _to_window() * at
+	m.position = p
+	m.global_position = p
+	_queue.append(m)
+	if _queue.size() == 1:
+		_flush.call_deferred()
+
+
+func _flush() -> void:
+	var q := _queue.duplicate()
+	_queue.clear()
+	for m in q:
+		Input.parse_input_event(m)
+
+
+func _to_window() -> Transform2D:
+	return get_tree().root.get_final_transform()
+
+
+## Let go of every finger and every action the controls hold (leaving the app, a gamepad taking over).
+func _release_all() -> void:
+	for i in _owned.keys():
+		if hud != null:
+			hud.release(i, Vector2.ZERO)
+	_owned.clear()
+	if hud != null:
+		hud.release_all()
+	if _pointer >= 0:
+		_pointer = -1
+		_mouse_button(pointer_pos, false, true)
+
+
+## Press `action` once (pressed now, released next frame), through the event path so both the polling
+## code (is_action_just_pressed) and the event code (_input's is_action_pressed) see it.
+func tap(action: String) -> void:
+	press(action, true)
+	(func() -> void: press(action, false)).call_deferred()
+
+
+func press(action: String, down: bool, strength := 1.0) -> void:
+	var a := InputEventAction.new()
+	a.action = action
+	a.pressed = down
+	a.strength = strength if down else 0.0
+	a.device = DEVICE_EMU
+	Input.parse_input_event(a)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			# The Android back gesture or button: Esc (close the panel, end building, pause). Never quits.
+			for down in [true, false]:
+				var k := InputEventKey.new()
+				k.device = DEVICE_EMU
+				k.keycode = KEY_ESCAPE
+				k.physical_keycode = KEY_ESCAPE
+				k.pressed = down
+				Input.parse_input_event(k)
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			if active:
+				_release_all()
+
+
+func _process(delta: float) -> void:
+	if not _script.is_empty():
+		_play_script(delta)
+	if active:
+		# No pointer to capture or hide on a phone (the game captures the mouse for first person on a PC).
+		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE and not device_in_use:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_keyboard_avoid()
+		_relabel()
+
+
+## A visible menu, panel or button of the game (not the touch controls) under `p` (viewport coordinates):
+## a finger there is the mouse's. Only controls that stop the mouse count (MOUSE_FILTER_STOP: buttons,
+## panels, the hotbar, the minimap); the full-screen HUD layers let clicks through to the world.
+func gui_at(p: Vector2) -> bool:
+	var root := get_tree().root
+	for c in _all_controls():
+		if c.mouse_filter != Control.MOUSE_FILTER_STOP or not c.is_visible_in_tree() or c.get_viewport() != root:
+			continue
+		if (c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)).has_point(p):
+			return true
+	return false
+
+
+func _all_controls() -> Array[Control]:
+	if _controls_dirty:
+		_controls_dirty = false
+		_controls.clear()
+		var root := get_tree().root
+		for n in root.find_children("*", "Control", true, false):
+			if (n as Control).get_viewport() == root:
+				_controls.append(n)
+	return _controls
+
+
+## The game's text names keys ("Shutter  [G]", "[F] Talk"); on a phone it names the buttons instead. One
+## pass over the visible labels and buttons each frame (after the game set them) rather than a branch at each
+## of the hundreds of places that write such text: a button drops its key ("Shutter"), a label reads as the
+## buttons ("[USE] Talk"). Text only changes when it differs, so a label is reshaped only when the game
+## rewrote it.
+func _relabel() -> void:
+	for c in _all_controls():
+		if not (c is Label or c is Button or c is RichTextLabel) or not c.is_visible_in_tree():
+			continue
+		var t: String = c.text
+		var want := TouchRules.strip_keys(t) if c is Button else TouchRules.touchify(t)
+		if want != t:
+			c.text = want
+
+
+## The on-screen keyboard covers the bottom of the screen: lift the panel holding the text box being typed
+## in until the box shows above it, and put it back when the keyboard closes.
+func _keyboard_avoid() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	var kb_px := DisplayServer.virtual_keyboard_get_height() if OS.has_feature("mobile") else 0
+	var layer: CanvasLayer = null
+	if kb_px > 0 and (focus is LineEdit or focus is TextEdit):
+		layer = _layer_of(focus)
+	if _kb_layer != layer:
+		# Put the layer lifted before back where it was (if it is still there).
+		if _kb_layer != null and is_instance_valid(_kb_layer):
+			_kb_layer.offset.y += _kb_shift
+		_kb_layer = null
+		_kb_shift = 0.0
+	if layer == null:
+		return
+	var root := get_tree().root
+	var kb_top := root.get_visible_rect().size.y * (1.0 - float(kb_px) / maxf(1.0, float(root.size.y)))
+	var base := layer.offset.y + _kb_shift   # where the layer sits without the lift
+	var bottom := (focus as Control).get_global_rect().end.y + base
+	var want := maxf(0.0, bottom + 16.0 - kb_top)
+	layer.offset.y = base - want
+	_kb_layer = layer
+	_kb_shift = want
+
+
+## Test flag --touch-script: fingers down, dragged and lifted at set times, as a phone would send them
+## (through Input, in window pixels), so a test run can hold the move stick or the fire button.
+func _play_script(delta: float) -> void:
+	_script_t += delta
+	var win := Vector2(get_tree().root.size)
+	while not _script.is_empty() and float(_script[0].t) <= _script_t:
+		var s: Dictionary = _script.pop_front()
+		var at: Vector2 = s.at * win
+		var e: InputEvent
+		if s.kind == "drag":
+			var d := InputEventScreenDrag.new()
+			d.index = s.i
+			d.position = at
+			d.relative = at - _script_last.get(s.i, at)
+			d.screen_relative = d.relative
+			e = d
+		else:
+			var t := InputEventScreenTouch.new()
+			t.index = s.i
+			t.position = at
+			t.pressed = s.kind == "down"
+			e = t
+		_script_last[s.i] = at
+		print("TOUCH ", s.kind, " ", s.i, " ", at, " t=%.2f" % _script_t)
+		Input.parse_input_event(e)
+
+
+static func _layer_of(n: Node) -> CanvasLayer:
+	var p := n.get_parent()
+	while p != null:
+		if p is CanvasLayer:
+			return p
+		p = p.get_parent()
+	return null

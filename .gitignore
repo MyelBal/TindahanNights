@@ -3,3 +3,7 @@
 export/
 *.tmp
 game/terrain_bake/
+
+# Android signing keys and their passwords: never commit (back them up instead)
+.keys/
+*.keystore

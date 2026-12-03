@@ -347,25 +347,39 @@ func teleport(pos: Vector3) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or not fps or locked:
 		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		var sens: float = LOOK_SENS * float(get_tree().root.get_node("Game").mouse_sens)
-		_look_yaw -= event.relative.x * sens
-		_look_pitch = clampf(_look_pitch - event.relative.y * sens, -1.35, 1.35)
+	var touch := _touch_mode()
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and not touch:
+		add_look(event.relative * float(get_tree().root.get_node("Game").mouse_sens))
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		# Touch: a tap on the world is not a click on what the crosshair is on (the USE button is).
+		if touch:
+			return
 		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		elif not fps_combat:  # in a fight the left button shoots (the "shoot" action)
 			_use()
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_P and not fps_combat:
+	elif event.is_action_pressed("pet_carry") and not fps_combat:
 		_pet_carry_key()
-	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_RIGHT \
-			and not fps_combat and hovered_kind == "pet":
+	elif event.is_action_pressed("aim") and not fps_combat and hovered_kind == "pet":
 		get_tree().current_scene.store_interact("pet_wear", hovered_pid)
 	elif event.is_action_pressed("interact"):
 		if fps_combat:
 			_combat_pat_try()
 		else:
 			_use()
+
+
+## Turn the first-person view by `rel` (mouse pixels times the sensitivity setting; the touch look pad sends
+## its drag the same way).
+func add_look(rel: Vector2) -> void:
+	_look_yaw -= rel.x * LOOK_SENS
+	_look_pitch = clampf(_look_pitch - rel.y * LOOK_SENS, -1.35, 1.35)
+
+
+## The phone controls are on (Touch autoload; absent in tests that run the player alone).
+func _touch_mode() -> bool:
+	var t := get_node_or_null("/root/Touch") if is_inside_tree() else null
+	return t != null and bool(t.active)
 
 
 ## P in the store: pick up the pet you are looking at, or put down the one you hold where you look
@@ -835,7 +849,7 @@ func _local_control(delta: float) -> void:
 		if fwd.length() > 0.01:
 			_aim = fwd.normalized()
 		aim_pitch = _look_pitch   # the body (seen by the partner) aims where you look
-		ads = (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) or test_ads) and not build_mode and not locked and not downed
+		ads = (Input.is_action_pressed("aim") or test_ads) and not build_mode and not locked and not downed
 		_ads_k = move_toward(_ads_k, 1.0 if ads else 0.0, delta * 6.0)
 		fps_cam.fov = lerpf(70.0, 40.0 if gun == "rifle" else (48.0 if gun == "autorifle" else 54.0), ease(_ads_k, 0.6))
 		if fp_arms:
@@ -881,7 +895,7 @@ func _local_control(delta: float) -> void:
 	sprinting = not bot and not locked and Input.is_action_pressed("sprint") and input.length() > 0.1
 	var ride := _ride_id()
 	_show_vehicle(ride)
-	_rmb_lock(Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and not locked and not build_mode and not kidlat_aiming and not bot)
+	_rmb_lock(Input.is_action_pressed("aim") and not locked and not build_mode and not kidlat_aiming and not bot)
 	_in_move = input.limit_length(1.0)
 	_in_sprint = sprinting and ride == ""   # a ride goes at its own speed
 	_in_jump = not locked and not bot and Input.is_action_just_pressed("jump")
@@ -1111,7 +1125,7 @@ func _weapons(delta: float) -> void:
 	if Input.is_action_just_pressed("reload") and reload_t <= 0.0 and ammo < int(st.mag):
 		reload_t = float(st.reload)
 	for i in GunRules.ORDER.size():
-		if not build_mode and Input.is_key_pressed(KEY_1 + i) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
+		if not build_mode and Input.is_action_pressed("slot_%d" % (i + 1)) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
 			gun = GunRules.ORDER[i]
 			ammo = int(_gun_stats().mag)
 			reload_t = 0.0
@@ -1143,7 +1157,7 @@ func _weapons(delta: float) -> void:
 				kidlat_stop()
 			elif kidlat_cd <= 0.0:
 				kidlat_aiming = true
-		var rmb := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+		var rmb := Input.is_action_pressed("aim")
 		if kidlat_aiming:
 			kidlat_track()
 			if Input.is_action_just_pressed("shoot"):
@@ -1650,7 +1664,8 @@ func toggle_lock() -> void:
 ## when it dies; released, it lets go.
 func _rmb_lock(held: bool) -> void:
 	if held and not _rmb_lock_was:
-		var e := _creature_near(get_viewport().get_mouse_position())
+		# Touch (the fire stick tapped, or the lock button): no cursor to pick by, so the nearest one in reach.
+		var e := _nearest_creature(22.0) if _touch_mode() else _creature_near(get_viewport().get_mouse_position())
 		if e:
 			_lock_on(e)
 		else:
@@ -1725,6 +1740,21 @@ func _pick_ahead(skip: Node3D) -> Node3D:
 static func _alive(e: Node3D) -> bool:
 	var h = e.get("health")
 	return e.visible and h != null and not h.is_dead()
+
+
+## The live creature nearest this player within `reach` m, or null.
+func _nearest_creature(reach: float) -> Node3D:
+	var enemies := get_tree().current_scene.get_node_or_null("Enemies")
+	if enemies == null:
+		return null
+	var best: Node3D = null
+	var bd := reach
+	for e: Node3D in enemies.get_children():
+		var d := e.global_position.distance_to(global_position)
+		if d < bd and _alive(e):
+			bd = d
+			best = e
+	return best
 
 
 ## Any live creature anywhere (the lock turns itself off when none is left).
@@ -1895,6 +1925,11 @@ func _update_aim() -> void:
 	if stick.length() > 0.3:
 		var w := _rig().to_world(stick)
 		_aim = Vector3(w.x, 0, w.y).normalized()
+		return
+	if _touch_mode():
+		# No cursor on a phone: with the aim stick let go, face the way you walk (twin-stick style).
+		if _in_move.length() > 0.2:
+			_aim = Vector3(_in_move.x, 0, _in_move.y).normalized()
 		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:

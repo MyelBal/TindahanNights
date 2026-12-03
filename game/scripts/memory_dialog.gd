@@ -98,7 +98,8 @@ func _input(event: InputEvent) -> void:
 	var pressed := false
 	if event is InputEventKey:
 		pressed = event.pressed and not event.echo
-	elif event is InputEventMouseButton or event is InputEventJoypadButton or event is InputEventScreenTouch:
+	# (No InputEventScreenTouch: a tap also arrives as a mouse click, so it would skip and close at once.)
+	elif event is InputEventMouseButton or event is InputEventJoypadButton:
 		pressed = event.pressed
 	if not pressed:
 		return

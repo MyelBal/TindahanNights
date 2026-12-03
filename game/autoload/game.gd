@@ -17,6 +17,27 @@ const KEYS := {
 	"heal": [KEY_H],
 	"throw": [KEY_G],
 	"kidlat": [KEY_L],
+	# One action per move (World._input, Player): the touch controls press the same actions as the keys.
+	"build": [KEY_B],
+	"view": [KEY_T],
+	"map": [KEY_M],
+	"ride": [KEY_X],
+	"lock": [KEY_CTRL],       # first person: lock on / let go
+	"lock_next": [KEY_TAB],
+	"skip": [KEY_N],
+	"speed": [KEY_J],
+	"loadout": [KEY_O],
+	"bag": [KEY_I],
+	"treat": [KEY_K],
+	"ball": [KEY_Z],
+	"pets": [KEY_Y],
+	"shutter": [KEY_G],       # by day G closes the shutter (at night it throws the tsinelas)
+	"pet_carry": [KEY_P],
+	"slot_1": [KEY_1],        # build mode: the hotbar slots; in a fight: the guns
+	"slot_2": [KEY_2],
+	"slot_3": [KEY_3],
+	"slot_4": [KEY_4],
+	"slot_5": [KEY_5],
 }
 
 
@@ -148,6 +169,15 @@ func _ready() -> void:
 	rt.axis = JOY_AXIS_TRIGGER_RIGHT
 	rt.axis_value = 1.0
 	InputMap.action_add_event("shoot", rt)
+	# Aim: the right mouse button (first person: down the sights; third person: lock on), the left trigger.
+	_ensure("aim")
+	var rmb := InputEventMouseButton.new()
+	rmb.button_index = MOUSE_BUTTON_RIGHT
+	InputMap.action_add_event("aim", rmb)
+	var lt := InputEventJoypadMotion.new()
+	lt.axis = JOY_AXIS_TRIGGER_LEFT
+	lt.axis_value = 1.0
+	InputMap.action_add_event("aim", lt)
 	_joy_axis("move_left", JOY_AXIS_LEFT_X, -1.0)
 	_joy_axis("move_right", JOY_AXIS_LEFT_X, 1.0)
 	_joy_axis("move_up", JOY_AXIS_LEFT_Y, -1.0)

@@ -1,0 +1,165 @@
+class_name TouchRules
+extends RefCounted
+## The phone controls' arithmetic (Touch, TouchHud), kept pure so it is tested headless: the sticks, the
+## two-finger pinch and twist, how big the UI draws on a given screen, which buttons a moment needs, and how
+## the keyboard hints ("[F] Talk") read on a phone.
+
+## A stick's knob stops at `radius`; inside DEAD (share of the radius) it reads zero, and pushed past SPRINT
+## it also runs (the move stick: no separate run button, like most phone shooters).
+const DEAD := 0.14
+const SPRINT := 0.92
+## A press on the fire stick that never travels this far (share of its radius) is a tap: it fires at the
+## nearest creature (auto-aim) instead of where the stick points.
+const AIM_TRAVEL := 0.32
+
+## UI size settings (Touch.ui_size): how many UI pixels one inch of screen height holds. Fewer = bigger UI.
+const UI_PER_INCH := [250.0, 222.0, 196.0]   # small, medium, large
+const UI_MIN_H := 520.0     # never squeeze the 900-high desktop layout below this
+const DESIGN_H := 900.0     # project.godot viewport height
+
+
+## The stick's value for a finger at `pos` on a stick centred at `origin`: x right, y down, length 0..1,
+## zero inside the dead zone and rescaled past it so the first movement is gentle, not a jump.
+static func stick(origin: Vector2, pos: Vector2, radius: float) -> Vector2:
+	if radius <= 0.0:
+		return Vector2.ZERO
+	var v := (pos - origin) / radius
+	var l := v.length()
+	if l <= DEAD:
+		return Vector2.ZERO
+	return v / l * clampf((l - DEAD) / (1.0 - DEAD), 0.0, 1.0)
+
+
+## Where the knob draws: the finger, kept within the ring.
+static func knob(origin: Vector2, pos: Vector2, radius: float) -> Vector2:
+	return origin + (pos - origin).limit_length(radius)
+
+
+## Pushed to the rim: run.
+static func sprinting(v: Vector2) -> bool:
+	return v.length() >= SPRINT
+
+
+## Two fingers moved from (a0, b0) to (a1, b1): zoom (distance ratio, >1 = spread), twist (radians,
+## positive = clockwise on screen) and the midpoint's travel.
+static func pinch(a0: Vector2, b0: Vector2, a1: Vector2, b1: Vector2) -> Dictionary:
+	var d0 := a0.distance_to(b0)
+	var d1 := a1.distance_to(b1)
+	var zoom := 1.0 if d0 < 1.0 or d1 < 1.0 else d1 / d0
+	var twist := 0.0 if d0 < 1.0 or d1 < 1.0 else wrapf((b1 - a1).angle() - (b0 - a0).angle(), -PI, PI)
+	return {"zoom": zoom, "twist": twist, "pan": (a1 + b1) * 0.5 - (a0 + b0) * 0.5}
+
+
+## The content scale factor that makes the UI a comfortable physical size: `window` in screen pixels, `dpi`
+## its density, `size_pref` 0..2 (small, medium, large). The 1600x900 design is drawn into a canvas
+## UI_PER_INCH[size] pixels per inch high (at least UI_MIN_H, never bigger than the design itself), so a phone
+## gets big enough text and buttons and a tablet or PC stays as designed (1.0).
+static func ui_scale(window: Vector2, dpi: float, size_pref: int) -> float:
+	if window.x <= 0.0 or window.y <= 0.0 or dpi <= 0.0:
+		return 1.0
+	# The canvas height Godot uses without a factor (stretch "canvas_items", aspect "expand").
+	var base_h := maxf(DESIGN_H, 1600.0 * window.y / window.x)
+	var inches := window.y / dpi
+	var want := clampf(inches * float(UI_PER_INCH[clampi(size_pref, 0, UI_PER_INCH.size() - 1)]), UI_MIN_H, DESIGN_H)
+	return maxf(1.0, base_h / want)
+
+
+## The buttons a moment shows, from World.touch_context(): `ctx.mode` is "tp" (overhead fight), "fp" (first
+## person fight), "store" (first person by day), "walk" (overhead, no fight), "build", "memory", "down"
+## (knocked down) or "" (no controls: a menu or panel is open). What the game's own screen already offers as
+## something to tap is left to it: the guns and towers (the hotbar), Build / Fight mode (its button), the big
+## map (tap the minimap), the build phase's Skip.
+static func buttons(ctx: Dictionary) -> Array[String]:
+	var out: Array[String] = []
+	var mode := str(ctx.get("mode", ""))
+	if mode == "":
+		return out
+	out.append("pause")
+	match mode:
+		"down":
+			pass   # knocked down: wait for the partner (pause only)
+		"walk":
+			out.append_array(["use", "jump", "bag", "more"])
+		"memory":
+			out.append_array(["use", "q", "e"])
+		"build":
+			out.append("more")
+		"store":
+			out.append_array(["use", "jump", "bag", "more"])
+			if ctx.get("pet", false):
+				out.append_array(["carry", "wear"])
+			elif ctx.get("carrying", false):
+				out.append("carry")
+		"tp", "fp":
+			out.append_array(["fire", "reload", "jump", "dash", "use", "more"])
+			if mode == "fp":
+				out.append_array(["ads", "lock"])
+			if ctx.get("can_view", false):
+				out.append("view")
+			for k in ["heal", "melee", "throw", "kidlat"]:
+				if ctx.get(k, false):
+					out.append(k)
+	return out
+
+
+## What each button presses (Game.KEYS actions; "fire" and "ads" are held, the rest are taps).
+const ACTIONS := {
+	"fire": "shoot", "ads": "aim", "reload": "reload", "jump": "jump", "dash": "dash", "use": "interact",
+	"heal": "heal", "melee": "melee", "throw": "throw", "kidlat": "kidlat", "lock": "lock", "view": "view",
+	"bag": "bag", "carry": "pet_carry", "wear": "aim", "q": "cam_left", "e": "cam_right",
+}
+## Held while the finger is down (released with it); every other button is one press.
+const HELD := ["fire", "ads", "use", "q", "e", "jump"]
+
+## The keyboard hints in the game's text, as they read on a phone ("[F] Talk" -> "[USE] Talk"). In order: the
+## longer names first ("[Click]" before "Click").
+const HINTS := {
+	"[Click]": "[USE]", "[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
+	"[F]": "[USE]", "[B]": "[BUILD]", "[T]": "[VIEW]", "[M]": "[MAP]", "[I]": "[BAG]", "[O]": "[LOADOUT]",
+	"[R]": "[RELOAD]", "[C]": "[DASH]", "[H]": "[HEAL]", "[V]": "[MELEE]", "[L]": "[KIDLAT]", "[X]": "[RIDE]",
+	"[N]": "[SKIP]", "[J]": "[SPEED]", "[K]": "[TREAT]", "[Z]": "[BALL]", "[Y]": "[PETS]", "[P]": "[CARRY]",
+	"[Space]": "[JUMP]", "[Shift]": "[stick to the edge]", "[Tab]": "[NEXT]", "[Ctrl]": "[LOCK]",
+	"[Esc]": "[Back]", "[G]": "[THROW]", "[1-5]": "[the bar]", "[WASD]": "[the stick]", "WASD": "the stick",
+	"Hold F ": "Hold USE ", "Press F ": "Press USE ",
+	"Right-click": "Hold AIM", "right-click": "hold AIM", "Right click": "Hold AIM", "right click": "hold AIM",
+	"Left-click": "Tap", "left-click": "tap", "Click": "Tap", "click": "tap", "the mouse": "your finger",
+	"mouse wheel": "pinch", "Scroll": "Pinch", "scroll": "pinch",
+}
+## The key names a button's label drops on a phone: the button is what you press ("Skip build phase  [N]").
+static var _key_tag: RegEx
+
+
+## Test flag --touch-script: "T:down:I:X,Y;T:drag:I:X,Y;T:up:I:X,Y;..." (seconds, finger, window share
+## 0..1) -> [{t, kind, i, at}] sorted by time. Bad parts are skipped.
+static func parse_script(spec: String) -> Array:
+	var out: Array = []
+	for part in spec.split(";", false):
+		var f := part.split(":")
+		if f.size() < 4 or not (f[1] in ["down", "drag", "up"]):
+			continue
+		var xy := f[3].split(",")
+		if xy.size() != 2:
+			continue
+		out.append({"t": float(f[0]), "kind": f[1], "i": int(f[2]), "at": Vector2(float(xy[0]), float(xy[1]))})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a.t) < float(b.t))
+	return out
+
+
+## `text` as it should read with the phone controls on: key names become the buttons' names.
+static func touchify(text: String) -> String:
+	if text.find("[") < 0 and text.findn("click") < 0 and text.findn("mouse") < 0 and text.findn("scroll") < 0 \
+			and text.find("WASD") < 0:
+		return text
+	var out := text
+	for k: String in HINTS:
+		out = out.replace(k, HINTS[k])
+	return out
+
+
+## A button's `text` on a phone: its key hint dropped ("Shutter  [G]" -> "Shutter").
+static func strip_keys(text: String) -> String:
+	if text.find("[") < 0:
+		return text
+	if _key_tag == null:
+		_key_tag = RegEx.create_from_string("\\s*\\[(?:[A-Z0-9]|Esc|Tab|Ctrl|Shift|Space|Enter|1-5|Click|Right mouse|Left mouse)\\]")
+	return _key_tag.sub(text, "", true).strip_edges()

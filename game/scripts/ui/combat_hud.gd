@@ -14,6 +14,10 @@ const RED := Color("e8433d")
 const RED_LIGHT := Color("ff7a6e")
 const MUTED := Color("7a6f68")
 const SLOT := 64.0
+## Phone layout (TouchHud): the minimap's side in the top-left corner (world.gd), and the width the round
+## buttons take along the top right.
+const TOUCH_MAP := 140.0
+const TOUCH_TOP_RESERVE := 290.0
 const GAP := 10.0
 
 var player: Node
@@ -59,7 +63,32 @@ func money_float(delta_money: int) -> void:
 ## Beside the money pill, not on it: the pill touches the top of the screen, and a "+₱" rising from its
 ## middle went under it and off the screen.
 func money_anchor() -> Vector2:
-	return Vector2(size.x * 0.5 + 420, 46)
+	var mr: Rect2 = _top_rects().money
+	return Vector2(mr.end.x + 10, mr.position.y + 24)
+
+
+## The phone controls are on (Touch autoload): the HUD makes room for them (TouchHud) and drops what the
+## buttons already show (the skill slots, the key badges, the lock-on hint).
+func _touch_on() -> bool:
+	var t := get_node_or_null("/root/Touch")
+	return t != null and bool(t.active)
+
+
+## Where the night's top bar sits: centred on a PC; on a phone, narrower and between the minimap (top left)
+## and the pause / more / view buttons (top right), so none of them cover it.
+func _top_rects() -> Dictionary:
+	if not _touch_on():
+		var cx := size.x * 0.5
+		return {"emblem": Rect2(cx - 430, 18, 170, 52), "timer": Rect2(cx - 430, 74, 170, 30),
+			"store": Rect2(cx - 240, 22, 480, 34), "money": Rect2(cx + 260, 22, 150, 34)}
+	var safe: Rect2 = get_node("/root/Touch").safe_rect()
+	var left := safe.position.x + TOUCH_MAP + 24.0
+	var right := safe.end.x - TOUCH_TOP_RESERVE
+	var w := 140.0 + 14.0 + 280.0 + 14.0 + 120.0
+	var x := maxf(left, (left + right - w) * 0.5)
+	var y := safe.position.y + 10.0
+	return {"emblem": Rect2(x, y, 140, 52), "timer": Rect2(x, y + 56, 140, 30),
+		"store": Rect2(x + 154 + 16, y + 4, 280 - 16, 34), "money": Rect2(x + 448, y + 4, 120, 34)}
 
 
 func _ready() -> void:
@@ -161,14 +190,22 @@ func _draw() -> void:
 	_draw_lock()
 	_draw_floats()
 	_draw_kidlat_hint()
-	var f := get_theme_default_font()
-	var x := 24.0
-	var y := size.y - 168.0
 	# --- top bar: night and wave, store health, money (or the forest's)
 	if expedition:
 		_draw_forest_top()
 	else:
 		_draw_top()
+	if _touch_on():
+		_draw_vitals_touch()
+	else:
+		_draw_vitals()
+
+
+## The PC vitals panel, bottom left: health, the gun and its rounds, and the skill slots with their keys.
+func _draw_vitals() -> void:
+	var f := get_theme_default_font()
+	var x := 24.0
+	var y := size.y - 168.0
 	# --- vitals panel
 	Ornate.plate(self, Rect2(x - 12, y - 14, 330, 160))
 	# Health
@@ -227,6 +264,38 @@ func _draw() -> void:
 		if sk[0] == "tsinelas":
 			draw_string(f, r.position + Vector2(r.size.x - 14, 14), str(int(player.slippers)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 
+## The phone vitals, under the minimap (top left): health and the gun's rounds, small. The skills' cooldowns
+## show on their own buttons (TouchHud), and the bottom left is the move stick's.
+func _draw_vitals_touch() -> void:
+	var f := get_theme_default_font()
+	var safe: Rect2 = get_node("/root/Touch").safe_rect()
+	var x := safe.position.x + 12.0
+	var y := safe.position.y + 10.0 + TOUCH_MAP + 10.0
+	var w := TOUCH_MAP + 60.0
+	Ornate.plate(self, Rect2(x - 6, y - 6, w + 12, 60))
+	var hp := clampf(float(player.hp) / 100.0, 0.0, 1.0)
+	var low := hp <= 0.3
+	Icons.draw(self, "heart", Rect2(x, y, 22, 22), RED)
+	Ornate.bar(self, Rect2(x + 28, y + 2, w - 28, 18), hp, Color("ff2d2d").lerp(RED, absf(sin(Time.get_ticks_msec() * 0.008))) if low else RED, clampf(_trail / 100.0, 0.0, 1.0))
+	draw_string(f, Vector2(x + 28, y + 16), "%d" % int(player.hp), HORIZONTAL_ALIGNMENT_CENTER, w - 28, 13, CREAM)
+	var gy := y + 26
+	var st: Dictionary = player._gun_stats()
+	Icons.draw(self, player.gun, Rect2(x - 1, gy, 26, 22), CREAM)
+	var bx := x + 28
+	var bw := w - 28 - 52
+	if player.reload_t > 0.0:
+		var prog: float = 1.0 - float(player.reload_t) / float(st.reload)
+		_round_rect(Rect2(bx, gy + 8, bw, 7), Color("1a111c"), 3)
+		_round_rect(Rect2(bx, gy + 8, bw * prog, 7), GOLD, 3)
+		draw_string(f, Vector2(bx + bw, gy + 17), "...", HORIZONTAL_ALIGNMENT_RIGHT, 50, 14, GOLD)
+	else:
+		var mag := int(st.mag)
+		var ammo := maxi(int(player.ammo), 0)
+		var pw := minf(7.0, bw / mag - 1.5)
+		for i in mag:
+			_round_rect(Rect2(bx + i * (pw + 1.5), gy + 6, pw, 10), CREAM if i < ammo else Color(CREAM, 0.18), 2)
+		draw_string(f, Vector2(bx + bw, gy + 17), "%d/%d" % [ammo, mag], HORIZONTAL_ALIGNMENT_RIGHT, 50, 14, CREAM if ammo > mag / 4 else RED_LIGHT)
+
 
 ## Overtime: red arrows at the screen edge (or over them, when on screen) pointing at the last creatures.
 ## Kidlat aim mode: what the buttons do, over the hotbar.
@@ -235,7 +304,7 @@ func _draw_kidlat_hint() -> void:
 		return
 	var f := get_theme_default_font()
 	var c: Color = SkillRules.stats(GameState.s, "kidlat").color
-	var text := "KIDLAT   Left click: strike   L or right click: cancel"
+	var text := "KIDLAT   FIRE: strike   KIDLAT: cancel" if _touch_on() else "KIDLAT   Left click: strike   L or right click: cancel"
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
 	var r := Rect2((size.x - w) * 0.5, size.y - SLOT - 76, w, 34)
 	_round_rect(r, Color(0.08, 0.06, 0.12, 0.8), 10)
@@ -313,6 +382,8 @@ func _draw_lock() -> void:
 ## Right-aligned just above the minimap (world.gd puts it 230 px square, 20 px in from the bottom-right corner;
 ## its N marker pokes about 15 px above that): along the bottom edge the longer third-person hint ran under it.
 func _lock_hint(text: String, col: Color) -> void:
+	if _touch_on():
+		return   # a phone locks on by holding fire still (TouchHud): the keyboard hint means nothing there
 	draw_string(get_theme_default_font(), Vector2(size.x - 620, size.y - 274), text, HORIZONTAL_ALIGNMENT_RIGHT, 600, 14, col)
 
 
@@ -376,7 +447,7 @@ func _draw_bar() -> void:
 		var kb := Rect2(r.position + Vector2(-6, -6), Vector2(18, 18))
 		_bar.draw_style_box(_box(GOLD if sl.on else CREAM, 9, false), kb)
 		_bar.draw_string(f, kb.position + Vector2(0, 14), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, 18, 12, PLUM)
-	var title := "BUILD  click a glowing pad   1-5 other tower   right click: none" if build else ""
+	var title := ("BUILD  tap a glowing pad twice   pick a tower below" if _touch_on() else "BUILD  click a glowing pad   1-5 other tower   right click: none") if build else ""
 	if title != "":
 		_bar.draw_string(f, Vector2(-120, -22), title, HORIZONTAL_ALIGNMENT_CENTER, _bar.size.x + 240, 15, CREAM)
 
@@ -387,8 +458,8 @@ func _draw_bar() -> void:
 func _draw_forest_top() -> void:
 	var f := get_theme_default_font()
 	var e: Dictionary = GameState.s.get("expedition", {})
-	var cx := size.x * 0.5
-	var er := Rect2(cx - 430, 18, 170, 52)
+	var rects := _top_rects()
+	var er: Rect2 = rects.emblem
 	Ornate.plate(self, er, false)
 	var et := float(e.get("t", 0.0))
 	var dusky := ExpeditionRules.dusk(et) > 0.0
@@ -398,7 +469,7 @@ func _draw_forest_top() -> void:
 	draw_string(f, er.position + Vector2(6, 45), "SUNSET", HORIZONTAL_ALIGNMENT_CENTER, er.size.x * 0.55, 13, Color(CREAM, 0.75))
 	_countdown(f, er.position + Vector2(er.size.x * 0.76, 40), "%d:%02d" % [lf / 60, lf % 60], 15, Color("ffd166") if dusky else CREAM, lf, "sunset")
 	# Compass to HOME.
-	var cr := Rect2(cx - 240, 18, 480, 42)
+	var cr := Rect2((rects.store as Rect2).position - Vector2(0, 4), Vector2((rects.store as Rect2).size.x, 42))
 	Ornate.plate(self, cr, false)
 	var world := get_tree().current_scene
 	var exp_world: Node = world.get("_exp") if world else null
@@ -421,16 +492,16 @@ func _draw_forest_top() -> void:
 	# Finds.
 	var chips := [["coin", "₱%d found" % int(e.get("coins", 0)), GOLD], ["lock", "%d chests" % (e.get("opened", []) as Array).size(), CREAM],
 		["walis", "%d defeated" % int(e.get("kills", 0)), CREAM]]
-	var x := cx - 230.0
+	var x := cr.position.x + 10.0
+	var w := minf(140.0, (cr.size.x + 20.0) / 3.0 - 10.0)
 	for ch in chips:
-		var w := 140.0
 		var r := Rect2(x, 66, w, 26)
 		draw_colored_polygon(Ornate.hex(r), Color(Ornate.INK, 0.85))
 		Icons.draw(self, ch[0], Rect2(r.position + Vector2(8, 4), Vector2(18, 18)), ch[2])
 		draw_string(f, r.position + Vector2(30, 18), ch[1], HORIZONTAL_ALIGNMENT_LEFT, w - 34, 13, ch[2])
 		x += w + 10.0
 	# Money (same widget as at night).
-	var mr := Rect2(cx + 260, 22, 150, 34)
+	var mr: Rect2 = rects.money
 	draw_colored_polygon(Ornate.hex(mr), Color(Ornate.INK, 0.9))
 	Ornate.outline(self, Ornate.hex(mr), Ornate.LINE, 1.6)
 	Icons.draw(self, "coin", Rect2(mr.position + Vector2(10, 4), Vector2(26, 26)), GOLD)
@@ -444,7 +515,7 @@ func _draw_forest_top() -> void:
 				near += 1
 	if near > 0:
 		var pulse := 0.55 + 0.45 * absf(sin(Time.get_ticks_msec() * 0.006))
-		var wr := Rect2(cx - 110, AMBUSH_TOP, 220, AMBUSH_H)
+		var wr := Rect2(cr.get_center().x - 110, AMBUSH_TOP, 220, AMBUSH_H)
 		draw_colored_polygon(Ornate.hex(wr), Color(RED, 0.85 * pulse))
 		draw_string(f, wr.position + Vector2(0, 24), "AMBUSH!  %d nearby" % near, HORIZONTAL_ALIGNMENT_CENTER, wr.size.x, 17, CREAM)
 
@@ -480,10 +551,10 @@ func _countdown(f: Font, c: Vector2, text: String, fsize: int, col: Color, secs:
 func _draw_top() -> void:
 	var f := get_theme_default_font()
 	var n: Dictionary = GameState.s.get("night", {})
-	var cx := size.x * 0.5
+	var rects := _top_rects()
 	var shake := Vector2(randf_range(-1, 1), randf_range(-1, 1)) * 6.0 * (_shake / 0.35) if _shake > 0.0 else Vector2.ZERO
 	# Night emblem
-	var er := Rect2(cx - 430, 18, 170, 52)
+	var er: Rect2 = rects.emblem
 	Ornate.plate(self, er, false)
 	draw_string(f, er.position + Vector2(0, 24), "NIGHT %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, GOLD)
 	var waves := maxi(1, int(n.get("waves", 10)))
@@ -499,7 +570,7 @@ func _draw_top() -> void:
 		draw_string(f, er.position + Vector2(0, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 15, CREAM)
 	# Each wave's own timer: the countdown to the next wave, with a bar that fills as it comes.
 	if wave > 0 and int(n.get("prep", 0)) <= 0 and n.has("next_in"):
-		var tr := Rect2(cx - 430, 74, 170, 30)
+		var tr: Rect2 = rects.timer
 		Ornate.plate(self, tr, false)
 		var nx := int(n.next_in)
 		var label := "FINAL WAVE" if nx < 0 else ("NEXT WAVE  %d:%02d" % [nx / 60, nx % 60])
@@ -514,7 +585,7 @@ func _draw_top() -> void:
 			draw_rect(Rect2(tr.position + Vector2(14, 24), Vector2(tr.size.x - 28, 3)), Color(0, 0, 0, 0.35))
 			draw_rect(Rect2(tr.position + Vector2(14, 24), Vector2((tr.size.x - 28) * k, 3)), Color("ff6b6b") if soon else GOLD)
 	# Store health
-	var sr := Rect2(cx - 240, 22, 480, 34)
+	var sr: Rect2 = rects.store
 	var shp := int(GameState.s.get("store_hp", StoreRules.STORE_HP_MAX))
 	var shp_max := StoreRules.store_hp_max(GameState.s)
 	var frac := clampf(float(shp) / shp_max, 0.0, 1.0)
@@ -527,7 +598,7 @@ func _draw_top() -> void:
 	draw_string(f, sr.position + shake + Vector2(0, 23), "%s   %d / %d" % [str(StoreTiers.tier(GameState.s).name).to_upper(), shp, shp_max], HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 15, Ornate.INK if frac > 0.5 else CREAM)
 	Ornate.star(self, sr.position + Vector2(sr.size.x + 4, 2) + shake, 9.0, Ornate.LINE)
 	# Money
-	var mr := Rect2(cx + 260, 22, 150, 34)
+	var mr: Rect2 = rects.money
 	draw_colored_polygon(Ornate.hex(mr), Color(Ornate.INK, 0.9))
 	Ornate.outline(self, Ornate.hex(mr), Ornate.LINE, 1.6)
 	Icons.draw(self, "coin", Rect2(mr.position + Vector2(10, 4), Vector2(26, 26)), GOLD)

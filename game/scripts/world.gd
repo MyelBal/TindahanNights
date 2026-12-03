@@ -300,9 +300,17 @@ func _ready() -> void:
 	_minimap = MapView.new()
 	_minimap.world = self
 	_minimap.fog = _fog
-	_minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_minimap.size = Vector2(230, 230)
-	_minimap.position = Vector2(-250, -250)
+	var touch := get_node_or_null("/root/Touch")
+	if touch != null and touch.active:
+		# A phone: the top-left corner (tap it for the big map), small; the bottom right is the fire button's.
+		var safe: Rect2 = touch.safe_rect()
+		_minimap.size = Vector2(CombatHud.TOUCH_MAP, CombatHud.TOUCH_MAP)
+		_minimap.radius_px = CombatHud.TOUCH_MAP * 0.5 - 12.0   # (its frame and N marker sit outside the disc)
+		_minimap.position = safe.position + Vector2(12, 10)
+	else:
+		_minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+		_minimap.size = Vector2(230, 230)
+		_minimap.position = Vector2(-250, -250)
 	_minimap.visible = false
 	map_layer.add_child(_minimap)
 	_fullmap = MapView.new()
@@ -817,6 +825,7 @@ var _lane_arrows := {}  # lane -> Node3D
 var _holo: Node3D
 var _holo_type := ""
 var _holo_pad := -1
+var _holo_armed := -1   # touch: the pad the first tap showed the tower on (a second tap there builds)
 var _holo_mat: StandardMaterial3D
 var _fps_before_build := false  # build mode stepped out of first person: go back to it when building ends
 
@@ -868,6 +877,7 @@ func _set_holo(type: String) -> void:
 		_holo = null
 	_holo_type = type
 	_holo_pad = -1
+	_holo_armed = -1
 	_store_ui.combat.selected_tower = type
 	if is_instance_valid(_me):
 		_me.ghost = type   # the partner sees it as a ghost (_update_partner_ghosts)
@@ -920,10 +930,12 @@ func _set_holo(type: String) -> void:
 	add_child(_holo)
 
 
-func _update_holo() -> void:
+## `at`: the screen point to place it under (a tap: the pointer may have jumped there this very frame, after
+## _process placed it under the old one); by default the mouse.
+func _update_holo(at := Vector2.INF) -> void:
 	if _holo == null or not is_instance_valid(_rig) or _rig.camera == null:
 		return
-	var mp := get_viewport().get_mouse_position()
+	var mp := at if at != Vector2.INF else (Touch.pointer_pos if Touch.active else get_viewport().get_mouse_position())
 	var cam := _rig.camera
 	var o := cam.project_ray_origin(mp)
 	var n := cam.project_ray_normal(mp)
@@ -1311,6 +1323,59 @@ func toggle_view() -> void:
 
 func is_first_person() -> bool:
 	return _fps_combat
+
+
+## What the phone controls (TouchHud) should offer right now: `mode` (TouchRules.buttons; "" while a menu,
+## panel, the map or a loading screen is up, so every finger goes to it), and what is usable this moment.
+func touch_context() -> Dictionary:
+	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
+		return {}
+	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
+			or _loading != null:
+		return {}
+	var s: Dictionary = GameState.s
+	var phase := str(s.get("phase", ""))
+	var mode := "tp"
+	if _in_memory:
+		mode = "memory"
+	elif _me.downed:
+		mode = "down"
+	elif _build_mode:
+		mode = "build"
+	elif _fps_on:
+		mode = "store"
+	elif _fps_combat:
+		mode = "fp"
+	elif phase not in ["night", "expedition", "dawn"]:
+		mode = "walk"
+	var n: Dictionary = s.get("night", {})
+	var fight: bool = phase == "night" and int(n.get("prep", 0)) <= 0
+	var ctx := {"mode": mode, "player": _me, "rig": _rig, "day": phase == "day", "night": phase == "night",
+		"fight": fight, "next_wave": fight and bool(n.get("next", false)),
+		"can_build": phase in ["night", "dawn"], "can_view": not _fps_on and phase in ["night", "expedition", "dawn"],
+		"ride": not _fps_on and VehicleRules.best(s) != "", "pets": phase != "day", "treat": true,
+		"loadout": not _store_ui.has_modal(), "lock_chain": _me.lock_chain, "kidlat_aiming": _me.kidlat_aiming,
+		"heal": true, "melee": true, "throw": GunRules.has_tsinelas(s) and _me.slippers > 0,
+		"kidlat": GunRules.has_kidlat(s), "gun": _me.gun}
+	var slots: Array = []
+	var owned: Dictionary = s.get("guns", {"pistol": {}})
+	for i in GunRules.ORDER.size():
+		if i < 5 and owned.has(GunRules.ORDER[i]):
+			slots.append(i + 1)
+	ctx["guns"] = slots.size()
+	ctx["gun_slots"] = slots
+	ctx["gun_slot"] = GunRules.ORDER.find(_me.gun) + 1
+	# Cooldowns still to run, 0..1 (drawn as a shade over the button).
+	ctx["cd"] = {
+		"dash": clampf(_me.dash_cd / maxf(0.01, float(SkillRules.stats(s, "dash").cd)), 0.0, 1.0),
+		"heal": clampf(_me.heal_cd / maxf(0.01, float(SkillRules.stats(s, "heal").cd)), 0.0, 1.0),
+		"melee": clampf(_me.melee_cd / maxf(0.01, float(GunRules.melee_stats(s).cd)), 0.0, 1.0),
+		"kidlat": clampf(_me.kidlat_cd / maxf(0.01, float(SkillRules.stats(s, "kidlat").cd)), 0.0, 1.0),
+	}
+	if mode == "store":
+		ctx["pet"] = _me.hovered_kind == "pet"
+		ctx["carrying"] = PetRules.carrying(s, Net.my_id()) != ""
+	return ctx
 
 
 func _set_fps_combat(on: bool, quiet := false) -> void:
@@ -1903,70 +1968,72 @@ func _input(event: InputEvent) -> void:
 		return   # typing (the capsule letter, a name): keys are letters, not game controls
 	if _in_memory:
 		return   # a story scene reads its own keys (MemInput): no build, ride, lock or pet keys under it
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_B:
-			if GameState.s.phase in ["night", "dawn"]:
-				set_build_mode(not _build_mode)
-			elif GameState.s.phase == "expedition":
-				_store_ui.toast("Nothing to build in the forest: fight or explore.", Color("fff4d6"))
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE and _holo_type != "":
-			_set_holo("")
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_ESCAPE and _build_mode:
-			set_build_mode(false)
-			get_viewport().set_input_as_handled()
-		elif _build_mode and event.keycode >= KEY_1 and event.keycode <= KEY_5:
-			_hotbar_slot(event.keycode - KEY_1)
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_X and not _fps_on and VehicleRules.best(GameState.s) != "":
-			GameState.request("ride")
-		elif event.keycode == KEY_CTRL and not _build_mode and _fps_combat and is_instance_valid(_me):
-			_me.toggle_lock()   # first person only: in third person the right mouse button locks (Player._rmb_lock)
-		elif event.keycode == KEY_TAB and is_instance_valid(_me) and _me.lock_chain:
-			_me.lock_next()
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_N and GameState.s.phase == "night":
-			GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
-		elif event.keycode == KEY_J and GameState.s.phase == "night":
-			GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))])
-		elif event.keycode == KEY_O and is_instance_valid(_store_ui) and not _store_ui.has_modal():
-			_store_ui.open_loadout()   # the tower loadout screen (by day and in the build phase)
-		elif event.keycode == KEY_I and is_instance_valid(_store_ui) and not _in_memory:
-			_store_ui.toggle_inventory()   # the bag, any time
-			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_K and is_instance_valid(_me):
-			var held := str(GameState.s.get("treat_hold", {}).get(str(Net.my_id()), ""))
-			var order: Array = PetRules.TREAT_ORDER
-			var next := ""
-			for k in range(order.find(held) + 1, order.size()):
-				if PetRules.treats(GameState.s, order[k]) > 0:
-					next = order[k]
-					break
-			GameState.request("hold_treat", [next if next != "" else held])
-		elif event.keycode == KEY_Z and is_instance_valid(_me) and GameState.s.phase != "day" and not _in_memory and not _build_mode:
-			_throw_ball()
-		elif event.keycode == KEY_Y and is_instance_valid(_me) and GameState.s.phase != "day":   # C is the dash
-			if _store.call_pets(_me.global_position) > 0:
-				_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
-				if not multiplayer.is_server():
-					_pets_come.rpc_id(1, _me.global_position)   # the host runs the pets
-		elif event.keycode == KEY_T:
-			toggle_view()
-		elif event.keycode == KEY_M:
-			_toggle_full_map()
-		elif event.keycode == KEY_ESCAPE and _fullmap.visible:
-			_toggle_full_map()
-			get_viewport().set_input_as_handled()
+	# Named actions (Game.KEYS), so the touch controls and a gamepad reach the same moves as the keyboard.
+	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
+	if event.is_action_pressed("build"):
+		if GameState.s.phase in ["night", "dawn"]:
+			set_build_mode(not _build_mode)
+		elif GameState.s.phase == "expedition":
+			_store_ui.toast("Nothing to build in the forest: fight or explore.", Color("fff4d6"))
+		get_viewport().set_input_as_handled()
+	elif esc and _holo_type != "":
+		_set_holo("")
+		get_viewport().set_input_as_handled()
+	elif esc and _build_mode:
+		set_build_mode(false)
+		get_viewport().set_input_as_handled()
+	elif _build_mode and _slot_pressed(event) >= 0:
+		_hotbar_slot(_slot_pressed(event))
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("ride") and not _fps_on and VehicleRules.best(GameState.s) != "":
+		GameState.request("ride")
+	elif event.is_action_pressed("lock") and not _build_mode and _fps_combat and is_instance_valid(_me):
+		_me.toggle_lock()   # first person only: in third person the right mouse button locks (Player._rmb_lock)
+	elif event.is_action_pressed("lock_next") and is_instance_valid(_me) and _me.lock_chain:
+		_me.lock_next()
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("skip") and GameState.s.phase == "night":
+		GameState.request("skip_prep")   # build phase: start now; fight: call the next wave early
+	elif event.is_action_pressed("speed") and GameState.s.phase == "night":
+		GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))])
+	elif event.is_action_pressed("loadout") and is_instance_valid(_store_ui) and not _store_ui.has_modal():
+		_store_ui.open_loadout()   # the tower loadout screen (by day and in the build phase)
+	elif event.is_action_pressed("bag") and is_instance_valid(_store_ui) and not _in_memory:
+		_store_ui.toggle_inventory()   # the bag, any time
+		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("treat") and is_instance_valid(_me):
+		next_treat()
+	elif event.is_action_pressed("ball") and is_instance_valid(_me) and GameState.s.phase != "day" and not _in_memory and not _build_mode:
+		_throw_ball()
+	elif event.is_action_pressed("pets") and is_instance_valid(_me) and GameState.s.phase != "day":   # C is the dash
+		if _store.call_pets(_me.global_position) > 0:
+			_store_ui.toast("Here, girls! Come!", Color("fff4d6"))
+			if not multiplayer.is_server():
+				_pets_come.rpc_id(1, _me.global_position)   # the host runs the pets
+	elif event.is_action_pressed("view"):
+		toggle_view()
+	elif event.is_action_pressed("map"):
+		_toggle_full_map()
+	elif esc and _fullmap.visible:
+		_toggle_full_map()
+		get_viewport().set_input_as_handled()
 	elif _build_mode and event is InputEventMouseButton and event.pressed:
 		# Clicks on buttons and the hotbar belong to the UI, not the world.
 		if get_viewport().gui_get_hovered_control() != null or _store_ui.combat.hotbar_has_point(event.position):
 			return
 		if _holo_type != "":
-			if event.button_index == MOUSE_BUTTON_LEFT and _holo_pad >= 0:
-				GameState.request("build", [_holo_pad, _holo_type])
-				if int(GameState.s.money) < TowerRules.build_cost(_holo_type) * 2:
-					_set_holo("")
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				# Where the click is: a tap jumps the pointer, so the hologram may still be under the last one.
+				_update_holo(event.position)
+				if Touch.active and _holo_pad >= 0 and _holo_pad != _holo_armed:
+					# Touch: the first tap shows the tower on the pad (its reach, its cost colour); the second builds.
+					_holo_armed = _holo_pad
+					_store_ui.toast("Tap again to build here.", Color("fff4d6"))
+				elif _holo_pad >= 0:
+					_holo_armed = -1
+					GameState.request("build", [_holo_pad, _holo_type])
+					if int(GameState.s.money) < TowerRules.build_cost(_holo_type) * 2:
+						_set_holo("")
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				_set_holo("")
 			get_viewport().set_input_as_handled()
@@ -1980,11 +2047,31 @@ func _input(event: InputEvent) -> void:
 			_towers.select(-1)
 
 
+## Which hotbar slot (0..4) this event presses ("slot_1".."slot_5": keys 1-5, the touch build bar), or -1.
+static func _slot_pressed(event: InputEvent) -> int:
+	for i in 5:
+		if event.is_action_pressed("slot_%d" % (i + 1)):
+			return i
+	return -1
+
+
+## K: hold the next pet treat you have (after the one held now), or keep the one held.
+func next_treat() -> void:
+	var held := str(GameState.s.get("treat_hold", {}).get(str(Net.my_id()), ""))
+	var order: Array = PetRules.TREAT_ORDER
+	var next := ""
+	for k in range(order.find(held) + 1, order.size()):
+		if PetRules.treats(GameState.s, order[k]) > 0:
+			next = order[k]
+			break
+	GameState.request("hold_treat", [next if next != "" else held])
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_G and _in_game and GameState.s.phase == "day":
-			_store_ui.request_shutter()
-		elif event.keycode == KEY_F3:
+	if event.is_action_pressed("shutter") and _in_game and GameState.s.phase == "day":
+		_store_ui.request_shutter()
+	elif event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_F3:
 			set_quality((_quality + 1) % GraphicsQuality.NAMES.size())   # F3 cycles the levels (not saved)
 		elif event.keycode == KEY_F2:
 			_fps_label.visible = not _fps_label.visible

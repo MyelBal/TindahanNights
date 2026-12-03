@@ -75,8 +75,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_dist_goal = clampf(_dist_goal + 1.5, DIST_MIN, DIST_MAX)
 	elif event is InputEventMouseMotion and _dragging:
-		_yaw_goal -= event.relative.x * 0.3
-		_pitch_goal = clampf(_pitch_goal + event.relative.y * 0.2, PITCH_MIN, PITCH_MAX)
+		orbit(event.relative)
+
+
+## Turn and tilt the view by a drag of `rel` pixels (the middle mouse button; a finger on a phone).
+func orbit(rel: Vector2) -> void:
+	if not input_enabled:
+		return
+	_yaw_goal -= rel.x * 0.3
+	_pitch_goal = clampf(_pitch_goal + rel.y * 0.2, PITCH_MIN, PITCH_MAX)
+
+
+## Zoom by `factor` (a pinch: above 1 the fingers spread, so the view comes closer).
+func zoom(factor: float) -> void:
+	if not input_enabled or factor <= 0.0:
+		return
+	_dist_goal = clampf(_dist_goal / factor, DIST_MIN, DIST_MAX)
 
 
 func _process(delta: float) -> void:

@@ -217,6 +217,33 @@ func _process(_d: float) -> void:
 			center = "Hold F to revive your partner!"
 	if _center.text != center:
 		_center.text = center
+	_touch_fit()
+
+
+## Phones (the Touch autoload on): the on-screen controls take the corners, so the buttons they duplicate step
+## aside (view, speed, call next wave and the bag are TouchHud buttons or rows of its "more" drawer), the
+## shutter moves under the top-right buttons, and the day and chapter lines move clear of the minimap (top
+## left) and the move stick (bottom left). Runs after every layout pass here, so it always has the last word.
+func _touch_fit() -> void:
+	var t := get_node_or_null("/root/Touch")
+	if t == null or not t.active:
+		return
+	_view.visible = false
+	_speed.visible = false
+	_loadout.visible = false
+	var n: Dictionary = GameState.s.get("night", {})
+	if GameState.s.phase == "night" and int(n.get("prep", 0)) <= 0:
+		_skip.visible = false   # "Call next wave" sits in the drawer; the build phase's Skip stays (top centre)
+	var safe: Rect2 = t.safe_rect()
+	var beside_map := safe.position.x + 12.0 + CombatHud.TOUCH_MAP + 16.0
+	if _shut.visible:
+		var u: float = float(t.ui_per_inch()) * float(t.control_size)
+		_shut.global_position = Vector2(safe.end.x - _shut.size.x - 12.0, safe.position.y + 0.6 * u)
+	_top.global_position.x = beside_map
+	if GameState.s.phase in ["night", "expedition"]:
+		_goal.global_position = Vector2(safe.position.x + 12.0, safe.position.y + 10.0 + CombatHud.TOUCH_MAP + 80.0)
+	else:
+		_goal.global_position.x = beside_map
 
 
 ## G or the Shutter button: my own window's shutter (WindowLines.set_shut). One request per press, carrying
@@ -475,6 +502,7 @@ func _refresh() -> void:
 				_toasts.position.y = maxf(_toasts.position.y, fb.position.y + fb.size.y + 4.0)
 	elif _modal_kind.begins_with("summary") or _modal_kind == "shop":
 		_update_summary_shop()
+	_touch_fit()
 
 
 func _on_event(name: String, data: Dictionary) -> void:
