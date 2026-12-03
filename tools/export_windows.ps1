@@ -64,7 +64,11 @@ $verDir = ($parts | Select-Object -First 4) -join '.'          # 4.7.2.stable
 if ($parts.Count -ge 3 -and $parts[2] -notmatch '^\d+$') {
     $verDir = ($parts | Select-Object -First 3) -join '.'      # 4.7.stable style (x.y.0)
 }
-$tplDir = Join-Path $env:APPDATA "Godot\export_templates\$verDir"
+# A self-contained Godot (a "_sc_" file beside the exe, as D:\DevTools\Godot) keeps its templates in its own
+# editor_data folder instead of %APPDATA%.
+$scDir = Split-Path $Godot -Parent
+$tplDir = if (Test-Path (Join-Path $scDir '_sc_')) { Join-Path $scDir "editor_data\export_templates\$verDir" } `
+    else { Join-Path $env:APPDATA "Godot\export_templates\$verDir" }
 $kind = if ($DebugBuild) { 'debug' } else { 'release' }
 $tpl = Join-Path $tplDir "windows_${kind}_x86_64.exe"
 if (-not (Test-Path $tpl)) {

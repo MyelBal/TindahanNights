@@ -1,5 +1,9 @@
 # Playing Tindahan Nights together online
 
+> **Version 1.0 plays on one network only** (the same Wi-Fi or a phone hotspot, see [ANDROID.md](ANDROID.md),
+> "Playing together"). The invite code and Tailscale steps below are for a later version, when online play
+> is turned back on (`Net.LAN_ONLY` in `game/autoload/net.gd`).
+
 This guide gets both laptops talking to each other so you can play together from two different homes. It takes about 15 minutes the first time. After that, you only open the game.
 
 **What you need**
