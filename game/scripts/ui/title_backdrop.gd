@@ -19,6 +19,7 @@ const HINTS := [
 
 var progress := 1.0   # 0..1 while loading; 1 hides the bar
 var status := ""
+const MENU_RIGHT := 650.0   # the title menu's right edge plus a gap (HUD menu panel)
 var scene: TitleScene
 var _view: SubViewport
 var _overlay: Control
@@ -82,7 +83,11 @@ func _draw_overlay() -> void:
 	# The loading bar: a rounded track, a warm fill, a dog trotting at its head.
 	var bw := minf(560.0, w * 0.42)
 	var bh := 14.0
-	var r := Rect2(Vector2(w * 0.5 - bw * 0.5 + w * 0.12, h - 92.0), Vector2(bw, bh))
+	# Right of the title menu (about 615 px wide at the left): on a phone's 1280-wide canvas the centred bar ran
+	# under it.
+	var x := maxf(w * 0.5 - bw * 0.5 + w * 0.12, MENU_RIGHT)
+	bw = minf(bw, w - x - 40.0)
+	var r := Rect2(Vector2(x, h - 92.0), Vector2(bw, bh))
 	_round(r.grow(3.0), Color(INK, 0.75))
 	_round(r, Color("3a2f52"))
 	var fill := clampf(_shown, 0.0, 1.0)

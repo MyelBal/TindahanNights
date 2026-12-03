@@ -135,7 +135,7 @@ func _ready() -> void:
 	pv.add_child(gap)
 	_pay = UiKit.label("", 16, DIM, false, true)
 	pv.add_child(_pay)
-	GameState.changed.connect(_refresh)
+	GameState.changed.connect(_on_state_changed)
 	_refresh()
 
 
@@ -161,6 +161,18 @@ static func role_icon(who: String) -> String:
 	if who.begins_with("restocker"):
 		return "lift"
 	return "window" if StaffRules.STAFF.get(who, {}).has("window") else "serve"
+
+
+## Rebuilt only when what it shows changed (a rebuild on every state change blinked by day, as the shops did).
+var _sig := ""
+
+
+func _on_state_changed() -> void:
+	var s: Dictionary = GameState.s
+	var sig := var_to_str([s.get("money"), s.get("day"), s.get("staff"), s.get("staff_off"), s.get("store_tier")])
+	if sig != _sig:
+		_sig = sig
+		_refresh()
 
 
 func _refresh() -> void:

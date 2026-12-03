@@ -20,6 +20,9 @@ var _night_hud: Label
 var _night_sub: Label   # the small dim "what is coming" line under it (build phase)
 var _skip: Button
 var _speed: Button
+## Phones: two small chips under the wave timer (CombatHud), in reach without opening the "more" drawer.
+var _wave_speed: Button   # "▶▶ 1x": the game speed now; a tap switches 1x / 2x
+var _wave_skip: Button    # "Skip wave +₱N": call the next wave early (when it can be called)
 var _loadout: Button
 var _view: Button
 var _shut: Button
@@ -114,6 +117,10 @@ func _ready() -> void:
 	_speed.focus_mode = Control.FOCUS_NONE
 	_speed.pressed.connect(func() -> void: GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))]))
 	add_child(_speed)
+	_wave_speed = _chip("▶▶  1x", Color("8fd3ff"))
+	_wave_speed.pressed.connect(func() -> void: GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))]))
+	_wave_skip = _chip("Skip wave", GOLD)
+	_wave_skip.pressed.connect(func() -> void: GameState.request("skip_prep"))   # in the fight: calls the next wave
 	_view = UiKit.button("First person  [T]", Color("c9f2b0"), "md")
 	_view.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_view.position = Vector2(-230, 150)
@@ -221,6 +228,37 @@ func _process(_d: float) -> void:
 	_touch_fit()
 
 
+## Phones, the fight: the speed chip ("▶▶ 2x", the speed now) and, when the next wave can be called early, the
+## skip chip, in a row under the wave timer (user 2026-12-03: both were two taps deep in the "more" drawer).
+func _place_wave_chips(n: Dictionary) -> void:
+	var fight: bool = GameState.s.phase == "night" and n.has("wave") and int(n.get("prep", 0)) <= 0 and combat.visible and _modal_kind == ""
+	_wave_speed.visible = fight
+	_wave_skip.visible = fight and bool(n.get("next", false))
+	if not fight:
+		return
+	var speed_text := "▶▶  %dx" % (2 if int(n.get("speed", 1)) == 2 else 1)
+	if _wave_speed.text != speed_text:
+		_wave_speed.text = speed_text
+	var skip_text := "Skip wave  +₱%d" % WaveDirector.call_bonus(float(n.get("next_in", 0)))
+	if _wave_skip.text != skip_text:
+		_wave_skip.text = skip_text
+	var tr: Rect2 = combat._top_rects().timer
+	var at := Vector2(tr.position.x, tr.end.y + 6.0)
+	_wave_speed.global_position = at
+	_wave_skip.global_position = at + Vector2(_wave_speed.size.x + 8.0, 0.0)
+
+
+## A small kit button (the wave chips): shorter and smaller text than "sm".
+func _chip(text: String, color: Color) -> Button:
+	var b := UiKit.button(text, color, "sm")
+	b.custom_minimum_size = Vector2(0, 32)
+	b.add_theme_font_size_override("font_size", 14)
+	b.focus_mode = Control.FOCUS_NONE
+	b.visible = false
+	add_child(b)
+	return b
+
+
 ## The Touch autoload when the phone controls are on, else null.
 func _touch() -> Node:
 	var t := get_node_or_null("/root/Touch")
@@ -240,7 +278,8 @@ func _touch_fit() -> void:
 	_loadout.visible = false
 	var n: Dictionary = GameState.s.get("night", {})
 	if GameState.s.phase == "night" and int(n.get("prep", 0)) <= 0:
-		_skip.visible = false   # "Call next wave" sits in the drawer; the build phase's Skip stays (top centre)
+		_skip.visible = false   # the wave chips below call the next wave; the build phase's Skip stays (top centre)
+	_place_wave_chips(n)
 	var safe: Rect2 = t.safe_rect()
 	var beside_map := safe.position.x + 12.0 + CombatHud.TOUCH_MAP + 16.0
 	# The order card and the shutter: down the right edge, under the round buttons.
@@ -1401,7 +1440,7 @@ func _open_summary() -> void:
 ## State changed while the summary is open (something bought): refresh its wallet and cards.
 func _update_summary_shop() -> void:
 	if _modal is SummaryScreen and is_instance_valid(_modal):
-		_modal.refresh()
+		_modal.refresh_if_changed()
 
 
 func _open_dawn() -> void:

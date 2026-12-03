@@ -314,6 +314,29 @@ func _tabs() -> Control:
 	return tabs
 
 
+## What the cards show depends on (the wallet, the store's level, staff, pets, treats, rides, upgrades, the
+## order, the log): `refresh_if_changed` rebuilds only when this changes. By day the state changes many
+## times a second (customers, the clock), and rebuilding every card on each change made the walk-in shops'
+## cards blink (user 2026-12-03: "Aling Nena pet shop is blinking").
+static func cards_key(s: Dictionary) -> String:
+	var parts := [s.get("money", 0), s.get("day", 0), s.get("rep", 0), s.get("store_tier", 1), s.get("store_hp", 0),
+		s.get("staff", {}), s.get("pets", {}), s.get("treats", {}), s.get("vehicles", {}), s.get("materials", {}),
+		s.get("upgrades", {}), s.get("memories", []), s.get("log", {}).get("orders", [])]
+	return str(parts)
+
+
+var _cards_key := ""
+
+
+## Rebuild only when what the cards show changed (see cards_key); the wallet's count-up runs either way.
+func refresh_if_changed() -> void:
+	var k := cards_key(GameState.s) + _tab
+	if k == _cards_key:
+		return
+	_cards_key = k
+	refresh()
+
+
 ## Rebuild what depends on the state: wallet, tab highlight and the cards (money changed, item bought).
 func refresh() -> void:
 	var s: Dictionary = GameState.s

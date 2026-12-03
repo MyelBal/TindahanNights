@@ -220,12 +220,20 @@ func _unhandled_input(e: InputEvent) -> void:
 ## diorama before its tower could fire (user: "the towers are not shooting the mobs when i open it at
 ## morning"). Only what the armory shows counts.
 var _sig := ""
+## The same for the character page: its gun list was rebuilt on every change of the state, which by day is many
+## times a second (customers), so its cards jumped while the range fired (user 2026-12-03: "every gun shot ...
+## it glitches, vibrate the whole cards").
+var _char_sig := ""
 
 
 func _on_state_changed() -> void:
 	var s := GameState.s
 	if page == "character":
-		_char.refresh()
+		var csig := var_to_str([s.get("money"), s.get("day"), s.get("guns"), s.get("armor"), s.get("melee"),
+			s.get("melee_owned"), s.get("skill_lv"), s.get("blueprints", {}), s.get("store_tier")])
+		if csig != _char_sig:
+			_char_sig = csig
+			_char.refresh()
 	var sig := var_to_str([s.get("money"), s.get("day"), TowerRules.loadout(s, GameState.my_seat()), s.get("tower_owned", []), s.get("blueprints", {}), s.get("towers_v")])
 	if sig != _sig:
 		_sig = sig

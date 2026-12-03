@@ -14,7 +14,12 @@ const AIM_TRAVEL := 0.4
 
 ## UI size settings (Touch.ui_size): how many UI pixels one inch of screen height holds. Fewer = bigger UI.
 const UI_PER_INCH := [250.0, 222.0, 196.0]   # small, medium, large
-const UI_MIN_H := 520.0     # never squeeze the 900-high desktop layout below this
+## The smallest canvas any screen is laid out for (--fit-check runs there): the UI never grows so big that the
+## canvas drops below it, so every panel fits and a smaller phone draws everything proportionally smaller.
+## (520 high let a 20:9 phone's canvas shrink to about 1150x520: the closing screen and the armory ran off the
+## right edge, user report 2026-12-03.)
+const UI_MIN_H := 720.0
+const UI_MIN_W := 1280.0
 const DESIGN_H := 900.0     # project.godot viewport height
 
 
@@ -52,15 +57,17 @@ static func pinch(a0: Vector2, b0: Vector2, a1: Vector2, b1: Vector2) -> Diction
 
 ## The content scale factor that makes the UI a comfortable physical size: `window` in screen pixels, `dpi`
 ## its density, `size_pref` 0..2 (small, medium, large). The 1600x900 design is drawn into a canvas
-## UI_PER_INCH[size] pixels per inch high (at least UI_MIN_H, never bigger than the design itself), so a phone
-## gets big enough text and buttons and a tablet or PC stays as designed (1.0).
+## UI_PER_INCH[size] pixels per inch high, but never smaller than UI_MIN_W x UI_MIN_H (and never bigger than
+## the design itself), so the text and buttons grow on a phone only as far as every screen still fits; a tablet
+## or PC stays as designed (1.0).
 static func ui_scale(window: Vector2, dpi: float, size_pref: int) -> float:
 	if window.x <= 0.0 or window.y <= 0.0 or dpi <= 0.0:
 		return 1.0
 	# The canvas height Godot uses without a factor (stretch "canvas_items", aspect "expand").
 	var base_h := maxf(DESIGN_H, 1600.0 * window.y / window.x)
+	var floor_h := maxf(UI_MIN_H, UI_MIN_W * window.y / window.x)   # the canvas height that keeps both minimums
 	var inches := window.y / dpi
-	var want := clampf(inches * float(UI_PER_INCH[clampi(size_pref, 0, UI_PER_INCH.size() - 1)]), UI_MIN_H, DESIGN_H)
+	var want := maxf(floor_h, minf(inches * float(UI_PER_INCH[clampi(size_pref, 0, UI_PER_INCH.size() - 1)]), DESIGN_H))
 	return maxf(1.0, base_h / want)
 
 
@@ -104,14 +111,17 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 	return out
 
 
-## What each button presses (Game.KEYS actions; "fire" and "ads" are held, the rest are taps).
+## What each button presses (Game.KEYS actions; "fire" is held, "ads" toggles the sights (TouchHud), the rest
+## are taps).
 const ACTIONS := {
 	"fire": "shoot", "ads": "aim", "reload": "reload", "jump": "jump", "dash": "dash", "use": "interact",
 	"heal": "heal", "melee": "melee", "throw": "throw", "kidlat": "kidlat", "lock": "lock", "view": "view",
 	"bag": "bag", "carry": "pet_carry", "wear": "aim", "q": "cam_left", "e": "cam_right",
 }
-## Held while the finger is down (released with it); every other button is one press.
-const HELD := ["fire", "ads", "use", "q", "e", "jump"]
+## Held while the finger is down (released with it); every other button is one press. AIM is not held: a tap
+## puts the sights up and the next tap takes them down (user 2026-12-03: holding it beside the fire button and
+## the look pad took a third thumb).
+const HELD := ["fire", "use", "q", "e", "jump"]
 
 ## The keyboard hints in the game's text, as they read on a phone ("[F] Talk" -> "[USE] Talk"). In order: the
 ## longer names first ("[Click]" before "Click").
@@ -183,6 +193,21 @@ static func touchify(text: String) -> String:
 	for k: String in HINTS:
 		out = out.replace(k, HINTS[k])
 	return out
+
+
+## The memory scenes' prompts name bare keys ("Hold F... she's kind of cute.", "Both hold W", "A and D to
+## choose, F to ask"), which `touchify` leaves alone (it only reads bracketed keys: a bare "A" or "F" is a word
+## elsewhere). On a phone they name its controls: F is the USE button, W the stick pushed forward, A and D the
+## stick left and right; Q and E are buttons of their own (user 2026-12-03: "it asked to press F").
+static func story_keys(text: String) -> String:
+	if _bare_f == null:
+		_bare_f = RegEx.create_from_string("(?<![\\w'])F(?![\\w'])")
+		_bare_w = RegEx.create_from_string("(?<![\\w'])W(?![\\w'])")
+	var out := text.replace("A and D", "the stick left and right").replace("A or D", "the stick left or right")
+	out = _bare_f.sub(out, "USE", true)
+	return _bare_w.sub(out, "the stick forward", true)
+static var _bare_f: RegEx
+static var _bare_w: RegEx
 
 
 ## A button's `text` on a phone: its key hint dropped ("Shutter  [G]" -> "Shutter").

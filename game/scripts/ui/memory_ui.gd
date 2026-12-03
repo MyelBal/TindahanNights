@@ -190,6 +190,15 @@ func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
 				_meter.count = int(m.get("choice", 0))
 
 
+## On a phone the keys the prompt names become its controls ("Hold F" -> "Hold USE"; TouchRules.story_keys).
+## World calls it after show_state / show_chapter each frame.
+func phone_keys() -> void:
+	if Touch.active and _prompt.text != "":
+		var t := TouchRules.story_keys(_prompt.text)
+		if t != _prompt.text:
+			_prompt.text = t
+
+
 func _line(arr: Array, i: int) -> String:
 	return "" if arr.is_empty() else str(arr[clampi(i, 0, arr.size() - 1)])
 

@@ -420,12 +420,28 @@ func _process(delta: float) -> void:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		_keyboard_avoid()
 		_relabel()
+		_fit_screens()
 		# A flung list keeps going a little and slows to a stop.
 		if _pointer < 0 and _scroll != null and is_instance_valid(_scroll) and _scroll_vel.length() > 20.0:
 			_scroll_by(_scroll_vel * delta)
 			_scroll_vel *= pow(0.02, delta)
 		elif _pointer < 0:
 			_scroll = null
+
+
+## Every full-screen panel fits the screen (UiFit): a panel's filling container, directly on a CanvasLayer or
+## one level under the panel's root, is drawn smaller when its content needs more than the screen has.
+func _fit_screens() -> void:
+	var root := get_tree().root
+	var view := root.get_visible_rect().size
+	for c in _all_controls():
+		if not c.visible:
+			continue
+		var p := c.get_parent()
+		if p is CanvasLayer or p == root:
+			UiFit.fit(c, view)
+		elif p is Control and (p as Control).visible and (p.get_parent() is CanvasLayer or p.get_parent() == root):
+			UiFit.fit(c, (p as Control).size)
 
 
 ## A visible menu, panel or button of the game (not the touch controls) under `p` (viewport coordinates):

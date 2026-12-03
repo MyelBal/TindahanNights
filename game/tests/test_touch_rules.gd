@@ -34,11 +34,18 @@ func test_a_pinch_spreading_zooms_in_and_a_twist_turns() -> void:
 func test_a_phone_draws_the_ui_bigger_a_pc_and_a_tablet_as_designed() -> void:
 	# A 6.5" phone: 2400x1080 at 420 dpi (2.6" tall).
 	var phone := TouchRules.ui_scale(Vector2(2400, 1080), 420.0, 1)
-	assert_true(phone > 1.4 and phone < 1.75, "phone %s" % phone)
+	assert_true(phone > 1.1 and phone < 1.4, "phone %s" % phone)
 	var canvas_h := 900.0 / phone
 	assert_true(canvas_h >= TouchRules.UI_MIN_H - 0.5, "never squeezed below the minimum: %s" % canvas_h)
-	assert_true(TouchRules.ui_scale(Vector2(2400, 1080), 420.0, 2) > TouchRules.ui_scale(Vector2(2400, 1080), 420.0, 0),
-		"large is bigger than small")
+	# Every phone shape keeps a canvas at least 1280x720, so no screen runs off an edge (user 2026-12-03).
+	for win: Vector2 in [Vector2(2400, 1080), Vector2(1920, 1080), Vector2(2520, 1080), Vector2(1600, 720), Vector2(2048, 1536)]:
+		for pref in 3:
+			var f := TouchRules.ui_scale(win, 420.0, pref)
+			var base_h := maxf(900.0, 1600.0 * win.y / win.x)
+			var cv := Vector2(base_h / f * win.x / win.y, base_h / f)
+			assert_true(cv.x >= TouchRules.UI_MIN_W - 0.5 and cv.y >= TouchRules.UI_MIN_H - 0.5, "%s size %d: canvas %s" % [win, pref, cv])
+	assert_true(TouchRules.ui_scale(Vector2(1920, 1080), 300.0, 2) > TouchRules.ui_scale(Vector2(1920, 1080), 300.0, 0),
+		"large is bigger than small where the screen leaves room")
 	assert_almost(TouchRules.ui_scale(Vector2(1920, 1080), 96.0, 1), 1.0, 0.001, "a PC monitor")
 	var tablet := TouchRules.ui_scale(Vector2(2560, 1600), 280.0, 1)
 	assert_true(tablet >= 1.0 and tablet < 1.25, "a 10\" tablet stays close to the design: %s" % tablet)
@@ -121,3 +128,40 @@ func test_a_moved_button_keeps_its_corner_on_another_phone() -> void:
 	assert_true(narrow.has_point(far) or far == narrow.end, "clamped: %s" % far)
 	assert_almost(float(TouchRules.layout_entry(fire, phone, u, 9.0).s), TouchRules.LAYOUT_MAX_S)
 	assert_eq(TouchRules.layout_pos({}, phone, u), Vector2.ZERO, "an empty entry is the top-left corner, not a crash")
+
+
+func test_memory_prompts_name_the_phone_controls_not_bare_keys() -> void:
+	assert_eq(TouchRules.story_keys("Hold F... she's kind of cute."), "Hold USE... she's kind of cute.")
+	assert_eq(TouchRules.story_keys("Walk home together. Both hold W and stay close."),
+		"Walk home together. Both hold the stick forward and stay close.")
+	assert_eq(TouchRules.story_keys("What do you talk about? A and D to choose, F to ask."),
+		"What do you talk about? the stick left and right to choose, USE to ask.")
+	assert_eq(TouchRules.story_keys("[F] next"), "[USE] next")
+	assert_eq(TouchRules.story_keys("Look over at him. Hold Q or E."), "Look over at him. Hold Q or E.", "Q and E are buttons")
+	assert_eq(TouchRules.story_keys("WOW, a Fan for Wendy"), "WOW, a Fan for Wendy", "letters inside words stay")
+
+
+func test_aim_is_a_switch_not_held() -> void:
+	assert_true(not TouchRules.HELD.has("ads"), "a tap puts the sights up, the next takes them down")
+	assert_true(TouchRules.HELD.has("fire"))
+
+
+func test_a_panel_too_big_for_the_screen_is_drawn_smaller_until_it_fits() -> void:
+	assert_almost(UiFit.scale_for(Vector2(1000, 600), Vector2(1280, 720)), 1.0, 0.001, "fits: as designed")
+	assert_almost(UiFit.scale_for(Vector2(1328, 777), Vector2(1280, 720)), 720.0 / 777.0, 0.001, "the tighter side wins")
+	assert_almost(UiFit.scale_for(Vector2(4000, 3000), Vector2(1280, 720)), UiFit.MIN_SCALE, 0.001, "never unreadably small")
+	var root := Control.new()
+	root.size = Vector2(1280, 720)
+	var box := VBoxContainer.new()
+	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	box.custom_minimum_size = Vector2(1400, 800)   # (what its content needs; children only count in the tree)
+	root.add_child(box)
+	(Engine.get_main_loop() as SceneTree).root.add_child(root)   # (minimum sizes are only kept in the tree)
+	UiFit.fit(box, root.size)
+	assert_almost(box.scale.x, 0.9, 0.001)
+	assert_true(box.size.x * box.scale.x <= 1280.5 and box.size.y * box.scale.y <= 720.5, "drawn inside the screen")
+	box.custom_minimum_size = Vector2(600, 400)
+	UiFit.fit(box, root.size)
+	assert_almost(box.scale.x, 1.0, 0.001, "fits again: back as it was")
+	assert_almost(box.anchor_right, 1.0, 0.001)
+	root.free()

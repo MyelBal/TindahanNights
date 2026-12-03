@@ -323,10 +323,14 @@ class Reticle:
 		var sc := get_tree().current_scene
 		if sc and (bool(sc.get("_in_memory")) or bool(sc.get("_build_mode"))):
 			return
-		# First person shoots at the centre of the view; third person at the mouse.
-		var p := get_viewport().get_mouse_position()
-		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			p = size * 0.5
+		# First person shoots at the centre of the view; third person at the mouse. A phone has no captured
+		# mouse, so the "mouse" there is wherever a finger last lifted: the first-person crosshair went off the
+		# centre or off the screen, and overhead it hung where the last tap was (user, tablet, 2026-12-03). The
+		# phone's overhead view has no crosshair at all: its fire button aims by itself.
+		var fp: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (sc != null and sc.has_method("is_first_person") and sc.is_first_person())
+		if not fp and Touch.active:
+			return
+		var p := size * 0.5 if fp else get_viewport().get_mouse_position()
 		var me = get_tree().current_scene.get("_me") if get_tree().current_scene else null
 		var gap := 4.0
 		var gun := "pistol"

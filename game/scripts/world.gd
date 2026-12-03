@@ -24,6 +24,8 @@ extends Node3D
 ##   --upgrades=id:lv,..|all          store upgrade levels (StoreUpgrades) for shots
 ##   --place=type:lv[:br],.. --place-near=X,Z   towers on the pads nearest X,Z (night, keep-prep)
 ##   --fit-check                      FIT lines for controls past the window edge (with --resolution WxH)
+##   --tour=DIR (--solo --fit-check)  every day screen in turn (pause pages, armory, bag, shop, help, map, the
+##                                    closing screen's tabs): a shot of each in DIR and FIT lines (with --fit-check)
 ##   --hotbar=N (--night-now)         press hotbar key N in fight mode 4 s in
 ##   --dawn-at=S (--night-now)        sunrise S s in: the dawn screen (with --store-hp=N for a repair bill)
 ##   --ending-move=S                  a finale dawn: press Continue then Move S s in, open the store 3 s later
@@ -262,8 +264,11 @@ func _ready() -> void:
 	_store_ui.modal_changed.connect(func(_open: bool) -> void:
 		if is_instance_valid(_me):
 			_me.set_locked(_store_ui.has_modal())
-		if _minimap:  # full-screen panels (summary, dawn, pet, armory) own the screen; payments leave the minimap be
-			_minimap.visible = _in_game and not _in_memory and not _store_ui.full_screen_open()
+		# Full-screen panels (summary, dawn, pet, armory) own the screen; on a PC payments leave the minimap be. On
+		# a phone every panel nearly fills the screen and the minimap (a layer above) covered the payment's
+		# prices (user 2026-12-03), so any panel hides it there.
+		if _minimap:
+			_minimap.visible = _in_game and not _in_memory and not _store_ui.full_screen_open() and not (Touch.active and _store_ui.has_modal())
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	_dummy = TargetDummy.new()
@@ -597,12 +602,14 @@ func _memory_frame(delta: float) -> void:
 			_ch_stage.pose(m, cdata, delta)
 		if not _args.has("noui"):
 			_mem_ui.show_chapter(m, cdata)
+			_mem_ui.phone_keys()
 		_capsule_overlay(str(ChapterRules.beat(cdata, m).get("kind", "")) == "capsule")
 	else:
 		if not _args.has("nopose"):
 			_mem_stage.pose(m, delta)
 		if not _args.has("noui"):
 			_mem_ui.show_state(m)
+			_mem_ui.phone_keys()
 
 
 ## My part in the scene: the one the host gave me (a clash moves the second player), else the look I picked.
@@ -867,20 +874,86 @@ func pick_gun(i: int) -> void:
 		_hotbar_slot(i)
 
 
-## --fit-check: report each visible control whose box runs past the window's sides (once per control). Inside a
-## ScrollContainer only the container itself counts (its content scrolls by design).
-func _fit_check(n: Node, w: float, seen: Dictionary) -> void:
+## --fit-check: report each visible control whose box runs past the window's edges (once per control): the sides,
+## and the top or bottom (a phone's canvas can be only 720 high). Inside a ScrollContainer only the container
+## itself counts (its content scrolls by design).
+func _fit_check(n: Node, win: Vector2, seen: Dictionary) -> void:
 	if n is CanvasItem and not (n as CanvasItem).visible:
 		return
 	if n is Control:
 		var r := (n as Control).get_global_rect()
-		if r.size.x > 1.0 and (r.position.x < -2.0 or r.end.x > w + 2.0) and not seen.has(n.get_path()):
+		var out_x := r.size.x > 1.0 and (r.position.x < -2.0 or r.end.x > win.x + 2.0)
+		var out_y := r.size.y > 1.0 and (r.position.y < -2.0 or r.end.y > win.y + 2.0)
+		if (out_x or out_y) and not seen.has(n.get_path()):
 			seen[n.get_path()] = true
-			print("FIT over x=%d..%d (window %d) %s" % [int(r.position.x), int(r.end.x), int(w), n.get_path()])
+			print("FIT over x=%d..%d y=%d..%d (window %dx%d) %s" % [int(r.position.x), int(r.end.x), int(r.position.y),
+				int(r.end.y), int(win.x), int(win.y), n.get_path()])
 		if n is ScrollContainer:
 			return
 	for c in n.get_children():
-		_fit_check(c, w, seen)
+		_fit_check(c, win, seen)
+
+
+## --tour=DIR: the day's screens one after another (TOUR), each shot to DIR/tour_NN_name.png 1.8 s after it
+## opens, so one launch at a phone's size shows whether every screen fits (with --fit-check: FIT lines).
+const TOUR := ["pause", "settings", "controls", "credits", "campaign", "armory_towers", "armory_character",
+	"inventory", "shop", "tutorial", "map", "closing", "", "closing_store", "closing_garage"]
+
+
+func _screen_tour(dir: String) -> void:
+	for i in TOUR.size():
+		var at := 4.0 + i * 2.6
+		if TOUR[i] == "":
+			continue   # the closing screen waits for the last customer to leave
+		get_tree().create_timer(at).timeout.connect(_tour_step.bind(TOUR[i]))
+		get_tree().create_timer(at + (6.0 if TOUR[i] == "closing" else 1.8)).timeout.connect(
+			_save_shot.bind(dir.path_join("tour_%02d_%s.png" % [i, TOUR[i]])))
+
+
+func _tour_step(step: String) -> void:
+	print("TOUR ", step)
+	if not step.begins_with("closing_") and step not in ["settings", "controls", "credits", "campaign"]:
+		if _pause.is_open():
+			_pause.close()
+		if _store_ui.has_modal():
+			_store_ui._close_modal()
+		_tutorial.close()
+		if _fullmap != null:
+			_fullmap.visible = false
+	match step:
+		"pause":
+			open_pause()
+		"settings":
+			_pause._settings_page()
+		"controls":
+			_pause._controls_page()
+		"credits":
+			_pause._credits_page()
+		"campaign":
+			_pause._campaign_page()
+		"armory_towers":
+			_store_ui.open_loadout("towers")
+		"armory_character":
+			_store_ui.open_loadout("character")
+		"inventory":
+			_store_ui.open_inventory()
+		"shop":
+			_store_ui.open_shop(0)
+		"tutorial":
+			_open_tutorial(0)
+		"map":
+			if _fullmap != null:
+				_fullmap.visible = true
+		"closing":
+			GameState.s.clock = 1.0   # as --close-at: the clock runs out and the line goes home
+			GameState.s.queue.clear()
+			for k in GameState.s.get("lines", {}):
+				GameState.s.lines[k].clear()
+		"closing_store", "closing_garage":
+			if _store_ui._modal is SummaryScreen:
+				(_store_ui._modal as SummaryScreen)._tab = step.trim_prefix("closing_")
+				(_store_ui._modal as SummaryScreen).refresh()
+	_refresh_cursor()
 
 
 ## A see-through hologram of the chosen tower follows the cursor, snapping onto the nearest free pad
@@ -1350,7 +1423,7 @@ func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
 	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
-			or _loading != null:
+			or _loading != null or _cap_layer != null:   # (the capsule has its own Go on button: CapsuleView)
 		return {}
 	var s: Dictionary = GameState.s
 	var phase := str(s.get("phase", ""))
@@ -1374,6 +1447,7 @@ func touch_context() -> Dictionary:
 		"can_build": phase in ["night", "dawn"], "can_view": not _fps_on and phase in ["night", "expedition", "dawn"],
 		"ride": not _fps_on and VehicleRules.best(s) != "", "pets": phase != "day", "treat": true,
 		"loadout": not _store_ui.has_modal(), "lock_chain": _me.lock_chain, "kidlat_aiming": _me.kidlat_aiming,
+		"lock_on": is_instance_valid(_me.lock_target) or _me.lock_chain,
 		"heal": true, "melee": true, "throw": GunRules.has_tsinelas(s) and _me.slippers > 0,
 		"kidlat": GunRules.has_kidlat(s), "gun": _me.gun}
 	var slots: Array = []
@@ -3334,6 +3408,13 @@ func _run_test_flags() -> void:
 		if _args.has("watch-end"):
 			get_tree().create_timer(float(_args["watch-end"])).timeout.connect(func() -> void:
 				GameState.s.memory.step = "done")
+	if _args.has("fit-check"):  # test flag (any mode): FIT lines for any visible control past the window's edges
+		var seen := {}
+		var tick := Timer.new()
+		tick.wait_time = 1.0
+		tick.autostart = true
+		add_child(tick)
+		tick.timeout.connect(func() -> void: _fit_check(get_tree().root, get_viewport().get_visible_rect().size, seen))
 	if _args.has("host-setup"):  # test flag: --host-setup opens the host screen over the title menu
 		get_tree().create_timer(1.5).timeout.connect(_open_host_setup.bind(false))
 	if _args.has("join-setup"):  # test flag: --join-setup opens the join screen over the title menu
@@ -3368,13 +3449,8 @@ func _run_test_flags() -> void:
 			GameState.touch()
 		if _args.has("tutorial"):
 			get_tree().create_timer(1.0).timeout.connect(_open_tutorial.bind(int(_args["tutorial"]) - 1))
-		if _args.has("fit-check"):  # test flag: FIT lines for any visible control that pokes past the window's left or right edge
-			var seen := {}
-			var tick := Timer.new()
-			tick.wait_time = 1.0
-			tick.autostart = true
-			add_child(tick)
-			tick.timeout.connect(func() -> void: _fit_check(get_tree().root, get_viewport().get_visible_rect().size.x, seen))
+		if _args.has("tour"):
+			_screen_tour(str(_args["tour"]))
 		if _args.has("hotbar"):  # test flag: --hotbar=N presses hotbar key N in fight mode 4 s in (a locked gun: the where-to-buy toast)
 			get_tree().create_timer(4.0).timeout.connect(func() -> void:
 				set_build_mode(false)

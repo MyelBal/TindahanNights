@@ -101,7 +101,7 @@ func _ready() -> void:
 	_body_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body_box.add_theme_constant_override("separation", 10)
 	scroll.add_child(_body_box)
-	GameState.changed.connect(_refresh)
+	GameState.changed.connect(_on_state_changed)
 	_refresh()
 
 
@@ -185,6 +185,20 @@ func _showroom_input(e: InputEvent) -> void:
 
 
 # ------------------------------------------------------------------ tabs
+
+## Rebuilt only when what it shows changed: by day the state changes many times a second (customers), and a
+## rebuild on each one made the panel's cards blink (user 2026-12-03, the same as the walk-in shops).
+var _sig := ""
+
+
+func _on_state_changed() -> void:
+	var s: Dictionary = GameState.s
+	var sig := var_to_str([s.get("money"), s.get("day"), s.get("pets"), s.get("treats"), s.get("pet_names"),
+		s.get("pet_acc_v"), s.get("pet_carry"), s.get("treat_hold")])
+	if sig != _sig:
+		_sig = sig
+		_refresh()
+
 
 func _refresh() -> void:
 	if not is_instance_valid(_body_box):

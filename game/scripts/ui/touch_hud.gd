@@ -95,6 +95,8 @@ var _move_far := false          # ...and whether it has travelled
 var _fire_origin := Vector2.ZERO
 var _fire_pos := Vector2.ZERO
 var _fire_aimed := false
+var _fire_lock := false         # the fire button pressed "aim" (overhead auto-aim): its release lets it go
+var _ads_on := false            # the AIM toggle: the sights are up (a tap puts them up, the next takes them down)
 var _cam_pts := {}              # camera fingers: index -> last position
 var _pressed_btn := {}          # name -> true while a finger holds it (drawn pressed)
 var _edit := {}                 # editing: finger -> {"key", "grab": finger minus the button's centre, "s"}
@@ -324,9 +326,13 @@ func _press_button(i: int, n: String, p: Vector2) -> void:
 			_fire_aimed = false
 			# Overhead, held still: lock onto the nearest creature ("aim" held = lock on) and fire at it. Not
 			# while aiming the kidlat: there the aim button cancels it, and the fire button casts.
-			if str(_ctx.mode) == "tp" and not _ctx.get("kidlat_aiming", false):
+			_fire_lock = str(_ctx.mode) == "tp" and not _ctx.get("kidlat_aiming", false)
+			if _fire_lock:
 				_touch().press("aim", true)
 			_touch().press("shoot", true)
+		"ads":
+			_ads_on = not _ads_on
+			_touch().press("aim", _ads_on)
 		"more":
 			_drawer_open = not _drawer_open
 			_drawer_t = 0.0
@@ -373,6 +379,7 @@ func drag(i: int, p: Vector2, rel: Vector2) -> void:
 			var reach := float(_btn["fire"].r) if _btn.has("fire") else FIRE_R * _u
 			if not _fire_aimed and p.distance_to(_fire_origin) > TouchRules.AIM_TRAVEL * reach:
 				_fire_aimed = true
+				_fire_lock = false
 				_touch().press("aim", false)   # aiming by hand now: let the auto-aim lock go
 			if _fire_aimed:
 				_set_aim(TouchRules.stick(_fire_origin, p, reach))
@@ -407,7 +414,9 @@ func release(i: int, _p: Vector2) -> void:
 		_pressed_btn.erase(n)
 		if n == "fire":
 			_touch().press("shoot", false)
-			_touch().press("aim", false)
+			if _fire_lock:   # never the AIM toggle's sights: firing while aimed keeps them up
+				_fire_lock = false
+				_touch().press("aim", false)
 			_set_aim(Vector2.ZERO)
 		elif TouchRules.HELD.has(n):
 			_touch().press(TouchRules.ACTIONS[n], false)
@@ -416,6 +425,8 @@ func release(i: int, _p: Vector2) -> void:
 ## Let go of everything held (Touch: the app left the screen, a gamepad took over; a new moment).
 func release_all() -> void:
 	_look_tap.clear()   # a finger let go by a new moment is not a tap
+	_ads_on = false     # (the loop below releases "aim")
+	_fire_lock = false
 	for i in _role.keys():
 		release(i, Vector2.ZERO)
 	_role.clear()
@@ -571,17 +582,22 @@ func _draw_button(n: String, b: Dictionary, a: float) -> void:
 	var r: float = float(b.r) * lerpf(0.6, 1.0, grow) * (1.0 - 0.07 * k)
 	a *= grow
 	var down := _pressed_btn.has(n)
-	var tint := FIRE if n == "fire" else (ROSE if n in ["use", "carry", "wear"] else INK)
-	ci.draw_circle(c, r, Color(tint, lerpf(0.38, 0.62, k) * a))
+	# A switch that is on (the sights up, the lock on) is filled gold with dark ink and says ON under it, so
+	# it reads as switched on at a glance, not just pressed (user 2026-12-03).
+	var on := switched_on(n)
+	var tint := GOLD if on else (FIRE if n == "fire" else (ROSE if n in ["use", "carry", "wear"] else INK))
+	ci.draw_circle(c, r, Color(tint, (0.88 if on else lerpf(0.38, 0.62, k)) * a))
 	# A soft halo while pressed, and the ring.
 	if k > 0.01:
 		ci.draw_arc(c, r + 4.0, 0, TAU, 40, Color(GOLD if n != "fire" else Color("ffb199"), 0.5 * k * a), 3.0, true)
+	if on:
+		ci.draw_arc(c, r + 5.0, 0, TAU, 40, Color(GOLD, 0.9 * a), 3.0, true)
 	ci.draw_arc(c, r, 0, TAU, 40, Color(CREAM, lerpf(0.55, 0.9, k) * a), 2.5 if r > 0.25 * _u else 2.0, true)
 	# Cooldown: the part still recharging is shaded (World.touch_context "cd": name -> 0..1 left).
 	var cd := float(_ctx.get("cd", {}).get(n, 0.0))
 	if cd > 0.01:
 		ci.draw_arc(c, r * 0.5, -PI * 0.5, -PI * 0.5 + TAU * cd, 32, Color(INK, 0.6 * a), r, false)
-	var ink := Color(CREAM, (1.0 if down else 0.85) * a)
+	var ink := Color(INK, a) if on else Color(CREAM, (1.0 if down else 0.85) * a)
 	# The fire button's bullet follows the thumb inside the ring while it aims by hand (overhead).
 	var ic := c
 	if n == "fire" and down and _fire_aimed and str(_ctx.get("mode", "")) == "tp":
@@ -613,11 +629,24 @@ func _draw_button(n: String, b: Dictionary, a: float) -> void:
 		var fs := int(r * (0.62 if text.length() <= 2 else (0.46 if text.length() <= 4 else 0.36)))
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		ci.draw_string(font, c + Vector2(-w * 0.5, fs * 0.36), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+	if on:
+		_outlined(c + Vector2(0, r + 0.16 * _u), "ON", int(0.12 * _u), GOLD, a)
 	# The prompt the game shows for USE ("Talk", "Revive"): a small label above the button.
 	if n == "use" and str(_ctx.get("use_label", "")) != "":
 		_outlined(c + Vector2(0, -r - 6.0), str(_ctx.use_label), int(0.16 * _u), Color(GOLD, a), a)
 	if editing:
 		_edit_ring(str(b.key), c, r)
+
+
+## A button that switches something on stays lit while it is on: AIM (the sights, TouchHud's own toggle) and
+## LOCK (the first-person lock-on, World.touch_context "lock_on").
+func switched_on(n: String) -> bool:
+	match n:
+		"ads":
+			return _ads_on
+		"lock":
+			return bool(_ctx.get("lock_on", false))
+	return false
 
 
 ## Editing: a dashed gold outline round each button, solid and with its size on the picked one.

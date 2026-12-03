@@ -34,6 +34,9 @@ var _skip: Label
 var _wall_ui: Control
 var _letter: Label
 var _hint: Label
+## Phones, inside chapter 5: the capsule covers the touch controls (its layer is over theirs), so "Press F" had
+## no F to press (user 2026-12-03). This button holds USE ("interact") while the finger is on it.
+var _go_on: Button
 var _lightbox: CapsuleLightbox
 var _wall_t := -1.0
 var _sounds := {}
@@ -171,7 +174,17 @@ func _build_wall_ui() -> void:
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip.visible = not CapsuleRules.wall_items(data).is_empty()
 	_wall_ui.add_child(tip)
-	if embedded:
+	if embedded and Touch.active:
+		_go_on = UiKit.button("Go on", GOLD, "lg")
+		_go_on.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+		_go_on.position = Vector2(-220, -96)
+		_go_on.custom_minimum_size = Vector2(180, 0)
+		_go_on.focus_mode = Control.FOCUS_NONE
+		_go_on.visible = false
+		_go_on.button_down.connect(func() -> void: Touch.press("interact", true))
+		_go_on.button_up.connect(func() -> void: Touch.press("interact", false))
+		_wall_ui.add_child(_go_on)
+	elif embedded:
 		_hint = SummaryScreen.text_label("Press F to go on", 22, CREAM)
 		_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
 		_hint.position = Vector2(40, -70)
@@ -263,6 +276,8 @@ func _process(delta: float) -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hit >= 0 else Control.CURSOR_ARROW
 	else:
 		scene.hovered = -1
+	if _go_on and _wall_t > hint_after and not _go_on.visible:
+		_go_on.visible = true
 	if _hint and _wall_t > hint_after:
 		_hint.modulate.a = minf(1.0, _hint.modulate.a + delta) * (0.75 + 0.25 * sin(_wall_t * 3.0))
 
@@ -318,6 +333,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	if _go_on and _go_on.button_pressed:
+		Touch.press("interact", false)   # never leave USE held when the capsule closes under the finger
 	Input.mouse_mode = _prev_mouse   # hand the cursor back as it was (captured in first person)
 
 
