@@ -152,7 +152,7 @@ func _ready() -> void:
 	add_child(_shut)
 	_mode = UiKit.button("", GOLD, "lg")
 	_mode.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_mode.position = Vector2(-150, -176)
+	_mode.position = Vector2(-150, -176 - CombatHud.BOTTOM_LIFT)   # over the hotbar and the vitals notch
 	_mode.custom_minimum_size = Vector2(300, 0)
 	_mode.focus_mode = Control.FOCUS_NONE
 	_mode.visible = false
@@ -160,7 +160,7 @@ func _ready() -> void:
 	add_child(_mode)
 	_mode_hint = _label("", 18, CREAM)
 	_mode_hint.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_mode_hint.position = Vector2(-300, -226)
+	_mode_hint.position = Vector2(-300, -226 - CombatHud.BOTTOM_LIFT)
 	_mode_hint.custom_minimum_size = Vector2(600, 0)
 	_mode_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_mode_hint.visible = false
@@ -292,7 +292,7 @@ func _touch_fit() -> void:
 		_shut.global_position = Vector2(safe.end.x - _shut.size.x - 12.0, y)
 	_top.global_position.x = beside_map
 	if GameState.s.phase in ["night", "expedition"]:
-		_goal.global_position = Vector2(safe.position.x + 12.0, safe.position.y + 10.0 + CombatHud.TOUCH_MAP + 80.0)
+		_goal.global_position = Vector2(safe.position.x + 12.0, safe.position.y + 10.0 + CombatHud.TOUCH_MAP + 26.0)   # (the vitals moved to the bottom notch)
 	else:
 		_goal.global_position.x = beside_map
 

@@ -19,6 +19,8 @@ const SLOT := 64.0
 const TOUCH_MAP := 140.0
 const TOUCH_TOP_RESERVE := 290.0
 const GAP := 10.0
+## How far the PC hotbar (and what sits over it) moved up to make room for the vitals notch under it.
+const BOTTOM_LIFT := 85.0
 
 var player: Node
 var build := false
@@ -26,6 +28,10 @@ var build := false
 var expedition := false
 var selected_tower := ""
 var _trail := 100.0
+var _pump_t := -1.0        # seconds since a reload ended (VitalsNotch's pump), -1 none
+var _was_reloading := false
+var _hurt_t := -1.0        # seconds since the last hit (the health wing flashes), -1 none
+var _last_hp := -1
 var _bar: Control
 var _store_trail := 1.0
 var _shake := 0.0
@@ -124,15 +130,24 @@ func _process(delta: float) -> void:
 	_floats = _floats.filter(func(f): return float(f.t) > 0.0)
 	if is_instance_valid(player):
 		_trail = move_toward(_trail, float(player.hp), maxf(10.0, (_trail - float(player.hp)) * 2.5) * delta) if _trail > float(player.hp) else float(player.hp)
+		var reloading: bool = float(player.reload_t) > 0.0
+		if _was_reloading and not reloading:
+			_pump_t = 0.0   # the magazine is back in: pump
+		_was_reloading = reloading
+		if _last_hp >= 0 and int(player.hp) < _last_hp:
+			_hurt_t = 0.0
+		_last_hp = int(player.hp)
+	_pump_t = _pump_t + delta if _pump_t >= 0.0 and _pump_t + delta < VitalsNotch.PUMP_SEC else -1.0
+	_hurt_t = _hurt_t + delta if _hurt_t >= 0.0 and _hurt_t + delta < VitalsNotch.HURT_SEC else -1.0
 	var n := _slots().size()   # 4 guns, or 5+ towers in build mode
 	var w := SLOT * n + GAP * (n - 1)
-	_bar.position = Vector2((size.x - w) * 0.5, size.y - SLOT - 22)
+	_bar.position = Vector2((size.x - w) * 0.5, size.y - SLOT - 22 - BOTTOM_LIFT)
 	# A phone has no hotbar: the gun wheel (TouchHud) picks guns, a tap on a pad picks towers.
 	_bar.visible = not _touch_on()
 	_bar.size = Vector2(w, SLOT)
 	# Repaint at 30 Hz, or at once when a shown number changes (the animated bits are smooth enough at 30).
 	_since_draw += delta
-	var sig := [money, shp, n, selected_tower, build, expedition, size]
+	var sig := [money, shp, n, selected_tower, build, expedition, size, int(_pump_t * 30.0), int(_hurt_t * 30.0)]
 	if is_instance_valid(player):
 		sig.append_array([int(player.hp), int(player.ammo), player.gun, int(float(player.reload_t) * 30.0) if player.reload_t > 0.0 else -1,
 			ceili(float(player.melee_cd)), ceili(float(player.dash_cd)), ceili(float(player.heal_cd)), ceili(float(player.kidlat_cd)),
@@ -197,52 +212,46 @@ func _draw() -> void:
 		_draw_forest_top()
 	else:
 		_draw_top()
+	var lay := _draw_notch()
 	if _touch_on():
-		_draw_vitals_touch()
 		if build:   # (the PC shows this over its hotbar; a phone has none)
 			var f := get_theme_default_font()
 			var hint := "BUILD   tap a glowing pad for a tower, a tower to upgrade it"
-			draw_string_outline(f, Vector2(0, size.y - 34), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Ornate.INK)
-			draw_string(f, Vector2(0, size.y - 34), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, CREAM)
+			var hy := float(lay.top) - 58.0   # over the notch and the gun button in it
+			draw_string_outline(f, Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Ornate.INK)
+			draw_string(f, Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, CREAM)
 	else:
-		_draw_vitals()
+		_draw_skills()
 
 
-## The PC vitals panel, bottom left: health, the gun and its rounds, and the skill slots with their keys.
-func _draw_vitals() -> void:
+## The vitals notch at the bottom centre (VitalsNotch): health, the gun and its rounds. Returns its layout.
+func _draw_notch() -> Dictionary:
+	var phone := {}
+	if _touch_on():
+		# Round the gun button where TouchHud puts it by default (a moved button does not drag the notch along).
+		var t := get_node("/root/Touch")
+		var safe: Rect2 = t.safe_rect()
+		var u: float = float(t.ui_per_inch()) * float(t.control_size)
+		var r := TouchHud.GUN_R * u
+		phone = {"center": Vector2(safe.get_center().x, safe.end.y - 0.12 * u - r), "r": r}
+	var lay := VitalsNotch.layout(size, phone)
+	var st: Dictionary = player._gun_stats()
+	var d := lay.duplicate()
+	d.merge({"hp": int(player.hp), "trail": _trail, "hurt_t": _hurt_t, "gun": str(player.gun), "ammo": int(player.ammo),
+		"mag": int(st.mag), "reload": (1.0 - float(player.reload_t) / maxf(0.01, float(st.reload))) if float(player.reload_t) > 0.0 else -1.0,
+		"pump_t": _pump_t, "key": "" if _touch_on() else "R", "font": get_theme_default_font()})
+	if not phone.is_empty():
+		d["ring"] = phone
+	VitalsNotch.draw(self, d)
+	return lay
+
+
+## The PC skill slots with their keys, bottom left (health and the rounds: the vitals notch, bottom centre).
+func _draw_skills() -> void:
 	var f := get_theme_default_font()
 	var x := 24.0
-	var y := size.y - 168.0
-	# --- vitals panel
-	Ornate.plate(self, Rect2(x - 12, y - 14, 330, 160))
-	# Health
-	Icons.draw(self, "heart", Rect2(x, y, 28, 28), RED)
-	var bx := x + 38
-	var bw := 236.0
-	var hp := clampf(float(player.hp) / 100.0, 0.0, 1.0)
-	var low := hp <= 0.3
-	Ornate.bar(self, Rect2(bx, y + 2, bw, 24), hp, Color("ff2d2d").lerp(RED, absf(sin(Time.get_ticks_msec() * 0.008))) if low else RED, clampf(_trail / 100.0, 0.0, 1.0))
-	draw_string(f, Vector2(bx, y + 20), "%d / 100" % int(player.hp), HORIZONTAL_ALIGNMENT_CENTER, bw, 14, CREAM)
-	# Gun and ammo
-	var gy := y + 40
+	var sy := size.y - 78.0
 	var st: Dictionary = player._gun_stats()
-	Icons.draw(self, player.gun, Rect2(x - 2, gy - 2, 34, 30), CREAM)
-	draw_string(f, Vector2(bx, gy + 12), GunRules.GUNS[player.gun].name.to_upper(), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, GOLD)
-	if player.reload_t > 0.0:
-		var prog: float = 1.0 - float(player.reload_t) / float(st.reload)
-		_round_rect(Rect2(bx, gy + 18, bw, 8), Color("1a111c"), 4)
-		_round_rect(Rect2(bx, gy + 18, bw * prog, 8), GOLD, 4)
-		Icons.draw(self, "reload", Rect2(bx + bw - 20, gy - 4, 18, 18), GOLD)
-	else:
-		var mag := int(st.mag)
-		var ammo := maxi(int(player.ammo), 0)
-		var pw := minf(9.0, (bw - 4) / mag - 2.0)
-		for i in mag:
-			var c := CREAM if i < ammo else Color(CREAM, 0.18)
-			_round_rect(Rect2(bx + i * (pw + 2), gy + 17, pw, 11), c, 2)
-		draw_string(f, Vector2(bx + bw - 60, gy + 12), "%d/%d" % [ammo, mag], HORIZONTAL_ALIGNMENT_RIGHT, 60, 15, CREAM if ammo > mag / 4 else RED_LIGHT)
-	# Skills
-	var sy := gy + 42
 	var ms := GunRules.melee_stats(GameState.s)
 	var gs: Dictionary = GameState.s
 	var skills := [[GunRules.melee(gs), "V", player.melee_cd, float(ms.cd), "whirl"],
@@ -252,6 +261,7 @@ func _draw_vitals() -> void:
 		skills.append(["kidlat", "L", float(player.kidlat_cd), float(SkillRules.stats(gs, "kidlat").cd), "kidlat"])
 	if GunRules.has_tsinelas(gs):   # slippers left (ready while any are left; the bar shows the next one coming back)
 		skills.append(["tsinelas", "G", 0.0 if int(player.slippers) > 0 else float(player.slipper_t), float(SkillRules.stats(gs, "tsinelas").recharge), "tsinelas"])
+	Ornate.plate(self, Rect2(x - 12, sy - 14, skills.size() * 54 + 16, 46 + 42))
 	for i in skills.size():
 		var sk: Array = skills[i]
 		var r := Rect2(x + i * 54, sy, 46, 46)
@@ -271,38 +281,6 @@ func _draw_vitals() -> void:
 		if sk[0] == "tsinelas":
 			draw_string(f, r.position + Vector2(r.size.x - 14, 14), str(int(player.slippers)), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 
-## The phone vitals, under the minimap (top left): health and the gun's rounds, small. The skills' cooldowns
-## show on their own buttons (TouchHud), and the bottom left is the move stick's.
-func _draw_vitals_touch() -> void:
-	var f := get_theme_default_font()
-	var safe: Rect2 = get_node("/root/Touch").safe_rect()
-	var x := safe.position.x + 12.0
-	var y := safe.position.y + 10.0 + TOUCH_MAP + 10.0
-	var w := TOUCH_MAP + 60.0
-	Ornate.plate(self, Rect2(x - 6, y - 6, w + 12, 60))
-	var hp := clampf(float(player.hp) / 100.0, 0.0, 1.0)
-	var low := hp <= 0.3
-	Icons.draw(self, "heart", Rect2(x, y, 22, 22), RED)
-	Ornate.bar(self, Rect2(x + 28, y + 2, w - 28, 18), hp, Color("ff2d2d").lerp(RED, absf(sin(Time.get_ticks_msec() * 0.008))) if low else RED, clampf(_trail / 100.0, 0.0, 1.0))
-	draw_string(f, Vector2(x + 28, y + 16), "%d" % int(player.hp), HORIZONTAL_ALIGNMENT_CENTER, w - 28, 13, CREAM)
-	var gy := y + 26
-	var st: Dictionary = player._gun_stats()
-	Icons.draw(self, player.gun, Rect2(x - 1, gy, 26, 22), CREAM)
-	var bx := x + 28
-	var bw := w - 28 - 52
-	if player.reload_t > 0.0:
-		var prog: float = 1.0 - float(player.reload_t) / float(st.reload)
-		_round_rect(Rect2(bx, gy + 8, bw, 7), Color("1a111c"), 3)
-		_round_rect(Rect2(bx, gy + 8, bw * prog, 7), GOLD, 3)
-		draw_string(f, Vector2(bx + bw, gy + 17), "...", HORIZONTAL_ALIGNMENT_RIGHT, 50, 14, GOLD)
-	else:
-		var mag := int(st.mag)
-		var ammo := maxi(int(player.ammo), 0)
-		var pw := minf(7.0, bw / mag - 1.5)
-		for i in mag:
-			_round_rect(Rect2(bx + i * (pw + 1.5), gy + 6, pw, 10), CREAM if i < ammo else Color(CREAM, 0.18), 2)
-		draw_string(f, Vector2(bx + bw, gy + 17), "%d/%d" % [ammo, mag], HORIZONTAL_ALIGNMENT_RIGHT, 50, 14, CREAM if ammo > mag / 4 else RED_LIGHT)
-
 
 ## Overtime: red arrows at the screen edge (or over them, when on screen) pointing at the last creatures.
 ## Kidlat aim mode: what the buttons do, over the hotbar.
@@ -313,7 +291,7 @@ func _draw_kidlat_hint() -> void:
 	var c: Color = SkillRules.stats(GameState.s, "kidlat").color
 	var text := "KIDLAT   FIRE: strike   KIDLAT: cancel" if _touch_on() else "KIDLAT   Left click: strike   L or right click: cancel"
 	var w := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 36.0
-	var r := Rect2((size.x - w) * 0.5, size.y - SLOT - 76, w, 34)
+	var r := Rect2((size.x - w) * 0.5, size.y - SLOT - 76 - BOTTOM_LIFT, w, 34)
 	_round_rect(r, Color(0.08, 0.06, 0.12, 0.8), 10)
 	draw_rect(r, Color(c, 0.9), false, 2.0)
 	draw_string(f, r.position + Vector2(18, 23), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, c.lightened(0.5))
