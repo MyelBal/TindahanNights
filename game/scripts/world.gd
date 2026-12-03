@@ -573,10 +573,12 @@ func _memory_frame(delta: float) -> void:
 			"d": Input.is_action_pressed("move_right"), "f": Input.is_action_pressed("interact"),
 			"q": Input.is_action_pressed("cam_left"), "e": Input.is_action_pressed("cam_right"),
 		}
-		if _args.has("mem-bot"):   # test flag: press as a player would, from what this screen shows
-			keys = MemoryRules.ai_inputs(role, seen) if not later else ChapterRules.ai_inputs(role, seen, cdata)
-			if str(seen.get("step", "")) == "pen":
-				keys.q = float(seen.get("pen_ring", 0.0)) > 0.85 and float(seen.get("pen_ring", 0.0)) < 0.95
+		if Touch.active or _args.has("mem-bot"):
+			# A phone plays its part by itself, from what this screen shows (MemPilot). Its only control left is the
+			# capsule's Go on button, which holds USE.
+			var go_on: bool = keys.f
+			keys = MemPilot.keys(role, seen, cdata, multiplayer.get_peers().is_empty())
+			keys.f = bool(keys.f) or go_on
 		var pkt := _mem_in.update(keys, [] if later else ["q", "e"], float(seen.get("t", 0.0)), MemInput.step_key(seen))
 		if not pkt.is_empty():
 			GameState.send_mem_input(role, pkt.held, pkt.taps)
@@ -602,14 +604,14 @@ func _memory_frame(delta: float) -> void:
 			_ch_stage.pose(m, cdata, delta)
 		if not _args.has("noui"):
 			_mem_ui.show_chapter(m, cdata)
-			_mem_ui.phone_keys()
+			_mem_ui.phone_prompt()
 		_capsule_overlay(str(ChapterRules.beat(cdata, m).get("kind", "")) == "capsule")
 	else:
 		if not _args.has("nopose"):
 			_mem_stage.pose(m, delta)
 		if not _args.has("noui"):
 			_mem_ui.show_state(m)
-			_mem_ui.phone_keys()
+			_mem_ui.phone_prompt()
 
 
 ## My part in the scene: the one the host gave me (a clash moves the second player), else the look I picked.
@@ -1449,7 +1451,9 @@ func touch_context() -> Dictionary:
 		"loadout": not _store_ui.has_modal(), "lock_chain": _me.lock_chain, "kidlat_aiming": _me.kidlat_aiming,
 		"lock_on": is_instance_valid(_me.lock_target) or _me.lock_chain,
 		"heal": true, "melee": true, "throw": GunRules.has_tsinelas(s) and _me.slippers > 0,
-		"kidlat": GunRules.has_kidlat(s), "gun": _me.gun}
+		"kidlat": GunRules.has_kidlat(s), "gun": _me.gun,
+		# At night USE only revives a downed partner (holding it next to them), so it shows only then.
+		"use": phase != "night" or _me._partner_downed_near() != null}
 	var slots: Array = []
 	var owned: Dictionary = s.get("guns", {"pistol": {}})
 	for i in GunRules.ORDER.size():

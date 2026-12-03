@@ -89,7 +89,7 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 		"walk":
 			out.append_array(["use", "jump", "bag", "more"])
 		"memory":
-			out.append_array(["use", "q", "e"])
+			pass   # the phone plays its part of a memory by itself (MemPilot): pause only
 		"build":
 			out.append("more")
 		"store":
@@ -100,7 +100,9 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 			elif ctx.get("carrying", false):
 				out.append("carry")
 		"tp", "fp":
-			out.append_array(["fire", "reload", "jump", "dash", "use", "more", "gun"])
+			out.append_array(["fire", "reload", "jump", "dash", "more", "gun"])
+			if ctx.get("use", true):
+				out.append("use")
 			if mode == "fp":
 				out.append_array(["ads", "lock"])
 			if ctx.get("can_view", false):
@@ -195,19 +197,28 @@ static func touchify(text: String) -> String:
 	return out
 
 
-## The memory scenes' prompts name bare keys ("Hold F... she's kind of cute.", "Both hold W", "A and D to
-## choose, F to ask"), which `touchify` leaves alone (it only reads bracketed keys: a bare "A" or "F" is a word
-## elsewhere). On a phone they name its controls: F is the USE button, W the stick pushed forward, A and D the
-## stick left and right; Q and E are buttons of their own (user 2026-12-03: "it asked to press F").
-static func story_keys(text: String) -> String:
-	if _bare_f == null:
-		_bare_f = RegEx.create_from_string("(?<![\\w'])F(?![\\w'])")
-		_bare_w = RegEx.create_from_string("(?<![\\w'])W(?![\\w'])")
-	var out := text.replace("A and D", "the stick left and right").replace("A or D", "the stick left or right")
-	out = _bare_f.sub(out, "USE", true)
-	return _bare_w.sub(out, "the stick forward", true)
-static var _bare_f: RegEx
-static var _bare_w: RegEx
+## The memory scenes' prompts say what to press ("Hold F... she's kind of cute.", "Walk home together. Both hold
+## W and stay close.", "[F] next"). A phone plays its part by itself (MemPilot), so it shows only the sentences
+## that name no key, the first letter made a capital: "She's kind of cute.", "Walk home together.". A prompt that
+## is all instruction becomes "". Keys are bare F, W, Q, E, "A and D" / "A or D" (a bare A is a word) or [bracketed].
+static func pilot_prompt(text: String) -> String:
+	if _sentence == null:
+		_sentence = RegEx.create_from_string("[^.!?]+(?:\\.\\.\\.|[.!?])*")
+		_key = RegEx.create_from_string("(?<![\\w'])[FWQE](?![\\w'])|\\bA (?:and|or) D\\b|\\[[^\\]]+\\]")
+	var kept: Array[String] = []
+	for part in _sentence.search_all(text):
+		var piece := part.get_string().strip_edges()
+		if piece != "" and _key.search(piece) == null:
+			kept.append(piece)
+	var out := " ".join(kept)
+	return out.left(1).to_upper() + out.substr(1)
+static var _sentence: RegEx
+static var _key: RegEx
+
+
+## Whether the move stick is there: not while knocked down (pause only) or in a memory (the phone plays it).
+static func has_stick(mode: String) -> bool:
+	return mode not in ["down", "memory"]
 
 
 ## A button's `text` on a phone: its key hint dropped ("Shutter  [G]" -> "Shutter").

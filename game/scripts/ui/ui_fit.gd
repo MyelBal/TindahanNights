@@ -21,15 +21,16 @@ static func scale_for(need: Vector2, avail: Vector2) -> float:
 
 ## Fit `c` (a Container filling its parent) into `avail`: scaled down from its top-left corner with its size
 ## grown by the same factor, so it lays out as on a bigger screen and is then drawn smaller. Put back as it was
-## (anchors and offsets) once it fits again.
-static func fit(c: Control, avail: Vector2) -> void:
+## (anchors and offsets) once it fits again. `need` is what its content needs (its minimum size, which a
+## Control only knows inside the tree; a test passes it in).
+static func fit(c: Control, avail: Vector2, need := Vector2(-1, -1)) -> void:
 	var fitted := c.has_meta(META)
 	if not fitted and not (c is Container and _fills_parent(c)):
 		return
 	# Its offsets are an inset from the parent's edges (kept as they were, in the parent's pixels).
 	var o: Array = c.get_meta(META) if fitted else [c.offset_left, c.offset_top, c.offset_right, c.offset_bottom]
 	var inner := avail - Vector2(float(o[0]) - float(o[2]), float(o[1]) - float(o[3]))
-	var k := scale_for(c.get_combined_minimum_size(), inner)
+	var k := scale_for(c.get_combined_minimum_size() if need.x < 0.0 else need, inner)
 	if k >= 0.999:
 		if fitted:
 			c.remove_meta(META)

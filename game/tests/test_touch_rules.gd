@@ -66,7 +66,11 @@ func test_each_moment_shows_only_the_buttons_that_mean_something() -> void:
 	assert_true(not store.has("use"), "the store: a tap on the shelf or window uses it")
 	assert_true(store.has("carry") and store.has("wear") and store.has("bag") and not store.has("fire"))
 	var mem := TouchRules.buttons({"mode": "memory"})
-	assert_true(mem.has("q") and mem.has("e") and mem.has("use") and not mem.has("fire"))
+	assert_eq(mem, ["pause"] as Array[String], "a memory: the phone plays its part by itself")
+	assert_true(tp.has("use"), "overhead by day or in the forest: USE")
+	var night := TouchRules.buttons({"mode": "tp", "use": false})
+	assert_true(not night.has("use") and night.has("fire"), "a night fight with nobody to revive: no USE")
+	assert_true(not TouchRules.has_stick("memory") and not TouchRules.has_stick("down") and TouchRules.has_stick("tp"))
 	assert_eq(TouchRules.buttons({"mode": "down"}), ["pause"] as Array[String])
 	for b in tp + fp + store + mem:
 		assert_true(TouchRules.ACTIONS.has(b) or b in ["pause", "more", "gun"], "every button presses something: " + b)
@@ -130,15 +134,15 @@ func test_a_moved_button_keeps_its_corner_on_another_phone() -> void:
 	assert_eq(TouchRules.layout_pos({}, phone, u), Vector2.ZERO, "an empty entry is the top-left corner, not a crash")
 
 
-func test_memory_prompts_name_the_phone_controls_not_bare_keys() -> void:
-	assert_eq(TouchRules.story_keys("Hold F... she's kind of cute."), "Hold USE... she's kind of cute.")
-	assert_eq(TouchRules.story_keys("Walk home together. Both hold W and stay close."),
-		"Walk home together. Both hold the stick forward and stay close.")
-	assert_eq(TouchRules.story_keys("What do you talk about? A and D to choose, F to ask."),
-		"What do you talk about? the stick left and right to choose, USE to ask.")
-	assert_eq(TouchRules.story_keys("[F] next"), "[USE] next")
-	assert_eq(TouchRules.story_keys("Look over at him. Hold Q or E."), "Look over at him. Hold Q or E.", "Q and E are buttons")
-	assert_eq(TouchRules.story_keys("WOW, a Fan for Wendy"), "WOW, a Fan for Wendy", "letters inside words stay")
+func test_a_phone_s_memory_prompt_keeps_the_story_and_drops_what_to_press() -> void:
+	assert_eq(TouchRules.pilot_prompt("Hold F... she's kind of cute."), "She's kind of cute.")
+	assert_eq(TouchRules.pilot_prompt("Walk home together. Both hold W and stay close."), "Walk home together.")
+	assert_eq(TouchRules.pilot_prompt("Spin the pen! Press Q and E when the ring flashes."), "Spin the pen!")
+	assert_eq(TouchRules.pilot_prompt("Hold each other. Both hold F."), "Hold each other.")
+	assert_eq(TouchRules.pilot_prompt("Hold W to pedal. A and D to keep your balance."), "", "all instruction: nothing")
+	assert_eq(TouchRules.pilot_prompt("[F] next"), "")
+	assert_eq(TouchRules.pilot_prompt("Waiting for him..."), "Waiting for him...")
+	assert_eq(TouchRules.pilot_prompt("A gift for Wendy. WOW!"), "A gift for Wendy. WOW!", "a bare A and letters in words stay")
 
 
 func test_aim_is_a_switch_not_held() -> void:
@@ -154,14 +158,12 @@ func test_a_panel_too_big_for_the_screen_is_drawn_smaller_until_it_fits() -> voi
 	root.size = Vector2(1280, 720)
 	var box := VBoxContainer.new()
 	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.custom_minimum_size = Vector2(1400, 800)   # (what its content needs; children only count in the tree)
 	root.add_child(box)
-	(Engine.get_main_loop() as SceneTree).root.add_child(root)   # (minimum sizes are only kept in the tree)
-	UiFit.fit(box, root.size)
+	# What its content needs is passed in: a Control knows its minimum size only inside a running tree.
+	UiFit.fit(box, root.size, Vector2(1400, 800))
 	assert_almost(box.scale.x, 0.9, 0.001)
 	assert_true(box.size.x * box.scale.x <= 1280.5 and box.size.y * box.scale.y <= 720.5, "drawn inside the screen")
-	box.custom_minimum_size = Vector2(600, 400)
-	UiFit.fit(box, root.size)
+	UiFit.fit(box, root.size, Vector2(600, 400))
 	assert_almost(box.scale.x, 1.0, 0.001, "fits again: back as it was")
 	assert_almost(box.anchor_right, 1.0, 0.001)
 	root.free()

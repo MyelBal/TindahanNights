@@ -54,6 +54,9 @@ joined until both are updated.
 - **Right side:** drag to look or turn the camera. At night the big button fires; a quick tap on it aims at
   the nearest creature by itself.
 - **In the store:** tap the shelf, the box, or the window itself to use it. A drag only turns the view.
+- **Memories play themselves on a phone.** The phone does its part on its own, alone or with a PC partner, who
+  plays theirs as usual. Only a capsule's **Go on** button is there, to move on sooner.
+- **At night, USE shows only next to a knocked-down partner** (hold it to revive them).
 - **The gun button** (bottom middle) opens a half-circle of guns. Tap one to switch.
 - **Building:** tap a glowing pad to see the towers, or a tower to upgrade it.
 - **Back gesture:** closes the open panel, leaves build mode, or opens the pause menu. It never quits the

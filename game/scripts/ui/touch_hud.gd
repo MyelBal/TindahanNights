@@ -269,7 +269,7 @@ func claim(i: int, p: Vector2) -> bool:
 		return false
 	var mode := str(_ctx.mode)
 	# 4. The left side moves (everywhere but the top strip, where the game's HUD sits).
-	if mode != "down" and p.x < _safe.position.x + _safe.size.x * 0.42 and p.y > _safe.position.y + 0.7 * _u:
+	if TouchRules.has_stick(mode) and p.x < _safe.position.x + _safe.size.x * 0.42 and p.y > _safe.position.y + 0.7 * _u:
 		_role[i] = "move"
 		_move_origin = _clamp_ring(p, _move_r())
 		_move_pos = p
@@ -555,18 +555,19 @@ func _draw_all() -> void:
 	var t := _touch()
 	var a := float(t.opacity)
 	var ci := _canvas
-	# The move stick: where the thumb is, or faintly at rest.
-	var moving := _role.values().has("move")
-	var home := _move_origin if moving else (Vector2(_btn.stick.c) if _btn.has("stick") else _move_home())
-	var rr := float(_btn.stick.r) if _btn.has("stick") else _move_r()
-	ci.draw_circle(home, rr, Color(INK, 0.22 * a))
-	ci.draw_arc(home, rr, 0, TAU, 48, Color(CREAM, (0.5 if moving else 0.25) * a), 3.0, true)
-	var knob := TouchRules.knob(_move_origin, _move_pos, rr) if moving else home
-	ci.draw_circle(knob, rr * 0.44, Color(CREAM, (0.75 if moving else 0.35) * a))
-	if moving and TouchRules.sprinting(_move_val):
-		ci.draw_arc(home, rr + 6.0, 0, TAU, 48, Color(GOLD, 0.8 * a), 4.0, true)
-	if editing and _btn.has("stick"):
-		_edit_ring("stick", home, rr)
+	# The move stick: where the thumb is, or faintly at rest (none where it does nothing: TouchRules.has_stick).
+	if editing or TouchRules.has_stick(str(_ctx.get("mode", ""))):
+		var moving := _role.values().has("move")
+		var home := _move_origin if moving else (Vector2(_btn.stick.c) if _btn.has("stick") else _move_home())
+		var rr := float(_btn.stick.r) if _btn.has("stick") else _move_r()
+		ci.draw_circle(home, rr, Color(INK, 0.22 * a))
+		ci.draw_arc(home, rr, 0, TAU, 48, Color(CREAM, (0.5 if moving else 0.25) * a), 3.0, true)
+		var knob := TouchRules.knob(_move_origin, _move_pos, rr) if moving else home
+		ci.draw_circle(knob, rr * 0.44, Color(CREAM, (0.75 if moving else 0.35) * a))
+		if moving and TouchRules.sprinting(_move_val):
+			ci.draw_arc(home, rr + 6.0, 0, TAU, 48, Color(GOLD, 0.8 * a), 4.0, true)
+		if editing and _btn.has("stick"):
+			_edit_ring("stick", home, rr)
 	for n in _btn:
 		if n != "stick" and not (n == "gun" and gun_in_notch()):
 			_draw_button(n, _btn[n], a)
