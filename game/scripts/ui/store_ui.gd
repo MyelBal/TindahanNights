@@ -229,7 +229,7 @@ func _process(_d: float) -> void:
 
 
 ## Phones, the fight: the speed chip ("▶▶ 2x", the speed now) and, when the next wave can be called early, the
-## skip chip, in a row under the wave timer (user 2026-12-03: both were two taps deep in the "more" drawer).
+## skip chip, beside the wave timer (user 2026-12-03: both were two taps deep in the "more" drawer).
 func _place_wave_chips(n: Dictionary) -> void:
 	var fight: bool = GameState.s.phase == "night" and n.has("wave") and int(n.get("prep", 0)) <= 0 and combat.visible and _modal_kind == ""
 	_wave_speed.visible = fight
@@ -242,8 +242,9 @@ func _place_wave_chips(n: Dictionary) -> void:
 	var skip_text := "Skip wave  +₱%d" % WaveDirector.call_bonus(float(n.get("next_in", 0)))
 	if _wave_skip.text != skip_text:
 		_wave_skip.text = skip_text
+	# On the wave timer's own row, right of it (user 2026-12-03: one line saves room), centred on its height.
 	var tr: Rect2 = combat._top_rects().timer
-	var at := Vector2(tr.position.x, tr.end.y + 6.0)
+	var at := Vector2(tr.end.x + 8.0, tr.get_center().y - _wave_speed.size.y * 0.5)
 	_wave_speed.global_position = at
 	_wave_skip.global_position = at + Vector2(_wave_speed.size.x + 8.0, 0.0)
 
@@ -251,7 +252,7 @@ func _place_wave_chips(n: Dictionary) -> void:
 ## A small kit button (the wave chips): shorter and smaller text than "sm".
 func _chip(text: String, color: Color) -> Button:
 	var b := UiKit.button(text, color, "sm")
-	b.custom_minimum_size = Vector2(0, 32)
+	b.custom_minimum_size = Vector2(0, 30)   # the wave timer's height: the row reads as one strip
 	b.add_theme_font_size_override("font_size", 14)
 	b.focus_mode = Control.FOCUS_NONE
 	b.visible = false

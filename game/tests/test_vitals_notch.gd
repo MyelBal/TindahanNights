@@ -32,3 +32,19 @@ func test_the_notch_stands_on_the_bottom_edge_and_leaves_the_phone_gun_button_it
 	var pts := VitalsNotch.shape(800, 842, 900, 600, 30)
 	assert_almost(pts[0].y, 900.0, 0.001, "starts on the edge")
 	assert_almost(pts[pts.size() - 1].y, 900.0, 0.001, "ends on the edge")
+
+
+func test_the_gun_sits_in_an_arch_of_the_notch_own_outline() -> void:
+	var c := Vector2(800, 846)
+	var pts := VitalsNotch.shape(800, 842, 900, 600, 30, 40.0, c)
+	var highest := 900.0
+	for p in pts:
+		highest = minf(highest, p.y)
+	assert_almost(highest, c.y - 40.0, 0.5, "the arch rises over the medallion")
+	for p in pts:
+		assert_true(p.y <= 900.001, "never below the screen edge")
+	var phone := VitalsNotch.shape(640, 654, 720, 520, 24, 59.0, Vector2(640, 635))
+	var top := 720.0
+	for p in phone:
+		top = minf(top, p.y)
+	assert_almost(top, 635.0 - 59.0, 0.5, "a phone: over the gun button")

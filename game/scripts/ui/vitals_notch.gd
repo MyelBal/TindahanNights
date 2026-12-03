@@ -51,13 +51,26 @@ static func pump_pips(t: float, ammo: int) -> int:
 
 
 ## The tab's outline: a trapezoid standing on the bottom edge `bottom`, its top `top_w` wide at `top`, sides
-## slanting out `slant` to the edge, top corners rounded.
-static func shape(cx: float, top: float, bottom: float, top_w: float, slant: float) -> PackedVector2Array:
+## slanting out `slant` to the edge, top corners rounded. With `bump` > 0 the top edge rises in an arch of that
+## radius round `bump_c` (the gun's cradle), so the medallion is part of the tab's own shape.
+static func shape(cx: float, top: float, bottom: float, top_w: float, slant: float, bump := 0.0,
+		bump_c := Vector2.ZERO) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	var l := cx - top_w * 0.5
 	var r := cx + top_w * 0.5
 	pts.append(Vector2(l - slant, bottom))
 	_corner(pts, Vector2(l, top), Vector2(l - slant, bottom), Vector2(r, top))
+	var dy := top - bump_c.y
+	if bump > absf(dy):
+		# From where the arch leaves the top edge on the left, up over the circle, down to the right foot (angles
+		# grow clockwise on screen, so the way over the top is from a0 up to a1).
+		var foot := sqrt(bump * bump - dy * dy)
+		var a0 := fposmod(atan2(dy, -foot), TAU)
+		var a1 := fposmod(atan2(dy, foot), TAU)
+		if a1 < a0:
+			a1 += TAU
+		for i in 25:
+			pts.append(bump_c + Vector2.from_angle(lerpf(a0, a1, float(i) / 24.0)) * bump)
 	_corner(pts, Vector2(r, top), Vector2(l, top), Vector2(r + slant, bottom))
 	pts.append(Vector2(r + slant, bottom))
 	return pts
@@ -102,9 +115,12 @@ static func draw(ci: CanvasItem, d: Dictionary) -> void:
 	var top_w := wing * 2.0 + gap
 	var now := Time.get_ticks_msec() / 1000.0
 	# --- the tab
-	var pts := shape(cx, top, bottom + 2.0, top_w, float(d.slant))
+	var medal := float(d.medal)
+	var mc: Vector2 = d.get("medal_c", Vector2(cx, top + 4.0))
+	var bump := medal + 9.0 if medal > 0.0 else 0.0
+	var pts := shape(cx, top, bottom + 2.0, top_w, float(d.slant), bump, mc)
 	ci.draw_colored_polygon(pts, Color(INK, 0.9))
-	var inner := shape(cx, top + 5.0, bottom + 2.0, top_w - 10.0, float(d.slant))
+	var inner := shape(cx, top + 5.0, bottom + 2.0, top_w - 10.0, float(d.slant), maxf(0.0, bump - 5.0), mc)
 	ci.draw_colored_polygon(inner, Color(1, 1, 1, 0.03))
 	var rim := pts.slice(1, pts.size() - 1)   # the sides and the top: the bottom edge is the screen's
 	ci.draw_polyline(rim, Color(LINE, 0.85), 1.8, true)
@@ -128,9 +144,8 @@ static func draw(ci: CanvasItem, d: Dictionary) -> void:
 	_text(ci, f, Vector2(bar.end.x + 8.0, mid + 8.0), str(int(d.hp)), 22, hp_col, HORIZONTAL_ALIGNMENT_LEFT, num_w + 10.0)
 	# --- the medallion (a PC: the gun in hand; a phone's is the gun button)
 	var reload := float(d.reload)
-	if float(d.medal) > 0.0:
-		var mc: Vector2 = d.get("medal_c", Vector2(cx, top + 4.0))
-		var mr := float(d.medal)
+	if medal > 0.0:
+		var mr := medal
 		var press := float(d.get("press", 0.0))   # a phone: the finger on it (TouchHud's press animation)
 		mr *= 1.0 - 0.06 * press
 		ci.draw_circle(mc, mr + 3.0, Color(INK, 0.95).lerp(Color("3a2a10"), press))
