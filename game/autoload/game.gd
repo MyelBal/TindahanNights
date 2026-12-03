@@ -42,15 +42,31 @@ const KEYS := {
 
 
 const SETTINGS_PATH := "user://settings.cfg"
+## Test runs (--testsave) keep their own settings, started once from a copy of the real ones (the name, the
+## look), so a test that changes a setting never changes the player's.
+const TEST_SETTINGS_PATH := "user://test_settings.cfg"
+var _settings_path := ""
+
+
+func _path() -> String:
+	if _settings_path == "":
+		_settings_path = SETTINGS_PATH
+		if (OS.get_cmdline_user_args() + OS.get_cmdline_args()).has("--testsave"):
+			_settings_path = TEST_SETTINGS_PATH
+			if not FileAccess.file_exists(TEST_SETTINGS_PATH) and FileAccess.file_exists(SETTINGS_PATH):
+				DirAccess.copy_absolute(ProjectSettings.globalize_path(SETTINGS_PATH),
+					ProjectSettings.globalize_path(TEST_SETTINGS_PATH))
+	return _settings_path
+
 
 ## Which character this player picked in the menu: "him" or "her". Remembered between launches.
 var my_look := "him":
 	set(v):
 		my_look = v
 		var cfg := ConfigFile.new()
-		cfg.load(SETTINGS_PATH)
+		cfg.load(_path())
 		cfg.set_value("player", "look", v)
-		cfg.save(SETTINGS_PATH)
+		cfg.save(_path())
 
 
 ## The name this player typed on the Host or Join screen (NameRules), shown to the partner. Remembered.
@@ -123,9 +139,9 @@ func _bus_volume(bus: String, v: float) -> void:
 
 func _save(section: String, key: String, value: Variant) -> void:
 	var cfg := ConfigFile.new()
-	cfg.load(SETTINGS_PATH)
+	cfg.load(_path())
 	cfg.set_value(section, key, value)
-	cfg.save(SETTINGS_PATH)
+	cfg.save(_path())
 
 
 func _ready() -> void:
@@ -138,7 +154,7 @@ func _ready() -> void:
 	var base := ThemeDB.get_project_theme() if ThemeDB.get_project_theme() else ThemeDB.get_default_theme()
 	base.merge_with(UiKit.theme())
 	var cfg := ConfigFile.new()
-	if cfg.load(SETTINGS_PATH) != OK:
+	if cfg.load(_path()) != OK:
 		quality = GraphicsQuality.default_level()   # first run: pick from the graphics card
 	else:
 		my_look = cfg.get_value("player", "look", "him")
