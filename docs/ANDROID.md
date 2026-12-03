@@ -6,7 +6,8 @@ different houses is off in this version (see "Playing together" below).
 
 ## Installing on a phone
 
-1. Download `TindahanNights.apk` from the GitHub release onto the phone.
+1. Download `TindahanNights.apk` from the GitHub release onto the phone. This link always gives the newest
+   one: https://github.com/MyelBal/TindahanNights/releases/latest/download/TindahanNights.apk
 2. Open it from the Downloads notification or the Files app.
 3. Android asks to allow installs from this source (the browser or the Files app). Allow it, go back, and
    tap **Install**.
@@ -60,6 +61,21 @@ joined until both are updated.
 - **Pause > Settings > Edit touch controls:** drag any button to move it, tap it, then Smaller or Bigger.
   Reset all puts everything back. Settings also has button size, see-through, look speed, vibration,
   text size, and 30 or 60 fps (30 saves battery).
+
+## Automatic releases (developer)
+
+Every push to `main` runs the tests and the boot check on GitHub (`.github/workflows/release.yml`). When the
+push changed `game/` since the last release, it also builds the APK and the Windows zip and publishes them as
+the next version (1.0.1, 1.0.2, ...). A docs or CI change makes no release, because both players need the same
+version to play together. `tools/ci_plan.sh` picks the version: the last release plus one, or the version in
+`game/project.godot` when that is higher (change it there for 1.1.0).
+
+Actions > Release > Run workflow builds by hand: `build` attaches the files to the run without publishing,
+`release` publishes even when the game did not change.
+
+The workflow signs with the release key from three repository secrets: `ANDROID_KEYSTORE_BASE64` (the
+keystore, base64), `ANDROID_KEYSTORE_USER` and `ANDROID_KEYSTORE_PASSWORD` (from `.keys/release.env`). It
+refuses to publish an APK whose certificate is not the release key's.
 
 ## Building the APK (developer)
 
