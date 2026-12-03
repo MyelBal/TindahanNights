@@ -4,6 +4,7 @@ config_version=5
 [application]
 
 config/name="Tindahan Nights"
+config/version="1.0.0"
 run/main_scene="res://scenes/world.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.png"

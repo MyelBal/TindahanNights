@@ -2692,8 +2692,10 @@ func _open_host_setup(continue_save: bool) -> void:
 	_host_setup.back.connect(func() -> void:
 		Net.close_online()   # not hosting after all: the port goes back down
 		_close_host_setup())
-	# The router is asked while the host picks a mode, so the code is usually ready by Start hosting.
-	Net.prepare_online(str(_args.get("upnp-fake", "")))
+	# The router is asked while the host picks a mode, so the code is usually ready by Start hosting. Version 1
+	# plays on one network only (Net.LAN_ONLY): no router, no code.
+	if not Net.LAN_ONLY:
+		Net.prepare_online(str(_args.get("upnp-fake", "")))
 	_host_setup.online = Net.online
 	_host_setup.invite_code = Net.invite_code()
 	_hud.add_child(_host_setup)
@@ -2713,6 +2715,8 @@ func _close_host_setup() -> void:
 
 ## `difficulty`: the host screen's pick ("" keeps the save's own, as the --host test flag does).
 func _start_host(continue_save := false, difficulty := "") -> void:
+	# What the Join screen on the partner's device lists for this game (LanBeacon).
+	Net.lan_info = func() -> Dictionary: return {"name": Game.my_name, "day": int(GameState.s.get("day", 0))}
 	var err := Net.host()
 	if err != OK:
 		var why := "Could not host (port %d busy? Is another copy of the game hosting?)" % Net.DEFAULT_PORT
@@ -2735,7 +2739,12 @@ func _start_host(continue_save := false, difficulty := "") -> void:
 func _enter_host(continue_save: bool, difficulty: String) -> void:
 	var ips := Net.local_addresses()
 	var code := Net.invite_code()
-	_enter_game("Hosting. Partner joins with  %s%s" % [("invite code %s   " % code) if code != "" else "", Net.describe_addresses(ips)])
+	if Net.LAN_ONLY:
+		var lan := Array(ips).filter(func(ip: String) -> bool: return Net.address_kind(ip) == "lan")
+		var typed := (" (or types %s)" % lan[0]) if not lan.is_empty() else ""
+		_enter_game("Hosting. Your partner taps your game on their Join screen" + typed)
+	else:
+		_enter_game("Hosting. Partner joins with  %s%s" % [("invite code %s   " % code) if code != "" else "", Net.describe_addresses(ips)])
 	_add_player(1)
 	GameState.begin(continue_save)
 	if difficulty != "" and DifficultyRules.set_level(GameState.s, difficulty) == "ok":

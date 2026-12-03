@@ -4,8 +4,9 @@ extends TestCase
 
 
 
-func _screen() -> HostSetup:
+func _screen(lan_only := false) -> HostSetup:
 	var h := HostSetup.new()
+	h.lan_only = lan_only
 	h.addresses = PackedStringArray(["192.168.1.20", "100.80.1.2"])
 	h.player_name = "Bea"
 	h._ready()   # the test tree is not running, so build it by hand (as test_zombie_logic does)
@@ -37,6 +38,22 @@ func test_the_host_screen_lists_each_address_with_a_copy_button() -> void:
 	assert_eq(copies, 3, "two addresses and the invite code")
 	assert_true(shown.contains("Same Wi-Fi   192.168.1.20"))
 	assert_true(shown.contains("Tailscale   100.80.1.2"))
+	h.free()
+
+
+func test_the_lan_only_screen_has_no_invite_code_or_tailscale() -> void:
+	var h := _screen(true)
+	var copies := 0
+	for b in h.find_children("*", "Button", true, false):
+		if (b as Button).text == "Copy":
+			copies += 1
+	assert_eq(copies, 1, "the Wi-Fi address only")
+	var shown := _shown(h)
+	assert_true(shown.contains("Same Wi-Fi   192.168.1.20"))
+	assert_true(not shown.contains("100.80.1.2"), "no Tailscale address in version 1")
+	assert_true(not shown.to_lower().contains("invite"), "no invite code in version 1")
+	assert_true(shown.contains("finds this game by itself"))
+	h.set_online({"state": "open"}, "K7QM")   # a late router answer changes nothing
 	h.free()
 
 
@@ -154,6 +171,7 @@ func test_every_router_answer_says_what_to_do() -> void:
 
 func test_virtual_adapters_fold_behind_a_button_but_tailscale_stays_out() -> void:
 	var h := HostSetup.new()
+	h.lan_only = false
 	h.addresses = PackedStringArray(["192.168.1.20", "192.168.112.1", "100.80.1.2", "172.20.0.1"])
 	h.player_name = "Bea"
 	h._ready()

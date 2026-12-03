@@ -18,6 +18,9 @@ const JOIN_TIMEOUT_SEC := 8.0   # over the internet the first handshake can take
 const AUTH_TIMEOUT_SEC := 4.0   # a connection that never sends its secret is dropped after this
 ## The first byte of every join message: a different build's message is refused instead of misread.
 const AUTH_VERSION := 1
+## Version 1 plays on one network only (the same Wi-Fi or a phone's hotspot): no router port, no invite code.
+## The Host screen hides the online part and the Join screen lists the games it finds (LanBeacon).
+const LAN_ONLY := true
 
 ## This hosting's room secret (in the invite code), made fresh each time the Host screen opens.
 var secret := PackedByteArray()
@@ -32,7 +35,16 @@ var _join_by_code := false
 var _join_timer: SceneTreeTimer
 
 
+## The hosting game's answer for the Join screen's search: {name, day} (World sets it; the port is added here).
+var lan_info := Callable()
+var _beacon: LanBeacon
+var _host_port := DEFAULT_PORT
+
+
 func _ready() -> void:
+	_beacon = LanBeacon.new()
+	_beacon.name = "LanBeacon"
+	add_child(_beacon)
 	multiplayer.peer_connected.connect(func(id: int) -> void:
 		_tune_peer(id)
 		peer_joined.emit(id))
@@ -134,7 +146,18 @@ func host(port: int = DEFAULT_PORT) -> Error:
 	sm.auth_callback = _host_auth
 	sm.auth_timeout = AUTH_TIMEOUT_SEC
 	multiplayer.multiplayer_peer = peer
+	_host_port = port
+	if _beacon != null:
+		_beacon.serve(_lan_answer)
 	return OK
+
+
+## What the beacon tells a searching partner: {} once someone is in (the game is full).
+func _lan_answer() -> Dictionary:
+	if not multiplayer.get_peers().is_empty() or not lan_info.is_valid():
+		return {}
+	var info: Dictionary = lan_info.call()
+	return {"port": _host_port, "day": int(info.get("day", 0)), "name": str(info.get("name", ""))}
 
 
 ## `join_secret`: the room secret from an invite code; empty for a plain-address join.
@@ -187,6 +210,8 @@ func leave() -> void:
 ## the disconnect, and the partner would then wait for a reconnect that never comes.
 func _drop_peer() -> void:
 	_join_timer = null
+	if _beacon != null:
+		_beacon.stop()
 	link = LinkGovernor.new()   # solo play after a slow session must not keep its backed-off rates
 	var p := multiplayer.multiplayer_peer
 	if p is ENetMultiplayerPeer and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED \

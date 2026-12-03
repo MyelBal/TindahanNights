@@ -37,11 +37,15 @@ var _copied: Label
 ## Set before it enters the tree, then through set_online(): Net.online ({state, external_ip}) and the code.
 var online := {}
 var invite_code := ""
+## Version 1 plays on one network (Net.LAN_ONLY): no online part, LAN addresses only. Set before it enters the
+## tree (the tests build the online screen too).
+var lan_only: bool = NetScript.LAN_ONLY
 var _online_note: Label
 var _code_row: HBoxContainer
 var _code_label: Label
 var _scroll: ScrollContainer
 var _col: VBoxContainer
+var _buttons: HBoxContainer
 
 
 func _ready() -> void:
@@ -58,9 +62,13 @@ func _ready() -> void:
 	panel.custom_minimum_size = Vector2(720, 0)
 	center.add_child(panel)
 	# Taller than the screen (other adapters unfolded) scrolls inside the panel instead of running off it.
+	# Back / Start hosting stay under the scroll, always in reach (a phone held sideways shows half the form).
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 12)
+	panel.add_child(outer)
 	_scroll = ScrollContainer.new()
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	panel.add_child(_scroll)
+	outer.add_child(_scroll)
 	var col := VBoxContainer.new()
 	_col = col
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -106,10 +114,20 @@ func _ready() -> void:
 	_diff_note = UiKit.label(str(DifficultyRules.LEVELS[difficulty].blurb), 16, UiKit.CREAM.darkened(0.15), false, true)
 	col.add_child(_diff_note)
 
-	col.add_child(_heading("Your address (your partner types it in Join)"))
+	if lan_only:
+		# Version 1: one network. The partner's Join screen lists this game by itself (LanBeacon); the address
+		# is the fallback when the network keeps devices apart.
+		col.add_child(_heading("Same Wi-Fi or hotspot"))
+		col.add_child(UiKit.label("Your partner's Join screen finds this game by itself. If it does not show "
+			+ "there, they type this address:", 16, UiKit.CREAM.darkened(0.15), false, true))
+	else:
+		col.add_child(_heading("Your address (your partner types it in Join)"))
 	var ips := addresses if not addresses.is_empty() else NetScript.local_addresses()
+	if lan_only:
+		ips = PackedStringArray(Array(ips).filter(func(ip: String) -> bool: return NetScript.address_kind(ip) == "lan"))
 	if ips.is_empty():
-		col.add_child(UiKit.label("No network found. Connect this PC to Wi-Fi first.", 18, ROSE))
+		col.add_child(UiKit.label("No Wi-Fi found. Connect this %s to Wi-Fi, or to your partner's hotspot, first."
+			% ("phone" if _phone() else "PC"), 18, ROSE, false, true))
 	# The first is this PC's real Wi-Fi/Ethernet address (Net.pick_lan), and a Tailscale one is what a partner in
 	# another house types when the router cannot open the game. The rest are virtual adapters (WSL, Hyper-V),
 	# which look the same but a partner usually cannot reach: folded behind a button so the screen fits.
@@ -134,30 +152,17 @@ func _ready() -> void:
 		col.add_child(toggle)
 		col.add_child(fold)
 
-	col.add_child(_heading("Play online (your partner is in another house)"))
-	_code_row = HBoxContainer.new()
-	_code_row.add_theme_constant_override("separation", 12)
-	_code_label = UiKit.label("", 24, UiKit.CREAM)
-	_code_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_code_row.add_child(_code_label)
-	var copy_code := UiKit.button("Copy", Color("7ee081"), "md")
-	copy_code.pressed.connect(func() -> void:
-		if invite_code != "":
-			_copy(invite_code))
-	_code_row.add_child(copy_code)
-	col.add_child(_code_row)
-	_online_note = UiKit.label("", 16, UiKit.CREAM.darkened(0.15), false, true)
-	col.add_child(_online_note)
-	_refresh_online()
+	if not lan_only:
+		_build_online(col)
 	_copied = UiKit.label("", 16, Color("7ee081"))
 	col.add_child(_copied)
-	col.add_child(UiKit.label("On this PC: the Wi-Fi network set to Private, and Tindahan Nights allowed in the firewall when Windows asks. Port %d." % NetScript.DEFAULT_PORT,
-		15, UiKit.CREAM.darkened(0.25), false, true))
+	col.add_child(UiKit.label(_network_tip(), 15, UiKit.CREAM.darkened(0.25), false, true))
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 14)
 	buttons.alignment = BoxContainer.ALIGNMENT_END
-	col.add_child(buttons)
+	outer.add_child(buttons)
+	_buttons = buttons
 	var back_btn := UiKit.button("Back", UiKit.CREAM, "md")
 	back_btn.pressed.connect(func() -> void:
 		if not _started:
@@ -173,10 +178,45 @@ func _ready() -> void:
 		_name_edit.grab_focus.call_deferred()
 
 
+## Play online (not in version 1, Net.LAN_ONLY): the invite code and what the router said.
+func _build_online(col: VBoxContainer) -> void:
+	col.add_child(_heading("Play online (your partner is in another house)"))
+	_code_row = HBoxContainer.new()
+	_code_row.add_theme_constant_override("separation", 12)
+	_code_label = UiKit.label("", 24, UiKit.CREAM)
+	_code_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_code_row.add_child(_code_label)
+	var copy_code := UiKit.button("Copy", Color("7ee081"), "md")
+	copy_code.pressed.connect(func() -> void:
+		if invite_code != "":
+			_copy(invite_code))
+	_code_row.add_child(copy_code)
+	col.add_child(_code_row)
+	_online_note = UiKit.label("", 16, UiKit.CREAM.darkened(0.15), false, true)
+	col.add_child(_online_note)
+	_refresh_online()
+
+
+## The network help under the addresses: Windows asks about its firewall; a phone has none to set.
+func _network_tip() -> String:
+	if _phone():
+		return "Both on the same Wi-Fi, or one turns on their phone's hotspot and the other joins it."
+	return ("On this PC: the Wi-Fi network set to Private, and Tindahan Nights allowed in the firewall when "
+		+ "Windows asks (UDP ports %d and %d).") % [NetScript.DEFAULT_PORT, LanRules.LAN_PORT]
+
+
+static func _phone() -> bool:
+	return OS.has_feature("android") or OS.has_feature("ios")
+
+
 ## As tall as the content, up to the screen less FIT_MARGIN; past that the content scrolls. A ScrollContainer
 ## takes no height from its content, so it is set here whenever the content's size changes.
 func _fit() -> void:
-	var room := get_viewport_rect().size.y - FIT_MARGIN if is_inside_tree() else INF
+	var room := INF
+	if is_inside_tree():
+		var h := get_viewport_rect().size.y
+		# A short screen (a phone's sideways canvas) keeps less air around the panel.
+		room = h - (FIT_MARGIN if h > 700.0 else 48.0) - _buttons.get_combined_minimum_size().y - 12.0
 	_scroll.custom_minimum_size.y = minf(_col.get_combined_minimum_size().y, room)
 
 
