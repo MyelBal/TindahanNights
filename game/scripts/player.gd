@@ -859,6 +859,18 @@ func _partner_downed_near() -> Player:
 	return null
 
 
+## Holding USE next to a downed partner gets them up (first person; third person does the same in _local_control).
+func _revive_tick(delta: float) -> void:
+	var partner := _partner_downed_near()
+	if partner == null or locked or not Input.is_action_pressed("interact"):
+		revive_progress = 0.0
+		return
+	revive_progress += delta / REVIVE_SEC
+	if revive_progress >= 1.0:
+		revive_progress = 0.0
+		partner._revive.rpc_id(partner.name.to_int())
+
+
 func _local_control(delta: float) -> void:
 	_in_move = Vector2.ZERO
 	_in_jump = false
@@ -913,6 +925,7 @@ func _local_control(delta: float) -> void:
 			fp_arms.holstered = _pat_holster > 0.0 or build_mode   # hands free while building
 			fp_arms.ads = _ads_k
 		_pat_holster = maxf(0.0, _pat_holster - delta)
+		_revive_tick(delta)
 		_weapons(delta)
 		return
 	if fps:
