@@ -19,6 +19,12 @@ var _music_name := ""
 var _music_tween: Tween   # the running fade; a newer change must kill it
 var _tasks: Array[int] = []
 var _pending := {}   # loops being generated
+var _director: AudioDirector
+var _turn: AudioStreamPlayer   # the loading turn's own player: no pooled sound can steal it
+var _turn_streams: Array[AudioStreamWAV] = []   # [dread, hit] once the worker has made them
+var _turn_asked := false
+var _wanted := {}   # bank sounds being made -> {"msec", "db", "pitch"} of the call that wants to hear it, or {}
+var _sales := 0     # clean sales in a row
 
 
 func _ready() -> void:
@@ -42,15 +48,51 @@ func _ready() -> void:
 		add_child(mp)
 		_decks.append(mp)
 	_music = _decks[0]
-	_build_sfx()
+	_turn = AudioStreamPlayer.new()
+	_turn.bus = "SFX"
+	add_child(_turn)
+	var t0 := Time.get_ticks_msec()
+	_build_ui_sfx()
+	_log("SFXBUILD ms=%d (main thread)" % (Time.get_ticks_msec() - t0))
+	# Everything else off the main thread: it was most of a quarter second here and far more on a phone.
+	_tasks.append(WorkerThreadPool.add_task(_build_in_background))
+	turn_prepare()
+	_director = AudioDirector.new()
+	_director.sfx = self
+	add_child(_director)
 	get_tree().node_added.connect(_on_node_added)
+
+
+func _log(line: String) -> void:
+	if "--log" in OS.get_cmdline_user_args():
+		print(line)
+
+
+func _build_in_background() -> void:
+	var t0 := Time.get_ticks_msec()
+	var made := {}
+	_build_sfx(made)
+	_merge_streams.call_deferred(made)
+	var short := {}
+	for name: String in SoundBank.SECONDS:
+		if float(SoundBank.SECONDS[name]) < 1.0 and not name in SoundBank.LOOPS:
+			short[name] = Synth.wav(SoundBank.make(name))
+	_merge_streams.call_deferred(short)
+	_log("SFXBUILD worker ms=%d" % (Time.get_ticks_msec() - t0))
+
+
+func _merge_streams(made: Dictionary) -> void:
+	_streams.merge(made, true)
 
 
 ## Play a sound. `at` = world position for 3D sound (or null for UI/2D).
 func play(name: String, at: Variant = null, volume_db := 0.0, pitch_jitter := 0.06) -> void:
 	var st: AudioStreamWAV = _streams.get(name)
 	if st == null:
+		_want(name, {"msec": Time.get_ticks_msec(), "db": volume_db, "pitch": 1.0})
 		return
+	if _director:
+		_director.heard(name)
 	var pitch := 1.0 + randf_range(-pitch_jitter, pitch_jitter)
 	if at is Vector3:
 		var p := _players3d[_next3d]
@@ -70,6 +112,109 @@ func play(name: String, at: Variant = null, volume_db := 0.0, pitch_jitter := 0.
 		p.play()
 
 
+## `name` at an exact pitch (no jitter), for sounds that climb.
+func play_pitched(name: String, pitch: float, volume_db := 0.0) -> void:
+	var st: AudioStreamWAV = _streams.get(name)
+	if st == null:
+		_want(name, {"msec": Time.get_ticks_msec(), "db": volume_db, "pitch": pitch})
+		return
+	var p := _players[_next]
+	_next = (_next + 1) % POOL
+	p.stream = st
+	p.volume_db = volume_db
+	p.pitch_scale = clampf(pitch, 0.25, 4.0)
+	p.play()
+
+
+## Make long bank sounds ahead of the moment that needs them.
+func warm(names: Array) -> void:
+	for name in names:
+		_want(str(name), {})
+
+
+## A bank sound if it is made; otherwise it is asked for and null for now.
+func bank(name: String) -> AudioStreamWAV:
+	var st: AudioStreamWAV = _streams.get(name)
+	if st == null:
+		_want(name, {})
+	return st
+
+
+func _want(name: String, call_info: Dictionary) -> void:
+	if not SoundBank.SECONDS.has(name) or _streams.has(name):
+		return
+	if _wanted.has(name):
+		if not call_info.is_empty():
+			_wanted[name] = call_info
+		return
+	_wanted[name] = call_info
+	_tasks.append(WorkerThreadPool.add_task(func() -> void:
+		var w := Synth.wav(SoundBank.make(name), name in SoundBank.LOOPS)
+		_bank_ready.call_deferred(name, w)))
+
+
+## The call that asked is still answered if the sound came quickly enough to belong to its moment.
+func _bank_ready(name: String, w: AudioStreamWAV) -> void:
+	_streams[name] = w
+	var call_info: Dictionary = _wanted.get(name, {})
+	_wanted.erase(name)
+	if not call_info.is_empty() and Time.get_ticks_msec() - int(call_info.msec) < 300:
+		play_pitched(name, call_info.pitch, call_info.db)
+
+
+func duck(db: float, sec: float) -> void:
+	if _director:
+		_director.duck(db, sec)
+
+
+## The nth clean sale in a row rings a half step higher (up to a fifth); a mistake starts over.
+func sale(ok: bool) -> void:
+	_sales = _sales + 1 if ok else 0
+	if ok:
+		play_pitched("kaching", pow(2.0, mini(_sales - 1, 7) / 12.0))
+
+
+## Render the loading turn's two streams once, off the main thread.
+func turn_prepare() -> void:
+	_generate("day")   # so the store's music is there when the black opens
+	if _turn_asked:
+		return
+	_turn_asked = true
+	_tasks.append(WorkerThreadPool.add_task(func() -> void:
+		var t0 := Time.get_ticks_msec()
+		var made: Array[AudioStreamWAV] = [Synth.wav(TurnAudio.dread()), Synth.wav(TurnAudio.hit())]
+		_log("TURNBUILD ms=%d" % (Time.get_ticks_msec() - t0))
+		_turn_ready.call_deferred(made)))
+
+
+func _turn_ready(made: Array[AudioStreamWAV]) -> void:
+	_turn_streams = made
+
+
+## The creatures appear: the music dies (dragged down in pitch, not faded politely) and the dread starts.
+## False when the streams are not made yet: the caller then covers the turn with ordinary sounds.
+func turn_start() -> bool:
+	_music_name = ""
+	_fade_out_music(1.3, 0.45)
+	return _turn_play(0)
+
+
+func turn_hit() -> bool:
+	return _turn_play(1)
+
+
+func turn_stop() -> void:
+	_turn.stop()
+
+
+func _turn_play(i: int) -> bool:
+	if i >= _turn_streams.size():
+		return false
+	_turn.stream = _turn_streams[i]
+	_turn.play()
+	return true
+
+
 ## Music per area: "title", "day", "night", "boss" (a boss is out), "final" (the finale night and the final
 ## boss), "forest" (expedition), "memory", or ""
 ## (silence). Snd.track_for picks it from the phase.
@@ -80,7 +225,7 @@ func music(name: String) -> void:
 		return
 	_music_name = name
 	if name == "":
-		_new_music_tween().tween_property(_music, "volume_db", -60.0, 1.5)
+		_fade_out_music(1.5)
 		return
 	if name == "night":
 		_generate("boss")   # ready before the first boss shows up
@@ -152,6 +297,22 @@ func _start_music(name: String) -> void:
 		tw.chain().tween_callback(old.stop)
 
 
+## Both decks go: a crossfade this interrupts must not leave its old track playing on.
+func _fade_out_music(sec: float, pitch := 1.0) -> void:
+	var playing := _decks.filter(func(d: AudioStreamPlayer) -> bool: return d.playing)
+	if playing.is_empty():
+		if _music_tween and _music_tween.is_valid():
+			_music_tween.kill()
+		return
+	var tw := _new_music_tween().set_parallel(true)
+	for deck: AudioStreamPlayer in playing:
+		tw.tween_property(deck, "volume_db", -60.0, sec)
+		if pitch != 1.0:
+			tw.tween_property(deck, "pitch_scale", pitch, sec)
+	for deck: AudioStreamPlayer in playing:
+		tw.chain().tween_callback(deck.stop)
+
+
 ## One fade at a time: an older one left running ends by stopping its "old" deck, which a quick second
 ## change has since made the playing one (the music then went silent for good).
 func _new_music_tween() -> Tween:
@@ -168,7 +329,17 @@ func _exit_tree() -> void:
 	_tasks.clear()
 
 
+var _tick_msec := 0
+
+
 func _on_node_added(n: Node) -> void:
+	if n is Slider:
+		n.value_changed.connect(func(_v: float) -> void:
+			# Only a hand on the slider ticks: menus also set their sliders when they open.
+			var held: bool = n.has_focus() or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+			if held and Time.get_ticks_msec() - _tick_msec >= 60:
+				_tick_msec = Time.get_ticks_msec()
+				play("ui_tick", null, -8.0, 0.0))
 	if n is BaseButton:
 		n.mouse_entered.connect(func() -> void: play("hover", null, -14.0, 0.02))
 		# A soft thock as the board sinks, the click when it fires (on release).
@@ -179,85 +350,62 @@ func _on_node_added(n: Node) -> void:
 
 # ------------------------------------------------------------------ synthesis
 
-func _build_sfx() -> void:
-	_streams.shoot = _wav(_mix([_tone(900, 260, 0.09, "square", 0.35), _tone(0, 0, 0.06, "noise", 0.35)]))
-	_streams.hit = _wav(_mix([_tone(220, 90, 0.08, "tri", 0.6), _tone(0, 0, 0.04, "noise", 0.25)]))
-	_streams.kill = _wav(_mix([_tone(300, 60, 0.28, "square", 0.35), _tone(0, 0, 0.22, "noise", 0.3)]))
+## The six the menus need at once.
+func _build_ui_sfx() -> void:
 	_streams.coin = _wav(_seq([[1320, 0.06], [1760, 0.12]], "square", 0.25))
-	_streams.kaching = _wav(_mix([_seq([[1568, 0.05], [2093, 0.05], [2637, 0.22]], "tri", 0.45), _tone(0, 0, 0.05, "noise", 0.15)]))
-	_streams.bell = _wav(_mix([_tone(1760, 1740, 0.6, "sine", 0.35, 0.002, 0.55), _tone(2637, 2600, 0.5, "sine", 0.15, 0.002, 0.45)]))
 	_streams.click = _wav(_tone(1200, 900, 0.03, "square", 0.25))
 	_streams.press = _wav(_mix([_tone(260, 140, 0.05, "sine", 0.5, 0.001, 0.04), _tone(0, 0, 0.012, "noise", 0.12, 0.001, 0.01)]))
 	_streams.hover = _wav(_tone(1800, 1800, 0.02, "sine", 0.2))
 	_streams.error = _wav(_seq([[220, 0.08], [180, 0.14]], "square", 0.3))
 	_streams.take = _wav(_tone(600, 750, 0.05, "tri", 0.35))
-	_streams.thud = _wav(_mix([_tone(120, 50, 0.18, "sine", 0.7), _tone(0, 0, 0.06, "noise", 0.2)]))
+
+
+func _build_sfx(out: Dictionary) -> void:
+	out.shoot = _wav(_mix([_tone(900, 260, 0.09, "square", 0.35), _tone(0, 0, 0.06, "noise", 0.35)]))
+	out.hit = _wav(_mix([_tone(220, 90, 0.08, "tri", 0.6), _tone(0, 0, 0.04, "noise", 0.25)]))
+	out.kill = _wav(_mix([_tone(300, 60, 0.28, "square", 0.35), _tone(0, 0, 0.22, "noise", 0.3)]))
+	out.kaching = _wav(_mix([_seq([[1568, 0.05], [2093, 0.05], [2637, 0.22]], "tri", 0.45), _tone(0, 0, 0.05, "noise", 0.15)]))
+	out.bell = _wav(_mix([_tone(1760, 1740, 0.6, "sine", 0.35, 0.002, 0.55), _tone(2637, 2600, 0.5, "sine", 0.15, 0.002, 0.45)]))
+	out.thud = _wav(_mix([_tone(120, 50, 0.18, "sine", 0.7), _tone(0, 0, 0.06, "noise", 0.2)]))
 	# A far firework: a low boom and a long soft crackle (Noche Buena, chapter 6).
-	_streams.firework = _wav(_mix([_tone(90, 40, 0.35, "sine", 0.5), _tone(0, 0, 0.9, "noise", 0.18, 0.05, 0.8)]))
-	_streams.build = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.16]], "square", 0.25), _tone(110, 60, 0.2, "sine", 0.5)]))
-	_streams.evolve = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.08], [1319, 0.3]], "square", 0.25), _tone(1200, 3000, 0.6, "sine", 0.15)]))
+	out.firework = _wav(_mix([_tone(90, 40, 0.35, "sine", 0.5), _tone(0, 0, 0.9, "noise", 0.18, 0.05, 0.8)]))
+	out.build = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.16]], "square", 0.25), _tone(110, 60, 0.2, "sine", 0.5)]))
+	out.evolve = _wav(_mix([_seq([[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.08], [1319, 0.3]], "square", 0.25), _tone(1200, 3000, 0.6, "sine", 0.15)]))
 	# The final boss's cutscene: the ground groaning before the cave breaks; a searchlight's heavy switch.
-	_streams.rumble = _wav(_mix([_tone(42, 26, 2.6, "sine", 0.7, 0.5, 1.3), _tone(0, 0, 2.6, "noise", 0.16, 0.6, 1.2)]))
-	_streams.clunk = _wav(_mix([_tone(95, 55, 0.16, "square", 0.4, 0.001, 0.14), _tone(0, 0, 0.05, "noise", 0.45)]))
-	_streams.boom = _wav(_mix([_tone(160, 30, 0.5, "sine", 0.8, 0.001, 0.45), _tone(0, 0, 0.45, "noise", 0.5, 0.001, 0.4)]))
-	_streams.zap = _wav(_mix([_tone(2400, 600, 0.18, "saw", 0.3), _tone(0, 0, 0.15, "noise", 0.25)]))
-	_streams.magic = _wav(_mix([_tone(700, 1400, 0.22, "sine", 0.35), _tone(1050, 2100, 0.22, "tri", 0.2)]))
-	_streams.chime = _wav(_mix([_tone(1318, 1318, 0.5, "sine", 0.25, 0.005, 0.45), _tone(1976, 1976, 0.4, "sine", 0.12, 0.005, 0.35)]))
-	_streams.hurt = _wav(_mix([_tone(330, 160, 0.18, "square", 0.35), _tone(0, 0, 0.1, "noise", 0.2)]))
-	_streams.wave = _wav(_mix([_tone(110, 110, 0.9, "saw", 0.25, 0.08, 0.5), _tone(165, 165, 0.9, "saw", 0.18, 0.08, 0.5), _tone(220, 220, 0.9, "sine", 0.2, 0.08, 0.5)]))
+	out.rumble = _wav(_mix([_tone(42, 26, 2.6, "sine", 0.7, 0.5, 1.3), _tone(0, 0, 2.6, "noise", 0.16, 0.6, 1.2)]))
+	out.clunk = _wav(_mix([_tone(95, 55, 0.16, "square", 0.4, 0.001, 0.14), _tone(0, 0, 0.05, "noise", 0.45)]))
+	out.boom = _wav(_mix([_tone(160, 30, 0.5, "sine", 0.8, 0.001, 0.45), _tone(0, 0, 0.45, "noise", 0.5, 0.001, 0.4)]))
+	out.zap = _wav(_mix([_tone(2400, 600, 0.18, "saw", 0.3), _tone(0, 0, 0.15, "noise", 0.25)]))
+	out.magic = _wav(_mix([_tone(700, 1400, 0.22, "sine", 0.35), _tone(1050, 2100, 0.22, "tri", 0.2)]))
+	out.chime = _wav(_mix([_tone(1318, 1318, 0.5, "sine", 0.25, 0.005, 0.45), _tone(1976, 1976, 0.4, "sine", 0.12, 0.005, 0.35)]))
+	out.hurt = _wav(_mix([_tone(330, 160, 0.18, "square", 0.35), _tone(0, 0, 0.1, "noise", 0.2)]))
+	out.wave = _wav(_mix([_tone(110, 110, 0.9, "saw", 0.25, 0.08, 0.5), _tone(165, 165, 0.9, "saw", 0.18, 0.08, 0.5), _tone(220, 220, 0.9, "sine", 0.2, 0.08, 0.5)]))
 	# Morning radio jingle: bright two-bar tune with a bell on top.
-	_streams.jingle = _wav(_mix([
+	out.jingle = _wav(_mix([
 		_seq([[784, 0.12], [988, 0.12], [1175, 0.12], [988, 0.12], [1319, 0.24], [1175, 0.12], [1568, 0.45]], "tri", 0.26),
 		_seq([[392, 0.36], [494, 0.36], [587, 0.6]], "sine", 0.16),
 	]))
-	_streams.dawn = _wav(_seq([[523, 0.15], [659, 0.15], [784, 0.15], [1047, 0.5]], "tri", 0.3))
+	out.dawn = _wav(_seq([[523, 0.15], [659, 0.15], [784, 0.15], [1047, 0.5]], "tri", 0.3))
 	# A boss arrives: a deep hit, a dissonant brass cluster swelling, a rising rush of noise.
-	_streams.boss_sting = _wav(_mix([_tone(110, 28, 1.4, "sine", 0.7, 0.001, 1.2), _tone(0, 0, 0.5, "noise", 0.35, 0.001, 0.45),
+	out.boss_sting = _wav(_mix([_tone(110, 28, 1.4, "sine", 0.7, 0.001, 1.2), _tone(0, 0, 0.5, "noise", 0.35, 0.001, 0.45),
 		_tone(146.8, 146.8, 1.6, "saw", 0.12, 0.05, 1.0), _tone(155.6, 155.6, 1.6, "saw", 0.1, 0.05, 1.0),
 		_tone(207.7, 207.7, 1.6, "saw", 0.1, 0.05, 1.0), _tone(400, 2400, 1.2, "noise", 0.08, 0.6, 0.3)]))
 	# The aswang's lunge: a sharp hit and a shriek that starts at full volume (no fade in).
-	_streams.stab = _wav(_mix([_tone(2200, 900, 0.35, "saw", 0.3, 0.0005, 0.25), _tone(1650, 700, 0.35, "square", 0.14, 0.0005, 0.25),
+	out.stab = _wav(_mix([_tone(2200, 900, 0.35, "saw", 0.3, 0.0005, 0.25), _tone(1650, 700, 0.35, "square", 0.14, 0.0005, 0.25),
 		_tone(0, 0, 0.25, "noise", 0.4, 0.0005, 0.2), _tone(90, 40, 0.3, "sine", 0.6, 0.0005, 0.25)]))
 	# A screech for the aswang's jumpscare: a falling howl over a rasp.
-	_streams.scream = _wav(_mix([_tone(1200, 380, 0.9, "saw", 0.32, 0.01, 0.5), _tone(900, 250, 0.85, "square", 0.12, 0.01, 0.5),
+	out.scream = _wav(_mix([_tone(1200, 380, 0.9, "saw", 0.32, 0.01, 0.5), _tone(900, 250, 0.85, "square", 0.12, 0.01, 0.5),
 		_tone(0, 0, 0.9, "noise", 0.3, 0.005, 0.6)]))
-	_streams.laugh = _wav(_laugh())
-	_streams.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
-	_streams.meow = _wav(_mix([_tone(720, 520, 0.28, "tri", 0.3, 0.02, 0.2), _tone(1080, 760, 0.28, "sine", 0.1, 0.02, 0.2)]))
-	_streams.chirp = _wav(_seq([[2400, 0.05], [2900, 0.05], [2600, 0.07]], "sine", 0.22))
-	_streams.bikebell = _wav(_mix([_seq([[2349, 0.07], [0, 0.04], [2349, 0.07], [0, 0.04]], "sine", 0.3),
+	var rng := RandomNumberGenerator.new()
+	rng.randomize()
+	out.laugh = _wav(Synth.laugh(rng))
+	out.bark = _wav(_mix([_tone(520, 300, 0.09, "saw", 0.35), _tone(0, 0, 0.05, "noise", 0.2)]))
+	out.meow = _wav(_mix([_tone(720, 520, 0.28, "tri", 0.3, 0.02, 0.2), _tone(1080, 760, 0.28, "sine", 0.1, 0.02, 0.2)]))
+	out.chirp = _wav(_seq([[2400, 0.05], [2900, 0.05], [2600, 0.07]], "sine", 0.22))
+	out.bikebell = _wav(_mix([_seq([[2349, 0.07], [0, 0.04], [2349, 0.07], [0, 0.04]], "sine", 0.3),
 		_seq([[3136, 0.07], [0, 0.04], [3136, 0.07], [0, 0.04]], "sine", 0.12)]))   # kring kring
-	_streams.horn = _wav(_mix([_seq([[392, 0.13], [0, 0.06], [392, 0.2]], "square", 0.22), _seq([[494, 0.13], [0, 0.06], [494, 0.2]], "square", 0.16)]))   # beep beep
-	_streams.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
-
-
-## A monster's laugh (the loading screen's last beat): seven quick "ha"s falling in pitch, then a long one,
-## a growl an octave under each and a rasp of noise over it.
-func _laugh() -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(int(1.6 * RATE))
-	var t0 := 0.0
-	for i in 8:
-		var long := i == 7
-		var dur := 0.42 if long else 0.11
-		var f0 := 330.0 - i * 18.0
-		var n := int(dur * RATE)
-		var start := int(t0 * RATE)
-		var phase := 0.0
-		for j in n:
-			if start + j >= out.size():
-				break
-			var k := float(j) / n
-			var t := float(j) / RATE
-			var f := f0 * (1.12 - 0.3 * k) * (1.0 + 0.05 * sin(t * 42.0))
-			phase += f / RATE
-			var saw := fmod(phase, 1.0) * 2.0 - 1.0
-			var low := fmod(phase * 0.5, 1.0) * 2.0 - 1.0
-			var v := saw * 0.45 + low * 0.35 + sin(phase * TAU * 3.0) * 0.15 + randf_range(-0.3, 0.3)
-			var env := minf(1.0, k / 0.08) * minf(1.0, (1.0 - k) / (0.5 if long else 0.3))
-			out[start + j] += v * env * 0.42
-		t0 += dur + 0.045
-	return out
+	out.horn = _wav(_mix([_seq([[392, 0.13], [0, 0.06], [392, 0.2]], "square", 0.22), _seq([[494, 0.13], [0, 0.06], [494, 0.2]], "square", 0.16)]))   # beep beep
+	out.fridge = _wav(_mix([_tone(90, 90, 0.35, "sine", 0.4), _tone(0, 0, 0.3, "noise", 0.08)]))
 
 
 var _babble_cache := {}
@@ -274,6 +422,7 @@ func babble(text: String, seed_value: int, aswang := false, at: Variant = null, 
 			_babble_cache.clear()
 		_babble_cache[key] = st
 	_streams["_babble"] = st
+	duck(-4.0, st.get_length())   # the music steps back while somebody talks
 	play("_babble", at, 2.0 if aswang else -1.0, 0.0)
 
 
@@ -290,7 +439,7 @@ func demon_prepare(lines: Array, dur: float) -> void:
 	_demon_lines.resize(lines.size())
 	var text := lines.duplicate()
 	_demon_task = WorkerThreadPool.add_task(func() -> void:
-		_roar_ready.call_deferred(_roar_samples(2.6))
+		_roar_ready.call_deferred(Synth.roar(2.6))
 		for i in text.size():
 			_demon_ready.call_deferred(i, _demon_samples(str(text[i]), dur)))
 	_tasks.append(_demon_task)
@@ -304,41 +453,6 @@ func _roar_ready(samples: PackedFloat32Array) -> void:
 func roar() -> void:
 	if _streams.has("_roar"):
 		play("_roar", null, 8.0, 0.0)
-
-
-## His roar: three growling voices that swell, crack upward and fall away, over a sub that drops, with an echo.
-static func _roar_samples(dur: float) -> PackedFloat32Array:
-	var out := PackedFloat32Array()
-	out.resize(int((dur + 0.8) * RATE))
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 666
-	var n := int(dur * RATE)
-	var phase := [0.0, 0.0, 0.0]
-	var detune := [1.0, 1.503, 0.747]
-	var lp := 0.0
-	for i in n:
-		var k := float(i) / n
-		var f := lerpf(52.0, 96.0, smoothstep(0.0, 0.3, k)) * lerpf(1.0, 0.45, smoothstep(0.45, 1.0, k))
-		var x := 0.0
-		for v in 3:
-			phase[v] = fmod(float(phase[v]) + f * float(detune[v]) / RATE, 1.0)
-			x += (float(phase[v]) * 2.0 - 1.0) * 0.34
-		var growl := 0.62 + 0.38 * sin(i * TAU * lerpf(19.0, 31.0, k) / RATE)
-		x = (x + rng.randf_range(-0.55, 0.55)) * growl
-		lp += (x - lp) * lerpf(0.1, 0.34, sin(PI * minf(1.0, k * 1.3)))
-		var env := minf(1.0, k / 0.06) * pow(1.0 - k, 0.8)
-		out[i] = clampf(lp * 2.2, -1.0, 1.0) * env + sin(i * TAU * lerpf(44.0, 26.0, k) / RATE) * 0.4 * env
-	var dry := out.duplicate()
-	for tap in [[0.19, 0.35], [0.41, 0.22]]:
-		var d := int(float(tap[0]) * RATE)
-		for i in range(d, out.size()):
-			out[i] += dry[i - d] * float(tap[1])
-	var peak := 0.001
-	for v in out:
-		peak = maxf(peak, absf(v))
-	for i in out.size():
-		out[i] = out[i] / peak * 0.95
-	return out
 
 
 func _demon_ready(i: int, samples: PackedFloat32Array) -> void:

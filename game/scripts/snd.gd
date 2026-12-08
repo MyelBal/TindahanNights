@@ -3,12 +3,39 @@ extends RefCounted
 ## Test-safe access to the Sfx autoload (scripts used by headless tests must not name autoloads).
 
 
-static func play(from: Node, name: String, at: Variant = null, volume_db := 0.0) -> void:
+static func _sfx(from: Node) -> Node:
 	if from == null or not from.is_inside_tree():
-		return
-	var sfx := from.get_tree().root.get_node_or_null("Sfx")
+		return null
+	return from.get_tree().root.get_node_or_null("Sfx")
+
+
+static func play(from: Node, name: String, at: Variant = null, volume_db := 0.0) -> void:
+	var sfx := _sfx(from)
 	if sfx:
 		sfx.play(name, at, volume_db)
+
+
+## An exact pitch (clamped 0.25..4), for sounds that climb.
+static func pitched(from: Node, name: String, pitch: float, volume_db := 0.0) -> void:
+	var sfx := _sfx(from)
+	if sfx:
+		sfx.play_pitched(name, pitch, volume_db)
+
+
+## A combo counter's blip: level 0..12 climbs a major pentatonic.
+static func combo_up(from: Node, level: int) -> void:
+	pitched(from, "combo_up", SoundBank.combo_pitch(level))
+
+
+static func streak(from: Node, n: int) -> void:
+	play(from, "streak_%d" % clampi(n, 1, 5))
+
+
+## Lower the music for a moment (`db` below zero).
+static func duck(from: Node, db: float, sec: float) -> void:
+	var sfx := _sfx(from)
+	if sfx:
+		sfx.duck(db, sec)
 
 
 ## Which music fits: day music in the store, the serious night theme after dark, the boss theme while a
@@ -29,8 +56,6 @@ static func track_for(phase: String, bosses := 0, night_kind := "normal") -> Str
 
 
 static func music(from: Node, name: String) -> void:
-	if from == null or not from.is_inside_tree():
-		return
-	var sfx := from.get_tree().root.get_node_or_null("Sfx")
+	var sfx := _sfx(from)
 	if sfx:
 		sfx.music(name)

@@ -45,7 +45,7 @@ const TIPS := [
 	"Two can carry the store: one at the window, one restocking.",
 	"Pat your partner's head. It helps more than you think.",
 	"Restock before the rush: grab a box from the bodega shelf.",
-	"Click the same box again to put it back on its shelf.",
+	"Use the same box again to put it back on its shelf.",
 	"Evolved towers change how a fight plays. Try both branches.",
 	"Upgrade the store and it grows: more windows, more customers.",
 	"The memories open as the nights go by.",
@@ -64,6 +64,12 @@ var _ready_at := -1.0
 var _calm_min := CALM_MIN   # skip() shortens it to "now"
 var _done := false
 var _lunged := false
+var _fallback := false     # the turn's streams were not ready: ordinary sounds cover it
+var _fallback_rumbles := 0
+var _beat := 0             # the next heartbeat the phone vibrates with
+var _beats := TurnAudio.beats()
+var _log_turn := "--log" in OS.get_cmdline_user_args()
+var _log_next := 0.0
 var _leaving := -1.0       # dismiss(): seconds into the iris opening on the game
 var _tip0 := 0
 
@@ -170,6 +176,43 @@ func _ready() -> void:
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.draw.connect(_draw_overlay)
 	add_child(_overlay)
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx:
+		sfx.turn_prepare()
+
+
+## Taken away before the turn ended (the connection dropped): its sound goes with it.
+func _exit_tree() -> void:
+	var sfx := get_node_or_null("/root/Sfx")
+	if sfx and not _done:
+		sfx.turn_stop()
+
+
+func _feel(what: String, force := false) -> void:
+	var touch := get_node_or_null("/root/Touch")
+	if touch and touch.has_method("feel"):
+		touch.feel(what, force)
+
+
+## Heartbeats in the hand, and the fallback's rumbles (played by time here: a timer could outlive the screen).
+func _turn_beats(sfx: Node, since: float) -> void:
+	if _beat < _beats.size() and since >= _beats[_beat]:
+		_beat += 1
+		_feel("heartbeat")
+	if _fallback and sfx and _fallback_rumbles < 2 and since >= [2.3, 4.4][_fallback_rumbles]:
+		_fallback_rumbles += 1
+		sfx.play("rumble", null, 0.0, 0.0)
+
+
+## --log: what is audible through the turn, every 0.25 s (nobody can hear a test run).
+func _log_levels(sfx: Node, since: float, part: String) -> void:
+	if since < _log_next or sfx == null:
+		return
+	_log_next += 0.25
+	var voices: int = sfx.get_children().filter(func(n: Node) -> bool: return n is AudioStreamPlayer and n.playing).size()
+	print("TURNLEVEL t=%.2f %s master=%.1f dB sfx=%.1f dB players=%d" % [since, part,
+		AudioServer.get_bus_peak_volume_left_db(0, 0),
+		AudioServer.get_bus_peak_volume_left_db(AudioServer.get_bus_index("SFX"), 0), voices])
 
 
 ## The game is ready: the turn plays once the story has had its time. `final_status` replaces the status.
@@ -220,6 +263,8 @@ func _process(delta: float) -> void:
 	if _leaving >= 0.0:
 		_leaving += delta
 		_overlay.queue_redraw()
+		if _log_turn and _done:
+			_log_levels(get_node_or_null("/root/Sfx"), _t - reveal_at(_ready_at, _calm_min) + _leaving, "iris")
 		if _leaving >= IRIS_SEC:
 			queue_free()
 		return
@@ -236,20 +281,30 @@ func _process(delta: float) -> void:
 	if ph == "reveal" and not scene.scared:
 		scene.scare()
 		if sfx:
-			sfx.music("")
-			sfx.play("boss_sting", null, 0.0, 0.0)
-			sfx.play("scream", null, -12.0, 0.0)
+			_fallback = not sfx.turn_start()
+			if _fallback:
+				sfx.play("boss_sting", null, 0.0, 0.0)
+				sfx.play("rumble", null, 0.0, 0.0)
 	if ph == "lunge" and not _lunged:
 		_lunged = true
 		scene.lunge()
-		if sfx:
+		_feel("scare", true)
+		if sfx and (_fallback or not sfx.turn_hit()):
+			_fallback = true
+			sfx.play("stab", null, -2.0, 0.0)
 			sfx.play("laugh", null, 2.0, 0.0)
 	if ph == "black" and _view.render_target_update_mode != SubViewport.UPDATE_DISABLED:
 		# The cut: the face hits the lens, a hit, and nothing.
 		_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		scene.process_mode = Node.PROCESS_MODE_DISABLED
-		if sfx:
+		if sfx and _fallback:
 			sfx.play("stab", null, -2.0, 0.0)
+	if ph != "calm":
+		var since := _t - reveal_at(_ready_at, _calm_min)
+		if ph == "reveal":
+			_turn_beats(sfx, since)
+		if _log_turn:
+			_log_levels(sfx, since, ph)
 	if ph == "done" and not _done:
 		_done = true
 		done.emit()
@@ -288,13 +343,18 @@ func _draw_overlay() -> void:
 		_overlay.draw_rect(Rect2(0, 0, w, h), Color(0, 0, 0, 1.0 - open))
 
 
+func _touch_active() -> bool:
+	var touch := get_node_or_null("/root/Touch")
+	return touch != null and touch.get("active") == true
+
+
 func _draw_calm(font: Font, w: float, h: float, bar: float) -> void:
 	# A warm glow along the bottom, the title in the top bar, the skip hint across from it.
 	for i in 8:
 		var k := float(i) / 8.0
 		_overlay.draw_rect(Rect2(0, h - bar - h * 0.16 * (1.0 - k), w, h * 0.02), Color(0.08, 0.03, 0.06, 0.045))
 	_text(font, Vector2(40, bar * 0.62), "TINDAHAN NIGHTS", 22, GOLD, HORIZONTAL_ALIGNMENT_LEFT, w)
-	_text(font, Vector2(w * 0.5 - 40, bar * 0.62), "Space  Skip", 16, Color(CREAM, 0.55), HORIZONTAL_ALIGNMENT_RIGHT, w * 0.5)
+	_text(font, Vector2(w * 0.5 - 40, bar * 0.62), "Tap to skip" if _touch_active() else "Space  Skip", 16, Color(CREAM, 0.55), HORIZONTAL_ALIGNMENT_RIGHT, w * 0.5)
 	# The spinner (eight dots chasing round) and the status, bottom left.
 	var c := Vector2(56, h - bar * 0.5)
 	for i in 8:
