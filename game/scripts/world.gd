@@ -279,6 +279,8 @@ func _ready() -> void:
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	add_child(DayHud.new())
+	add_child(BlessDirector.new())   # the night's charm cards (host deals); named in its own _ready so rpc paths match
+	add_child(BlessHud.new())
 	_dummy = TargetDummy.new()
 	_dummy.name = "Dummy"
 	_dummy.position = Vector3(8, 0, 7.5)   # across the road: the store front stays clear
@@ -2431,7 +2433,7 @@ func _gun_level(gun: String) -> int:
 
 
 func _spawn_rounds(shooter: int, origin: Vector3, dir: Vector3, gun: String, lv: int, seed: int, fx: bool) -> void:
-	var st := GunRules.stats(gun, lv)
+	var st := BlessRules.gun(GameState.s, shooter, GunRules.stats(gun, lv))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread), rng):

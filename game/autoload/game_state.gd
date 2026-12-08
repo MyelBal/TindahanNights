@@ -592,6 +592,10 @@ func _request(action: String, args: Array) -> void:
 			if int(args[0]) == now:   # the speed the player saw: both pressing J at once is one change, not two
 				s.night["speed"] = 1 if now == 2 else 2
 			r = {"speed": int(s.night.get("speed", 1))}
+		"bless_pick":   # [the offer's number, which card]: a second tap finds no offer
+			r = BlessRules.pick(s, TowerRules.seat(peer), int(args[0]), int(args[1]))
+			if r.result == "ok":
+				_emit("bless_got", {"peer": peer, "id": r.id, "stacks": r.stacks, "auto": false, "synergy": r.synergy})
 		"plush_grab":   # [plays seen, where the claw dropped]
 			r = PlushRules.grab(s, TowerRules.seat(peer), int(args[0]), float(args[1]), _rng)
 		"plush_fav":

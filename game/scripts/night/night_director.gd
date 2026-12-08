@@ -191,10 +191,10 @@ func _spawn_one(type: String, lane: String) -> void:
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
-	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd)
+	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd * BlessRules.foe_mult(GameState.s))
 	if type.begins_with("boss"):   # before _on_killed: that one may clear the night and summon from this lane
 		z.killed.connect(func(_t: String, _by: int) -> void: _last_boss_lane = lane)
-	z.killed.connect(_on_killed)
+	z.killed.connect(_on_killed.bind(z.elite))
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
 		var intro := StoryDirector.claim_intro(GameState.s, type, Cutscene.is_playing() or BossEntranceCam.is_claimed(),
@@ -267,8 +267,12 @@ func wave_down() -> bool:
 	return is_instance_valid(_waves) and _waves.wave_down()
 
 
-func _on_killed(type: String, by: int) -> void:
+func _on_killed(type: String, by: int, elite := false) -> void:
 	var coins := StoreRules.night_kill(GameState.s, type)
+	var full := BlessRules.coins(GameState.s, by, coins * (2 if elite else 1))   # an elite pays double; Lucky Coins
+	GameState.s.money = int(GameState.s.money) + full - coins
+	GameState.s.night.bounty = int(GameState.s.night.bounty) + full - coins
+	coins = full
 	if type.begins_with("boss"):
 		GameState.host_event("boss_down", {"type": type})
 	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
