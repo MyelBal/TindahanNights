@@ -75,6 +75,8 @@ const SKILLS := {
 	"gaze": {"name": "Gaze of the Pit", "r": 12.0, "cd": 14.0, "stun": 5.0},
 	"blight": {"name": "Blight", "r": 18.0, "cd": 20.0, "blight": 10.0},
 	"unmaking": {"name": "Unmaking", "r": 25.0, "cd": 26.0, "stun": 7.0, "blight": 10.0, "one": true},
+	# Not in SKILL_ORDER: only a Bungisngis throws it (BungisngisBrain), the final boss never casts it.
+	"rock": {"name": "Bungisngis rock", "r": 2.0, "cd": 7.0, "stun": 4.0},
 }
 const SKILL_ORDER := ["gaze", "blight", "unmaking"]
 const FIRST_CAST := {"gaze": 4.0, "blight": 9.0, "unmaking": 16.0}   # seconds after awake
