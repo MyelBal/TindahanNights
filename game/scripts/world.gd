@@ -275,6 +275,7 @@ func _ready() -> void:
 			_minimap.visible = _in_game and not _in_memory and not _store_ui.full_screen_open() and not (Touch.active and _store_ui.has_modal())
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
+	add_child(DayHud.new())
 	_dummy = TargetDummy.new()
 	_dummy.name = "Dummy"
 	_dummy.position = Vector3(8, 0, 7.5)   # across the road: the store front stays clear
