@@ -14,6 +14,8 @@ var _prep := 0.0
 var _pending := {}
 ## The TowerManager (World sets it): the final boss's skills land on its towers.
 var towers: Node
+## The Bakunawa night's host logic (a child of the world; wave 4 may start it).
+var bakunawa: BakunawaEvent
 static var LOG := OS.get_cmdline_user_args().has("--log")
 var _last_boss_lane := ""   # the cave the last sub-boss came out of: the final boss breaks out of it
 var _final: Node3D          # the final boss (host), once summoned
@@ -42,6 +44,10 @@ func setup(world: Node3D) -> void:
 	world.add_child(spawner)
 	spawner.spawn_path = spawner.get_path_to(enemies)
 	spawner.add_spawnable_scene(ZOMBIE_SCENE.resource_path)
+	bakunawa = BakunawaEvent.new()
+	bakunawa.name = "Bakunawa"
+	bakunawa.night = self
+	world.add_child(bakunawa)
 
 
 ## `night`: the town's own night number (TownRules.night), not the running day.
@@ -65,6 +71,8 @@ func start(night: int, players: int) -> void:
 	_waves.spawn_requested.connect(_spawn)
 	_waves.wave_started.connect(func(w: int) -> void:
 		GameState.s.night.wave = w
+		if is_instance_valid(bakunawa):
+			bakunawa.on_wave(w)
 		var wl: Array = _waves.waves_for_night(n)
 		var horde: bool = w - 1 < wl.size() and bool(wl[w - 1].get("horde", false))
 		GameState.host_event("wave", {"wave": w, "waves": GameState.s.night.waves, "horde": horde}))
@@ -101,6 +109,13 @@ func start(night: int, players: int) -> void:
 
 var _guard_t := 0.0
 var _hp_mult := 1.0
+
+
+## Tonight's creature toughness (the Bakunawa's own HP follows it).
+func hp_mult() -> float:
+	return _hp_mult
+
+
 ## How many creatures each one tonight stands for (WaveDirector.cap_crowd): their HP. Never a boss's.
 var _crowd := 1.0
 var _store_mult := 1.0

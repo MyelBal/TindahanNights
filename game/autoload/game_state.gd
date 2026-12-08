@@ -587,6 +587,10 @@ func _request(action: String, args: Array) -> void:
 			var w := get_tree().current_scene
 			if w and w.has_method("skip_prep"):
 				w.skip_prep()
+		"bakunawa_bang":   # a pot banged at the serpent (BakunawaEvent checks where and how often)
+			var bw := get_tree().current_scene
+			var bk := bw.get_node_or_null("Bakunawa") if bw else null
+			r = {"result": "ok" if bk and bk.bang(peer) else "no"}
 		"speed":   # the fight at 1x or 2x (every peer follows s.night.speed)
 			var now := int(s.night.get("speed", 1))
 			if int(args[0]) == now:   # the speed the player saw: both pressing J at once is one change, not two

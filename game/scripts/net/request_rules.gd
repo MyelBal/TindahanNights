@@ -24,7 +24,7 @@ const SPEC := {
 	"gun_buy": ["gun"], "gun_up": ["gun", "seen"], "armor_up": ["seen"], "melee_buy": ["text"], "skill_up": ["skill", "seen"],
 	"ending_choice": ["text"], "expedition": [], "go_home": [], "picnic": ["text"], "wish": [], "chest": ["int", "int"],
 	"vehicle_buy": ["ride"], "ride": [], "buy_lot": ["int", "int"], "branch_up": ["text", "seen"],
-	"skip_prep": [], "speed": ["seen"],
+	"skip_prep": [], "speed": ["seen"], "bakunawa_bang": [],
 	"plush_grab": ["seen", "num"], "plush_fav": ["friend"], "plush_boop": ["friend"], "plush_plate": ["seen"],
 	"gift_open": ["seen"],
 }
@@ -34,7 +34,7 @@ const PHASES := {
 	"build": ["night", "dawn"], "upgrade": ["night", "dawn"], "sell": ["night", "dawn"], "tmode": ["night", "dawn"],
 	"buy": ["day", "summary"], "grab": ["day", "summary"], "stock": ["day", "summary"],
 	"rescue": ["expedition"], "buy_lot": ["expedition"], "branch_up": ["expedition"],
-	"speed": ["night"], "skip_prep": ["night"],
+	"speed": ["night"], "skip_prep": ["night"], "bakunawa_bang": ["night"],
 	"plush_grab": ["day", "summary", "dawn"], "plush_plate": ["day", "summary"],
 	"gift_open": ["day", "summary"],
 }
