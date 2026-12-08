@@ -10,6 +10,7 @@ const START_MOUND := 1.0   # it begins as a mound at its cave, then digs
 const RISE_SEC := 0.8
 const DIG_MIN_SEC := 2.5
 const DIG_MIN_M := 11.0
+const DIG_MAX_SEC := 12.0   # a Nuno stuck underground would hold the night open: it surfaces anyway
 const HEAL_EVERY := 2.0
 const HEAL_R := 5.0
 const HEAL_FRAC := 0.08
@@ -32,7 +33,7 @@ var _mound: MeshInstance3D   # the earth that slides along above it while it dig
 static func next(st: String, t: float, walked: float, store_leg: bool) -> String:
 	match st:
 		"dig":   # on the store leg there is nothing left to dig along: it rises where it is
-			return "rise" if store_leg or (t >= DIG_MIN_SEC and walked >= DIG_MIN_M) else "dig"
+			return "rise" if store_leg or t >= DIG_MAX_SEC or (t >= DIG_MIN_SEC and walked >= DIG_MIN_M) else "dig"
 		"rise":
 			return "mound" if t >= RISE_SEC else "rise"
 		"mound":

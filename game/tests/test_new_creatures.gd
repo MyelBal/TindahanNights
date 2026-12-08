@@ -89,5 +89,6 @@ func test_a_nuno_never_digs_on_the_store_leg_and_always_comes_up() -> void:
 	assert_eq(NunoBrain.next("dig", 3.0, 10.0, false), "dig", "and at least 11 m")
 	assert_eq(NunoBrain.next("dig", 2.5, 11.0, false), "rise")
 	assert_eq(NunoBrain.next("dig", 0.1, 0.0, true), "rise", "the lane ran out: up it comes, targetable")
+	assert_eq(NunoBrain.next("dig", 12.0, 0.0, false), "rise", "stuck underground for 12 s: it surfaces anyway")
 	assert_eq(NunoBrain.next("rise", 0.8, 0.0, false), "mound")
 	assert_eq(NunoBrain.next("bogus", 0.0, 0.0, false), "walk")
