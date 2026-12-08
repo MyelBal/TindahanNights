@@ -513,7 +513,8 @@ func _lot_marker(at: Vector3) -> Node3D:
 		post.position = c + Vector3(0, 0.4, 0)
 		root.add_child(post)
 	var l := Label3D.new()
-	l.text = "LOT FOR SALE\n[F] open a branch"
+	var touch := get_node_or_null("/root/Touch")   # a 3D sign: the phone's relabel pass misses it
+	l.text = "LOT FOR SALE\n[%s] open a branch" % ("USE" if touch != null and touch.active else "F")
 	l.font_size = 40
 	l.outline_size = 8
 	l.pixel_size = 0.006

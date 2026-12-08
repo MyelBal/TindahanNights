@@ -129,9 +129,19 @@ const ACTIONS := {
 const HELD := ["fire", "use", "q", "e", "jump"]
 
 ## The keyboard hints in the game's text, as they read on a phone ("[F] Talk" -> "[USE] Talk"). In order: the
-## longer names first ("[Click]" before "Click").
+## longer names first ("[Click]" before "Click"), whole sentences before the words inside them. No value may
+## hold a key of this table: the relabel pass reads its own output again on the next frame.
 const HINTS := {
-	"[Click]": "[Tap]", "[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
+	"First person: look with the mouse, click to shoot. T to go back.":
+		"First person: drag to look, FIRE to shoot, VIEW to go back.",
+	"[Right-click]": "[WEAR]", "Press B to place": "Tap Build mode to place",
+	"Press G to open it": "Tap ••• then Shutter to open it",
+	"Shut the window!\" (G)": "Shut the window!\" (••• then Shutter)", " (keys 1-5)": "",
+	"Ipo-ipo (V)": "Ipo-ipo", "Throw (G)": "Throw", "Dash (C)": "Dash", "Heal pulse (H)": "Heal pulse",
+	"Press X outside to ride": "Outside, tap ••• then Ride", "with G at night": "with the throw button at night",
+	"L aims the lightning and left click strikes": "KIDLAT aims the lightning and FIRE strikes",
+	"the walis (V)": "the walis", "first (P).": "first (CARRY).", "Hold one up (K)": "Hold one up (••• then Next treat)",
+	"[Click]": "[Tap]","[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
 	"[F]": "[USE]", "[B]": "[BUILD]", "[T]": "[VIEW]", "[M]": "[MAP]", "[I]": "[BAG]", "[O]": "[LOADOUT]",
 	"[R]": "[RELOAD]", "[C]": "[DASH]", "[H]": "[HEAL]", "[V]": "[MELEE]", "[L]": "[KIDLAT]", "[X]": "[RIDE]",
 	"[N]": "[SKIP]", "[J]": "[SPEED]", "[K]": "[TREAT]", "[Z]": "[BALL]", "[Y]": "[PETS]", "[P]": "[CARRY]",
@@ -191,13 +201,19 @@ static func parse_script(spec: String) -> Array:
 
 ## `text` as it should read with the phone controls on: key names become the buttons' names.
 static func touchify(text: String) -> String:
-	if text.find("[") < 0 and text.findn("click") < 0 and text.findn("mouse") < 0 and text.findn("scroll") < 0 \
-			and text.find("WASD") < 0:
-		return text
+	# Cached: the relabel pass asks for every visible label every frame.
+	var done: Variant = _touchified.get(text)
+	if done != null:
+		return done
 	var out := text
 	for k: String in HINTS:
 		out = out.replace(k, HINTS[k])
+	if _touchified.size() >= TOUCHIFY_CACHE:
+		_touchified.clear()   # counters and timers make new strings all the time: start over, never grow
+	_touchified[text] = out
 	return out
+const TOUCHIFY_CACHE := 512
+static var _touchified := {}
 
 
 ## The memory scenes' prompts say what to press ("Hold F... she's kind of cute.", "Walk home together. Both hold

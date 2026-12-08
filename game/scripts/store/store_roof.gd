@@ -122,7 +122,9 @@ func _process(_delta: float) -> void:
 	_hint.visible = act != ""
 	if act == "":
 		return
-	_hint.text = "F  climb to the roof" if act == "up" else "F  climb down"
+	var touch := get_node_or_null("/root/Touch")
+	var key := "USE" if touch != null and touch.active else "F"   # a 3D sign: the phone's relabel pass misses it
+	_hint.text = "%s  %s" % [key, "climb to the roof" if act == "up" else "climb down"]
 	_hint.global_position = ((_l.foot if act == "up" else _l.head) as Vector3) + Vector3(0, 2.0, 0)
 	if Input.is_action_just_pressed("interact"):
 		climb(act)

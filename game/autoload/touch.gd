@@ -74,6 +74,8 @@ var _script_t := 0.0
 var _script_last := {}         # finger -> its last scripted position (for the drag's `relative`)
 var _controls: Array[Control] = []   # every Control on the screen's own canvas (gui_at, the relabel pass)
 var _controls_dirty := true
+## _controls without the capsule's: its letter and captions are the couple's own words, never reworded.
+var _worded: Array[Control] = []
 # Drag-to-scroll (the mouse-finger on a list or page): Godot scrolls by drag only when it sees a touchscreen,
 # and never when the drag starts on a button, so the finger scrolls the container here instead.
 var _press_at := Vector2.ZERO          # where the mouse-finger landed
@@ -461,11 +463,22 @@ func _all_controls() -> Array[Control]:
 	if _controls_dirty:
 		_controls_dirty = false
 		_controls.clear()
+		_worded.clear()
 		var root := get_tree().root
 		for n in root.find_children("*", "Control", true, false):
 			if (n as Control).get_viewport() == root:
 				_controls.append(n)
+				if not _in_capsule(n):
+					_worded.append(n)
 	return _controls
+
+
+static func _in_capsule(n: Node) -> bool:
+	while n != null:
+		if n is CapsuleView or n is CapsuleLightbox or n is CapsuleEditor:
+			return true
+		n = n.get_parent()
+	return false
 
 
 ## The innermost visible ScrollContainer at `p` that can scroll the way the finger went (`dir`), unless the
@@ -502,7 +515,8 @@ func _scroll_by(d: Vector2) -> void:
 ## buttons ("[USE] Talk"). Text only changes when it differs, so a label is reshaped only when the game
 ## rewrote it.
 func _relabel() -> void:
-	for c in _all_controls():
+	_all_controls()   # refreshes _worded too
+	for c in _worded:
 		if not (c is Label or c is Button or c is RichTextLabel) or not c.is_visible_in_tree():
 			continue
 		var t: String = c.text

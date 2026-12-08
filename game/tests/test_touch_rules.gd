@@ -146,6 +146,27 @@ func test_a_phone_s_memory_prompt_keeps_the_story_and_drops_what_to_press() -> v
 	assert_eq(TouchRules.pilot_prompt("A gift for Wendy. WOW!"), "A gift for Wendy. WOW!", "a bare A and letters in words stay")
 
 
+func test_the_games_key_sentences_name_buttons_on_a_phone() -> void:
+	var key := RegEx.create_from_string("(?<![\\w'])[BFGKLPTVX](?![\\w'])|keys 1|click|mouse|\\([CH]\\)")
+	for text: String in ["Hold F to revive your partner!", "Build phase! Press B to place towers on the glowing pads.",
+			"The shutter is down. Press G to open it.", "Tindera: \"That's no customer! Shut the window!\" (G)",
+			"First person: look with the mouse, click to shoot. T to go back.", "pick the five you bring (keys 1-5).",
+			"New ride: Bike! Press X outside to ride.", "Your arms are full. Put the other one down first (P).",
+			"Throw tsinelas with G at night.", "At night, L aims the lightning and left click strikes.",
+			"The bolo replaces the walis (V).", "Ipo-ipo (V): 40 damage.", "Dash (C): 0.2 s burst.", "Heal pulse (H): +30.",
+			"Hold one up (K) and Bruno comes to you; click to give it."]:
+		var got := TouchRules.touchify(text)
+		assert_true(got != text and key.search(got) == null, "%s -> %s" % [text, got])
+	assert_eq(TouchRules.touchify("Mingming   [Right-click] Pet panel"), "Mingming   [WEAR] Pet panel")
+
+
+func test_rewording_a_reworded_text_changes_nothing() -> void:
+	for k: String in TouchRules.HINTS:
+		var v: String = TouchRules.HINTS[k]
+		assert_eq(TouchRules.touchify(v), v, k)
+		assert_eq(TouchRules.touchify(TouchRules.touchify(k)), TouchRules.touchify(k), k)
+
+
 func test_aim_is_a_switch_not_held() -> void:
 	assert_true(not TouchRules.HELD.has("ads"), "a tap puts the sights up, the next takes them down")
 	assert_true(TouchRules.HELD.has("fire"))
