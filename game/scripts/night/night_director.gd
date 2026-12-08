@@ -335,6 +335,12 @@ func _summon() -> void:
 	GameState.host_event("final_boss", {"boss": boss, "lane": lane, "intro": f.intro})
 
 
+## Host, alone: the player skipped his entrance, so he wakes now instead of standing held until it would have ended.
+## (With a partner he waits: they may still be watching.)
+func end_final_entrance() -> void:
+	_final_t = maxf(_final_t, float(FinalBossRules.BEATS.awake) + BossCamPath.total(str(GameState.s.night.final.get("boss", ""))))
+
+
 func _spawn_final(boss: String, lane: String) -> Node3D:
 	var p := LaneMap.path(lane)
 	var z := ZOMBIE_SCENE.instantiate()

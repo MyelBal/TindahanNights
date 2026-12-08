@@ -7,9 +7,10 @@ extends Node3D
 
 const BORN := 0.6          # seconds into the wave before the ring leaves his feet
 const SHAKE := 0.35
-const FLY := 2.2           # seconds a loosened thing takes to rise and burn out
-const PIECES := 22
-const PIECES_SMOOTH := 8
+const FLY := 2.8           # seconds a loosened thing takes to rise and burn out
+const PIECES := 40
+const PIECES_SMOOTH := 14
+const LAG := 3.0           # metres behind the front a thing lifts: in the glare itself it cannot be seen
 const CALM := 0.12         # the nightmare's strength before the wave: the ordinary night it is about to take
 const RESTORE_EVENTS := ["final_down", "dawn", "day_start", "memory_start", "capsule_open", "expedition_start"]
 const RUBBLE := [Color("6a3a2a"), Color("3a322e"), Color("8a4a24"), Color("57514c")]
@@ -27,7 +28,7 @@ var _post: MeshInstance3D
 var _flakes: Array[CPUParticles3D] = []
 var _pieces: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
-var _planks: Array[BoxMesh] = []   # one per rubble colour, shared by every torn sheet
+var _clumps: Array[ArrayMesh] = []   # one per rubble colour: a few torn planks merged, one draw per clump
 
 
 ## How far the front is from him at `u` seconds: slow enough to watch at first, then it takes the town.
@@ -220,54 +221,60 @@ func _is_kept(n: Node, store: Node) -> bool:
 func _pick_roofs(n: int) -> void:
 	var space := get_world_3d().direct_space_state
 	var reach := Vector2(_origin.x, _origin.z).length()
-	for i in n * 4:
-		if n <= 0:
-			break
-		var along := _rng.randf_range(reach - 24.0, reach + 14.0)
-		var at := _origin + _to_town * along + _side * _rng.randf_range(-15.0, 15.0)
+	var tops: Array[Vector3] = []
+	for i in n * 6:
+		var along := _rng.randf_range(reach - 28.0, reach + 16.0)
+		var at := _origin + _to_town * along + _side * _rng.randf_range(-18.0, 18.0)
 		var ray := PhysicsRayQueryParameters3D.create(Vector3(at.x, 30.0, at.z), Vector3(at.x, -4.0, at.z))
 		var hit := space.intersect_ray(ray)
 		if hit.is_empty() or (hit.position as Vector3).y > 9.0:
 			continue
 		var top: Vector3 = hit.position
 		# keep off the players' store
-		if absf(top.x) < 10.0 and top.z > -21.0 and top.z < -3.0:
+		if not (absf(top.x) < 10.0 and top.z > -21.0 and top.z < -3.0):
+			tops.append(top)
+	tops.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y > b.y)   # roofs first
+	var taken: Array[Vector3] = []
+	for top in tops:
+		if taken.size() >= n:
+			break
+		if taken.any(func(other: Vector3) -> bool: return other.distance_squared_to(top) < 9.0):
 			continue
+		taken.append(top)
 		var clump := _rubble()
 		add_child(clump)
-		clump.global_position = top + Vector3(0, 0.2, 0)
+		clump.global_position = top + Vector3(0, 0.3, 0)
+		clump.rotation.y = _rng.randf_range(-PI, PI)
+		clump.scale = Vector3.ONE * (1.5 if top.y > 2.0 else 1.0)
 		clump.visible = false
 		_add_piece(null, clump, Vector2(top.x - _origin.x, top.z - _origin.z).length())
-		n -= 1
 
 
-## A few torn sheets and planks, as one thing.
-func _rubble() -> Node3D:
-	if _planks.is_empty():
+## A few torn sheets and planks, as one thing. Dark, so it reads against the burning front.
+func _rubble() -> MeshInstance3D:
+	if _clumps.is_empty():
+		var plank := BoxMesh.new()
 		for c: Color in RUBBLE:
+			var st := SurfaceTool.new()
+			for i in 7:
+				var turn := Basis.from_euler(Vector3(_rng.randf_range(-0.7, 0.7), _rng.randf_range(-PI, PI), _rng.randf_range(-0.7, 0.7)))
+				var size := Vector3(_rng.randf_range(1.1, 2.6), _rng.randf_range(0.14, 0.3), _rng.randf_range(0.4, 1.1))
+				st.append_from(plank, 0, Transform3D(turn.scaled_local(size), Vector3(_rng.randf_range(-0.9, 0.9), _rng.randf_range(0.0, 0.9), _rng.randf_range(-0.9, 0.9))))
 			var mat := StandardMaterial3D.new()
-			mat.albedo_color = c
-			mat.emission_enabled = true
-			mat.emission = Color("b8300a")
-			mat.emission_energy_multiplier = 0.9
-			var bm := BoxMesh.new()
-			bm.material = mat
-			_planks.append(bm)
-	var root := Node3D.new()
-	for i in 5:
-		var mi := MeshInstance3D.new()
-		mi.mesh = _planks[_rng.randi() % _planks.size()]
-		mi.scale = Vector3(_rng.randf_range(0.7, 2.0), _rng.randf_range(0.12, 0.28), _rng.randf_range(0.4, 1.1))
-		mi.position = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(0.0, 0.5), _rng.randf_range(-0.6, 0.6))
-		mi.rotation = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-PI, PI), _rng.randf_range(-0.6, 0.6))
-		root.add_child(mi)
-	return root
+			mat.albedo_color = c.darkened(0.5)
+			var mesh := st.commit()
+			mesh.surface_set_material(0, mat)
+			_clumps.append(mesh)
+	var mi := MeshInstance3D.new()
+	mi.mesh = _clumps[_rng.randi() % _clumps.size()]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
 
 
 func _add_piece(source: Node3D, copy: Node3D, dist: float) -> void:
 	_pieces.append({"source": source, "copy": copy, "d": dist, "hit": -1.0, "home": copy.global_transform,
 			"spin": Vector3(_rng.randf_range(-2.0, 2.0), _rng.randf_range(-3.0, 3.0), _rng.randf_range(-2.0, 2.0)),
-			"rise": _rng.randf_range(6.0, 11.0)})
+			"rise": _rng.randf_range(8.0, 15.0)})
 
 
 func _move_pieces(u: float, r: float) -> void:
@@ -275,7 +282,7 @@ func _move_pieces(u: float, r: float) -> void:
 		if not is_instance_valid(piece.copy):
 			continue
 		if float(piece.hit) < 0.0:
-			if r < float(piece.d):
+			if r < float(piece.d) + LAG:
 				continue
 			piece.hit = u
 			(piece.copy as Node3D).visible = true

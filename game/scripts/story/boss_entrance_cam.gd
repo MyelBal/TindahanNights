@@ -12,6 +12,7 @@ const BAR_SHARE := 0.09
 const LOOK_AHEAD := 8.0
 const TURN_SEC := 1.8         # from "looking at the boss" to "looking down the lane"
 const CARD_FROM := 0.6
+const FLIGHT_LIFT := 0.5      # added brightness over the lane flight: the night streets are otherwise black shapes
 const ABORT_EVENTS := ["memory_start", "final_boss", "capsule_open", "expedition_start", "final_down", "dawn", "day_start"]
 
 const BLUR_SHADER := "
@@ -53,6 +54,7 @@ var _show_end := Transform3D()
 var _show_fov := 50.0
 var _wave: DecayWave             # Sitan only; it lives in the world, and outlives this camera
 var _clean: CineDeclutter
+var _lifted := false
 var _town := Vector3.BACK    # from the boss's lair toward the town
 var _start := Vector3.ZERO
 var _boss_look := Vector3.ZERO
@@ -293,8 +295,18 @@ func _direct() -> float:
 	var from := BossCamPath.blend(_show_end, shot[0], k)
 	var w := BossCamPath.blend_weight(u, BossCamPath.return_sec(boss_type))
 	_apply(from, lerpf(_show_fov, shot[1], k), w)
+	if _wave == null:
+		_lift(k * (1.0 - w))
 	_clean.update(_cam.global_position, _cam.global_position - _cam.global_basis.z * 12.0)
 	return w
+
+
+## 0..1 of FLIGHT_LIFT (nothing else sets the night's brightness outside the finale, which has no flight).
+func _lift(amount: float) -> void:
+	var env := world.get("_env") as Environment
+	if env != null:
+		_lifted = amount > 0.0
+		env.adjustment_brightness = 1.0 + FLIGHT_LIFT * amount
 
 
 ## The double bows out; the real boss is back where it stood, with whoever came with it.
@@ -350,6 +362,8 @@ func _process(delta: float) -> void:
 		_skip_t += step
 		w = BossCamPath.smooth(_skip_t / BossCamPath.SKIP_BLEND)
 		_apply(_skip_from, _skip_fov, w)
+		if _lifted:
+			_lift(1.0 - w)
 	else:
 		w = _direct()
 	_tick_ui(step, w)
@@ -369,6 +383,9 @@ func skip() -> void:
 	if gs != null and (gs.s.get("peers", [1]) as Array).size() <= 1:   # with a partner the boss waits for them
 		for held in _held:
 			_release(held)
+		var night := world.get("_night") as Node   # not by its class: it names an autoload, and tests compile this file
+		if boss_type == "boss_sitan" and night != null:
+			night.call("end_final_entrance")
 
 
 ## Keys only count when pressed: a release goes on to the game, or a held fire button would stick.
@@ -518,6 +535,8 @@ func _finish() -> void:
 			l.visible = true
 	_hidden.clear()
 	_let_go_wave(false)
+	if _lifted and is_instance_valid(world):
+		_lift(0.0)
 	if _clean != null:
 		_clean.restore()
 	if _begun and is_instance_valid(world) and world.is_inside_tree():

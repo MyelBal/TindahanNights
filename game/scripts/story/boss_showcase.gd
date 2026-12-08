@@ -200,7 +200,8 @@ func _penanggalan(t: float, sec: float) -> void:
 	_eye = Vector3(sin(a) * 1.8, 0.66 + sin(t * 0.9) * 0.08, cos(a) * 1.8) * h
 	_look = Vector3(-cos(a) * 0.15, 0.58, sin(a) * 0.15) * h
 	_model.position.y = (sin(t * 1.9) * 0.07 + 0.05) * h
-	_rot("head", Vector3(sin(t * 1.4) * 0.12, sin(t * 0.8) * 0.2, sin(t * 2.1) * 0.16))
+	# the head turns after the camera: from the side it is only hair
+	_rot("head", Vector3(sin(t * 1.4) * 0.12, a * 0.72 + sin(t * 0.8) * 0.1, sin(t * 2.1) * 0.16))
 	_rot("body", Vector3(sin(t * 2.3 + 1.0) * 0.18, sin(t * 1.1) * 0.35, sin(t * 1.7) * 0.22))
 	_pulse_glows(1.0 + (0.5 + 0.5 * sin(t * 5.0)) * 0.45)
 	if _flare != null:

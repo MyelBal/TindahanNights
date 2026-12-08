@@ -64,6 +64,9 @@ func _process(delta: float) -> void:
 	var vp := get_viewport_rect().size
 	size = Vector2(W + SKULL_R * 2.0 + 40.0, H + 70.0)
 	position = Vector2((vp.x - size.x) * 0.5, vp.y * 0.075)   # under the HUD's night and store bars
+	var chip := get_tree().get_first_node_in_group(&"wave_chip") as Control   # phones: and under the wave chips
+	if chip != null and chip.is_visible_in_tree():
+		position.y = maxf(position.y, chip.global_position.y + chip.size.y + 2.0)
 	if is_instance_valid(boss) and boss.get("health"):
 		var h = boss.health
 		var f := clampf(float(h.hp) / maxf(1.0, float(h.max_hp)), 0.0, 1.0)

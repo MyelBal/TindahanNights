@@ -21,6 +21,7 @@ var _night_sub: Label   # the small dim "what is coming" line under it (build ph
 var _skip: Button
 var _speed: Button
 ## Phones: two small chips under the wave timer (CombatHud), in reach without opening the "more" drawer.
+const NIGHT_HUD_Y := 84.0
 var _wave_speed: Button   # "▶▶ 1x": the game speed now; a tap switches 1x / 2x
 var _wave_skip: Button    # "Skip wave +₱N": call the next wave early (when it can be called)
 var _loadout: Button
@@ -91,7 +92,7 @@ func _ready() -> void:
 	# line for what is coming. The rest lives in the bars, buttons and hints already on screen.
 	_night_hud = _label("", 20, Color("d9d2ff"))
 	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_night_hud.position = Vector2(-380, 84)
+	_night_hud.position = Vector2(-380, NIGHT_HUD_Y)
 	_night_hud.custom_minimum_size = Vector2(760, 0)
 	# Outlined: the world's red INCOMING labels and the store sign pass behind it, and the dim bare text
 	# got lost in them.
@@ -119,6 +120,7 @@ func _ready() -> void:
 	add_child(_speed)
 	_wave_speed = _chip("▶▶  1x", Color("8fd3ff"))
 	_wave_speed.pressed.connect(func() -> void: GameState.request("speed", [int(GameState.s.get("night", {}).get("speed", 1))]))
+	_wave_speed.add_to_group(&"wave_chip")   # FinalBossBar hangs below it
 	_wave_skip = _chip("Skip wave", GOLD)
 	_wave_skip.pressed.connect(func() -> void: GameState.request("skip_prep"))   # in the fight: calls the next wave
 	_view = UiKit.button("First person  [T]", Color("c9f2b0"), "md")
@@ -235,6 +237,7 @@ func _place_wave_chips(n: Dictionary) -> void:
 	_wave_speed.visible = fight
 	_wave_skip.visible = fight and bool(n.get("next", false))
 	if not fight:
+		_night_hud.position.y = NIGHT_HUD_Y
 		return
 	var speed_text := "▶▶  %dx" % (2 if int(n.get("speed", 1)) == 2 else 1)
 	if _wave_speed.text != speed_text:
@@ -247,6 +250,8 @@ func _place_wave_chips(n: Dictionary) -> void:
 	var at := Vector2(tr.end.x + 8.0, tr.get_center().y - _wave_speed.size.y * 0.5)
 	_wave_speed.global_position = at
 	_wave_skip.global_position = at + Vector2(_wave_speed.size.x + 8.0, 0.0)
+	# the boss's health line is centred under the HUD, where the chips now are
+	_night_hud.global_position.y = maxf(NIGHT_HUD_Y, at.y + _wave_speed.size.y + 2.0)
 
 
 ## A small kit button (the wave chips): shorter and smaller text than "sm".

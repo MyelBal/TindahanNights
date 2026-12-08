@@ -544,6 +544,7 @@ func nightmare(k: float) -> void:
 	_env.volumetric_fog_density = lerpf(float(b.dens), 0.026, k)
 	sun.light_color = (b.sun as Color).lerp(Color("b86a58"), k)
 	_env.adjustment_saturation = lerpf(float(b.sat), 0.62, k)
+	_env.adjustment_brightness = lerpf(1.0, 1.3, k)   # red and rot, but a phone must still show who is where
 	if k <= 0.0:
 		_nm_base.clear()
 var _hitstop := 0.0   # real seconds of hit-stop left
