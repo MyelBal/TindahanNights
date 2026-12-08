@@ -264,9 +264,10 @@ func _place_wave_chips(n: Dictionary) -> void:
 	var skip_text := "Skip wave  +₱%d" % WaveDirector.call_bonus(float(n.get("next_in", 0)))
 	if _wave_skip.text != skip_text:
 		_wave_skip.text = skip_text
-	# On the wave timer's own row, right of it (user 2026-12-03: one line saves room), centred on its height.
+	# On the wave timer's own row, right of it (user 2026-12-03: one line saves room), tops level: centred, a
+	# fingertip-high chip ran into the store's hearts above.
 	var tr: Rect2 = combat._top_rects().timer
-	var at := Vector2(tr.end.x + 8.0, tr.get_center().y - _wave_speed.size.y * 0.5)
+	var at := Vector2(tr.end.x + 8.0, tr.position.y)
 	_wave_speed.global_position = at
 	_wave_skip.global_position = at + Vector2(_wave_speed.size.x + 8.0, 0.0)
 
@@ -296,6 +297,8 @@ func _touch_fit() -> void:
 	var t := _touch()
 	if t == null:
 		return
+	for b: Button in [_mode, _skip, _shut, _wave_speed, _wave_skip]:
+		b.custom_minimum_size.y = 64.0   # a fingertip
 	_view.visible = false
 	_speed.visible = false
 	_loadout.visible = false

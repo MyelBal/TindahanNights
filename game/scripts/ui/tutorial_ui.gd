@@ -168,6 +168,7 @@ var _count: Label
 var _toc: VBoxContainer
 var _prev: Button
 var _next: Button
+var _body_scroll: ScrollContainer   # phones: the finger drags this (a RichTextLabel's own bar cannot be)
 
 
 func _ready() -> void:
@@ -225,7 +226,7 @@ func _build() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	for side in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, 40)
+		margin.add_theme_constant_override("margin_" + side, 16 if _touch() else 40)
 	_root.add_child(margin)
 	var panel := UiKit.panel(UiKit.GOLD, UiKit.PLUM, 24)
 	margin.add_child(panel)
@@ -296,6 +297,10 @@ func _build() -> void:
 	_pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	_pic.custom_minimum_size = Vector2(400, 300)
 	frame.add_child(_pic)
+	if _touch():   # fingertip-high buttons leave less height: the picture shrinks instead of running under them
+		aspect.stretch_mode = AspectRatioContainer.STRETCH_FIT
+		aspect.size_flags_stretch_ratio = 1.1
+		_pic.custom_minimum_size = Vector2(320, 180)
 	_body = RichTextLabel.new()
 	_body.bbcode_enabled = true
 	_body.fit_content = false
@@ -306,7 +311,16 @@ func _build() -> void:
 	_body.add_theme_font_size_override("bold_font_size", body_size)
 	_body.add_theme_color_override("default_color", UiKit.CREAM)
 	_body.add_theme_constant_override("line_separation", 5)
-	row.add_child(_body)
+	if _touch():
+		_body_scroll = ScrollContainer.new()
+		_body_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_body_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_body.fit_content = true
+		_body.scroll_active = false
+		row.add_child(_body_scroll)
+		_body_scroll.add_child(_body)
+	else:
+		row.add_child(_body)
 	# Footer
 	var foot := HBoxContainer.new()
 	foot.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -338,7 +352,10 @@ func _show(i: int) -> void:
 	var path := "res://tutorial/%s.jpg" % p[1]
 	_pic.texture = load(path) if ResourceLoader.exists(path) else null
 	_body.text = keycaps(page_text(page, _touch()))
-	_body.scroll_to_line(0)
+	if _body_scroll:
+		_body_scroll.scroll_vertical = 0
+	else:
+		_body.scroll_to_line(0)
 	_count.text = "Page %d of %d   " % [page + 1, PAGES.size()]
 	_prev.disabled = page == 0
 	_next.text = "Got it!" if page == PAGES.size() - 1 else "Next >"
