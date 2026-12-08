@@ -17,11 +17,12 @@ const PLACES := ["online_class", "classroom", "school_gate", "sidewalk_sunset", 
 ## Every set name a chapter script may use; some reuse a place in another mood (GEOM).
 const SETS := ["online_class", "classroom", "school_gate", "sidewalk_sunset", "alley_gate",
 	"classroom_rain", "school_gate_rain", "film_court", "house_gate",
-	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court", "capsule_garden", "noche_buena"]
-const GEOM := {"classroom_rain": "classroom", "school_gate_rain": "school_gate", "her_home_movie": "her_home",
+	"her_home", "her_home_movie", "her_home_evening", "cinema", "mall", "food_court", "capsule_garden", "noche_buena",
+	"simbang_gabi"]
+const GEOM := {"simbang_gabi": "noche_buena", "classroom_rain": "classroom", "school_gate_rain": "school_gate", "her_home_movie": "her_home",
 	"her_home_evening": "her_home"}
 ## Sets that reuse a place but have their own light (the rest light like their place).
-const OWN_LIGHT := ["her_home_movie", "her_home_evening"]
+const OWN_LIGHT := ["her_home_movie", "her_home_evening", "simbang_gabi"]
 const NARRATE_SEC := 4.0
 const AGE_SCALE := 0.95
 const WALK_FROM := -12.0
@@ -130,6 +131,8 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 	_phone2.visible = false
 	_umbrella.visible = false
 	_phone.visible = false
+	for hat in _hats:
+		hat.visible = false
 	_apply_weather(str(b.get("weather", "clear")), m, b, delta)
 	var o := origin(set_name)
 	match set_name:
@@ -161,16 +164,19 @@ func pose(m: Dictionary, data: Dictionary, delta: float) -> void:
 			_pose_food(o, kind, m, speaker)
 		"capsule_garden":
 			_pose_garden(o, kind, m, speaker)
-		"noche_buena":
-			_pose_noche(o, kind, m, speaker, delta)
+		"noche_buena", "simbang_gabi":
+			_pose_noche(o, b, m, delta)
 	_pose_prop(o, str(b.get("prop", "")), m)
 	Cine.keep_apart(her, him)
 	_converse(m, b, kind, speaker, delta)
+	if GEOM.get(set_name, set_name) == "noche_buena" and kind != "dialogue":
+		_face_the_camera(str(b.get("shot", "")))
 	# Film grammar over the set's shot: establishing crane outdoors (a wider lens indoors), slow push-ins
 	# through narration, and a closing crane on the chapter's last beat.
 	var outdoors: bool = not (GEOM.get(set_name, set_name) in INDOORS)
 	var close_sec := 0.0
-	if int(m.get("beat", 0)) >= (data.get("beats", []) as Array).size() - 1:   # the closing crane spans the last beat
+	# The closing crane spans the last beat, except Noche Buena's: it tilts up to the fireworks by itself.
+	if int(m.get("beat", 0)) >= (data.get("beats", []) as Array).size() - 1 and str(b.get("shot", "")) != "promise":
 		close_sec = float(b.get("sec", NARRATE_SEC)) * maxf(1.0, (b.get("lines", []) as Array).size())
 	_cam_goal = Cine.grammar(_cam_goal, _set_t, float(m.get("t", 0.0)), kind, outdoors, close_sec)
 	if not outdoors and kind != "dialogue" and _set_t < Cine.EST_SEC:
@@ -509,10 +515,16 @@ func _pose_food(o: Vector3, kind: String, m: Dictionary, speaker: String) -> voi
 
 
 # ---- chapter 6: Noche Buena (user: "change the christmas eve scene make it different from the monthsary
-# show me what you got just go all in"): a barangay street at midnight under giant parols, the church lit
-# for the Misa de Gallo, a bibingka and puto bumbong stall steaming, a belen, carolers with tansan
-# tambourines, a set Noche Buena table and the tree; they light the big parol together and the sky
-# answers with fireworks.
+# show me what you got just go all in"): a barangay street under giant parols, the church lit for the mass,
+# a bibingka and puto bumbong stall steaming, a belen. It plays twice: a Simbang Gabi dawn, where they
+# make a parol of their own, then midnight with the table, the tree, carolers and the pets in Santa hats;
+# they light the big parol together and the sky answers with fireworks.
+
+const POINTS := 5
+const MAX_SPARKS := 56          # per burst (phones)
+const STALL := Vector3(-7.0, 0, -3.6)
+const TABLE := Vector3(0, 0, 2.2)
+const CRAFT := Vector3(0, 0, 0.9)
 
 var _parols: Array[Dictionary] = []     # {node, mats: [StandardMaterial3D], base: Color, ph}
 var _big_parol: Dictionary = {}         # the one over the table they light together
@@ -520,6 +532,17 @@ var _carolers: Array[Node3D] = []
 var _steam: CPUParticles3D
 var _fw_t := 0.0                        # seconds to the next firework
 var _fw_rng := RandomNumberGenerator.new()
+var _fw_light: OmniLight3D              # one flash at a time
+var _face_fill: OmniLight3D             # from the camera's side, so their faces read at dawn and at night
+var _giants: Array[Dictionary] = []     # the five over the street (also in _parols)
+var _midnight: Node3D                   # table, tree, chairs, moon and stars: not there at dawn
+var _big_node: Node3D
+var _craft: Node3D                      # the little table where they make their parol
+var _sticks: Array[Node3D] = []         # one pair of bamboo sticks per star point
+var _papers: Array[StandardMaterial3D] = []
+var _craft_light: OmniLight3D
+var _gifts: Array[Node3D] = []          # in the order of the gift choice's options
+var _hats: Array[Node3D] = []
 
 
 ## A star lantern: five glowing points round a bright heart, a ring, two paper tails. Its own materials, so
@@ -561,6 +584,7 @@ func _parol(parent: Node3D, pos: Vector3, size: float, base: Color) -> Dictionar
 	l.light_energy = 1.4 * size
 	l.omni_range = 3.5 + size * 2.0
 	root.add_child(l)
+	root.set_meta("size", size)
 	return {"node": root, "mats": mats, "base": base, "ph": _fw_rng.randf() * TAU, "light": l}
 
 
@@ -575,6 +599,8 @@ func _own_glow(c: Color, glow: float) -> StandardMaterial3D:
 
 func _build_noche(n: Node3D, o: Vector3) -> void:
 	_fw_rng.seed = 1224
+	_midnight = Node3D.new()
+	n.add_child(_midnight)
 	# The street, sidewalks and the plaza in front of the church.
 	_span(n, o + Vector3(-14, -0.1, -12), o + Vector3(14, 0, 8), Color("2c2d36"))
 	for side in [-1, 1]:
@@ -586,7 +612,7 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	_span(n, o + Vector3(-1.6, 7.5, -12), o + Vector3(1.6, 12.5, -11.3), wall)   # bell tower
 	_span(n, o + Vector3(-0.7, 10.0, -11.29), o + Vector3(0.7, 11.6, -11.25), Color("2a1e14"))   # the bell's arch
 	_box(n, o + Vector3(0, 10.5, -11.2), Vector3(0.6, 0.6, 0.2), Color("c9a24a"), 0.8)   # the bell
-	_span(n, o + Vector3(-1.2, 0, -11.19), o + Vector3(1.2, 3.4, -11.12), Color("ffcf7a"), 2.6)   # the open door, lit
+	_span(n, o + Vector3(-1.2, 0, -11.19), o + Vector3(1.2, 3.4, -11.12), Color("ffcf7a"), 1.4)   # the open door, lit
 	_lamp(n, o + Vector3(0, 2.0, -10.4), Color("ffc070"), 2.2, 9.0)
 	for i in 12:   # the rose window
 		var ang := TAU * i / 12.0
@@ -597,6 +623,11 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 		var u := float(i) / 33.0
 		_box(n, o + Vector3(lerpf(-5.0, 5.0, u), 7.55, -11.15), Vector3(0.1, 0.1, 0.1), [Color("fff0c0"), Color("ff6b6b"), Color("7ee081")][i % 3], 4.0)
 	_parol(n, o + Vector3(0, 13.6, -11.2), 1.4, Color("ffd166"))   # the star over the tower
+	for wx in [-3.4, 3.4]:   # tall arched windows, warm from the mass inside
+		_span(n, o + Vector3(wx - 0.55, 1.2, -11.19), o + Vector3(wx + 0.55, 3.6, -11.14), Color("ffc66a"), 0.9)
+		_span(n, o + Vector3(wx - 0.35, 3.6, -11.19), o + Vector3(wx + 0.35, 4.0, -11.14), Color("ffc66a"), 0.9)
+		_span(n, o + Vector3(wx - 0.04, 1.2, -11.13), o + Vector3(wx + 0.04, 4.0, -11.11), wall)
+		_span(n, o + Vector3(wx - 0.55, 2.4, -11.13), o + Vector3(wx + 0.55, 2.48, -11.11), wall)
 	# Houses down both sides, capiz windows glowing, a parol in each.
 	for i in 6:
 		var x := -12.0 + i * 4.8
@@ -615,8 +646,10 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	for i in 5:
 		var x := -8.0 + i * 4.0
 		_span(n, o + Vector3(x - 0.02, 4.9, -7.0), o + Vector3(x + 0.02, 4.92, 7.0), Color("1a1a1a"))
-		_parols.append(_parol(n, o + Vector3(x, 4.2, -0.5 + (i % 2) * 1.2), 0.9,
-			[Color("ff4d5e"), Color("ffd166"), Color("5fb0ff"), Color("7ee081"), Color("ff9ad5")][i]))
+		var giant := _parol(n, o + Vector3(x, 4.2, -0.5 + (i % 2) * 1.2), 0.9,
+			[Color("ff4d5e"), Color("ffd166"), Color("5fb0ff"), Color("7ee081"), Color("ff9ad5")][i])
+		_parols.append(giant)
+		_giants.append(giant)
 	for row in 3:
 		var z0 := -5.0 + row * 4.5
 		for i in 40:
@@ -624,7 +657,15 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 			var y := 5.2 - sin(u * PI * 3.0) * 0.35
 			_box(n, o + Vector3(lerpf(-13.0, 13.0, u), y, z0), Vector3(0.08, 0.08, 0.08), [Color("fff0c0"), Color("ff6b8a"), Color("8fd0ff"), Color("ffd166")][(i + row) % 4], 4.0)
 	# The bibingka and puto bumbong stall: a counter, clay ovens glowing with coals, steam, a sign, a vendor.
-	var st := o + Vector3(-7.0, 0, -3.6)
+	var st := o + STALL
+	var vendor_look := CharacterBuilder.random_look(1216)
+	var vendor := CharacterBuilder.build_look(vendor_look)
+	vendor.position = st + Vector3(0.5, 0, -0.75)
+	var vendor_gun := vendor.get_node_or_null("Torso/ArmR/Gun")
+	if vendor_gun:
+		vendor_gun.visible = false
+	n.add_child(vendor)
+	Cine.add_face(vendor, vendor_look.skin)
 	_span(n, st + Vector3(-1.6, 0, -0.5), st + Vector3(1.6, 0.9, 0.5), Color("8a5a3a"))
 	_span(n, st + Vector3(-1.8, 2.2, -0.9), st + Vector3(1.8, 2.3, 0.9), Color("d8352f"))
 	for px in [-1.6, 1.6]:
@@ -634,7 +675,7 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 		_box(n, st + Vector3(ox, 1.22, 0.1), Vector3(0.42, 0.05, 0.42), Color("ff6a1a"), 3.0)   # coals
 		_box(n, st + Vector3(ox, 1.28, 0.1), Vector3(0.36, 0.04, 0.36), Color("3f7a32"))       # banana leaf
 	_lamp(n, st + Vector3(0, 1.6, 0.6), Color("ff9a4a"), 1.6, 4.5)
-	_sign(n, st + Vector3(0, 2.6, 0.95), "BIBINGKA  •  PUTO BUMBONG", 40, Color("ffd166"))
+	_sign(n, st + Vector3(0, 2.07, 0.93), "BIBINGKA  •  PUTO BUMBONG", 22, Color("ffd166"))
 	_steam = CPUParticles3D.new()
 	_steam.amount = 40
 	_steam.lifetime = 2.6
@@ -643,8 +684,8 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	_steam.initial_velocity_min = 0.3
 	_steam.initial_velocity_max = 0.7
 	_steam.gravity = Vector3(0.05, 0.12, 0)
-	_steam.scale_amount_min = 0.35
-	_steam.scale_amount_max = 0.8
+	_steam.scale_amount_min = 0.12
+	_steam.scale_amount_max = 0.34
 	_steam.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	_steam.emission_box_extents = Vector3(0.9, 0.05, 0.25)
 	var q := QuadMesh.new()
@@ -653,7 +694,7 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	sm.billboard_keep_scale = true
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	sm.albedo_color = Color(1, 1, 1, 0.16)
+	sm.albedo_color = Color(1, 1, 1, 0.12)
 	q.material = sm
 	_steam.mesh = q
 	_steam.position = st + Vector3(0, 1.35, 0.1)
@@ -676,43 +717,45 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 	_parol(n, bl + Vector3(0, 3.0, -0.2), 0.6, Color("fff1a0"))
 	# The Noche Buena table: white cloth, a red runner, hamon, queso de bola, spaghetti, fruit salad, bibingka,
 	# leche flan, candles; two chairs; the tree beside it with its star.
-	var tb := o + Vector3(0, 0, 2.2)
-	_span(n, tb + Vector3(-1.5, 0.74, -0.55), tb + Vector3(1.5, 0.8, 0.55), Color("f8f4ea"))
-	_span(n, tb + Vector3(-1.5, 0.8, -0.14), tb + Vector3(1.5, 0.81, 0.14), Color("c42a2a"))
+	var tb := o + TABLE
+	_span(_midnight, tb + Vector3(-1.5, 0.74, -0.55), tb + Vector3(1.5, 0.8, 0.55), Color("f8f4ea"))
+	_span(_midnight, tb + Vector3(-1.5, 0.8, -0.14), tb + Vector3(1.5, 0.81, 0.14), Color("c42a2a"))
 	for lx in [-1.4, 1.4]:
 		for lz in [-0.45, 0.45]:
-			_span(n, tb + Vector3(lx - 0.04, 0, lz - 0.04), tb + Vector3(lx + 0.04, 0.74, lz + 0.04), Color("6b4a2a"))
-	_box(n, tb + Vector3(-0.9, 0.92, 0), Vector3(0.42, 0.22, 0.3), Color("d98a6a"))              # hamon
-	_box(n, tb + Vector3(-0.9, 1.04, 0), Vector3(0.3, 0.03, 0.2), Color("b5452f"))              # its glaze
-	var queso := _box(n, tb + Vector3(-0.3, 0.95, 0.12), Vector3(0.26, 0.26, 0.26), Color("e02a2a"))   # queso de bola
+			_span(_midnight, tb + Vector3(lx - 0.04, 0, lz - 0.04), tb + Vector3(lx + 0.04, 0.74, lz + 0.04), Color("6b4a2a"))
+	_box(_midnight, tb + Vector3(-0.9, 0.92, 0), Vector3(0.42, 0.22, 0.3), Color("d98a6a"))              # hamon
+	_box(_midnight, tb + Vector3(-0.9, 1.04, 0), Vector3(0.3, 0.03, 0.2), Color("b5452f"))              # its glaze
+	var queso := _box(_midnight, tb + Vector3(-0.3, 0.95, 0.12), Vector3(0.26, 0.26, 0.26), Color("e02a2a"))   # queso de bola
 	queso.rotation = Vector3(0.4, 0.6, 0.2)
-	_box(n, tb + Vector3(0.25, 0.85, -0.12), Vector3(0.36, 0.06, 0.36), Color("f4f1ea"))         # spaghetti plate
-	_box(n, tb + Vector3(0.25, 0.9, -0.12), Vector3(0.28, 0.06, 0.28), Color("e8572a"))
-	_box(n, tb + Vector3(0.8, 0.9, 0.12), Vector3(0.3, 0.14, 0.3), Color("f4e8c0"))             # fruit salad
-	_box(n, tb + Vector3(0.8, 0.98, 0.12), Vector3(0.24, 0.03, 0.24), Color("ffd166"))
-	_box(n, tb + Vector3(1.25, 0.86, -0.1), Vector3(0.26, 0.06, 0.26), Color("e8b04a"))         # leche flan
-	_box(n, tb + Vector3(-1.3, 0.86, 0.2), Vector3(0.24, 0.05, 0.24), Color("c98a3a"))          # bibingka
+	_box(_midnight, tb + Vector3(0.25, 0.85, -0.12), Vector3(0.36, 0.06, 0.36), Color("f4f1ea"))         # spaghetti plate
+	_box(_midnight, tb + Vector3(0.25, 0.9, -0.12), Vector3(0.28, 0.06, 0.28), Color("e8572a"))
+	_box(_midnight, tb + Vector3(0.8, 0.9, 0.12), Vector3(0.3, 0.14, 0.3), Color("f4e8c0"))             # fruit salad
+	_box(_midnight, tb + Vector3(0.8, 0.98, 0.12), Vector3(0.24, 0.03, 0.24), Color("ffd166"))
+	_box(_midnight, tb + Vector3(1.25, 0.86, -0.1), Vector3(0.26, 0.06, 0.26), Color("e8b04a"))         # leche flan
+	_box(_midnight, tb + Vector3(-1.3, 0.86, 0.2), Vector3(0.24, 0.05, 0.24), Color("c98a3a"))          # bibingka
 	for cx in [-0.55, 0.55]:
-		_box(n, tb + Vector3(cx, 0.95, 0.32), Vector3(0.04, 0.22, 0.04), Color("fff4d6"))
-		_box(n, tb + Vector3(cx, 1.09, 0.32), Vector3(0.03, 0.05, 0.03), Color("ffcf6a"), 5.0)
-	_lamp(n, tb + Vector3(0, 1.3, 0.3), Color("ffcf8a"), 1.4, 3.5)
-	for cz in [-0.9, 0.9]:   # chairs
-		_span(n, tb + Vector3(-0.25, 0.42, cz - 0.22), tb + Vector3(0.25, 0.47, cz + 0.22), Color("8a5a3a"))
+		_box(_midnight, tb + Vector3(cx, 0.95, 0.32), Vector3(0.04, 0.22, 0.04), Color("fff4d6"))
+		_box(_midnight, tb + Vector3(cx, 1.09, 0.32), Vector3(0.03, 0.05, 0.03), Color("ffcf6a"), 5.0)
+	_lamp(_midnight, tb + Vector3(0, 1.5, 1.0), Color("ffcf8a"), 1.4, 3.5)
+	for cx in [-0.7, 0.7]:   # two chairs side by side, facing the street
+		_span(_midnight, tb + Vector3(cx - 0.25, 0.42, -1.12), tb + Vector3(cx + 0.25, 0.47, -0.68), Color("8a5a3a"))
+		_span(_midnight, tb + Vector3(cx - 0.25, 0.47, -1.18), tb + Vector3(cx + 0.25, 1.05, -1.12), Color("7a4a2e"))
 	var tr := o + Vector3(2.8, 0, 2.6)
 	for k in 5:   # the tree in tiers, ornaments, the star
 		var w := 1.5 - k * 0.27
-		_box(n, tr + Vector3(0, 0.45 + k * 0.42, 0), Vector3(w, 0.45, w), Color("2f6b3a").darkened(0.05 * k))
+		_box(_midnight, tr + Vector3(0, 0.45 + k * 0.42, 0), Vector3(w, 0.45, w), Color("2f6b3a").darkened(0.05 * k))
 		for a in 4:
 			var ang := TAU * a / 4.0 + k * 0.7
-			_box(n, tr + Vector3(cos(ang) * w * 0.52, 0.4 + k * 0.42, sin(ang) * w * 0.52), Vector3(0.1, 0.1, 0.1),
+			_box(_midnight, tr + Vector3(cos(ang) * w * 0.52, 0.4 + k * 0.42, sin(ang) * w * 0.52), Vector3(0.1, 0.1, 0.1),
 				[Color("ff4d5e"), Color("ffd166"), Color("5fb0ff")][(a + k) % 3], 2.5)
-	_box(n, tr + Vector3(0, 0.12, 0), Vector3(0.25, 0.25, 0.25), Color("6b4a2a"))
-	_box(n, tr + Vector3(0.5, 0.15, 0.4), Vector3(0.3, 0.3, 0.3), Color("c42a2a"))   # gifts
-	_box(n, tr + Vector3(-0.45, 0.12, 0.45), Vector3(0.25, 0.25, 0.25), Color("2a7ac4"))
-	_parol(n, tr + Vector3(0, 2.75, 0), 0.32, Color("ffe27a"))
+	_box(_midnight, tr + Vector3(0, 0.12, 0), Vector3(0.25, 0.25, 0.25), Color("6b4a2a"))
+	_box(_midnight, tr + Vector3(0.5, 0.15, 0.4), Vector3(0.3, 0.3, 0.3), Color("c42a2a"))   # gifts
+	_box(_midnight, tr + Vector3(-0.45, 0.12, 0.45), Vector3(0.25, 0.25, 0.25), Color("2a7ac4"))
+	_parol(_midnight, tr + Vector3(0, 2.75, 0), 0.32, Color("ffe27a"))
 	# The big parol over the spot in front of the table where they stand: dark until they light it together
 	# (high enough that its tails stay above their heads).
-	_big_parol = _parol(n, o + Vector3(0, 4.3, 0.4), 1.2, Color("ff4d5e"))
+	_big_parol = _parol(_midnight, o + Vector3(0, 3.35, 0.4), 1.0, Color("ff4d5e"))
+	_big_node = _big_parol.node
 	# Carolers: three kids with tansan tambourines and a drum.
 	for i in 3:
 		var kid_look := CharacterBuilder.random_look(1225 + i * 13)
@@ -725,9 +768,104 @@ func _build_noche(n: Node3D, o: Vector3) -> void:
 		Cine.add_face(kid, kid_look.skin)
 		_carolers.append(kid)
 	# The night sky: stars, and a moon over the church.
-	_box(n, o + Vector3(-16, 22, -50), Vector3(4, 4, 0.4), Color("fff4d6"), 2.2)
+	_box(_midnight, o + Vector3(-16, 22, -50), Vector3(4, 4, 0.4), Color("fff4d6"), 2.2)
 	for i in 70:
-		_box(n, o + Vector3(_fw_rng.randf_range(-70, 70), _fw_rng.randf_range(14, 42), -55), Vector3(0.16, 0.16, 0.1), Color("fffaf0"), 3.0)
+		_box(_midnight, o + Vector3(_fw_rng.randf_range(-70, 70), _fw_rng.randf_range(14, 42), -55), Vector3(0.16, 0.16, 0.1), Color("fffaf0"), 3.0)
+	_face_fill = OmniLight3D.new()
+	_face_fill.light_color = Color("ffe0c4")
+	_face_fill.light_energy = 0.9
+	_face_fill.omni_range = 3.2
+	n.add_child(_face_fill)
+	_build_craft(n, o + CRAFT)
+	_build_gifts(o + TABLE)
+
+
+## The parol they make: five points of bamboo on a little table, each with its own sheet of papel de hapon
+## that turns from clear to glowing as they wrap it.
+func _build_craft(n: Node3D, at: Vector3) -> void:
+	_craft = Node3D.new()
+	_craft.position = at
+	n.add_child(_craft)
+	_span(_craft, Vector3(-0.8, 0.72, -0.35), Vector3(0.8, 0.8, 0.35), Color("8a5a3a"))
+	for lx in [-0.72, 0.72]:
+		for lz in [-0.28, 0.28]:
+			_span(_craft, Vector3(lx - 0.04, 0, lz - 0.04), Vector3(lx + 0.04, 0.72, lz + 0.04), Color("5a3b26"))
+	_span(_craft, Vector3(0.45, 0.8, 0.05), Vector3(0.7, 0.84, 0.25), Color("ff9ad5"))     # spare paper
+	_span(_craft, Vector3(0.48, 0.84, 0.08), Vector3(0.68, 0.87, 0.22), Color("ffd166"))
+	_span(_craft, Vector3(-0.7, 0.8, 0.1), Vector3(-0.35, 0.83, 0.14), Color("d9b86a"))    # spare sticks
+	_span(_craft, Vector3(-0.68, 0.8, 0.2), Vector3(-0.38, 0.83, 0.24), Color("d9b86a"))
+	_span(_craft, Vector3(-0.03, 0.8, -0.04), Vector3(0.03, 0.9, 0.04), Color("d9b86a"))   # the stand
+	var heart := Vector3(0, 1.38, 0)
+	var colors := [Color("ff4d5e"), Color("ffd166"), Color("ff9ad5"), Color("7ee081"), Color("5fb0ff")]
+	for k in POINTS:
+		var a := PI * 0.5 - TAU * k / POINTS   # point one at the top, then clockwise
+		var tip := heart + Vector3(cos(a), sin(a), 0) * 0.52
+		var left := heart + Vector3(cos(a + PI / POINTS), sin(a + PI / POINTS), 0) * 0.22
+		var right := heart + Vector3(cos(a - PI / POINTS), sin(a - PI / POINTS), 0) * 0.22
+		var point := Node3D.new()
+		_craft.add_child(point)
+		for from: Vector3 in [left, right]:
+			var stick := _box(point, (from + tip) * 0.5, Vector3(from.distance_to(tip) + 0.04, 0.055, 0.045), Color("e0a845"), 0.45)
+			stick.rotation.z = atan2(tip.y - from.y, tip.x - from.x)
+		_sticks.append(point)
+		var paper := _own_glow(colors[k], 0.0)
+		paper.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		paper.cull_mode = BaseMaterial3D.CULL_DISABLED
+		var verts := PackedVector3Array([heart, left, tip, heart, tip, right])
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		var normals := PackedVector3Array()
+		normals.resize(verts.size())
+		normals.fill(Vector3.BACK)
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var sheet := MeshInstance3D.new()
+		sheet.mesh = mesh
+		sheet.material_override = paper
+		sheet.position.z = -0.01
+		_craft.add_child(sheet)
+		_papers.append(paper)
+	_craft_light = OmniLight3D.new()
+	_craft_light.light_color = Color("ffc880")
+	_craft_light.omni_range = 3.0
+	_craft_light.position = heart + Vector3(0, 0, 0.35)
+	_craft.add_child(_craft_light)
+
+
+## What the gift choice puts on the table: a sealed letter, a tiny Flan, a ribbon tied for a promise.
+func _build_gifts(tb: Vector3) -> void:
+	for i in 3:
+		var g := Node3D.new()
+		g.position = tb + Vector3(-0.45, 0.82, 0.42)
+		g.visible = false
+		_midnight.add_child(g)
+		_gifts.append(g)
+	_box(_gifts[0], Vector3(0, 0.01, 0), Vector3(0.3, 0.02, 0.2), Color("fff1d6"), 0.4)
+	_box(_gifts[0], Vector3(0, 0.03, 0), Vector3(0.07, 0.02, 0.07), Color("d8352f"), 0.5)
+	_box(_gifts[1], Vector3(0, 0.08, 0), Vector3(0.18, 0.15, 0.16), Color("ffd45a"), 0.35)   # custard
+	_box(_gifts[1], Vector3(0, 0.165, 0), Vector3(0.19, 0.04, 0.17), Color("a8581c"), 0.2)   # caramel
+	for side in [-1.0, 1.0]:
+		_box(_gifts[1], Vector3(side * 0.11, 0.1, 0), Vector3(0.05, 0.11, 0.08), Color("a8581c"))   # ears
+		_box(_gifts[1], Vector3(side * 0.045, 0.1, 0.082), Vector3(0.025, 0.03, 0.01), Color("2a1d17"))
+	_box(_gifts[1], Vector3(0, 0.065, 0.082), Vector3(0.03, 0.02, 0.012), Color("2a1d17"))
+	_box(_gifts[2], Vector3(0, 0.05, 0), Vector3(0.16, 0.1, 0.16), Color("c42a2a"), 0.4)
+	_box(_gifts[2], Vector3(0, 0.1, 0), Vector3(0.17, 0.02, 0.04), Color("ffd166"), 0.8)
+	_box(_gifts[2], Vector3(0, 0.13, 0), Vector3(0.08, 0.04, 0.03), Color("ffd166"), 0.8)
+
+
+## A tiny Santa hat (trim, cap, pompom) on `pet` at the crown of its head.
+func _santa_hat(pet: Node3D, crown: Vector3, w: float) -> void:
+	var hat := Node3D.new()
+	hat.position = crown
+	hat.rotation.z = 0.18
+	hat.visible = false
+	pet.add_child(hat)
+	_box(hat, Vector3(0, w * 0.12, 0), Vector3(w, w * 0.24, w), Color("fbf7ef"), 0.25)
+	_box(hat, Vector3(0, w * 0.52, 0), Vector3(w * 0.7, w * 0.56, w * 0.7), Color("d8252f"), 0.3)
+	_box(hat, Vector3(w * 0.22, w * 0.9, 0), Vector3(w * 0.34, w * 0.34, w * 0.34), Color("fbf7ef"), 0.35)
+	_hats.append(hat)
 
 
 ## A firework: a burst of sparks in one colour (or two) high over the street, a flash of its light.
@@ -736,7 +874,7 @@ func _firework(at: Vector3) -> void:
 	var p := CPUParticles3D.new()
 	p.one_shot = true
 	p.explosiveness = 0.95
-	p.amount = 130
+	p.amount = MAX_SPARKS
 	p.lifetime = 1.8
 	p.direction = Vector3.UP
 	p.spread = 180.0
@@ -745,8 +883,8 @@ func _firework(at: Vector3) -> void:
 	p.gravity = Vector3(0, -3.0, 0)
 	p.damping_min = 1.5
 	p.damping_max = 2.5
-	p.scale_amount_min = 0.6
-	p.scale_amount_max = 1.2
+	p.scale_amount_min = 0.9
+	p.scale_amount_max = 1.7
 	var q := QuadMesh.new()
 	q.size = Vector2(0.16, 0.16)   # a spark; the material keeps the particle scale (billboards drop it otherwise)
 	q.material = _own_glow(c, 6.0)
@@ -761,102 +899,179 @@ func _firework(at: Vector3) -> void:
 	p.position = at
 	add_child(p)
 	p.emitting = true
-	var l := OmniLight3D.new()
-	l.light_color = c
-	l.light_energy = 6.0
-	l.omni_range = 30.0
-	l.position = at
-	add_child(l)
-	var tw := create_tween()
-	tw.tween_property(l, "light_energy", 0.0, 0.9)
-	tw.tween_callback(l.queue_free)
+	if not is_instance_valid(_fw_light):
+		_fw_light = OmniLight3D.new()
+		_fw_light.omni_range = 30.0
+		add_child(_fw_light)
+		_fw_light.light_color = c
+		_fw_light.light_energy = 6.0
+		_fw_light.position = at
+		var tw := create_tween()
+		tw.tween_property(_fw_light, "light_energy", 0.0, 0.9)
+		tw.tween_callback(_fw_light.queue_free)
 	get_tree().create_timer(2.4).timeout.connect(p.queue_free)
 	var sfx := get_node_or_null("/root/Sfx")
 	if sfx:
 		sfx.play("firework", null, -12.0, 0.25)
 
 
-func _pose_noche(o: Vector3, kind: String, m: Dictionary, speaker: String, delta: float) -> void:
-	var beat_i := int(m.get("beat", 0)) - _set_beat
+func _pose_noche(o: Vector3, b: Dictionary, m: Dictionary, delta: float) -> void:
+	var shot := str(b.get("shot", "table"))
 	var t := float(m.get("t", 0.0))
+	var meter := float(m.get("meter", 0.0))
+	var midnight := str(b.get("set", "")) == "noche_buena"
+	_midnight.visible = midnight
+	_craft.visible = shot in ["craft", "wrap", "look"]
+	# These shots are framed by hand between the houses: the outdoor establishing crane would start inside one.
+	_set_t = maxf(_set_t, Cine.EST_SEC)
 	# The parols blink and turn colour, each in its own time.
 	for p in _parols:
 		var k := 0.5 + 0.5 * sin(_t * 2.2 + float(p.ph))
-		var col: Color = (p.base as Color).lerp(Color("fff1c0"), 0.25 * k)
-		for mat in p.mats:
-			(mat as StandardMaterial3D).emission_energy_multiplier = 1.6 + 1.6 * k
-			(mat as StandardMaterial3D).emission = col
-	# The big parol: dark until they light it (beat 2 meter), then bright and slowly turning its colours.
-	var lit := 1.0 if beat_i >= 3 else (float(m.get("meter", 0.0)) if beat_i == 2 else 0.0)
+		_light_parol(p, 1.0, 1.6 + 1.6 * k, (p.base as Color).lerp(Color("fff1c0"), 0.25 * k))
+	# The giants over the street wait dark while they make theirs, then come on one by one as they look.
+	if shot in ["craft", "wrap", "look"]:
+		for i in _giants.size():
+			var on := clampf(meter * (_giants.size() + 0.5) - i, 0.0, 1.0) if shot == "look" else 0.0
+			var g: Dictionary = _giants[i]
+			_light_parol(g, on, 0.08 + on * 3.0, g.base)
+	_pose_craft(shot, b, meter)
+	for i in _gifts.size():
+		_gifts[i].visible = shot == "gift" and i == int(m.get("picked", -1))
+	for kid in _carolers:
+		kid.visible = midnight
+	if midnight:
+		_pose_midnight(o, shot, meter, delta)
+	match shot:
+		"arrive":   # in the middle of the street, parols running off toward the pink end of the sky
+			_stand_at(her, o + Vector3(-4.2, 0, 1.55), -PI * 0.5 + 0.25)
+			_stand_at(him, o + Vector3(-4.2, 0, 0.25), -PI * 0.5 - 0.25)
+			var settle := smoothstep(0.0, 5.0, t)
+			_shot(o + Vector3(lerpf(-9.8, -8.4, settle), lerpf(2.4, 1.7, settle), 0.9), o + Vector3(0, 1.55, 0.9))
+		"church":   # up the plaza to the open doors
+			var z := lerpf(-1.0, -8.0, meter)
+			_stand_at(her, o + Vector3(-0.66, 0, z), PI)
+			_stand_at(him, o + Vector3(0.66, 0, z), PI)
+			var both_hold := meter > 0.0 and meter < 1.0
+			if both_hold:
+				_walk_cycle(her, 1.0, 0.0)
+				_walk_cycle(him, 1.0, PI)
+			_shot(o + Vector3(1.7, 2.1, z + 5.0), o + Vector3(0, 1.55, z - 3.0))
+		"stall":
+			var st := o + STALL
+			_stand_at(her, st + Vector3(-0.68, 0, 1.4), 0.55)
+			_stand_at(him, st + Vector3(0.68, 0, 1.4), -0.55)
+			_shot(st + Vector3(0, 1.75, 5.2), st + Vector3(0, 1.0, 0))
+		"craft", "wrap":
+			_stand_by_the_craft(o)
+			var reach := -0.9 - (0.35 * meter if shot == "wrap" else 0.2 * maxf(0.0, sin(_t * 5.0)))
+			(her.get_node("Torso/ArmL") as Node3D).rotation.x = reach
+			(him.get_node("Torso/ArmR") as Node3D).rotation.x = reach
+			_shot(o + CRAFT + Vector3(0, 1.8, 3.3), o + CRAFT + Vector3(0, 1.18, 0))
+		"look":   # their parol in front, the street lighting up behind them
+			_stand_by_the_craft(o)
+			var turn := lerpf(-1.4, 1.4, meter)
+			cam.fov = 55.0
+			_shot(o + CRAFT + Vector3(turn, 1.6, 4.8), o + CRAFT + Vector3(turn * 0.2, 2.5, 0))
+		"table", "gift":
+			_seat_them(o)
+			_shot(o + TABLE + Vector3(0, 2.2, 4.1), o + TABLE + Vector3(0, 0.72, -0.2))
+		"light", "merry":   # in front of the table (nothing between them and the close-ups), the big parol above
+			_stand_at(her, o + Vector3(-0.66, 0, 3.25), 0.4)
+			_stand_at(him, o + Vector3(0.66, 0, 3.25), -0.4)
+			if shot == "light":
+				(her.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-1.2 - meter * 1.4, 0, -0.2)
+				(him.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-1.2 - meter * 1.4, 0, 0.2)
+			cam.fov = 52.0
+			_shot(o + Vector3(0, 1.9, 6.35), o + Vector3(0, 1.45, 0.4))
+		_:   # the promise: from the two of them at the table up to the whole sky
+			_seat_them(o)
+			cam.fov = 52.0
+			var up := smoothstep(1.5, float(b.get("sec", NARRATE_SEC)), t)
+			_shot(o + TABLE + Vector3(0, 2.2 + up * 3.4, 4.1), o + Vector3(0, 0.72 + up * 10.3, 2.0 - up * 14.0))
+	var between := her.position.lerp(him.position, 0.5) + Vector3(0, 1.6, 0)
+	_face_fill.position = between + (_cam_goal.origin - between).limit_length(1.5)
+
+
+func _light_parol(p: Dictionary, on: float, glow: float, c: Color) -> void:
+	for mat in p.mats:
+		(mat as StandardMaterial3D).emission_energy_multiplier = glow
+		(mat as StandardMaterial3D).emission = c
+	(p.light as OmniLight3D).light_energy = on * 1.4 * (p.node as Node3D).get_meta("size", 0.9)
+
+
+func _pose_craft(shot: String, b: Dictionary, meter: float) -> void:
+	if not _craft.visible:
+		return
+	var folded := int(b.get("point", 0)) if shot == "craft" else POINTS
+	var wrapped := meter if shot == "wrap" else (1.0 if shot == "look" else 0.0)
+	for k in POINTS:
+		_sticks[k].visible = k < folded
+		var paper := _papers[k]
+		var on := clampf(wrapped * POINTS - k, 0.0, 1.0)
+		paper.albedo_color.a = on * 0.85
+		paper.emission_energy_multiplier = on * (0.15 + wrapped * wrapped * 0.55)
+	_craft_light.light_energy = wrapped * 1.2
+
+
+## Midnight's moving parts: carolers behind the table, the four pets, the big parol and the fireworks.
+func _pose_midnight(o: Vector3, shot: String, meter: float, delta: float) -> void:
+	var lit := 1.0 if shot in ["merry", "promise"] else (meter if shot == "light" else 0.0)
 	var mats: Array = _big_parol.mats
 	for i in mats.size():
 		var on := clampf(lit * float(mats.size()) - float(i), 0.0, 1.0)   # point by point, the heart last
 		var hue := fposmod(_t * 0.05 + i * 0.13, 1.0)
 		var c := Color.from_hsv(hue, 0.65, 1.0) if lit >= 1.0 else Color("ff4d5e")
-		(mats[i] as StandardMaterial3D).emission_energy_multiplier = 0.05 + on * 4.0
+		(mats[i] as StandardMaterial3D).emission_energy_multiplier = 0.05 + on * 2.6
 		(mats[i] as StandardMaterial3D).emission = c
-	(_big_parol.light as OmniLight3D).light_energy = lit * 2.6
-	(_big_parol.node as Node3D).rotation.z = sin(_t * 0.6) * 0.06
-	# Carolers sing (heads and tambourines bob).
+	(_big_parol.light as OmniLight3D).light_energy = lit * 2.2
+	_big_node.rotation.z = sin(_t * 0.6) * 0.06
 	for i in _carolers.size():
 		var kid := _carolers[i]
-		var b := sin(_t * 7.0 + i * 1.3)
-		(kid.get_node("Torso/ArmR") as Node3D).rotation.x = -1.4 + b * 0.35
-		(kid.get_node("Torso/Head") as Node3D).rotation.z = b * 0.08
-		kid.position.y = absf(b) * 0.04
-	# The dogs at the table, tails going.
-	_dog_play(_dogs[0], o + Vector3(-1.9, 0, 3.4), 0, 0.5)
-	_dog_play(_dogs[1], o + Vector3(1.6, 0, 3.6), 1, 0.45)
-	# Fireworks from the moment the big parol is lit.
+		var bob := sin(_t * 7.0 + i * 1.3)
+		(kid.get_node("Torso/ArmR") as Node3D).rotation.x = -1.4 + bob * 0.35
+		(kid.get_node("Torso/Head") as Node3D).rotation.z = bob * 0.08
+		kid.position = o + Vector3(-3.6 + i * 0.75, absf(bob) * 0.04, -0.6 + (i % 2) * 0.3)
+		kid.rotation.y = 0.45
+	# The pets sit where the camera can see their hats: the dogs and the cat in front, the chick at the end of the cloth
+	# (never between the two of them: it fills the close-ups).
+	var seats := [[_dogs[0], Vector3(-1.4, 0, 0.8), 0.25], [_dogs[1], Vector3(1.35, 0, 0.8), -0.25],
+		[_cat, Vector3(-2.1, 0, 0.1), 0.5], [_chick, Vector3(1.2, 0.81, 0.38), -0.35]]
+	for i in seats.size():
+		var pet: Node3D = seats[i][0]
+		pet.visible = true
+		pet.scale = Vector3.ONE
+		pet.position = o + TABLE + (seats[i][1] as Vector3) + Vector3(0, absf(sin(_t * 3.0 + i * 1.7)) * 0.025, 0)
+		pet.rotation = Vector3(0, float(seats[i][2]), 0)
+		var tail: Node3D = pet.get_meta("tail") if pet.has_meta("tail") else null   # the chick has none
+		if tail:
+			tail.rotation.z = sin(_t * 9.0 + i) * 0.4
+	for hat in _hats:
+		hat.visible = true
 	if lit >= 1.0:
 		_fw_t -= delta
 		if _fw_t <= 0.0:
-			_fw_t = _fw_rng.randf_range(0.35, 1.0)
-			_firework(o + Vector3(_fw_rng.randf_range(-14, 14), _fw_rng.randf_range(13, 22), _fw_rng.randf_range(-26, -12)))
-	match beat_i:
-		0:   # walking in under the parols, hand in hand, from the corner toward the table
-			var w := minf(1.0, t / 9.0)
-			_stand_at(her, o + Vector3(lerpf(-11.0, -1.6, w) - 0.32, 0, 1.0), PI * 0.5)
-			_stand_at(him, o + Vector3(lerpf(-11.0, -1.6, w) + 0.32, 0, 1.2), PI * 0.5)
-			if w < 1.0:
-				_walk_cycle(her, 1.0, 0.0)
-				_walk_cycle(him, 1.0, PI)
-			(her.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-0.25, 0, -0.35)
-			(him.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-0.25, 0, 0.35)
-			# High over the middle of the street (never over the roofs at |z| 6.4-8.8), craning down to them
-			# as the parols pass overhead.
-			_shot(o + Vector3(lerpf(-2.0, -6.5, w), lerpf(9.0, 2.2, w), 3.6), her.position.lerp(him.position, 0.5) + Vector3(0, 1.0, 0))
-		1, 2:   # under the big parol, face to face; seen from the church side, the table and tree behind them
-			_stand_at(her, o + Vector3(-0.42, 0, 0.4), PI * 0.5)
-			_stand_at(him, o + Vector3(0.42, 0, 0.4), -PI * 0.5)
-			if beat_i == 2:   # both reach up to light it
-				var r := float(m.get("meter", 0.0))
-				(her.get_node("Torso/ArmR") as Node3D).rotation.x = -1.6 - r * 1.0
-				(him.get_node("Torso/ArmL") as Node3D).rotation.x = -1.6 - r * 1.0
-				_shot(o + Vector3(0.4, 1.6, -5.6), o + Vector3(0, 2.7 + r * 0.5, 0.4))   # both of them and the parol
-			elif kind == "dialogue" and speaker != "":
-				var who := her if speaker == "her" else him
-				var from := Vector3(1.8, 1.5, -2.2) if speaker == "her" else Vector3(-1.8, 1.5, -2.2)
-				_shot(o + from, who.position + Vector3(0, 0.95, 0))
-			else:
-				_shot(o + Vector3(0, 1.4, -3.6), o + Vector3(0, 1.1, 0.4))
-		3:   # at the table, the fireworks behind them
-			_sit(her, o + Vector3(0, 0, 2.2 - 0.9), 0.0)
-			_sit(him, o + Vector3(0, 0, 2.2 + 0.9), PI)
-			(her.get_node("Torso/Head") as Node3D).rotation.y = -0.2
-			if kind == "dialogue" and speaker != "":
-				var who := her if speaker == "her" else him
-				# From his side of the table onto her, from hers onto him: side on, nobody's head in the way.
-				var from := Vector3(1.8, 1.45, 1.0) if speaker == "her" else Vector3(1.8, 1.45, 3.4)
-				_shot(o + from, who.position + Vector3(0, 0.95, 0))
-			else:
-				_shot(o + Vector3(3.6, 1.6, 2.2), o + Vector3(0, 1.0, 2.2))
-		_:   # pulling up and back over the whole street, the sky full of fireworks
-			_sit(her, o + Vector3(-0.3, 0, 2.2 - 0.9), 0.0)
-			_sit(him, o + Vector3(0.3, 0, 2.2 + 0.9), PI)
-			# Up and back over the street (the houses start at z 6.4: below the roofs it stays nearer).
-			var up := minf(1.0, t / 10.0)
-			_shot(o + Vector3(0.5, 5.8 + up * 9.0, 4.4 + up * 1.8), o + Vector3(0, 7.0 + up * 5.0, -12.0))   # above the big parol, the church and the fireworks over it
+			_fw_t = _fw_rng.randf_range(0.35, 0.9)
+			_firework(o + Vector3(_fw_rng.randf_range(-11, 11), _fw_rng.randf_range(9, 17), _fw_rng.randf_range(-24, -13)))
+
+
+func _stand_by_the_craft(o: Vector3) -> void:
+	_stand_at(her, o + CRAFT + Vector3(-1.1, 0, -0.55), 0.45)
+	_stand_at(him, o + CRAFT + Vector3(1.1, 0, -0.55), -0.45)
+
+
+func _seat_them(o: Vector3) -> void:
+	_sit(her, o + TABLE + Vector3(-0.7, 0, -0.9), 0.2)
+	_sit(him, o + TABLE + Vector3(0.7, 0, -0.9), -0.2)
+
+
+## Talking, they look at each other; in the quiet beats their faces open toward us (three-quarter).
+func _face_the_camera(shot: String) -> void:
+	if shot == "church":
+		return
+	for p: Node3D in [her, him]:
+		var head := Cine.head_point(p)
+		var other := Cine.head_point(him if p == her else her)
+		Cine.head_toward(p, head.lerp(other, 0.3).lerp(Vector3(head.x, head.y, _cam_goal.origin.z), 0.5), 0.8)
 
 
 # ---- chapter 5: Happy Monthsary
@@ -1257,6 +1472,14 @@ func _light_for(set_name: String) -> void:
 			amb_e = 0.32
 			rot = Vector3(-40, 160, 0)
 			fog = 0.005
+		"simbang_gabi":   # half past four: deep blue overhead, pink along the roofs, mist in the street
+			bg = Color("8d6f9e")
+			amb = Color("a99ad6")
+			sun = Color("ffc0c8")
+			energy = 0.45
+			amb_e = 0.45
+			rot = Vector3(-18, -70, 0)
+			fog = 0.011
 		"capsule_garden":
 			bg = Color("161a3a")
 			amb = Color("5a64a8")
@@ -1332,6 +1555,16 @@ func _light_for(set_name: String) -> void:
 	_sun.light_color = sun
 	_sun.light_energy = energy
 	_sun.rotation_degrees = rot
+	if set_name == "simbang_gabi":
+		_dawn_sky()
+
+
+func _dawn_sky() -> void:
+	var sky := _env.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = Color("1f3274")
+	sky.sky_horizon_color = Color("ff9fae")
+	sky.sky_curve = 0.3
+	_env.fog_sky_affect = 0.1
 
 
 # ------------------------------------------------------------------ building
@@ -1440,6 +1673,10 @@ func _ensure_built() -> void:
 		dog.visible = false
 		add_child(dog)
 		_dogs.append(dog)
+	for dog in _dogs:
+		_santa_hat(dog, Vector3(0, 24.0, 6.5) * ShihTzuModel.VS, 0.24)
+	_santa_hat(_cat, Vector3(0, 11.0, 5.0) * 0.0625, 0.22)   # PetActor voxels (by path, see above)
+	_santa_hat(_chick, Vector3(-0.5, 7.6, 0.4) * 0.0625, 0.14)
 	_phone2 = _box(self, Vector3.ZERO, Vector3(0.14, 0.08, 0.015), Color("ffd6e6"), 1.5)
 	for i in 7:
 		var ff := _box(self, Vector3.ZERO, Vector3(0.05, 0.05, 0.05), Color("fff3a0"), 4.0)

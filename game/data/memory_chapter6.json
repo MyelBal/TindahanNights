@@ -1,76 +1,84 @@
 {
-  "_note": "PLACEHOLDER (2026-11-24, restaged 2026-11-26 on its own set), not a real memory yet: a Christmas Eve wish for the future that claims nothing about the past. Set: noche_buena (a barangay street at midnight under giant parols: the church lit for the Misa de Gallo, a bibingka stall, a belen, carolers, the Noche Buena table and tree). Beat 3 (together) lights the big parol over the table; fireworks follow. Replace it with your next real memory (same format as chapters 2-4), no code changes needed.",
+  "_note": "Memory chapter 6, shown as Memory 5: Our First Noche Buena. A promise for a Christmas still to come; it claims nothing about the past. Rewrite any text, no code changes needed (lines up to 80 characters). \"shot\" names the staging in ChapterStage; \"point\" is how many parol points are already folded. Sets: simbang_gabi (dawn), noche_buena (midnight).",
   "title": "Memory 5",
-  "subtitle": "Noche Buena",
+  "subtitle": "Our First Noche Buena",
   "unlock_after_night": 6,
   "reward_money": 600,
   "beats": [
-    {
-      "set": "noche_buena",
-      "kind": "narrate",
-      "lines": [
-        "Christmas Eve. The store is closed, and the whole barangay is out under the parols.",
-        "Bibingka on the coals, carolers at every gate, the church doors open for the midnight mass."
-      ],
-      "sec": 4.5
-    },
-    {
-      "set": "noche_buena",
-      "kind": "dialogue",
-      "lines": [
-        {
-          "speaker": "her",
-          "text": "Merry Christmas."
-        },
-        {
-          "speaker": "him",
-          "text": "Merry Christmas. You know what I want next year?"
-        },
-        {
-          "speaker": "her",
-          "text": "What?"
-        },
-        {
-          "speaker": "him",
-          "text": "This. Exactly this. Just more of it."
-        }
-      ]
-    },
-    {
-      "set": "noche_buena",
-      "kind": "together",
-      "sec": 3.0,
+    {"set": "simbang_gabi", "shot": "arrive", "kind": "narrate", "sec": 5.0, "lines": [
+      "December. Our first one together."
+    ]},
+    {"set": "simbang_gabi", "shot": "church", "kind": "walk_together", "sec": 8.0,
+      "prompt": "Walk to the church doors. Both hold W.",
+      "lines": ["Simbang Gabi: nine dawns, nine wishes."]},
+    {"set": "simbang_gabi", "shot": "stall", "kind": "choice", "role": "her",
+      "prompt": "Warm from the coals. A and D to choose, F to pick.",
+      "options": [
+        {"label": "Bibingka", "lines": [
+          {"speaker": "him", "text": "Extra butter, extra cheese. Careful, it's hot."},
+          {"speaker": "her", "text": "Worth it."}
+        ]},
+        {"label": "Puto bumbong", "lines": [
+          {"speaker": "her", "text": "Purple, with coconut and sugar. Perfect."},
+          {"speaker": "him", "text": "You have coconut on your nose."}
+        ]},
+        {"label": "One of each, to share", "lines": [
+          {"speaker": "her", "text": "One of each. Half is yours."},
+          {"speaker": "him", "text": "Best deal on the whole street."}
+        ]}
+      ]},
+    {"set": "simbang_gabi", "shot": "stall", "kind": "dialogue", "lines": [
+      {"speaker": "him", "text": "So... what did you wish for?"},
+      {"speaker": "her", "text": "It's a secret."},
+      {"speaker": "her", "text": "...It's you."},
+      {"speaker": "him", "text": "Eight more dawns, then. I'll wish it right back."}
+    ]},
+    {"set": "simbang_gabi", "shot": "craft", "kind": "timed_press", "role": "him", "point": 0, "at": 1.2, "width": 1.2,
+      "prompt": "Let's make a parol. Press F on the beat: point one."},
+    {"set": "simbang_gabi", "shot": "craft", "kind": "timed_press", "role": "her", "point": 1, "at": 1.0, "width": 1.2,
+      "prompt": "Press F on the beat: point two."},
+    {"set": "simbang_gabi", "shot": "craft", "kind": "timed_press", "role": "him", "point": 2, "at": 1.0, "width": 1.2,
+      "prompt": "Press F on the beat: point three."},
+    {"set": "simbang_gabi", "shot": "craft", "kind": "timed_press", "role": "her", "point": 3, "at": 1.0, "width": 1.2,
+      "prompt": "Press F on the beat: point four."},
+    {"set": "simbang_gabi", "shot": "craft", "kind": "timed_press", "role": "him", "point": 4, "at": 1.0, "width": 1.2,
+      "prompt": "Press F on the beat: the last point."},
+    {"set": "simbang_gabi", "shot": "wrap", "kind": "together", "sec": 3.0,
+      "prompt": "Wrap it in papel de hapon. Both hold F.",
+      "lines": ["A little crooked. Completely ours."]},
+    {"set": "simbang_gabi", "shot": "look", "kind": "look", "role": "her", "sec": 5.0,
+      "prompt": "Look around the street. Hold Q or E.",
+      "lines": ["One by one, the whole street lights up."]},
+    {"set": "noche_buena", "shot": "table", "kind": "narrate", "sec": 4.5, "lines": [
+      "Noche Buena. Ham, queso de bola, spaghetti.",
+      "And four very serious helpers in tiny Santa hats."
+    ]},
+    {"set": "noche_buena", "shot": "gift", "kind": "choice", "role": "him",
+      "prompt": "Time for gifts. A and D to choose, F to pick.",
+      "options": [
+        {"label": "A handwritten letter", "lines": [
+          {"speaker": "him", "text": "Read it later. I'll get shy."},
+          {"speaker": "her", "text": "Too late. I'm already smiling."}
+        ]},
+        {"label": "A tiny Flan plush", "lines": [
+          {"speaker": "her", "text": "He's so small! And so round!"},
+          {"speaker": "him", "text": "He guards your pillow when I can't."}
+        ]},
+        {"label": "A promise", "lines": [
+          {"speaker": "him", "text": "Next December, same two seats."},
+          {"speaker": "her", "text": "I'm holding you to that."}
+        ]}
+      ]},
+    {"set": "noche_buena", "shot": "light", "kind": "together", "sec": 3.0,
       "prompt": "Light the big parol together. Both hold F.",
-      "lines": [
-        "The parol lights up, point by point, and the sky answers."
-      ]
-    },
-    {
-      "set": "noche_buena",
-      "kind": "dialogue",
-      "lines": [
-        {
-          "speaker": "her",
-          "text": "What did you wish for?"
-        },
-        {
-          "speaker": "him",
-          "text": "If I tell you, it won't come true."
-        },
-        {
-          "speaker": "her",
-          "text": "...Then I'll just stay until it does."
-        }
-      ]
-    },
-    {
-      "set": "noche_buena",
-      "kind": "narrate",
-      "sec": 5.0,
-      "lines": [
-        "To every night we defend, and every morning we open the store together.",
-        "To many more Christmases."
-      ]
-    }
+      "lines": ["The parol lights up, point by point, and the sky answers."]},
+    {"set": "noche_buena", "shot": "merry", "kind": "dialogue", "lines": [
+      {"speaker": "her", "text": "Merry Christmas."},
+      {"speaker": "him", "text": "Merry Christmas. Same time next year?"},
+      {"speaker": "her", "text": "Every year."}
+    ]},
+    {"set": "noche_buena", "shot": "promise", "kind": "narrate", "sec": 7.0, "lines": [
+      "This one hasn't happened yet. Let's make it real on the 24th. ♥"
+    ]}
   ]
 }
