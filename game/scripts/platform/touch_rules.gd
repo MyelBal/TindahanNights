@@ -129,9 +129,19 @@ const ACTIONS := {
 const HELD := ["fire", "use", "q", "e", "jump"]
 
 ## The keyboard hints in the game's text, as they read on a phone ("[F] Talk" -> "[USE] Talk"). In order: the
-## longer names first ("[Click]" before "Click").
+## longer names first ("[Click]" before "Click"), whole sentences before the words inside them. No value may
+## hold a key of this table: the relabel pass reads its own output again on the next frame.
 const HINTS := {
-	"[Click]": "[Tap]", "[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
+	"First person: look with the mouse, click to shoot. T to go back.":
+		"First person: drag to look, FIRE to shoot, VIEW to go back.",
+	"[Right-click]": "[WEAR]", "Press B to place": "Tap Build mode to place",
+	"Press G to open it": "Tap ••• then Shutter to open it",
+	"Shut the window!\" (G)": "Shut the window!\" (••• then Shutter)", " (keys 1-5)": "",
+	"Ipo-ipo (V)": "Ipo-ipo", "Throw (G)": "Throw", "Dash (C)": "Dash", "Heal pulse (H)": "Heal pulse",
+	"Press X outside to ride": "Outside, tap ••• then Ride", "with G at night": "with the throw button at night",
+	"L aims the lightning and left click strikes": "KIDLAT aims the lightning and FIRE strikes",
+	"the walis (V)": "the walis", "first (P).": "first (CARRY).", "Hold one up (K)": "Hold one up (••• then Next treat)",
+	"[Click]": "[Tap]","[Right mouse]": "[AIM]", "[Left mouse]": "[FIRE]",
 	"[F]": "[USE]", "[B]": "[BUILD]", "[T]": "[VIEW]", "[M]": "[MAP]", "[I]": "[BAG]", "[O]": "[LOADOUT]",
 	"[R]": "[RELOAD]", "[C]": "[DASH]", "[H]": "[HEAL]", "[V]": "[MELEE]", "[L]": "[KIDLAT]", "[X]": "[RIDE]",
 	"[N]": "[SKIP]", "[J]": "[SPEED]", "[K]": "[TREAT]", "[Z]": "[BALL]", "[Y]": "[PETS]", "[P]": "[CARRY]",
@@ -191,13 +201,19 @@ static func parse_script(spec: String) -> Array:
 
 ## `text` as it should read with the phone controls on: key names become the buttons' names.
 static func touchify(text: String) -> String:
-	if text.find("[") < 0 and text.findn("click") < 0 and text.findn("mouse") < 0 and text.findn("scroll") < 0 \
-			and text.find("WASD") < 0:
-		return text
+	# Cached: the relabel pass asks for every visible label every frame.
+	var done: Variant = _touchified.get(text)
+	if done != null:
+		return done
 	var out := text
 	for k: String in HINTS:
 		out = out.replace(k, HINTS[k])
+	if _touchified.size() >= TOUCHIFY_CACHE:
+		_touchified.clear()   # counters and timers make new strings all the time: start over, never grow
+	_touchified[text] = out
 	return out
+const TOUCHIFY_CACHE := 512
+static var _touchified := {}
 
 
 ## The memory scenes' prompts say what to press ("Hold F... she's kind of cute.", "Walk home together. Both hold
@@ -217,6 +233,34 @@ static func pilot_prompt(text: String) -> String:
 	return out.left(1).to_upper() + out.substr(1)
 static var _sentence: RegEx
 static var _key: RegEx
+
+
+## First person with FIRE held: a creature within ASSIST_CONE degrees of the crosshair pulls the view its way,
+## harder the closer it already is; within FRICTION_CONE the finger's own look slows so it does not overshoot.
+const ASSIST_CONE := 7.0
+const ASSIST_RATE := 70.0     # degrees a second at the crosshair
+const ASSIST_RANGE := 26.0    # metres
+const FRICTION_CONE := 3.5
+const FRICTION := 0.6
+
+
+## `angles`: Vector2(yaw, pitch) in degrees from the crosshair to each creature in range. Returns the degrees
+## to turn this frame, toward the nearest by angle and never past it.
+static func aim_assist(angles: Array, dt: float) -> Vector2:
+	var best := Vector2.ZERO
+	var off := ASSIST_CONE
+	for a: Vector2 in angles:
+		if a.length() < off:
+			off = a.length()
+			best = a
+	return best.limit_length(ASSIST_RATE * (1.0 - off / ASSIST_CONE) * dt) if off < ASSIST_CONE else Vector2.ZERO
+
+
+static func look_friction(angles: Array) -> float:
+	for a: Vector2 in angles:
+		if a.length() < FRICTION_CONE:
+			return FRICTION
+	return 1.0
 
 
 ## Whether the move stick is there: not while knocked down (pause only) or in a memory (the phone plays it).

@@ -364,7 +364,6 @@ func _ready() -> void:
 		get_tree().create_timer(float(_args.get("shot-at", "4")) - 0.5).timeout.connect(_toggle_full_map)
 	_hud.show_menu()
 	Snd.music(self, "title")
-	Snd.music(self, "day")
 	var testing := false
 	for k in ["solo", "host", "join", "shot", "storebot"]:
 		testing = testing or _args.has(k)
@@ -1438,6 +1437,19 @@ func _open_shop_near() -> int:
 	return _store_ui.shop_near if ShopRules.is_open(str(GameState.s.get("phase", ""))) else -1
 
 
+## The label of the phone's USE button at night ("" = no USE): see TouchUse.
+func _night_use() -> String:
+	var pat_near := false
+	for p in _players.get_children():
+		if p != _me and p is Player and not p.downed and ReactionRules.in_reach(_me.global_position, p.global_position):
+			pat_near = true
+			break
+	var foe := _me._nearest_creature(12.0)
+	return TouchUse.label(_me._partner_downed_near() != null,
+			StoreRoof.action_at(_me.global_position, int(GameState.s.get("store_tier", 1))),
+			pat_near, INF if foe == null else foe.global_position.distance_to(_me.global_position))
+
+
 ## What the phone controls (TouchHud) should offer right now: `mode` (TouchRules.buttons; "" while a menu,
 ## panel, the map or a loading screen is up, so every finger goes to it), and what is usable this moment.
 func touch_context() -> Dictionary:
@@ -1463,6 +1475,7 @@ func touch_context() -> Dictionary:
 		mode = "walk"
 	var n: Dictionary = s.get("night", {})
 	var fight: bool = phase == "night" and int(n.get("prep", 0)) <= 0
+	var night_use := _night_use() if phase == "night" and not _build_mode else ""
 	var ctx := {"mode": mode, "player": _me, "rig": _rig, "day": phase == "day", "night": phase == "night",
 		"fight": fight, "next_wave": fight and bool(n.get("next", false)),
 		"can_build": phase in ["night", "dawn"], "can_view": not _fps_on and phase in ["night", "expedition", "dawn"],
@@ -1471,8 +1484,10 @@ func touch_context() -> Dictionary:
 		"lock_on": is_instance_valid(_me.lock_target) or _me.lock_chain,
 		"heal": true, "melee": true, "throw": GunRules.has_tsinelas(s) and _me.slippers > 0,
 		"kidlat": GunRules.has_kidlat(s), "gun": _me.gun,
-		# At night USE only revives a downed partner (holding it next to them), so it shows only then.
-		"use": phase != "night" or _me._partner_downed_near() != null}
+		# At night USE shows only when it does something calm: revive, the roof ladder, a pat (TouchUse).
+		"use": phase != "night" or night_use != ""}
+	if night_use != "":
+		ctx["use_label"] = night_use
 	var slots: Array = []
 	var owned: Dictionary = s.get("guns", {"pistol": {}})
 	for i in GunRules.ORDER.size():

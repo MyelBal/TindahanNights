@@ -43,6 +43,8 @@ var _modal_kind := ""
 ## The walk-in shop whose door I stand at (ShopRules index, -1 = none), set by the world each frame: the prompt
 ## line shows it whenever nothing else is hovered.
 var shop_near := -1
+var _door_prompt := false   # the centre prompt is a town shop's "Enter"
+const CUSTOMER_CALL := "Customer!"
 var _given := 0
 var _given_stack: Array[int] = []
 var _given_label: Label
@@ -67,9 +69,19 @@ func _ready() -> void:
 	add_child(_crosshair)
 	_prompt = _label("", 22, GOLD)
 	_prompt.set_anchors_preset(Control.PRESET_CENTER)
-	_prompt.position = Vector2(-200, 30)
-	_prompt.custom_minimum_size = Vector2(400, 0)
+	# A dark pill that hugs the words, centred: bare gold text could not be read over a house sign.
+	_prompt.offset_top = 30
+	_prompt.offset_bottom = 30
+	_prompt.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.07, 0.05, 0.09, 0.72)
+	pill.set_corner_radius_all(16)
+	pill.content_margin_left = 16
+	pill.content_margin_right = 16
+	pill.content_margin_top = 4
+	pill.content_margin_bottom = 6
+	_prompt.add_theme_stylebox_override("normal", pill)
 	add_child(_prompt)
 	_order = _panel(Color(PLUM, 0.86))
 	_order.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -213,7 +225,16 @@ func _process(_d: float) -> void:
 	combat.player = player if is_instance_valid(player) else null
 	_crosshair.visible = not night and GameState.s.phase in ["day", "summary"] and not bool(get_tree().current_scene.get("_in_memory")) \
 		and not (Game.store_click and not Touch.active)   # point and click: the mouse is the pointer
-	_prompt.visible = not night
+	# A phone at a shop's door: the USE button already says Enter, and the prompt sat on the house sign.
+	var enter_button := _door_prompt and _touch() != null and ShopRules.is_open(str(GameState.s.phase))
+	_prompt.visible = not night and _prompt.text != "" and not enter_button
+	var subs := get_node_or_null("Subtitles") as Subtitles
+	if subs != null and is_instance_valid(player):   # a customer's words stay by the store, not across town
+		subs.visible = Subtitles.heard_at(player.global_position, StoreRoof.deck(int(GameState.s.get("store_tier", 1))).rect)
+	if full_screen_open():   # the arrival call would draw over the armory (toasts sit above every panel)
+		for c in _toasts.get_children():
+			if (c as Label).text == CUSTOMER_CALL:
+				c.queue_free()
 	# (The old text block of the hidden HP label, its gun list and its per-frame color override, is gone: the
 	# graphic CombatHud replaced it and it was never shown, but it was rebuilt every frame of every night.)
 	var center := ""
@@ -243,9 +264,10 @@ func _place_wave_chips(n: Dictionary) -> void:
 	var skip_text := "Skip wave  +₱%d" % WaveDirector.call_bonus(float(n.get("next_in", 0)))
 	if _wave_skip.text != skip_text:
 		_wave_skip.text = skip_text
-	# On the wave timer's own row, right of it (user 2026-12-03: one line saves room), centred on its height.
+	# On the wave timer's own row, right of it (user 2026-12-03: one line saves room), tops level: centred, a
+	# fingertip-high chip ran into the store's hearts above.
 	var tr: Rect2 = combat._top_rects().timer
-	var at := Vector2(tr.end.x + 8.0, tr.get_center().y - _wave_speed.size.y * 0.5)
+	var at := Vector2(tr.end.x + 8.0, tr.position.y)
 	_wave_speed.global_position = at
 	_wave_skip.global_position = at + Vector2(_wave_speed.size.x + 8.0, 0.0)
 
@@ -275,6 +297,8 @@ func _touch_fit() -> void:
 	var t := _touch()
 	if t == null:
 		return
+	for b: Button in [_mode, _skip, _shut, _wave_speed, _wave_skip]:
+		b.custom_minimum_size.y = 64.0   # a fingertip
 	_view.visible = false
 	_speed.visible = false
 	_loadout.visible = false
@@ -338,6 +362,7 @@ func show_store(on: bool) -> void:
 func set_hover(kind: String, pid: String) -> void:
 	var s := GameState.s
 	var held := PetRules.carrying(s, my_id)
+	_door_prompt = held == "" and (kind == "shop" or (kind == "" and shop_near >= 0))
 	if held != "":   # holding a pet: the one thing to say is how to put it down
 		_prompt.text = "[P] Put %s down on the gold ring (look at a shelf or the counter to set it up there)" % PetRules.display_name(s, held)
 		return
@@ -582,7 +607,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 		_suki_shown += 1
 	match name:
 		"arrive":
-			toast("Customer!", CREAM)
+			if not full_screen_open():
+				toast(CUSTOMER_CALL, CREAM)
 		"angry":
 			toast("A customer got tired of waiting and left... (-reputation)", RED)
 		"day_start":
@@ -889,10 +915,11 @@ func _sound_for(name: String, data: Dictionary) -> void:
 				"handover": sfx.play("error" if r == "wrong" else "click", null, -6.0)
 				"cash", "ewallet":
 					if r == "ok" or r == "over":
-						sfx.play("kaching")
+						sfx.sale(true)
 					elif r == "caught":
 						sfx.play("coin")
 					else:
+						sfx.sale(false)
 						sfx.play("error")
 				"utang": sfx.play("click")
 				"pet": sfx.play("coin" if r == "bond_up" else "chime", null, -4.0)

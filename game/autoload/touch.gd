@@ -74,6 +74,8 @@ var _script_t := 0.0
 var _script_last := {}         # finger -> its last scripted position (for the drag's `relative`)
 var _controls: Array[Control] = []   # every Control on the screen's own canvas (gui_at, the relabel pass)
 var _controls_dirty := true
+## _controls without the capsule's: its letter and captions are the couple's own words, never reworded.
+var _worded: Array[Control] = []
 # Drag-to-scroll (the mouse-finger on a list or page): Godot scrolls by drag only when it sees a touchscreen,
 # and never when the drag starts on a button, so the finger scrolls the container here instead.
 var _press_at := Vector2.ZERO          # where the mouse-finger landed
@@ -118,6 +120,9 @@ func _ready() -> void:
 	_apply_fps()
 	hud = TouchHud.new()
 	add_child(hud)
+	var state := get_node_or_null("/root/GameState")
+	if state != null:
+		state.event.connect(_on_game_event)
 
 
 func _load() -> void:
@@ -232,9 +237,110 @@ func safe_rect() -> Rect2:
 	return Rect2(inner.position * k, inner.size * k)
 
 
-func _apply_fps() -> void:
+## `idle`: a still menu is up, and drawing it 60 times a second only heats the phone.
+func _apply_fps(idle := false) -> void:
 	if active and OS.has_feature("mobile"):
-		Engine.max_fps = fps_cap
+		var want := 30 if idle else fps_cap
+		if Engine.max_fps != want:
+			Engine.max_fps = want
+
+
+## Inside a game with no controls up. A loading screen, the capsule and a memory move, so they keep the full rate.
+func _still_menu() -> bool:
+	var scene := get_tree().current_scene
+	return hud != null and hud.is_idle() and not device_in_use and scene != null and scene.get("_in_game") == true \
+		and scene.get("_loading") == null and scene.get("_cap_layer") == null and scene.get("_in_memory") != true
+
+
+# ---------------------------------------------------------------- long press: tooltips without a mouse
+
+const HOLD_SEC := 0.45
+const TIP_STAY_SEC := 2.5
+const TIP_WIDTH := 520.0
+var _hold: Control          # the control with a tooltip under the mouse-finger
+var _hold_t := 0.0
+var _tipped := false        # this press became a tooltip: lifting must not click
+var _tip: CanvasLayer
+
+
+## The innermost visible control at `p` that has something to say on hover.
+func _tooltip_at(p: Vector2) -> Control:
+	var found: Control = null
+	for c in _all_controls():
+		if c.tooltip_text != "" and c.is_visible_in_tree() \
+				and (c.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, c.size)).has_point(p):
+			found = c
+	return found
+
+
+func _hold_tick(delta: float) -> void:
+	if _hold == null:
+		return
+	if _pointer < 0 or _scroll != null or not is_instance_valid(_hold) \
+			or pointer_pos.distance_to(_press_at) > SCROLL_SLOP * ui_per_inch():
+		_hold = null
+		return
+	_hold_t += delta
+	if _hold_t >= HOLD_SEC:
+		_show_tip(_hold)
+		_hold = null
+		_tipped = true
+		_mouse_button(pointer_pos, false, true)   # reading about a button must not press it
+
+
+func _show_tip(on: Control) -> void:
+	_hide_tip()
+	_tip = CanvasLayer.new()
+	_tip.layer = 120
+	var panel := UiKit.panel(UiKit.GOLD, UiKit.PLUM, 14)
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var label := UiKit.label(TouchRules.touchify(on.tooltip_text), 20, UiKit.CREAM, false)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.custom_minimum_size.x = TIP_WIDTH - 40.0
+	panel.add_child(label)
+	_tip.add_child(panel)
+	add_child(_tip)
+	var view := get_tree().root.get_visible_rect().size
+	var r := on.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, on.size)
+	panel.reset_size()
+	# Above the finger, or below the control when there is no room above; always on the screen.
+	var y := r.position.y - panel.size.y - 12.0
+	panel.position = Vector2(clampf(r.get_center().x - panel.size.x * 0.5, 8.0, view.x - panel.size.x - 8.0),
+			y if y > 8.0 else minf(r.end.y + 12.0, view.y - panel.size.y - 8.0))
+
+
+func _hide_tip() -> void:
+	if is_instance_valid(_tip):
+		_tip.queue_free()
+	_tip = null
+
+
+var _felt_ms := {}   # pattern name -> when it last played
+var _last_felt_ms := -HapticRules.GAP_MS
+
+
+## The pattern of a moment (HapticRules). `force`: it plays even right on top of another one.
+func feel(name: String, force := false) -> void:
+	var now := Time.get_ticks_msec()
+	var gap := HapticRules.STORE_HIT_GAP_MS if name == "store_hit" else 0
+	if not force and (now - _last_felt_ms < HapticRules.GAP_MS or now - int(_felt_ms.get(name, -gap)) < gap):
+		return
+	var pulses := HapticRules.pattern(name)
+	if pulses.is_empty():
+		return
+	_last_felt_ms = now
+	_felt_ms[name] = now
+	for pulse: Array in pulses:
+		if int(pulse[0]) == 0:
+			buzz(pulse[1], pulse[2])
+		else:
+			get_tree().create_timer(int(pulse[0]) / 1000.0, true).timeout.connect(buzz.bind(pulse[1], pulse[2]))
+
+
+func _on_game_event(name: String, data: Dictionary) -> void:
+	var what := HapticRules.for_event(name, data, multiplayer.get_unique_id())
+	if what != "":
+		feel(what)
 
 
 ## A short buzz (a hit taken, a tower built), if the phone has a motor and vibration is on.
@@ -279,6 +385,10 @@ func _touch(e: InputEventScreenTouch) -> void:
 			_press_at = e.position
 			_scroll = null
 			_scroll_vel = Vector2.ZERO
+			_hide_tip()
+			_tipped = false
+			_hold = _tooltip_at(e.position)
+			_hold_t = 0.0
 			_mouse_move(e.position, 0)
 			_mouse_button(e.position, true)
 		return
@@ -289,6 +399,13 @@ func _touch(e: InputEventScreenTouch) -> void:
 			hud.release(e.index, e.position)
 	elif e.index == _pointer:
 		_pointer = -1
+		_hold = null
+		if _tipped:
+			var tip := _tip
+			get_tree().create_timer(TIP_STAY_SEC, true).timeout.connect(func() -> void:
+				if is_instance_valid(tip) and tip == _tip:
+					_hide_tip())
+			return   # the press was cancelled when the tooltip opened
 		if _scroll != null:
 			return   # the press was cancelled when the scroll began: no click at the end of a scroll
 		_mouse_button(e.position, false, e.canceled)
@@ -399,6 +516,8 @@ func _notification(what: int) -> void:
 			if _editor != null:
 				_editor.close()   # Back in the layout editor is Done (the pause menu under it stays open)
 				return
+			if _leave_setup_screen():
+				return
 			for down in [true, false]:
 				var k := InputEventKey.new()
 				k.device = DEVICE_EMU
@@ -409,12 +528,34 @@ func _notification(what: int) -> void:
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			if active:
 				_release_all()
+				# A solo game must not run on behind a call or Home. Not on FOCUS_OUT (the notification
+				# shade sends it), and never in co-op: the partner is still playing.
+				var scene := get_tree().current_scene
+				if what == NOTIFICATION_APPLICATION_PAUSED and multiplayer.multiplayer_peer is OfflineMultiplayerPeer \
+						and scene != null and scene.has_method("open_pause"):
+					scene.open_pause()
+
+
+## Back on the Host or Join screen is their own Back button (neither listens for Esc).
+func _leave_setup_screen() -> bool:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return false
+	for key in ["_join_setup", "_host_setup"]:
+		var screen: Variant = scene.get(key)
+		if screen != null and is_instance_valid(screen) and screen.is_visible_in_tree() \
+				and not (key == "_host_setup" and screen.get("_started")):
+			screen.back.emit()
+			return true
+	return false
 
 
 func _process(delta: float) -> void:
 	if not _script.is_empty():
 		_play_script(delta)
 	if active:
+		_apply_fps(_still_menu())
+		_hold_tick(delta)
 		# No pointer to capture or hide on a phone (the game captures the mouse for first person on a PC).
 		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE and not device_in_use:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -461,11 +602,22 @@ func _all_controls() -> Array[Control]:
 	if _controls_dirty:
 		_controls_dirty = false
 		_controls.clear()
+		_worded.clear()
 		var root := get_tree().root
 		for n in root.find_children("*", "Control", true, false):
 			if (n as Control).get_viewport() == root:
 				_controls.append(n)
+				if not _in_capsule(n):
+					_worded.append(n)
 	return _controls
+
+
+static func _in_capsule(n: Node) -> bool:
+	while n != null:
+		if n is CapsuleView or n is CapsuleLightbox or n is CapsuleEditor:
+			return true
+		n = n.get_parent()
+	return false
 
 
 ## The innermost visible ScrollContainer at `p` that can scroll the way the finger went (`dir`), unless the
@@ -502,7 +654,8 @@ func _scroll_by(d: Vector2) -> void:
 ## buttons ("[USE] Talk"). Text only changes when it differs, so a label is reshaped only when the game
 ## rewrote it.
 func _relabel() -> void:
-	for c in _all_controls():
+	_all_controls()   # refreshes _worded too
+	for c in _worded:
 		if not (c is Label or c is Button or c is RichTextLabel) or not c.is_visible_in_tree():
 			continue
 		var t: String = c.text

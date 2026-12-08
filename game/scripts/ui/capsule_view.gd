@@ -80,7 +80,7 @@ func _ready() -> void:
 	_white.color = Color(1.0, 0.95, 0.84, 0.0)
 	_white.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_white)
-	_skip = SummaryScreen.text_label("Click or Space to skip", 16, Color(CREAM, 0.55))
+	_skip = SummaryScreen.text_label("Tap to skip" if Touch.active else "Click or Space to skip", 16, Color(CREAM, 0.55))
 	_skip.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 	_skip.position = Vector2(-230, -48)
 	_skip.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -166,7 +166,8 @@ func _build_wall_ui() -> void:
 	seal.position = Vector2(-22, 102)
 	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wall_ui.add_child(seal)
-	var tip := SummaryScreen.text_label("Click a photo or video to see it bigger", 15, Color(CREAM, 0.6))
+	var tip := SummaryScreen.text_label("%s a photo or video to see it bigger" % ("Tap" if Touch.active else "Click"),
+			15, Color(CREAM, 0.6))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	tip.position = Vector2(-300, 604)
