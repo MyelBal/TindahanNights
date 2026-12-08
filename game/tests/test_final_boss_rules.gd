@@ -281,3 +281,88 @@ func test_he_blinks_to_each_house_and_casting_roots_him() -> void:
 	for id in HouseRules.HOUSES.size():
 		s.houses[str(id)].hp = 0
 	assert_almost(FinalBossRules.fight_seconds(s, "south_w", 0.8, 2.0), walk / (1.0 - share), 0.01, "no house left: no blinks")
+
+
+func _speaking() -> Dictionary:
+	return {"day": 25, "night": {"final": {"stage": "summon"}}}
+
+
+func test_a_skip_vote_counts_once_a_player_and_only_for_this_speech() -> void:
+	var s := _speaking()
+	assert_eq(FinalBossRules.vote_skip(s, 1, 25, 3.0), "ok")
+	assert_eq(FinalBossRules.vote_skip(s, 1, 25, 3.0), "again", "a double hold is one vote")
+	assert_eq(s.night.final.skip, [1])
+	assert_eq(FinalBossRules.vote_skip(s, 7, 24, 3.0), "late", "another night's vote")
+
+
+func test_one_of_two_holding_skips_nothing() -> void:
+	var s := _speaking()
+	FinalBossRules.vote_skip(s, 1, 25, 3.0)
+	assert_true(not FinalBossRules.skip_agreed(s, [1, 7], 10.0))
+	assert_eq(FinalBossRules.skip_votes(s, [1, 7]), 1)
+	FinalBossRules.vote_skip(s, 7, 25, 10.0)
+	assert_true(FinalBossRules.skip_agreed(s, [1, 7], 10.0))
+	assert_true(not FinalBossRules.skip_agreed(s, [1, 7], float(FinalBossRules.BEATS.awake)), "it happens once")
+
+
+func test_a_partner_who_leaves_is_taken_out_of_the_count() -> void:
+	var s := _speaking()
+	FinalBossRules.vote_skip(s, 1, 25, 3.0)
+	assert_true(FinalBossRules.skip_agreed(s, [1], 8.0), "the one who stayed already held")
+	var other := _speaking()
+	FinalBossRules.vote_skip(other, 7, 25, 3.0)
+	assert_true(not FinalBossRules.skip_agreed(other, [1], 8.0), "a vote that left is not the host's")
+
+
+func test_a_vote_after_he_wakes_or_before_he_comes_is_refused() -> void:
+	var s := _speaking()
+	assert_eq(FinalBossRules.vote_skip(s, 1, 25, float(FinalBossRules.BEATS.awake)), "late", "the flight is not the speech")
+	for stage in ["", "awake", "down", "nonsense"]:
+		s.night.final.stage = stage
+		assert_eq(FinalBossRules.vote_skip(s, 1, 25, 3.0), "late", stage)
+		assert_true(not FinalBossRules.skip_agreed(s, [1], 3.0), stage)
+	assert_eq(FinalBossRules.vote_skip({"day": 25}, 1, 25, 3.0), "late")
+
+
+func test_the_skip_request_is_known_only_by_night_with_the_day_seen() -> void:
+	assert_eq(RequestRules.refusal("final_skip", [25], "night"), "")
+	assert_eq(RequestRules.refusal("final_skip", [25], "day"), "phase")
+	assert_eq(RequestRules.refusal("final_skip", [], "night"), "args")
+	assert_eq(RequestRules.refusal("final_skip", ["25"], "night"), "args")
+
+
+func _hold() -> FinalSkipHold:
+	var h := FinalSkipHold.new()
+	h.step(FinalSkipHold.SHOW_AT)
+	return h
+
+
+func test_only_a_held_press_votes_and_only_once() -> void:
+	var h := _hold()
+	var votes := [0]
+	h.held.connect(func() -> void: votes[0] += 1)
+	h.press("finger0")
+	h.step(0.3)
+	h.release("finger0")
+	h.step(1.0)
+	assert_eq(votes[0], 0, "a tap does nothing")
+	h.press("finger0")
+	h.step(0.5)
+	h.step(0.5)
+	h.press("finger0")
+	h.step(1.0)
+	assert_eq(votes[0], 1)
+	h.free()
+
+
+func test_what_was_down_before_the_hint_or_under_a_menu_does_not_count() -> void:
+	var h := FinalSkipHold.new()
+	h.press("key32")
+	h.step(FinalSkipHold.SHOW_AT + 2.0)
+	assert_true(not h.voted, "held since before the scene")
+	h.press("key32")
+	h.step(0.5)
+	h.step(0.5, true)
+	assert_true(not h.voted, "a menu opened")
+	assert_eq(h.progress(), 0.0)
+	h.free()

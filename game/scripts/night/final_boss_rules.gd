@@ -143,6 +143,33 @@ static func advance(s: Dictionary, from: String, to: String) -> bool:
 	return true
 
 
+## A player's vote to skip his speech, `t` seconds into it on the host's clock, `seen` the day they saw it on.
+## "ok" (counted), "again" (already in) or "late" (he is not speaking any more, or it is another night's vote).
+static func vote_skip(s: Dictionary, peer: int, seen: int, t: float) -> String:
+	if stage(s) != "summon" or t >= float(BEATS.awake) or seen != int(s.get("day", 0)):
+		return "late"
+	var votes: Array = s.night.final.get("skip", [])
+	if votes.has(peer):
+		return "again"
+	votes.append(peer)
+	s.night.final["skip"] = votes
+	return "ok"
+
+
+## How many of `players` (those in the game now) have voted: a partner who left no longer counts.
+static func skip_votes(s: Dictionary, players: Array) -> int:
+	var votes: Array = s.get("night", {}).get("final", {}).get("skip", [])
+	return players.reduce(func(n: int, p: Variant) -> int: return n + (1 if votes.has(int(p)) else 0), 0)
+
+
+## Every player has voted and he still speaks: the host ends the speech now. False again once its clock stands
+## at "awake", so it happens once.
+static func skip_agreed(s: Dictionary, players: Array, t: float) -> bool:
+	if stage(s) != "summon" or t >= float(BEATS.awake) or players.is_empty():
+		return false
+	return skip_votes(s, players) == players.size()
+
+
 ## The lanes whose caves break for him (his own first). Fails closed: an unknown lane breaks only its own.
 static func broken_caves(lane: String) -> Array:
 	var out := [lane]

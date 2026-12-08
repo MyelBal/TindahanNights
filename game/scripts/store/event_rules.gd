@@ -100,6 +100,11 @@ static func tick(s: Dictionary, rng: RandomNumberGenerator) -> Array:
 	return out
 
 
+## Whether `c` is the customer the running lucky event waits on (their "lucky" flag stays after the event ends).
+static func is_lucky(s: Dictionary, c: Dictionary) -> bool:
+	return now(s) == "lucky" and int(s.get("event", {}).get("cid", -1)) == int(c.get("id", -3))
+
+
 ## Marks the last customer waiting in the main line (never a disguised aswang), then watches how they leave:
 ## a happy leave pays, any other ends the event with nothing. s.gone keeps only the last ten, so every tick.
 static func _follow_lucky(s: Dictionary) -> Array:

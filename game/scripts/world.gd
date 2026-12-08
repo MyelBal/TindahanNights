@@ -133,6 +133,7 @@ func _boot_mark(step: String) -> void:
 func _ready() -> void:
 	_boot_t = Time.get_ticks_usec()
 	get_tree().auto_accept_quit = false
+	add_to_group("brownout_light")
 	_parse_args()
 	_build_environment()
 	_boot_mark("_build_environment()")
@@ -530,6 +531,22 @@ func _apply_night(t: float) -> void:
 	for l in _lamps:
 		l.light_energy = 1.8 * t
 		(l.get_meta("bulb") as StandardMaterial3D).emission_energy_multiplier = 4.0 * t
+	BrownoutLook.apply(_env, _sky_mat, sun, get_node("SkyFill") as DirectionalLight3D, _brownout)
+
+
+var _brownout := 0.0
+
+
+## 0 = power on, 1 = the brownout's dim. EventBanner drives it (it follows s.event on both screens). The look is
+## written again first, so the dim never stacks on itself.
+func set_brownout(k: float) -> void:
+	if k <= 0.0 and _brownout <= 0.0:
+		return
+	_brownout = k
+	if _dusk_amount > 0.0:
+		_apply_dusk(_dusk_amount)
+	else:
+		_apply_night(_night_amount)
 
 
 var _dusk_amount := 0.0
@@ -581,6 +598,7 @@ func _apply_dusk(k: float) -> void:
 	_sky_mat.sky_top_color = Color("6fa4d8").lerp(Color("3a2a6a"), k)
 	_sky_mat.sky_horizon_color = Color("f2d7b6").lerp(Color("ff7a5a"), k)
 	_sky_mat.ground_horizon_color = Color("d9b99a").lerp(Color("6a3a4a"), k)
+	BrownoutLook.apply(_env, _sky_mat, sun, get_node("SkyFill") as DirectionalLight3D, _brownout)
 
 
 func _memory_frame(delta: float) -> void:
@@ -1686,6 +1704,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		add_child(_final_scene)
 	if name == "boss_skill" and is_instance_valid(_final_scene):
 		_final_scene.warn(str(_data.get("skill", "")), Vector3(float(_data.get("x", 0.0)), 0.0, float(_data.get("z", 0.0))), float(_data.get("r", 0.0)))
+	if name == "final_skipped" and is_instance_valid(_final_scene):
+		_final_scene.skip_speech()
 	if name == "final_blink" and is_instance_valid(_final_scene):
 		_final_scene.blink(Vector3(float(_data.get("fx", 0.0)), 0.0, float(_data.get("fz", 0.0))),
 				Vector3(float(_data.get("tx", 0.0)), 0.0, float(_data.get("tz", 0.0))))

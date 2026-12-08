@@ -597,7 +597,7 @@ func _pedal(p: Node3D, z: float) -> void:
 # ------------------------------------------------------------------ building
 
 func _puppet(look: String) -> Node3D:
-	var m := CharacterBuilder.build(look)
+	var m := CharacterBuilder.build_look(CharacterBuilder.her_memory_look()) if look == "her" else CharacterBuilder.build(look)
 	m.scale = Vector3.ONE * KID_SCALE  # younger selves: a bit smaller than in the store
 	var gun := m.get_node_or_null("Torso/ArmR/Gun")
 	if gun:

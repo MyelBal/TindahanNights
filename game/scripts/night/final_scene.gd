@@ -79,6 +79,7 @@ var _core: OmniLight3D              # the light cracking out of him
 var _white: ColorRect               # the burst's flash over the screen
 var _title_len := TITLE_SEC
 var _hidden: Array[CanvasLayer] = []   # the world's UI layers this scene hid (the HUD keeps several)
+var _skip_hold: FinalSkipHold
 
 
 func _ready() -> void:
@@ -168,6 +169,7 @@ func _process(delta: float) -> void:
 	_bar_k = move_toward(_bar_k, 1.0 if _cutscene else 0.0, delta * 1.6)
 	_layout_bars()
 	_tick_title(delta)
+	_tick_skip_hold(delta)
 	if not _cutscene and _bar == null and is_instance_valid(_boss) and not _fading and _death_t < 0.0:
 		_bar = FinalBossBar.new().setup(_boss, boss_type)
 		_bar.modulate.a = 0.0
@@ -398,6 +400,46 @@ func _build_ui() -> void:
 		l.add_theme_constant_override("outline_size", 18 if i == 0 else 10)
 		_title.add_child(l)
 	_ui.add_child(_title)
+	_skip_hold = FinalSkipHold.new()
+	_skip_hold.held.connect(func() -> void: GameState.request("final_skip", [int(GameState.s.get("day", 0))]))
+	_ui.add_child(_skip_hold)
+
+
+## The hold hint sits in the lower letterbox bar, and goes with the speech.
+func _tick_skip_hold(delta: float) -> void:
+	if _skip_hold == null:
+		return
+	if not _cutscene or _death_t >= 0.0:
+		_skip_hold.queue_free()
+		_skip_hold = null
+		return
+	var here := GameState.present_players() if multiplayer.is_server() else WindowLines.peers(GameState.s)
+	_skip_hold.players = here.size()
+	_skip_hold.voters = FinalBossRules.skip_votes(GameState.s, here)
+	if world._args.has("final-hold") and _t >= float(world._args["final-hold"]):
+		_skip_hold.press("test")   # screenshots: hold from this second of the speech on
+	_skip_hold.step(delta, is_instance_valid(world._pause) and world._pause.is_open())
+	var safe := Touch.safe_rect()
+	_skip_hold.position = safe.end - _skip_hold.size - Vector2(24, 12)
+	_skip_hold.queue_redraw()
+
+
+## Every peer, from the host's "final_skipped": every player held, so his words end now. What the skipped beats
+## would have left behind (the broken caves, the pit, him out of it with his arms up) is put in place, then this
+## clock stands at "awake" and _process wakes him: the flight leaves from where the camera is, with no cut.
+func skip_speech() -> void:
+	if not _cutscene or _death_t >= 0.0 or _t >= float(FinalBossRules.BEATS.awake):
+		return
+	if _pit == null:
+		if _warn_mark == null:
+			_on_beat("rumble")
+		_burst()
+	_climb_hit = SitanClimb.IMPACTS.size()
+	_on_beat("speak")   # his climb is over and nothing falls off him any more
+	_show_boss(true)
+	_pose("raise")
+	Sfx.demon_stop()
+	_t = float(FinalBossRules.BEATS.awake)
 
 
 func _layout_bars() -> void:

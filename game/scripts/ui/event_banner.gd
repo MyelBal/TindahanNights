@@ -1,15 +1,14 @@
 class_name EventBanner
 extends Control
 ## The town event on screen: a banner that drops in with its icon, name and one line, shrinks to a pill with the
-## seconds left after 3 s (the pill stays clear of the toasts that start at y 90), a brownout's dim (its own layer,
-## under the store's panels) and a fiesta's confetti. It reads s.event every frame, so both screens agree.
+## seconds left after 3 s (the pill stays clear of the toasts that start at y 90), a brownout's dim (the world's own
+## light sinks, BrownoutLook) and a fiesta's confetti. It reads s.event every frame, so both screens agree.
 
 const TOP := 56.0
 const FULL_SEC := 3.0
 const PILL_H := 34.0
 const DROP_SEC := 0.35
-const VEIL_MAX := 0.45
-const VEIL_FADE_SEC := 0.6
+const DIM_FADE_SEC := 0.6
 const CONFETTI := 40
 const CONFETTI_COLORS := [Color("ff8fb1"), Color("ffd166"), Color("7ee081"), Color("6ab8ff"), Color("c58bff")]
 const CREAM := Color("fff2d6")
@@ -20,7 +19,7 @@ var _box: PanelContainer
 var _icon: Control
 var _name: Label
 var _line: Label
-var _veil: ColorRect
+var _dim := 0.0   # 0 power on, 1 out
 var _id := ""
 var _since := 0.0
 var _t := 0.0
@@ -59,15 +58,6 @@ func _ready() -> void:
 	_name = _label(col, 22, GOLD)
 	_line = _label(col, 16, CREAM)
 	add_child(_box)
-	var layer := CanvasLayer.new()   # under StoreUI (layer 3): the dim never greys a payment panel
-	layer.layer = 2
-	_veil = ColorRect.new()
-	_veil.color = Color(0, 0, 0, 1)
-	_veil.modulate.a = 0.0
-	_veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	layer.add_child(_veil)
-	add_child(layer)
 	_box.visible = false
 
 
@@ -93,8 +83,10 @@ func _process(delta: float) -> void:
 		_id = id
 		_since = 0.0
 	_since += delta
-	var dim := VEIL_MAX if _id == "brownout" else 0.0
-	_veil.modulate.a = move_toward(_veil.modulate.a, dim, VEIL_MAX / VEIL_FADE_SEC * delta)
+	var was := _dim
+	_dim = move_toward(_dim, 1.0 if _id == "brownout" else 0.0, delta / DIM_FADE_SEC)
+	if _dim > 0.0 or was > 0.0:   # every frame while out: whatever relights the world meanwhile is dimmed again
+		get_tree().call_group("brownout_light", "set_brownout", _dim)
 	_box.visible = _wanted and _id != ""
 	if _id == "fiesta" and _wanted:
 		queue_redraw()

@@ -27,6 +27,7 @@ const SPEC := {
 	"skip_prep": [], "speed": ["seen"], "bakunawa_bang": [],
 	"plush_grab": ["seen", "num"], "plush_fav": ["friend"], "plush_boop": ["friend"], "plush_plate": ["seen"],
 	"gift_open": ["seen"], "bless_pick": ["seen", "int"],
+	"final_skip": ["seen"],
 }
 
 ## Actions that only make sense in some phases; the rest are checked by their own rules or harmless any time.
@@ -37,6 +38,7 @@ const PHASES := {
 	"speed": ["night"], "skip_prep": ["night"], "bakunawa_bang": ["night"],
 	"plush_grab": ["day", "summary", "dawn"], "plush_plate": ["day", "summary"],
 	"gift_open": ["day", "summary"], "bless_pick": ["night"],
+	"final_skip": ["night"],
 }
 
 
