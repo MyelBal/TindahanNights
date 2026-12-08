@@ -1,6 +1,6 @@
 class_name BakunawaEvent
 extends Node
-## The Bakunawa night, host side. On wave 4 of a lucky night the serpent that eats the moon circles low over the
+## The Bakunawa night, host side. Early in a lucky night (BakunawaRules.wave) the serpent that eats the moon circles low over the
 ## town: shoot it, or bang the pots by the store until the noise drives it down (stunned, it takes double
 ## damage). 48 seconds, then it gets away; killed, it pays well. Every peer runs this node: the host decides,
 ## every peer sends its own pot bangs. What it looks like is BakunawaShow (it follows `s.night.bakunawa`).
@@ -61,7 +61,7 @@ func on_wave(w: int) -> void:
 	var s: Dictionary = GameState.s
 	if _flag_left >= 0.0 and w == 1:
 		_flag_armed = true
-	if w != BakunawaRules.WAVE or BakunawaRules.stage(s) != "" or FinalBossRules.stage(s) != "":
+	if w != BakunawaRules.wave(int(s.night.get("waves", 10))) or BakunawaRules.stage(s) != "" or FinalBossRules.stage(s) != "":
 		return
 	if BakunawaRules.due(s, CampaignRules.night_kind(s), TownRules.night(s), Time.get_date_string_from_system()):
 		_start()

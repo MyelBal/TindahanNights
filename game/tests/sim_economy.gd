@@ -64,7 +64,8 @@ func _run(skill: String, seed: int) -> void:
 			if StoreTiers.upgrade(s) == "ok":
 				bought[s.store_tier] = day
 		# Night: every creature of the real spawn queue killed (a defended night), bounty paid by night_kill.
-		StoreRules.night_start(s, 10)
+		StoreRules.night_start(s, waves.total_for(day))
+		s.night.pay = waves.pay(waves.total_for(day))
 		var bounty := 0
 		waves.must_bosses = CampaignRules.bosses_on_time(day)
 		for spawn in waves.build_spawn_queue(day, 2, seed + day):

@@ -17,9 +17,9 @@ const DEFAULT_PATH := "res://data/waves.json"
 const FIRST_DELAY_SEC := 3.0
 ## Pause between the last spawn of one wave and the first spawn of the next.
 const WAVE_GAP_SEC := 6.0
-## Every night is TEN waves (WAVES): the night's creatures spread so each wave is bigger than the last, and
-## the roster grows as the night goes on (UNLOCK: the first wave each kind may appear in); the bosses
-## close the last wave.
+## A night is 4 to 10 waves (CampaignRules.WAVE_PLAN; WAVES, the most, only on Sitan's night): the night's creatures
+## spread so each wave is bigger than the last, and the roster grows as the night goes on (UNLOCK: the first wave of a
+## ten-wave night each kind may appear in; unlock_wave for a shorter one); the bosses close the last wave.
 const WAVES := 10
 const UNLOCK := {"walker": 1, "duwende": 2, "runner": 3, "flyer": 5, "brute": 6, "santelmo": 7, "sigbin": 8, "nuno": 4, "bungisngis": 6}
 ## The newer creatures join the nights as they go on (count by night): duwende swarms from night 2,
@@ -39,10 +39,14 @@ static func newcomers(n: int) -> Dictionary:
 	return out
 ## Calling the next wave early pays this much per second skipped.
 const CALL_BONUS_PER_SEC := 2.0
-## A night's fight lasts NIGHT_SEC on the clock (it counts down on the HUD). The ten waves start WAVE_SLOT
-## apart; at 0 the sun rises: whatever is left burns away and the night ends. Cleared sooner, it ends sooner.
+## A ten-wave night's fight lasts NIGHT_SEC on the clock (it counts down on the HUD), each wave fewer takes
+## LESS_SEC off it. The waves start wave_slot apart; at 0 the sun rises: whatever is left burns away and the night
+## ends. Cleared sooner, it ends sooner.
 const NIGHT_SEC := 240.0
-const WAVE_SLOT := NIGHT_SEC * 0.72 / WAVES
+const LESS_SEC := 15.0
+## Each wave fewer also takes this share off the night's creatures, so a short night is not the same crowd at once.
+## Those left pay more (pay), so the night is worth the same pesos.
+const LESS_CREATURES := 0.05
 ## The next wave can be called only once the current one is all out, and not again for CALL_COOLDOWN.
 const CALL_COOLDOWN := 12.0
 ## Hard mode: every night's creatures are tougher than the last, and every wave within a night too.
@@ -67,6 +71,8 @@ var must_bosses: Array = []
 ## night 2, the Aswang Matriarch and the Tikbalang King on night 3 and a boss every night after, so the acts'
 ## boss nights (6, 15, 23) were nothing new. After the finale the endless nights rotate bosses again.
 var calendar := false
+## Tonight's waves (NightDirector: CampaignRules.wave_count); 0 = what the calendar gives that night.
+var wave_total := 0
 var running := false
 ## The finale with a final boss: the clock never brings sunrise; only clearing the night (then him) ends it.
 var no_sunrise := false
@@ -103,18 +109,56 @@ func waves_for_night(n: int) -> Array:
 		base = endless_night(nights[nights.size() - 1].get("waves", []), n - nights.size())
 	if base.is_empty():
 		return []
-	# The authored waves say what comes; ten_waves paces it; the night decides from where (LaneMap: 2 to 10).
-	var out := ten_waves(base, newcomers(n))
+	# The authored waves say what comes; spread_waves paces it; the night decides from where (LaneMap: 2 to 10).
+	var total := total_for(n)
+	var out := spread_waves(base, newcomers(n), total)
 	swap_roster(out, roster)
 	if calendar:
 		keep_bosses(out, must_bosses)
 	add_bosses(out, must_bosses)
 	var lanes := LaneMap.lanes_for_night(n)
-	var crowd := cap_crowd(out, CAP_PER_LANE * lanes.size())
+	var crowd := cap_crowd(out, int(CAP_PER_LANE * lanes.size() * amount(total)))
 	for w in out:
 		w.spawn_points = lanes
 		w["crowd"] = crowd
 	return out
+
+
+## How many waves night `n` has.
+func total_for(n: int) -> int:
+	return clampi(wave_total if wave_total > 0 else CampaignRules.waves_of(n), 2, WAVES)
+
+
+## How long a night of `waves` waves lasts (s).
+static func night_sec(waves: int) -> float:
+	return NIGHT_SEC - LESS_SEC * float(WAVES - waves)
+
+
+## Seconds between two waves' starts: a breather early in the month, quicker and quicker towards Sitan.
+static func wave_slot(waves: int) -> float:
+	return night_sec(waves) * 0.72 / float(maxi(1, waves))
+
+
+## The share of a ten-wave night's creatures a night of `waves` waves brings.
+static func amount(waves: int) -> float:
+	return 1.0 - LESS_CREATURES * float(WAVES - waves)
+
+
+## What each of them pays, times its bounty (never a boss).
+static func pay(waves: int) -> float:
+	return 1.0 / amount(waves)
+
+
+## A boss's wave toughness: always a ten-wave night's last wave, so a shorter night never softens its boss. `_k`: the
+## wave it comes with (the siege's bosses follow theirs).
+static func boss_mult(_k: int) -> float:
+	return wave_mult(WAVES)
+
+
+## The first wave creature `type` may come in, in a night of `waves` waves. Wave 1 is always walkers alone.
+static func unlock_wave(type: String, waves: int) -> int:
+	var u := int(UNLOCK.get(type, 8))
+	return 1 if u <= 1 else clampi(1 + roundi(float((u - 1) * (waves - 1)) / float(WAVES - 1)), 2, waves)
 
 
 ## Swap each creature kind for the town's own (TownRules.ROSTER: {barangay kind: town kind}, bosses too, so
@@ -206,10 +250,10 @@ static func dmg_mult(n: int, crowd := 1.0) -> float:
 	return (1.0 + NIGHT_DMG_STEP * maxi(0, n - 1)) * (1.0 + 0.5 * maxf(0.0, crowd - 1.0))
 
 
-## Spread a night's creatures (the authored or endless waves) over WAVES waves: each kind from its UNLOCK
-## wave on, more in every later wave (weights 1, 2, 3...), so wave 1 is a few aswang and wave 10 is the
-## biggest and strangest mix; bosses (and a horde) close the last wave; spawns come faster late on.
-static func ten_waves(base: Array, extra := {}) -> Array:
+## Spread a night's creatures (the authored or endless waves) over `total` waves: each kind from its unlock_wave
+## on, more in every later wave (weights 1, 2, 3...), so wave 1 is a few aswang and the last is the biggest and
+## strangest mix; bosses (and a horde) close the last wave; spawns come faster late on.
+static func spread_waves(base: Array, extra := {}, total := WAVES) -> Array:
 	var totals := extra.duplicate()
 	var bosses := {}
 	var iv := 0.0
@@ -225,28 +269,29 @@ static func ten_waves(base: Array, extra := {}) -> Array:
 				totals[t] = int(totals.get(t, 0)) + c
 	iv /= maxf(1.0, base.size())
 	var waves := []
-	for k in WAVES:
+	for k in total:
 		waves.append({"types": {}, "count": 0})
 	for t in totals:
-		var first := clampi(int(UNLOCK.get(t, 8)) - 1, 0, WAVES - 1)
+		var first := unlock_wave(str(t), total) - 1
 		var weight_sum := 0
-		for k in range(first, WAVES):
+		for k in range(first, total):
 			weight_sum += k + 1
-		var left := int(totals[t])
-		for k in range(WAVES - 1, first - 1, -1):   # largest share last, rounding leftovers into early waves
-			var share := int(round(float(totals[t]) * float(k + 1) / float(weight_sum)))
+		var all := maxi(1, roundi(float(totals[t]) * amount(total)))
+		var left := all
+		for k in range(total - 1, first - 1, -1):   # largest share last, rounding leftovers into early waves
+			var share := int(round(float(all) * float(k + 1) / float(weight_sum)))
 			if k == first:
 				share = left
 			share = clampi(share, 0, left)
 			left -= share
 			if share > 0:
 				waves[k].types[t] = share
-	for k in WAVES:
+	for k in total:
 		var w: Dictionary = waves[k]
 		if (w.types as Dictionary).is_empty():
 			w.types["walker"] = 2   # never an empty wave
-		w["interval_sec"] = maxf(0.45, iv * lerpf(1.15, 0.7, float(k) / float(WAVES - 1)))
-	var last: Dictionary = waves[WAVES - 1]
+		w["interval_sec"] = maxf(0.45, iv * lerpf(1.15, 0.7, float(k) / float(maxi(1, total - 1))))
+	var last: Dictionary = waves[total - 1]
 	for b in bosses:
 		last.types[b] = int(bosses[b])
 	if not bosses.is_empty():
@@ -342,9 +387,10 @@ func build_spawn_queue(n: int, players: int, rng_seed: int) -> Array[Dictionary]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = rng_seed
 	var wave_no := 0
+	var slot := wave_slot(total_for(n))
 	for wave in waves_for_night(n):
 		wave_no += 1
-		var t := FIRST_DELAY_SEC + (wave_no - 1) * WAVE_SLOT
+		var t := FIRST_DELAY_SEC + (wave_no - 1) * slot
 		var types: Dictionary = wave.get("types", {})
 		if types.is_empty():
 			types = {"walker": int(wave.get("count", 1))}
@@ -422,7 +468,7 @@ func tick(delta: float) -> Array[Dictionary]:
 
 ## Seconds until sunrise.
 func time_left() -> float:
-	return maxf(0.0, NIGHT_SEC + FIRST_DELAY_SEC - elapsed)
+	return maxf(0.0, night_sec(total_for(night)) + FIRST_DELAY_SEC - elapsed)
 
 
 ## Creature HP multiplier for wave `k` of a night (hard mode: later waves are tougher).
@@ -475,7 +521,7 @@ func call_next() -> float:
 
 
 ## Can the next wave be called now? Only once every creature of the current wave is out, and not within
-## CALL_COOLDOWN of the last call (so the night cannot be rushed to wave 10).
+## CALL_COOLDOWN of the last call (so the night cannot be rushed to its last wave).
 func can_call() -> bool:
 	if elapsed - _last_call < CALL_COOLDOWN or current_wave <= 0:
 		return false

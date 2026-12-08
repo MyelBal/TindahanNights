@@ -17,7 +17,7 @@ How the game maps onto the checker's model (one checker "wave" = one night):
   BOUNTY x that share. Day money goes to the store tiers and gear, not towers, so clear_bonus is 0.
 - Reference tower: the Turret at level 1 (P120, 7 dmg x 4 shots/s = 28 DPS).
 - The two players' guns count as towers already owned: --player-dps converted to Turrets at start.
-- Spawn spread: a night's creatures come over about 180 s (ten waves 17.3 s apart, the last one long).
+- Spawn spread: a night's creatures come over about 3/4 of its length (a ten-wave night 180 s; 4 waves 112 s).
 - Kill zone: 14 m, about one tower's range across a lane.
 It is a curve check, not a simulation: no splash, slows, upgrades, evolutions or targeting, so treat
 the absolute numbers as rough and read the SHAPE across the month.

@@ -2,7 +2,8 @@ class_name BakunawaRules
 extends RefCounted
 ## The Bakunawa night's numbers and choices (host logic: BakunawaEvent; its looks: BakunawaShow). Pure.
 
-const WAVE := 4
+## It rises this far into the night's waves (wave 4 of ten, 2 of four), never with the first.
+const WAVE_SHARE := 0.4
 const RISE_SEC := 3.0
 const TOTAL_SEC := 48.0
 const STUN_SEC := 6.0
@@ -52,6 +53,11 @@ static func due(s: Dictionary, kind: String, night: int, date: String) -> bool:
 	if date.ends_with("-09") and str(s.get("bakunawa_date", "")) != date:
 		return true
 	return absi(hash("bakunawa%d" % int(s.get("day", 1)))) % 100 < CHANCE
+
+
+## The wave it rises with, in a night of `waves` waves.
+static func wave(waves: int) -> int:
+	return maxi(2, roundi(float(waves) * WAVE_SHARE))
 
 
 static func reward(night: int) -> int:

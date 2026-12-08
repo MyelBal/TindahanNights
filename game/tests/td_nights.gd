@@ -4,7 +4,7 @@ extends SceneTree
 ## (its name does not start with test_).
 ##   godot --headless --path game -s res://tests/td_nights.gd -- --tiers=1,1,1,1,1,2,...
 ##
-## Each night is built by the real WaveDirector (authored waves, newcomers, ten_waves, the crowd cap) with the
+## Each night is built by the real WaveDirector (authored waves, newcomers, spread_waves, the crowd cap) with the
 ## bosses CampaignRules puts on it when every act gate is met on time (6 Kapre Lord, 15 Aswang, 23 Tikbalang
 ## King, 24 all three). A creature's HP is the real one: base HP x the night's step x the store tier's step x
 ## its wave's step x the crowd it stands for. Sitan, the finale's final boss, is a fight of his own and is
@@ -36,7 +36,7 @@ func _init() -> void:
 			for t in w.types:
 				var boss := str(t).begins_with("boss")
 				var c := int(w.types[t]) if boss else WD.scaled_count(int(w.types[t]), 2)
-				var hp := float(ZOMBIE.STATS[t].hp) * night_hp * WD.wave_mult(k) * (1.0 if boss else crowd)
+				var hp := float(ZOMBIE.STATS[t].hp) * night_hp * WD.wave_mult(WD.WAVES if boss else k) * (1.0 if boss else crowd)
 				var g: Dictionary = groups.get(t, {"count": 0, "hp_sum": 0.0})
 				g.count += c
 				g.hp_sum += hp * c

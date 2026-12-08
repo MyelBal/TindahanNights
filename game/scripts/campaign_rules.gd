@@ -109,6 +109,41 @@ static func finale_bosses(s: Dictionary) -> Array:
 	return (HARBOR_BOSSES if TownRules.id(s) == "harbor" else FINALE_BOSSES).duplicate()
 
 
+## How many waves a night brings, by the calendar: [from this night on, waves]. The nights grow with the month (the
+## user, 2026-12-09: "not necessary and forced 10 waves each nights"): short ones to learn on, a step up after every
+## boss, nine on the eve, and TEN ONLY on Sitan's night. WaveDirector sizes the night to its waves (night_sec, amount).
+const WAVE_PLAN := [[1, 4], [6, 5], [7, 6], [15, 7], [20, 8], [23, 9]]
+const FINALE_WAVES := 10
+## The endless nights after the finale, and the fewest in a later town (the couple arrives strong).
+const AFTER_WAVES := 8
+const LATER_TOWN_WAVES := 6
+
+
+## The waves of calendar night `n` (1-based) when every act is on time.
+static func waves_of(n: int) -> int:
+	var finale := int(ACTS[FINALE].last)
+	if n >= finale:
+		return FINALE_WAVES if n == finale else AFTER_WAVES
+	var out := int(WAVE_PLAN[0][1])
+	for step in WAVE_PLAN:
+		if n >= int(step[0]):
+			out = int(step[1])
+	return out
+
+
+## Tonight's waves. An act held past its boss night (an advent night) stays at that night's count; a finale without
+## a final boss of its own has as many as its eve.
+static func wave_count(s: Dictionary) -> int:
+	var a := act(s)
+	if a >= AFTER:
+		return AFTER_WAVES
+	var last := int(acts(s)[a].last)
+	if a == FINALE:
+		return FINALE_WAVES if FinalBossRules.boss_for(s) != "" else waves_of(last - 1)
+	var n := waves_of(mini(TownRules.night(s), last))
+	return n if int(TownRules.info(s).harder) == 0 else maxi(LATER_TOWN_WAVES, n)
+
+
 ## The barangay's calendar date of its night `day` (night 1 is December 1); Christmas Eve and Day by name.
 static func date_text(day: int) -> String:
 	return TownRules.date_text({}, day)

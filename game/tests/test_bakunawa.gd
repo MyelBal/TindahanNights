@@ -85,3 +85,9 @@ func test_the_request_is_taken_only_at_night_with_no_arguments() -> void:
 	assert_eq(RequestRules.refusal("bakunawa_bang", [], "day"), "phase")
 	assert_eq(RequestRules.refusal("bakunawa_bang", [1], "night"), "args", "an extra argument is refused")
 	assert_eq(RequestRules.refusal("bakunawa_bang", [], "menu"), "phase")
+
+
+func test_it_rises_early_but_never_with_the_first_wave() -> void:
+	assert_eq(BakunawaRules.wave(10), 4)
+	for k in range(1, 11):
+		assert_true(BakunawaRules.wave(k) >= 2, "wave %d of %d" % [BakunawaRules.wave(k), k])

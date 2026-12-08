@@ -511,8 +511,7 @@ func _draw_forest_top() -> void:
 
 
 ## Top center: night emblem with wave pips | store health bar (shakes when hit) | money.
-## Seconds between waves (WaveDirector.WAVE_SLOT: 240 s * 0.72 / 10 waves).
-const WAVE_GAP := 17.28
+const WaveDirector := preload("res://scripts/wave_director.gd")   # no class_name
 var _tick_val := {}   # countdown key -> last second shown
 var _tick_at := {}    # countdown key -> when that second began (ms)
 
@@ -573,7 +572,8 @@ func _draw_top() -> void:
 			draw_string(f, tr.position + Vector2(0, 19), "NEXT WAVE", HORIZONTAL_ALIGNMENT_CENTER, tr.size.x * 0.62, 14, Color("ff6b6b") if soon else GOLD)
 			_countdown(f, tr.position + Vector2(tr.size.x * 0.78, 14), "%d:%02d" % [nx / 60, nx % 60], 15, GOLD, nx, "wave")
 		if nx >= 0:
-			var k := clampf(1.0 - float(nx) / WAVE_GAP, 0.0, 1.0)
+			var gap := SiegeRules.gap(wave) if SiegeRules.on(GameState.s) else WaveDirector.wave_slot(waves)
+			var k := clampf(1.0 - float(nx) / gap, 0.0, 1.0)
 			draw_rect(Rect2(tr.position + Vector2(14, 24), Vector2(tr.size.x - 28, 3)), Color(0, 0, 0, 0.35))
 			draw_rect(Rect2(tr.position + Vector2(14, 24), Vector2((tr.size.x - 28) * k, 3)), Color("ff6b6b") if soon else GOLD)
 	# Store health

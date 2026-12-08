@@ -61,6 +61,10 @@ static func wave_mult(k: int) -> float:
 	return SiegeRules.hp_mult(k)
 
 
+static func boss_mult(k: int) -> float:
+	return SiegeRules.hp_mult(k)
+
+
 func _make_wave() -> void:
 	_made += 1
 	var k := _made

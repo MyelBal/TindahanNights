@@ -58,7 +58,7 @@ const PAGES := [
 		+ "- [b]Armory[/b]: guns, upgrades and armor, shared by both of you.\n\n"
 		+ "Press [b]Close the store, Night[/b] when you are ready."],
 	["Night: build your defense", "build",
-		"Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight lasts [b]4 minutes[/b]: ten waves, each tougher and stranger, until sunrise.\n\n"
+		"Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight, until sunrise: [b]4 waves[/b] at first, more as December goes on, each tougher and stranger than the last.\n\n"
 		+ "Press {B} for build mode, then click a glowing [b]pad[/b] beside a path and choose a tower:\n"
 		+ "[b]Turret[/b] (fast), [b]Albularyo Tower[/b] (magic splash), [b]Lantaka Cannon[/b] (heavy splash), [b]Asin Shrine[/b] (slows everything near it).\n\n"
 		+ "{N} starts the night early; in the fight it calls the next wave once the current one is all out (bonus money). {J} runs the night at 2x (the waves, the clock and the creatures; your towers and you keep your speed). {T} switches first and third person. Every creature you defeat pays a bounty. The NEXT WAVE timer under the night badge counts down to each wave."],
@@ -119,7 +119,7 @@ const TOUCH_TEXT := {
 		+ "Walk to the [b]bodega[/b] (the storeroom at the back), tap a [b]box[/b] to carry it, then tap the shelf with the same product to fill it.\n\n"
 		+ "Cold drinks live in the [b]fridge[/b]: tap its door to open it.\n\n"
 		+ "Running low on boxes? Buy more from the supplier at closing time.",
-	8: "Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight lasts [b]4 minutes[/b]: ten waves, each tougher and stranger, until sunrise.\n\n"
+	8: "Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight, until sunrise: [b]4 waves[/b] at first, more as December goes on, each tougher and stranger than the last.\n\n"
 		+ "Tap [b]Build mode[/b], then tap a glowing [b]pad[/b] beside a path and choose a tower:\n"
 		+ "[b]Turret[/b] (fast), [b]Albularyo Tower[/b] (magic splash), [b]Lantaka Cannon[/b] (heavy splash), [b]Asin Shrine[/b] (slows everything near it).\n\n"
 		+ "[b]Skip[/b] starts the night early; in the fight [b]•••[/b] then Call next wave brings the next one once the current one is all out (bonus money). Speed 1x / 2x runs the waves, the clock and the creatures faster; your towers and you keep your speed. [b]VIEW[/b] switches first and third person. Every creature you defeat pays a bounty. The NEXT WAVE timer under the night badge counts down to each wave.",

@@ -24,7 +24,7 @@ the four agents of evil). The harbor town gets its own later, with the same mach
 
 | Stage | What happens | Who |
 |---|---|---|
-| `fight` | The finale's ten waves, as now. | host |
+| `fight` | The finale's ten waves (the only night with ten: CampaignRules.WAVE_PLAN). | host |
 | `summon` | Night cleared on the finale: stage moves `fight -> summon` once (conditional transition, never twice). The night clock stops ("Dawn will not come"). Event `final_boss {lane, at}`. | host |
 | cutscene | 28.5 s, the same on every peer from the event (`FinalBossRules.BEATS`: dark 0, spotlights 1.0, rumble 3.2, burst 5.0, speak 15.5, bleed 26.0, awake 28.5): letterbox, lights die, spotlights wake and sweep to the caves, rumble; at the burst BOTH twin caves blow apart at once (`broken_caves`) and leave a glowing pit from the underworld (`pit_at`, `FxKit.pit`); Sitan climbs out of it with real limb movement (`SitanClimb.pose_at`: hands grip the rim, a knee comes up, he hauls himself out and stands, impacts and a roar), cut between camera shots; his goons scramble out round him from 8.4 s; he speaks three lines, raises his arms: the sky bleeds red and the rot begins. Players cannot move; towers cannot fire at him. | all |
 | `awake` | Letterbox out, title card, his bar. Sitan is targetable. He blinks in violet smoke in front of each standing neighbor's house (nearest first, 1.2 s, untargetable mid-blink) and smashes it: each blow shows on the house (`HouseHurt`: cracks, smoke, fire, tilting walls; the killing blow blasts it away from him, `HouseCrumble.blast`); then blinks back to his cave mouth and walks his lane to the store. His skills begin; each cast roots him 2.5 s, staff raised (the window to hit him). | host |

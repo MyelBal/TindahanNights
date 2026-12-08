@@ -125,9 +125,22 @@ a third: it cannot pay for itself before the finale. A lot bought after day 16 i
 
 ## Towers, night by night
 
-The creatures come in ten waves a night, the roster growing through the night: walkers from wave 1,
-duwende from wave 2 (swarms, from night 2), runners from wave 3, **flyers from wave 5**, brutes from wave 6,
-santelmo from wave 7 (night 3 on), sigbin from wave 8 (armored, night 4 on).
+The nights grow with the month:
+
+| Night | Waves | Fight |
+|---|---|---|
+| 1 to 5 | 4 | 2:30 |
+| 6, the Kapre Lord | 5 | 2:45 |
+| 7 to 14 | 6 | 3:00 |
+| 15, the Aswang Matriarch, to 19 | 7 | 3:15 |
+| 20 to 22 | 8 | 3:30 |
+| 23, the Tikbalang King | 9 | 3:45 |
+| 24, Sitan: the only ten | 10 | 4:00, and no sunrise |
+| The endless nights after | 8 | 3:30 |
+
+A short night has fewer creatures that pay more, so it is worth the same pesos; its boss is never softer. The
+roster grows through the night in this order: walkers (wave 1), duwende (swarms, from night 2), runners, **flyers
+about the middle**, brutes, santelmo (night 3 on), sigbin near the end (armored, night 4 on).
 
 | Threat | Best answer | Why |
 |---|---|---|

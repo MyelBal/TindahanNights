@@ -14,7 +14,7 @@ var _prep := 0.0
 var _pending := {}
 ## The TowerManager (World sets it): the final boss's skills land on its towers.
 var towers: Node
-## The Bakunawa night's host logic (a child of the world; wave 4 may start it).
+## The Bakunawa night's host logic (a child of the world; a wave may start it: BakunawaRules.wave).
 var bakunawa: BakunawaEvent
 static var LOG := OS.get_cmdline_user_args().has("--log")
 var _last_boss_lane := ""   # the cave the last sub-boss came out of: the final boss breaks out of it
@@ -64,6 +64,7 @@ func start(night: int, players: int) -> void:
 	_waves.must_bosses = CampaignRules.night_bosses(GameState.s)
 	_waves.calendar = CampaignRules.act(GameState.s) < CampaignRules.AFTER
 	_waves.roster = TownRules.roster(GameState.s)
+	_waves.wave_total = CampaignRules.wave_count(GameState.s)
 	# A capped night (WaveDirector.cap_crowd) has fewer creatures, each standing for several.
 	_crowd = _waves.crowd_mult(n)
 	_hp_mult = _waves.hp_mult(n, _waves.night_count()) * StoreTiers.night_mult(GameState.s) * DifficultyRules.hp_mult(GameState.s)
@@ -87,6 +88,7 @@ func start(night: int, players: int) -> void:
 	_skill_cd.clear()
 	_skill_warn.clear()
 	GameState.s.night.waves = _waves.waves_for_night(n).size()
+	GameState.s.night.pay = 1.0 if SiegeRules.on(GameState.s) else _waves.pay(int(GameState.s.night.waves))
 	var counts := {}
 	var lanes := {}
 	for w in _waves.waves_for_night(n):
@@ -207,7 +209,11 @@ func _spawn_one(type: String, lane: String) -> void:
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
-	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd * BlessRules.foe_mult(GameState.s))
+	var boss := type.begins_with("boss")
+	var step := 1.0
+	if _waves:
+		step = _waves.boss_mult(int(_waves.current_wave)) if boss else _waves.wave_mult(int(_waves.current_wave))
+	z.hp_mult = _hp_mult * step * (1.0 if boss else _crowd * BlessRules.foe_mult(GameState.s))
 	if type.begins_with("boss"):   # before _on_killed: that one may clear the night and summon from this lane
 		z.killed.connect(func(_t: String, _by: int) -> void: _last_boss_lane = lane)
 	z.killed.connect(_on_killed.bind(z.elite))

@@ -330,3 +330,39 @@ func test_the_boss_nights_when_every_gate_is_met_on_time() -> void:
 	assert_eq(CampaignRules.bosses_on_time(2), [])
 	CampaignRules.bosses_on_time(24).clear()
 	assert_eq(CampaignRules.bosses_on_time(24).size(), 3, "a copy, never the constant")
+
+
+func test_the_nights_grow_from_four_waves_to_sitans_ten() -> void:
+	for n in range(1, 6):
+		assert_eq(CampaignRules.waves_of(n), 4, "night %d" % n)
+	assert_eq(CampaignRules.waves_of(15), 7, "the breakpoint")
+	assert_eq(CampaignRules.waves_of(23), 9, "the eve")
+	for n in range(1, 24):
+		assert_true(CampaignRules.waves_of(n) <= CampaignRules.waves_of(n + 1), "night %d is never longer than the next" % n)
+		assert_true(CampaignRules.waves_of(n) < 10, "only Sitan's night has ten")
+	assert_eq(CampaignRules.waves_of(24), 10)
+	assert_eq(CampaignRules.waves_of(25), 8, "the endless nights")
+
+
+func test_tonights_waves_follow_the_act() -> void:
+	var s := _s()
+	s.day = 1
+	assert_eq(CampaignRules.wave_count(s), 4)
+	s.day = 11   # the first act is still held at its boss night (advent): that night's waves
+	assert_eq(CampaignRules.act(s), 0)
+	assert_eq(CampaignRules.wave_count(s), CampaignRules.waves_of(6))
+	CampaignRules.data(s).act = CampaignRules.FINALE
+	s.day = 24
+	assert_eq(CampaignRules.wave_count(s), 10, "Sitan's night")
+	CampaignRules.data(s).act = CampaignRules.AFTER
+	s.day = 30
+	assert_eq(CampaignRules.wave_count(s), 8)
+
+
+func test_a_later_town_never_has_a_four_wave_night_and_no_ten_without_a_final_boss() -> void:
+	var s := _s()
+	s.town = "harbor"
+	assert_eq(TownRules.id(s), "harbor")
+	assert_eq(CampaignRules.wave_count(s), CampaignRules.LATER_TOWN_WAVES)
+	CampaignRules.data(s).act = CampaignRules.FINALE
+	assert_eq(CampaignRules.wave_count(s) == 10, FinalBossRules.boss_for(s) != "")

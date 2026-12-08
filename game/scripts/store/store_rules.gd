@@ -733,9 +733,11 @@ static func night_start(s: Dictionary, waves_total: int) -> void:
 	HouseRules.ensure(s)
 
 
-## A creature died: pay its bounty. Returns the coins earned.
+## A creature died: pay its bounty (a night of few waves has fewer creatures that pay more: WaveDirector.pay).
+## Returns the coins earned.
 static func night_kill(s: Dictionary, type: String) -> int:
-	var coins: int = int(round(BOUNTY.get(type, 5) * PetRules.bounty_mult(s) * (1.0 + CampaignRules.bonus(s, "bounty"))))
+	var pay := 1.0 if type.begins_with("boss") else float(s.night.get("pay", 1.0))
+	var coins: int = int(round(BOUNTY.get(type, 5) * pay * PetRules.bounty_mult(s) * (1.0 + CampaignRules.bonus(s, "bounty"))))
 	s.night.kills += 1
 	s.night.bounty += coins
 	s.night.by_type[type] = int(s.night.by_type.get(type, 0)) + 1

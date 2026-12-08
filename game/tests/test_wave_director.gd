@@ -147,7 +147,7 @@ func test_tick_runs_night_and_emits_signals() -> void:
 		while d.alive > 0:
 			d.enemy_died()  # strong defense: everything dies as it arrives
 	assert_eq(spawns.size(), total)
-	assert_eq(waves_seen, range(1, WaveDirector.WAVES + 1))
+	assert_eq(waves_seen, range(1, d.total_for(1) + 1))
 	assert_eq(cleared, [1])
 	assert_true(not d.running)
 	d.free()
@@ -212,12 +212,13 @@ func test_the_night_ends_at_sunrise_even_with_creatures_left() -> void:
 	d.night_cleared.connect(func(n): cleared.append(n))
 	d.start_night(2, 2, 3)
 	var t := 0.0
-	while t < WaveDirector.NIGHT_SEC + WaveDirector.FIRST_DELAY_SEC + 1.0:
+	var sec: float = WaveDirector.night_sec(d.total_for(2))
+	while t < sec + WaveDirector.FIRST_DELAY_SEC + 1.0:
 		d.tick(0.1)   # nobody kills anything
 		t += 0.1
-		if t < WaveDirector.NIGHT_SEC * 0.5:
+		if t < sec * 0.5:
 			assert_true(d.running, "the clock runs on; the night is not over yet")
-	assert_eq(waves_seen, range(1, WaveDirector.WAVES + 1), "every wave came on time (the clock never holds)")
+	assert_eq(waves_seen, range(1, d.total_for(2) + 1), "every wave came on time (the clock never holds)")
 	assert_eq(cleared, [2], "sunrise ends it")
 	assert_true(not d.running)
 	assert_almost(d.time_left(), 0.0)
@@ -232,11 +233,11 @@ func test_first_nights_are_gentle_on_the_store() -> void:
 	assert_almost(W.store_dmg_mult(9), 1.0, 0.001)
 
 
-func test_every_night_is_ten_waves_growing_stranger() -> void:
+func test_every_nights_waves_grow_bigger_and_stranger() -> void:
 	var d := _make()
-	for night in [1, 2, 3, 5, 8]:
+	for night in [1, 2, 3, 5, 8, 15, 20, 23, 24]:
 		var waves: Array = d.waves_for_night(night)
-		assert_eq(waves.size(), WaveDirector.WAVES, "night %d has ten waves" % night)
+		assert_eq(waves.size(), CampaignRules.waves_of(night), "night %d has the calendar's waves" % night)
 		var last := 0
 		var kinds := 0
 		for k in waves.size():
@@ -247,10 +248,11 @@ func test_every_night_is_ten_waves_growing_stranger() -> void:
 			last = int(w.count)
 			kinds = maxi(kinds, (w.types as Dictionary).size())
 		assert_true((waves[0].types as Dictionary).keys() == ["walker"], "wave 1: aswang only")
-		assert_true((waves[9].types as Dictionary).size() >= (waves[0].types as Dictionary).size(), "more kinds late")
+		assert_true((waves.back().types as Dictionary).size() >= (waves[0].types as Dictionary).size(), "more kinds late")
 	var authored := 0
 	for w in d.nights[1].waves:
 		authored += int(w.count)
+	d.wave_total = WaveDirector.WAVES
 	var ten := 0
 	for w in d.waves_for_night(2):
 		ten += int(w.count)
@@ -259,6 +261,43 @@ func test_every_night_is_ten_waves_growing_stranger() -> void:
 		newcomers += int(WaveDirector.newcomers(2)[t])
 	assert_true(absi(ten - newcomers - authored) <= 12, "the authored creatures plus the newcomers (%d vs %d + %d)" % [ten, authored, newcomers])
 	assert_true(bool(d.waves_for_night(2)[9].get("boss", false)), "the boss closes the last wave")
+	d.free()
+
+
+func test_a_shorter_night_has_fewer_creatures_that_pay_the_same_in_all() -> void:
+	var d := _make()
+	d.calendar = true
+	for night in [2, 5, 8]:
+		var worth := {}
+		var mobs := {}
+		for k in [4, 10]:
+			d.wave_total = k
+			worth[k] = 0.0
+			mobs[k] = _mobs(d.waves_for_night(night))
+			for w in d.waves_for_night(night):
+				for t in w.types:
+					worth[k] += float(StoreRules.BOUNTY.get(t, 5)) * int(w.types[t]) * WaveDirector.pay(k)
+		assert_true(mobs[4] < mobs[10], "night %d: %d creatures in four waves, %d in ten" % [night, mobs[4], mobs[10]])
+		assert_true(absf(worth[4] / worth[10] - 1.0) < 0.06, "night %d is worth the same: P%.0f and P%.0f" % [night, worth[4], worth[10]])
+	d.free()
+
+
+func test_a_shorter_night_is_shorter_with_more_room_between_waves() -> void:
+	assert_almost(WaveDirector.night_sec(10), 240.0)
+	assert_almost(WaveDirector.night_sec(4), 150.0)
+	for k in range(4, 10):
+		assert_true(WaveDirector.night_sec(k) < WaveDirector.night_sec(k + 1))
+		assert_true(WaveDirector.wave_slot(k) > WaveDirector.wave_slot(k + 1))
+	assert_almost(WaveDirector.boss_mult(5), WaveDirector.wave_mult(10), 0.0001)   # a boss is never softer
+
+
+func test_every_kind_still_comes_in_a_four_wave_night() -> void:
+	for t in WaveDirector.UNLOCK:
+		for k in [4, 5, 7, 10]:
+			var w: int = WaveDirector.unlock_wave(t, k)
+			assert_true(w >= 1 and w <= k, "%s in wave %d of %d" % [t, w, k])
+			assert_true((w == 1) == (int(WaveDirector.UNLOCK[t]) <= 1), "wave 1 is walkers alone")
+		assert_eq(WaveDirector.unlock_wave(t, 10), int(WaveDirector.UNLOCK[t]))
 
 
 func test_calling_the_next_wave_early() -> void:
@@ -281,7 +320,7 @@ func test_calling_the_next_wave_early() -> void:
 	assert_eq(d.current_wave, 2, "wave 2 comes now")
 	assert_eq(d.call_next(), 0.0, "not again right away (cooldown, and wave 2 is still coming)")
 	var left_after: float = d.time_left()
-	assert_true(left_after > WaveDirector.NIGHT_SEC * 0.5, "calling does not shorten the night's clock much")
+	assert_true(left_after > WaveDirector.night_sec(d.total_for(3)) * 0.5, "calling does not shorten the night's clock much")
 	d.free()
 
 
@@ -292,7 +331,7 @@ func test_newer_stranger_creatures_join_later_waves_and_nights() -> void:
 	var waves: Array = d.waves_for_night(5)
 	for k in waves.size():
 		for t in waves[k].types:
-			var first := int(WaveDirector.UNLOCK.get(t, 1))
+			var first: int = WaveDirector.unlock_wave(t, waves.size())
 			if not str(t).begins_with("boss"):
 				assert_true(k + 1 >= first, "%s not before wave %d (seen in %d)" % [t, first, k + 1])
 	var seen := {}
@@ -314,10 +353,10 @@ func test_each_wave_has_its_own_countdown() -> void:
 	while d.current_wave < 1:
 		d.tick(0.1)
 	var gap: float = d.next_wave_in()
-	assert_true(gap > 0.0 and gap <= d.WAVE_SLOT + 0.01, "then to wave 2, about one wave slot away")
+	assert_true(gap > 0.0 and gap <= d.wave_slot(d.total_for(1)) + 0.01, "then to wave 2, about one wave slot away")
 	d.tick(1.0)
 	assert_almost(d.next_wave_in(), gap - 1.0, 0.05)   # it counts down
-	while d.current_wave < d.WAVES:
+	while d.current_wave < d.total_for(1):
 		d.tick(0.5)
 	assert_almost(d.next_wave_in(), -1.0, 0.001)   # the final wave: no next
 	d.free()
