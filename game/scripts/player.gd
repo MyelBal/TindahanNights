@@ -133,6 +133,7 @@ signal hovered_changed(kind: String, pid: String)
 signal hurt(amount: int)
 
 const HP_MAX := 100
+var _angels_used := 0   # Guardian Angels spent tonight (BlessDirector clears it at each build phase)
 const REVIVE_SEC := 1.5
 const REVIVE_RANGE := 1.8
 const SOLO_REVIVE_SEC := 6.0
@@ -772,7 +773,12 @@ func _hurt(dmg: int) -> void:
 		return
 	if gs:
 		dmg = GunRules.reduced(dmg, int(gs.s.get("armor", 0)))
+		dmg = BlessRules.hurt(gs.s, name.to_int(), dmg)
 	hp = maxi(0, hp - dmg)
+	if hp == 0 and gs and _angels_used < BlessRules.stacks(gs.s, TowerRules.seat(name.to_int()), "angel"):
+		_angels_used += 1   # Guardian Angel: up at half health instead of down
+		hp = HP_MAX / 2
+		Snd.play(self, "evolve")
 	_since_hurt = 0.0
 	Snd.play(self, "hurt", null, -4.0)
 	var w := get_tree().current_scene
@@ -1192,7 +1198,7 @@ func _weapons(delta: float) -> void:
 	if Input.is_action_just_pressed("reload") and reload_t <= 0.0 and ammo < int(st.mag):
 		reload_t = float(st.reload)
 	for i in GunRules.ORDER.size():
-		if not build_mode and Input.is_action_pressed("slot_%d" % (i + 1)) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
+		if not build_mode and not BlessRules.keys_busy and Input.is_action_pressed("slot_%d" % (i + 1)) and _owned().has(GunRules.ORDER[i]) and gun != GunRules.ORDER[i]:
 			gun = GunRules.ORDER[i]
 			ammo = int(_gun_stats().mag)
 			reload_t = 0.0
@@ -1275,7 +1281,7 @@ func _gun_stats() -> Dictionary:
 	var owned := _owned()
 	if not owned.has(gun):
 		gun = "pistol"
-	return GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level))
+	return BlessRules.gun(_state(), name.to_int(), GunRules.stats(gun, int(owned.get(gun, {"level": 1}).level)))
 
 
 func _rig() -> CameraRig:

@@ -19,7 +19,7 @@ const NetScript := preload("res://autoload/net.gd")
 
 const MODES := [
 	{"id": "campaign", "name": "Campaign", "blurb": "Run the store together through the towns, their nights and bosses.", "open": true},
-	{"id": "endless", "name": "Endless", "blurb": "One town, nights that never stop getting harder.", "open": false},
+	{"id": "siege", "name": "Endless Siege", "blurb": "No store, no mornings: waves until you fall. Ten minutes, one score.", "open": true},
 	{"id": "daily", "name": "Daily challenge", "blurb": "The same night for everyone, a new one each day.", "open": false},
 ]
 
@@ -33,6 +33,7 @@ var _start_btn: Button
 var _mode_group := ButtonGroup.new()
 var _diff_group := ButtonGroup.new()
 var _diff_note: Label
+var _mode_note: Label
 var _copied: Label
 ## Set before it enters the tree, then through set_online(): Net.online ({state, external_ip}) and the code.
 var online := {}
@@ -97,8 +98,12 @@ func _ready() -> void:
 		b.disabled = not m.open
 		b.button_pressed = m.id == mode
 		b.tooltip_text = str(m.blurb)
-		b.pressed.connect(func() -> void: mode = str(m.id))
+		b.pressed.connect(func() -> void:
+			mode = str(m.id)
+			_mode_note.text = str(m.blurb))   # a phone has no tooltips
 		modes.add_child(b)
+	_mode_note = UiKit.label(str(MODES[0].blurb), 16, UiKit.CREAM.darkened(0.15), false, true)
+	col.add_child(_mode_note)
 
 	col.add_child(_heading("Difficulty"))
 	var diffs := HBoxContainer.new()

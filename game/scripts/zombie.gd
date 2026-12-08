@@ -825,6 +825,7 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "
 		var gs := get_tree().root.get_node_or_null("GameState")
 		if gs:
 			amount = int(round(amount * (1.0 + CampaignRules.bonus(gs.s, "boss_dmg"))))
+	amount = BlessHooks.scale(self, amount, shooter)
 	var killed_now := health.take_damage(amount)
 	if knock:
 		var push := global_position - at
@@ -839,6 +840,7 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "
 		state = State.DEAD
 		collision_layer = 0
 		killed.emit(type, shooter)
+		BlessHooks.killed(self, shooter)
 		die.rpc(global_position)
 		# Short delay so the death rpc reaches clients before the spawner despawns the node.
 		get_tree().create_timer(0.25).timeout.connect(queue_free)

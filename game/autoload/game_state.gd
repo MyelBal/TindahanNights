@@ -109,6 +109,18 @@ func begin(continue_save := false) -> void:
 	_emit("day_start", _day_start_news())
 
 
+## Host: the Endless Siege (SiegeRules). Never begin(): no save is read, set aside or written.
+func begin_siege(difficulty := "") -> void:
+	if not is_host():
+		return
+	s = SiegeRules.new_game(difficulty)
+	StoreRules.night_start(s, 0)
+	_peers_dirty = true
+	_dirty_urgent = true
+	_emit("siege_start", {})
+	_emit("night_start", {"day": s.day})
+
+
 ## The morning's news, carried by the day_start event itself: on a client the event lands before the snapshot
 ## with the new day's log, so a toast that read GameState.s.log there showed yesterday's (or nothing).
 func _day_start_news() -> Dictionary:
@@ -144,6 +156,8 @@ func load_save() -> Dictionary:
 ## Host: write the whole state (binary Variant keeps int/float types exact).
 func save_game() -> void:
 	if not is_host():
+		return
+	if SiegeRules.on(s):   # the arcade mode never touches the campaign save
 		return
 	if not SaveFile.write(save_path, s):
 		push_error("SAVE could not be written (disk full?): the last save is kept")
@@ -517,7 +531,7 @@ func _request(action: String, args: Array) -> void:
 		"pet_wear":
 			r = {"acc": PetRules.next_acc(s, args[0]), "pid": args[0]}
 		"expedition":
-			if s.phase == "dawn":
+			if s.phase == "dawn" and not SiegeRules.on(s):
 				ExpeditionRules.start(s)
 				_emit("expedition_start", {"seed": s.expedition.seed})
 		"picnic":   # sit at a picnic blanket (once each per trip): both of you there makes it a moment
@@ -592,6 +606,10 @@ func _request(action: String, args: Array) -> void:
 			if int(args[0]) == now:   # the speed the player saw: both pressing J at once is one change, not two
 				s.night["speed"] = 1 if now == 2 else 2
 			r = {"speed": int(s.night.get("speed", 1))}
+		"bless_pick":   # [the offer's number, which card]: a second tap finds no offer
+			r = BlessRules.pick(s, TowerRules.seat(peer), int(args[0]), int(args[1]))
+			if r.result == "ok":
+				_emit("bless_got", {"peer": peer, "id": r.id, "stacks": r.stacks, "auto": false, "synergy": r.synergy})
 		"plush_grab":   # [plays seen, where the claw dropped]
 			r = PlushRules.grab(s, TowerRules.seat(peer), int(args[0]), float(args[1]), _rng)
 		"plush_fav":
@@ -614,6 +632,10 @@ func _request(action: String, args: Array) -> void:
 
 
 func _advance_phase() -> void:
+	if SiegeRules.on(s):   # Play again from the siege's end screen; a second tap finds phase "night" and does nothing
+		if s.phase == "dawn":
+			begin_siege(DifficultyRules.id(s))
+		return
 	match s.phase:
 		"summary":
 			save_game()
@@ -777,7 +799,7 @@ func _emit(name: String, data: Dictionary, soft := false) -> void:
 	if not soft:
 		_dirty_urgent = true
 	_event.rpc(name, data, 0 if soft else _snap_seq + 1)
-	if is_host() and name != "chapter_done" and s.phase != "menu":
+	if is_host() and name != "chapter_done" and s.phase != "menu" and not SiegeRules.on(s):
 		CampaignRules.observe(s, name, data)
 		for ch in CampaignRules.check(s):
 			_dirty_urgent = true

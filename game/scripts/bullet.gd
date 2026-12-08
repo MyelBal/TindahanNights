@@ -225,6 +225,7 @@ func _physics_process(delta: float) -> void:
 					var hgt: float = (col.shape as CapsuleShape3D).height
 					z = GunRules.zone(float(hit.position.y), col.global_position.y - hgt * 0.5, hgt)
 				var dmg := int(round(damage * float(GunRules.ZONES.get(z, 1.0))))
+				dmg = BlessHooks.bullet_hit(c as Node, dmg, shooter)   # this night's charms
 				var was_dead: bool = c.get("health") != null and c.health.is_dead()
 				c.apply_hit(dmg, shooter, hit.position, false, z)
 				if not was_dead:

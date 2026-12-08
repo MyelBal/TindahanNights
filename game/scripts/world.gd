@@ -279,6 +279,8 @@ func _ready() -> void:
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	add_child(DayHud.new())
+	add_child(BlessDirector.new())   # the night's charm cards (host deals); named in its own _ready so rpc paths match
+	add_child(BlessHud.new())
 	_dummy = TargetDummy.new()
 	_dummy.name = "Dummy"
 	_dummy.position = Vector3(8, 0, 7.5)   # across the road: the store front stays clear
@@ -300,6 +302,7 @@ func _ready() -> void:
 			part.set("world", self)
 			add_child(part)
 	_hud.solo_pressed.connect(_first_time.bind(_start_solo_from_menu))
+	_hud.siege_pressed.connect(_first_time.bind(_start_siege_from_menu))
 	_hud.host_pressed.connect(_first_time.bind(_open_host_setup.bind(false)))
 	_hud.continue_solo_pressed.connect(_start_solo_from_menu.bind(true))
 	_hud.continue_host_pressed.connect(_open_host_setup.bind(true))
@@ -377,11 +380,11 @@ func _ready() -> void:
 	_hud.show_menu()
 	Snd.music(self, "title")
 	var testing := false
-	for k in ["solo", "host", "join", "shot", "storebot"]:
+	for k in ["solo", "siege", "host", "join", "shot", "storebot"]:
 		testing = testing or _args.has(k)
 	if Game.has_meta("left"):   # back from a game (_leave): the menu with what happened, and no autostart flags
 		_hud.show_menu(str(Game.get_meta("left")))
-		for k in ["solo", "host", "join", "final-boss", "night-now", "expedition", "memory", "ending-move"]:
+		for k in ["solo", "siege", "host", "join", "final-boss", "night-now", "expedition", "memory", "ending-move"]:
 			_args.erase(k)
 	elif not testing or _args.has("intro"):
 		_hud.play_intro(_rig)
@@ -2433,7 +2436,7 @@ func _gun_level(gun: String) -> int:
 
 
 func _spawn_rounds(shooter: int, origin: Vector3, dir: Vector3, gun: String, lv: int, seed: int, fx: bool) -> void:
-	var st := GunRules.stats(gun, lv)
+	var st := BlessRules.gun(GameState.s, shooter, GunRules.stats(gun, lv))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	for d in GunRules.spread_dirs(dir, int(st.pellets), float(st.spread), rng):
@@ -2826,9 +2829,9 @@ func _open_host_setup(continue_save: bool) -> void:
 		return
 	_host_setup = HostSetup.new()
 	_host_setup.player_name = Game.my_name
-	_host_setup.start.connect(func(_mode: String, difficulty: String) -> void:
+	_host_setup.start.connect(func(mode: String, difficulty: String) -> void:
 		Game.my_name = _host_setup.player_name
-		_start_host(continue_save, difficulty))
+		_start_host(continue_save, difficulty, mode))
 	_host_setup.back.connect(func() -> void:
 		Net.close_online()   # not hosting after all: the port goes back down
 		_close_host_setup())
@@ -2854,7 +2857,7 @@ func _close_host_setup() -> void:
 
 
 ## `difficulty`: the host screen's pick ("" keeps the save's own, as the --host test flag does).
-func _start_host(continue_save := false, difficulty := "") -> void:
+func _start_host(continue_save := false, difficulty := "", mode := "campaign") -> void:
 	# What the Join screen on the partner's device lists for this game (LanBeacon).
 	Net.lan_info = func() -> Dictionary: return {"name": Game.my_name, "day": int(GameState.s.get("day", 0))}
 	var err := Net.host()
@@ -2867,16 +2870,16 @@ func _start_host(continue_save := false, difficulty := "") -> void:
 	var from_screen := _host_setup != null
 	_close_host_setup()
 	if not from_screen:   # the --host test flag: straight in
-		_enter_host(continue_save, difficulty)
+		_enter_host(continue_save, difficulty, mode)
 		return
 	# From the host screen: the server is already up (the partner may join meanwhile); the store opens when the
 	# loading screen is done.
 	_begin_loading("Opening the store...")
 	_loading.finish("Ready! Your partner can join now.")
-	_loading.done.connect(_enter_host.bind(continue_save, difficulty), CONNECT_ONE_SHOT)
+	_loading.done.connect(_enter_host.bind(continue_save, difficulty, mode), CONNECT_ONE_SHOT)
 
 
-func _enter_host(continue_save: bool, difficulty: String) -> void:
+func _enter_host(continue_save: bool, difficulty: String, mode := "campaign") -> void:
 	var ips := Net.local_addresses()
 	var code := Net.invite_code()
 	if Net.LAN_ONLY:
@@ -2886,6 +2889,11 @@ func _enter_host(continue_save: bool, difficulty: String) -> void:
 	else:
 		_enter_game("Hosting. Partner joins with  %s%s" % [("invite code %s   " % code) if code != "" else "", Net.describe_addresses(ips)])
 	_add_player(1)
+	if mode == "siege":   # the arcade mode: no save is read or written; the night opens a moment after the players stand in the world
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			if _in_game:
+				GameState.begin_siege(difficulty))
+		return
 	GameState.begin(continue_save)
 	if difficulty != "" and DifficultyRules.set_level(GameState.s, difficulty) == "ok":
 		GameState.touch()
@@ -2927,6 +2935,24 @@ func _start_solo_from_menu(continue_save := false) -> void:
 	_begin_loading("Opening the store...")
 	_loading.finish("")
 	_loading.done.connect(_start_solo.bind(continue_save), CONNECT_ONE_SHOT)
+
+
+## Endless Siege from the title (solo). The night opens a moment after my player stands in the world.
+func _start_siege_from_menu() -> void:
+	if _loading or _in_game:
+		return
+	_begin_loading("The barangay is under siege...")
+	_loading.finish("")
+	_loading.done.connect(_start_siege, CONNECT_ONE_SHOT)
+
+
+func _start_siege() -> void:
+	Net.solo()
+	_enter_game("Endless Siege")
+	_add_player(1)
+	get_tree().create_timer(1.0).timeout.connect(func() -> void:
+		if _in_game:   # not if they left within that second
+			GameState.begin_siege())
 
 
 func _start_join(text: String) -> void:
@@ -3496,8 +3522,11 @@ func _run_test_flags() -> void:
 					["lunge1", lunge + LoadingScreen.LUNGE_SEC - 0.08], ["game0", game + 0.5]])
 			for k in shots:
 				get_tree().create_timer(float(k[1])).timeout.connect(_save_shot.bind(p.replace(".png", "_%s.png" % k[0])))
-	if _args.has("solo"):
-		_start_solo()
+	if _args.has("solo") or _args.has("siege"):   # --siege: the Endless Siege, solo, straight in (it takes --waves-at etc. like --solo)
+		if _args.has("siege"):
+			_start_siege()
+		else:
+			_start_solo()
 		if _args.has("carry-pet"):   # test: the pet to carry is ours even on day 1 (the chick is otherwise a day-4 rescue)
 			if not GameState.s.has("pets"):
 				GameState.s["pets"] = {}

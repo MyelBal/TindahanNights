@@ -50,7 +50,7 @@ func start(night: int, players: int) -> void:
 		return
 	stop()
 	_rng.randomize()
-	_waves = load("res://scripts/wave_director.gd").new()
+	_waves = load(SiegeRules.director(GameState.s)).new()
 	add_child(_waves)
 	_waves.load_waves()
 	# The campaign decides the night's difficulty (advent nights hold their boss night's) and its bosses.
@@ -88,11 +88,12 @@ func start(night: int, players: int) -> void:
 			lanes[l] = true
 	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [NightPreview.line(counts), LaneMap.describe(lanes.keys()).to_upper()]
 	GameState.s.night.lanes = lanes.keys()
-	GameState.s.night.prep = int(PREP_SEC)
+	var prep := SiegeRules.PREP_SEC if SiegeRules.on(GameState.s) else PREP_SEC
+	GameState.s.night.prep = int(prep)
 	GameState.touch()
-	GameState.host_event("prep", {"seconds": int(PREP_SEC)})
+	GameState.host_event("prep", {"seconds": int(prep)})
 	_running = true
-	_prep = PREP_SEC
+	_prep = prep
 	_pending = {"n": n, "players": players}
 	_raid = HouseRules.raid_chance(n)
 	if OS.get_cmdline_user_args().has("--raid"):  # test flag: every creature raids a house
@@ -191,10 +192,10 @@ func _spawn_one(type: String, lane: String) -> void:
 	var side := Vector3(-dir.z, 0, dir.x)
 	z.position = start + side * _rng.randf_range(-0.6, 0.6)
 	z.elite = not type.begins_with("boss") and int(GameState.s.day) >= 2 and _rng.randf() < minf(0.35, 0.08 + 0.03 * int(GameState.s.day))
-	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd)
+	z.hp_mult = _hp_mult * (_waves.wave_mult(int(_waves.current_wave)) if _waves else 1.0) * (1.0 if type.begins_with("boss") else _crowd * BlessRules.foe_mult(GameState.s))
 	if type.begins_with("boss"):   # before _on_killed: that one may clear the night and summon from this lane
 		z.killed.connect(func(_t: String, _by: int) -> void: _last_boss_lane = lane)
-	z.killed.connect(_on_killed)
+	z.killed.connect(_on_killed.bind(z.elite))
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
 		var intro := StoryDirector.claim_intro(GameState.s, type, Cutscene.is_playing() or BossEntranceCam.is_claimed(),
@@ -267,8 +268,12 @@ func wave_down() -> bool:
 	return is_instance_valid(_waves) and _waves.wave_down()
 
 
-func _on_killed(type: String, by: int) -> void:
+func _on_killed(type: String, by: int, elite := false) -> void:
 	var coins := StoreRules.night_kill(GameState.s, type)
+	var full := BlessRules.coins(GameState.s, by, coins * (2 if elite else 1))   # an elite pays double; Lucky Coins
+	GameState.s.money = int(GameState.s.money) + full - coins
+	GameState.s.night.bounty = int(GameState.s.night.bounty) + full - coins
+	coins = full
 	if type.begins_with("boss"):
 		GameState.host_event("boss_down", {"type": type})
 	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
@@ -582,6 +587,12 @@ func _finish() -> void:
 	if enemies:   # sunrise: whatever is left burns away
 		for e in enemies.get_children():
 			e.queue_free()
+	if SiegeRules.on(GameState.s):   # the arcade mode ends here: no repairs, no omen, no campaign
+		GameState.s.phase = "dawn"
+		GameState.touch()
+		GameState.host_event("dawn", GameState.s.night)
+		get_tree().create_timer(0.5).timeout.connect(stop)
+		return
 	StoreRules.night_end(GameState.s)
 	OmenRules.at_dawn(GameState.s)   # a voice from below, at a few dawns before the finale
 	GameState.touch()
