@@ -152,8 +152,8 @@ func scene_time(t: float, _delta: float) -> void:
 	var look: Vector3
 	var jitter := Vector3.ZERO
 	if t < 2.2:
-		from = Vector3(0, 0.6, 7.0)
-		look = Vector3(0, 1.0, 0)
+		from = Vector3(0, 0.5, 3.2 * _scale)   # low, as far back as the creature is tall
+		look = Vector3(0, 0.62 * head.y, 0)
 		_model.rotation.y = 0.0
 		(_parts.head as Node3D).rotation = Vector3(0.28, 0.7, 0.0)   # head down, turned away: it has not seen us
 		_pose(0.0)
@@ -166,7 +166,7 @@ func scene_time(t: float, _delta: float) -> void:
 	else:
 		var k2 := smoothstep(4.2, 6.5, t)
 		from = head + Vector3(0, 0, lerpf(5.0, 3.4, k2))
-		look = head
+		look = head + Vector3(0, 0.3 * _scale, 0)   # the face sits low in the frame, the title over its brow
 		var snap := smoothstep(4.2, 4.32, t)   # the head snaps to the lens
 		(_parts.head as Node3D).rotation = Vector3(lerpf(-0.1, 0.0, snap), lerpf(0.35, 0.0, snap), 0.0)
 		_pose(1.0)
