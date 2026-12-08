@@ -42,6 +42,7 @@ var _slot_nodes: Array[Node3D] = []
 var _toys: Array[PlushToy] = []
 var _holder: Node3D         # a plush riding in the claw
 var _lift_tw: Tween
+var _hum: AudioStreamPlayer   # the motor, while the claw sweeps
 var _play: Button
 var _tap_l: Label
 var _bar: Control
@@ -78,6 +79,10 @@ func _ready() -> void:
 	elif args.has("--plush-miss"):
 		_auto = "miss"
 		_auto_x = 0.23   # between slots 2 and 3 of the first five: beyond even the "near" window of both
+	_hum = AudioStreamPlayer.new()
+	_hum.bus = "SFX"
+	_hum.volume_db = -8.0
+	add_child(_hum)
 	GameState.event.connect(_on_event)
 	_ids = PlushRules.line(GameState.s, GameState.my_seat())
 	_rebuild_toys(false)
@@ -459,8 +464,21 @@ func _on_event(name: String, data: Dictionary) -> void:
 		_start_lift()
 
 
+## Follows the phase, so every way out of a sweep (drop, panel closed) stops the motor.
+func _run_motor() -> void:
+	var on := _phase == "sweep"
+	if on and _hum.stream == null:
+		_hum.stream = Sfx.bank("claw_hum")   # null until it is made: asked again next frame
+	if on != _hum.playing and _hum.stream != null:
+		if on:
+			_hum.play()
+		else:
+			_hum.stop()
+
+
 func _process(delta: float) -> void:
 	_clock += delta
+	_run_motor()
 	match _phase:
 		"idle":
 			_x = 0.0
@@ -569,7 +587,7 @@ func _start_lift() -> void:
 ## Near: the toy slips off the prongs, falls, and boops; the claw shakes its head.
 func _slip(toy: PlushToy) -> void:
 	_banner("SO CLOSE!", GOLD)
-	CuteFx.sound(self, "claw_miss", "take", -4.0)
+	CuteFx.sound(self, "claw_slip", "take", -4.0)
 	_set_open(1.0)
 	var holder := _holder
 	_holder = null
@@ -579,6 +597,7 @@ func _slip(toy: PlushToy) -> void:
 	tw.parallel().tween_property(holder, "rotation:z", 0.0, 0.4)
 	tw.tween_callback(func() -> void:
 		toy.boop()
+		CuteFx.sound(self, "squeak_" + toy.id, "chirp", -8.0)
 		CuteFx.sound(self, "thud", "thud", -8.0))
 	tw.tween_interval(0.9)
 	tw.tween_callback(holder.queue_free)

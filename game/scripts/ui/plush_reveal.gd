@@ -72,7 +72,7 @@ func _ready() -> void:
 	sun.rotation = Vector3(-0.7, 0.45, 0)
 	sun.light_energy = 1.1
 	vp.add_child(sun)
-	_toy = PlushToy.make(id, 1.0)
+	_toy = PlushToy.make(id, 1.0, false, PlushRules.golden_now(GameState.s, id))
 	vp.add_child(_toy)
 	var cam := Camera3D.new()
 	cam.fov = 30.0
@@ -165,7 +165,8 @@ func _process(delta: float) -> void:
 
 func _pop() -> void:
 	_popped = true
-	CuteFx.sound(self, "plush_win", "evolve", -2.0)
+	var special := str(PlushRules.FRIENDS.get(id, {}).get("rarity", "")) in ["rare", "secret"]
+	CuteFx.sound(self, "plush_win_rare" if special else "plush_win", "evolve", -2.0)
 	Touch.buzz(60)
 	CuteFx.burst(self, _center(), "heart", 40)
 	CuteFx.burst(self, _center(), "star", 14, GOLD)

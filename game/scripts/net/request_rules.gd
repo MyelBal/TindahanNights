@@ -26,6 +26,7 @@ const SPEC := {
 	"vehicle_buy": ["ride"], "ride": [], "buy_lot": ["int", "int"], "branch_up": ["text", "seen"],
 	"skip_prep": [], "speed": ["seen"], "bakunawa_bang": [],
 	"plush_grab": ["seen", "num"], "plush_fav": ["friend"], "plush_boop": ["friend"], "plush_plate": ["seen"],
+	"plush_give": ["seen", "friend"],
 	"gift_open": ["seen"], "bless_pick": ["seen", "int"],
 	"final_skip": ["seen"],
 }
@@ -36,7 +37,7 @@ const PHASES := {
 	"buy": ["day", "summary"], "grab": ["day", "summary"], "stock": ["day", "summary"],
 	"rescue": ["expedition"], "buy_lot": ["expedition"], "branch_up": ["expedition"],
 	"speed": ["night"], "skip_prep": ["night"], "bakunawa_bang": ["night"],
-	"plush_grab": ["day", "summary", "dawn"], "plush_plate": ["day", "summary"],
+	"plush_grab": ["day", "summary", "dawn"], "plush_give": ["day", "summary", "dawn"], "plush_plate": ["day", "summary"],
 	"gift_open": ["day", "summary"], "bless_pick": ["night"],
 	"final_skip": ["night"],
 }

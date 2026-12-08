@@ -3,6 +3,12 @@ extends RefCounted
 ## Every newer sound, built from Synth on demand. Sfx makes the short ones at start (a worker thread) and the
 ## long ones the first time they are asked for. Unknown names give an empty buffer (the caller stays silent).
 
+## Each friend's own voice: [hertz, shape] (0 rises, 1 falls, 2 squeaks twice).
+const SQUEAKS := {
+	"keso": [620.0, 1], "panpan": [480.0, 2], "pali": [700.0, 0], "bibi": [390.0, 1], "ubi": [880.0, 2],
+	"sago": [990.0, 0], "ronron": [760.0, 1], "halo": [550.0, 0], "kutsi": [330.0, 2], "flan": [830.0, 0],
+}
+
 ## Name -> roughly how long it is, in seconds.
 const SECONDS := {
 	"combo_up": 0.16, "streak_1": 0.34, "streak_2": 0.41, "streak_3": 0.48, "streak_4": 0.55, "streak_5": 0.62,
@@ -13,8 +19,11 @@ const SECONDS := {
 	"amb_day": 8.0, "amb_night": 8.0, "trike_by": 4.0, "karaoke_far": 6.0, "rooster": 0.9,
 	"layer_tension": 6.0, "layer_drums": 4.8, "layer_danger": 1.6, "heartbeat": 0.4,
 	"pot": 0.4, "laugh": 1.6,
+	"claw_hum": 0.6, "claw_slip": 0.4, "plush_win_rare": 1.5,
+	"squeak_keso": 0.2, "squeak_panpan": 0.2, "squeak_pali": 0.2, "squeak_bibi": 0.2, "squeak_ubi": 0.2,
+	"squeak_sago": 0.2, "squeak_ronron": 0.2, "squeak_halo": 0.2, "squeak_kutsi": 0.2, "squeak_flan": 0.2,
 }
-const LOOPS := ["amb_day", "amb_night", "layer_tension", "layer_drums", "layer_danger"]
+const LOOPS := ["amb_day", "amb_night", "layer_tension", "layer_drums", "layer_danger", "claw_hum"]
 const COMBO_STEPS := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28]   # a major pentatonic, climbing
 const STREAK_NOTES := [523.0, 659.0, 784.0, 1047.0, 1319.0, 1568.0]
 
@@ -38,7 +47,25 @@ static func make(name: String) -> PackedFloat32Array:
 	if name.begins_with("layer_"):
 		_layer(out, rng, name)
 		return Synth.soft(out) if name == "layer_drums" else out
+	if name.begins_with("squeak_"):
+		_squeak(out, SQUEAKS[name.trim_prefix("squeak_")])
+		return out
 	match name:
+		"claw_hum":   # whole cycles of every part in 0.6 s, so the loop has no click
+			for i in out.size():
+				var t := float(i) / Synth.RATE
+				var buzz := sin(TAU * 90.0 * t) * 0.07 + sin(TAU * 180.0 * t) * 0.04 + sin(TAU * 450.0 * t) * 0.012
+				out[i] = buzz * (0.85 + 0.15 * sin(TAU * 10.0 * t))
+		"claw_slip":   # a soft slide down: sorry, not a failure buzzer
+			Synth.add(out, 0.0, Synth.tone("sine", 760.0, 260.0, 0.4, 0.22, 0.0, 0.02, 0.15))
+			_swell(out, Synth.lowpass(Synth.noise(rng, 0.25, 1.0), 1500.0, 500.0), 0.08)
+		"plush_win_rare":   # the win tune a fourth higher, with a sparkle on top
+			Synth.add(out, 0.0, Synth.seq("tri", [698.0, 880.0, 1047.0, 1397.0, 1760.0, 2093.0], 0.08, 0.11, 0.24))
+			for hz in [698.0, 880.0, 1047.0, 1397.0]:
+				Synth.add(out, 0.55, Synth.tone("tri", hz, hz, 0.9, 0.07, 0.0, 0.01, 0.6))
+			for k in 5:
+				var hz := 2637.0 if k % 2 == 0 else 3136.0
+				Synth.add(out, 0.65 + 0.12 * k, Synth.tone("sine", hz, hz, 0.14, 0.08, 14.0))
 		"heartbeat":   # low health (ActionFeel): lub-dub
 			var thump := TurnAudio.heart()
 			Synth.add(out, 0.0, thump)
@@ -177,6 +204,19 @@ static func make(name: String) -> PackedFloat32Array:
 				at += float(part[2])
 			Synth.add(out, 0.0, Synth.lowpass(crow, 2500.0, 2500.0))
 	return out
+
+
+static func _squeak(out: PackedFloat32Array, voice: Array) -> void:
+	var hz: float = voice[0]
+	match int(voice[1]):
+		0:
+			Synth.add(out, 0.0, Synth.tone("sine", hz, hz * 1.7, 0.18, 0.3, 0.0, 0.005, 0.07))
+		1:
+			Synth.add(out, 0.0, Synth.tone("sine", hz * 1.5, hz * 0.85, 0.2, 0.3, 0.0, 0.005, 0.08))
+		_:
+			for k in 2:
+				Synth.add(out, 0.1 * k, Synth.tone("sine", hz * (1.0 + 0.2 * k), hz * (1.35 + 0.2 * k), 0.08, 0.3, 0.0, 0.004, 0.03))
+	Synth.add(out, 0.0, Synth.tone("tri", hz * 2.0, hz * 2.0, 0.1, 0.05, 20.0))
 
 
 ## `part` shaped as one half sine (a swish), peaking at `vol`.

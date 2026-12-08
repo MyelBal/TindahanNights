@@ -177,7 +177,12 @@ func _today_card() -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(_l("TODAY", 16, DIM))
+	var head := HBoxContainer.new()
+	var today := _l("TODAY", 16, DIM)
+	today.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(today)
+	head.add_child(PlushFaves.make(60.0))
+	v.add_child(head)
 	var rows := [
 		["coin", "Sales", int(lg.sales), GREEN, ""],
 		["heart", "Tips", int(lg.tips), GREEN, ""],

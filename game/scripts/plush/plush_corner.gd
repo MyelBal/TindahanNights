@@ -64,6 +64,9 @@ func _ready() -> void:
 	add_child(tick)
 	_gs().changed.connect(_on_changed)
 	_gs().event.connect(_on_event)
+	var sfx := get_tree().root.get_node_or_null("Sfx")
+	if sfx:   # the long ones are only made when asked for: ask before the first win
+		sfx.warm(["plush_win", "plush_win_rare", "claw_hum"])
 	_test_flags()
 
 
@@ -234,15 +237,19 @@ func _tick() -> void:
 
 
 func _on_changed() -> void:
-	var key := var_to_str(_gs().s.get("plush", {}))
-	if key != _seen_key:
+	if _key() != _seen_key:
 		_rebuild()
+
+
+## What the toys here depend on: the friends, and whether today is a ninth (Flan turns golden).
+func _key() -> String:
+	return var_to_str([_gs().s.get("plush", {}), PlushRules.golden_now(_gs().s, "flan")])
 
 
 ## The toys: the five in this seat's machine, the friends on the shelf, the egg and Flan on the plate.
 func _rebuild() -> void:
 	var s: Dictionary = _gs().s
-	_seen_key = var_to_str(s.get("plush", {}))
+	_seen_key = _key()
 	var had := _shelf.keys()
 	var had_flan := _flan != null
 	for c in _dyn.get_children():
@@ -265,7 +272,7 @@ func _rebuild() -> void:
 		var row := 0 if int(placed[0]) < int(SHELF_SPOTS[0]) else 1
 		var n: int = placed[row]
 		placed[row] = n + 1
-		var toy := PlushToy.make(id, 0.19)
+		var toy := PlushToy.make(id, 0.19, false, PlushRules.golden_now(s, id))
 		var half := float(int(SHELF_SPOTS[row]) - 1) * 0.5
 		toy.position = Vector3((float(n) - half) * 0.23, float(SHELF_Y[row]), -0.3)
 		_boards.add_child(toy)
@@ -275,7 +282,7 @@ func _rebuild() -> void:
 			toy.cheer()
 	var step := PlushRules.plate_step(s)
 	if step >= PlushRules.HOME:
-		_flan = PlushToy.make("flan", 0.34)
+		_flan = PlushToy.make("flan", 0.34, false, PlushRules.golden_now(s, "flan"))
 		_flan.position = PLATE_AT + Vector3(0, PLATE_TOP, 0)
 		_dyn.add_child(_flan)
 		if _built_once and not had_flan:
@@ -310,6 +317,14 @@ func _on_event(event: String, data: Dictionary) -> void:
 	var mine := int(data.get("peer", -1)) == int(_net().my_id())
 	var plate_pos := to_global(PLATE_AT + Vector3(0, PLATE_TOP + 0.3, 0))
 	match str(data.get("action", "")):
+		"plush_give":
+			if res == "ok":
+				_gift(str(data.get("id", "")), int(data.get("peer", -1)), mine)
+		"plush_fav":   # the friend squeaks as it lands on a head ("" is putting it down)
+			var worn := str(data.get("id", ""))
+			var who := world.get_node_or_null("Players/%d" % int(data.get("peer", -1))) as Node3D if world else null
+			if res == "ok" and worn != "" and who:
+				_sound("squeak_" + worn, "chirp", who.global_position + Vector3(0, 1.6, 0), -6.0)
 		"plush_boop":
 			if res != "ok":
 				return
@@ -317,7 +332,7 @@ func _on_event(event: String, data: Dictionary) -> void:
 			var toy: PlushToy = _shelf.get(id, _flan if id == "flan" else null)
 			if toy and is_instance_valid(toy):
 				toy.boop()
-				_sound("chirp", "chirp", toy.global_position, -6.0)
+				_sound("squeak_" + id, "chirp", toy.global_position, -6.0)
 				_heart(toy.global_position + Vector3(0, 0.35, 0))
 		"plush_plate":
 			match res:
@@ -337,12 +352,36 @@ func _on_event(event: String, data: Dictionary) -> void:
 					_sound("bark", "bark", plate_pos, -8.0)
 					_heart(plate_pos)
 				"flan":
-					_sound("plush_win", "evolve", plate_pos, 0.0)
+					_sound("plush_win_rare", "evolve", plate_pos, 0.0)
 					_sound("bark", "bark", plate_pos, -4.0)
 					_toast("Flan moved in! One more free play every day. ♥", Color("ffd166"))
 					for k in 12:
 						get_tree().create_timer(0.125 * float(k)).timeout.connect(func() -> void:
 							_heart(plate_pos + Vector3(randf_range(-0.25, 0.25), randf_range(0.0, 0.3), randf_range(-0.2, 0.2))))
+
+
+## Both screens: hearts on the one who got the friend, and a line for each side.
+func _gift(id: String, giver: int, mine: bool) -> void:
+	if not PlushRules.FRIENDS.has(id):
+		return
+	_sync_favourites()
+	var friend := str(PlushRules.FRIENDS[id].name)
+	_toast(("You gave %s ♥" if mine else "%s is yours now ♥") % friend, Color("ffb3d9"))
+	var ui := world.get_node_or_null("StoreUI") if world else null
+	if ui:   # over the book or the closing screen, where the 3D hearts cannot be seen
+		CuteFx.burst(ui, get_viewport().get_visible_rect().size * Vector2(0.5, 0.35))
+	_sound("heart_pop", "chime", to_global(PLATE_AT), 0.0)
+	CuteFx.sound(self, "squeak_" + id, "chirp", -6.0)
+	var players := world.get_node_or_null("Players") if world else null
+	if players == null:
+		return
+	for p in players.get_children():
+		if TowerRules.seat(str(p.name).to_int()) == TowerRules.seat(giver):
+			continue
+		for k in 8:
+			get_tree().create_timer(0.1 * float(k)).timeout.connect(func() -> void:
+				if is_instance_valid(p):
+					_heart((p as Node3D).global_position + Vector3(randf_range(-0.35, 0.35), randf_range(1.3, 1.8), randf_range(-0.35, 0.35))))
 
 
 func _toast(text: String, color: Color) -> void:
@@ -387,13 +426,14 @@ func _sync_favourites() -> void:
 		if head == null:
 			continue
 		var cur := head.get_node_or_null("PlushFav") as PlushToy
-		if cur != null and cur.id == want:
+		var shiny := want != "" and PlushRules.golden_now(_gs().s, want)
+		if cur != null and cur.id == want and cur.golden == shiny:
 			continue
 		if cur != null:
 			head.remove_child(cur)
 			cur.queue_free()
 		if want != "":
-			var toy := PlushToy.make(want, 0.42)
+			var toy := PlushToy.make(want, 0.42, false, shiny)
 			toy.name = "PlushFav"
 			toy.position = Vector3(0, 11.0 * CharacterBuilder.V, 0)
 			head.add_child(toy)
@@ -417,6 +457,15 @@ func _test_flags() -> void:
 					own[id] = 1
 			_gs().s["plush"] = {"own": own, "fav": {"host": "flan" if own.has("flan") else ""}}
 			_gs().touch())
+	if args.has("plush-duo"):   # spares, a golden one and both favourites (with --test-peers=2: the Give button)
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if _gs().is_host():
+				_gs().s["plush"] = {"own": {"keso": 3, "ubi": 2, "halo": 1, "flan": 1}, "fav": {"host": "keso", "guest": "ubi"}}
+				_gs().touch())
+	if args.has("plush-give"):   # --plush-give=ID: sent twice, as a double tap would (one gift must come of it)
+		get_tree().create_timer(8.0).timeout.connect(func() -> void:
+			for tap in 2:
+				_gs().request("plush_give", [0, str(args["plush-give"])]))
 	if args.has("buddy"):   # Flan found 2 s in, so the pet walks out
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:
 			if _gs().is_host():

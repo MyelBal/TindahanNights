@@ -91,10 +91,17 @@ func _night_card(n: Dictionary) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
-	v.add_child(S.text_label("THE NIGHT", 16, DIM))
+	var head := HBoxContainer.new()
+	var titles := VBoxContainer.new()
+	titles.add_theme_constant_override("separation", 12)
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(titles)
+	head.add_child(PlushFaves.make(64.0))
+	v.add_child(head)
+	titles.add_child(S.text_label("THE NIGHT", 16, DIM))
 	# Creatures defeated, as chips that flow onto new lines (in one row, 9 kinds pushed the card ~1250 px wide
 	# and What next off the screen).
-	v.add_child(S.text_label("%d defeated" % int(n.get("kills", 0)), 24, CREAM))
+	titles.add_child(S.text_label("%d defeated" % int(n.get("kills", 0)), 24, CREAM))
 	var kills := HFlowContainer.new()
 	kills.add_theme_constant_override("h_separation", 8)
 	kills.add_theme_constant_override("v_separation", 8)
