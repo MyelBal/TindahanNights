@@ -27,6 +27,7 @@ var _dyn: Node3D                  # everything that depends on the saved state: 
 var _boards: Node3D               # the two boards and the toys on them
 var _shelf := {}                  # id -> PlushToy on the shelf
 var _flan: PlushToy
+var _buddy: FlanBuddy             # Flan walking with her, once Flan has moved in
 var _egg: MeshInstance3D
 var _hint := 0
 
@@ -53,6 +54,9 @@ func _ready() -> void:
 	_build_fixed()
 	_place()
 	_rebuild()
+	_buddy = FlanBuddy.new()
+	_buddy.world = world
+	add_child(_buddy)
 	var tick := Timer.new()   # the store may grow; a friend may be picked as the favourite: both are cheap to re-read
 	tick.wait_time = 0.5
 	tick.autostart = true
@@ -75,6 +79,8 @@ func use(pid: String) -> void:
 			ui.open_plush("machine")
 	elif pid == "plate":
 		_gs().request("plush_plate", [PlushRules.plate_step(_gs().s)])
+	elif pid == "buddy":
+		_buddy.poke()
 	elif PlushRules.FRIENDS.has(pid):
 		_gs().request("plush_boop", [pid])
 
@@ -411,6 +417,28 @@ func _test_flags() -> void:
 					own[id] = 1
 			_gs().s["plush"] = {"own": own, "fav": {"host": "flan" if own.has("flan") else ""}}
 			_gs().touch())
+	if args.has("buddy"):   # Flan found 2 s in, so the pet walks out
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if _gs().is_host():
+				_gs().s["plush"] = {"own": {"flan": 1}, "fav": {}}
+				_gs().touch())
+	if args.has("buddy-walk"):   # she paces the shop's front walkway, so the pet has someone to follow
+		var t := [0.0]
+		var pace := Timer.new()
+		pace.wait_time = 0.03
+		pace.autostart = true
+		pace.timeout.connect(func() -> void:
+			var me: Node = world.get("_me") if world else null
+			if not is_instance_valid(me) or _gs().s.get("plush", {}).get("own", {}).is_empty():
+				return
+			t[0] += 0.03
+			me.teleport(Vector3(-1.65 + 1.65 * sin(float(t[0]) * 1.5), 0.2, -5.6))
+			me.set("bot", false))
+		add_child(pace)
+	if args.has("buddy-poke"):
+		get_tree().create_timer(float(args["buddy-poke"])).timeout.connect(func() -> void: _buddy.poke())
+	if args.has("buddy-cam"):   # a camera that keeps the pet in frame: --buddy-cam=ANGLE_DEG[:DIST_M], the angle round it in the world
+		get_tree().create_timer(3.0).timeout.connect(_buddy_cam.bind(str(args["buddy-cam"])))
 	if args.has("plush-look"):
 		get_tree().create_timer(3.0).timeout.connect(_look_at_machine.bind(float(args["plush-look"]) if str(args["plush-look"]) != "" else 1.7))
 	if args.has("plush-open"):
@@ -420,6 +448,28 @@ func _test_flags() -> void:
 				ui.open_plush(str(args["plush-open"])))
 	if args.has("plush-gallery"):
 		get_tree().create_timer(2.0).timeout.connect(_gallery.bind(str(args["plush-gallery"])))
+
+
+func _buddy_cam(what: String) -> void:
+	var parts := what.split(":")
+	var ang := deg_to_rad(float(parts[0]) if parts[0] != "" else 30.0)
+	var dist := float(parts[1]) if parts.size() > 1 else 1.0
+	for c in world.get_children():
+		if c is CanvasLayer:
+			(c as CanvasLayer).visible = false
+	var cam := Camera3D.new()
+	cam.fov = 40
+	cam.top_level = true
+	_buddy.add_child(cam)
+	cam.make_current()
+	var follow := Timer.new()
+	follow.wait_time = 0.02
+	follow.autostart = true
+	follow.timeout.connect(func() -> void:
+		var at := _buddy.global_position + Vector3(0, 0.24, 0)
+		cam.global_position = at + Vector3(sin(ang) * dist, 0.25 * dist, cos(ang) * dist)
+		cam.look_at(at))
+	_buddy.add_child(follow)
 
 
 ## Stand `dist` m (1.7 by default) in front of the machine, looking at it.

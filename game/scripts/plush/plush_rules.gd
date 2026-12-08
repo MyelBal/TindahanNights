@@ -140,6 +140,8 @@ static func catch_at(ids: Array, x: float, sure := false) -> Dictionary:
 static func prompt(s: Dictionary, pid: String) -> String:
 	if pid == "machine":
 		return "[Click] Sungkit Machine   (%d/%d friends found)" % [found(s), POOL.size()]
+	if pid == "buddy":
+		return "[Click] Pet Flan ♥"
 	if pid == "plate":
 		var st := plate_step(s)
 		if st == 0:
