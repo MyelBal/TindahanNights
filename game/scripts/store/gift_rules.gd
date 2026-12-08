@@ -76,4 +76,7 @@ static func open(s: Dictionary, seen: int, today: String) -> Dictionary:
 		for kind in treats:
 			s.treats[kind] = PetRules.treats(s, kind) + int(treats[kind])
 	s["gift"] = {"last": today, "n": n}
-	return {"result": "ok", "n": n, "pesos": pesos, "treats": treats, "ninth": ninth, "fever": k == 7 and not ninth}
+	var full_bar := k == 7 and not ninth
+	if full_bar:
+		ComboRules.fill_bar(s)
+	return {"result": "ok", "n": n, "pesos": pesos, "treats": treats, "ninth": ninth, "fever": full_bar}

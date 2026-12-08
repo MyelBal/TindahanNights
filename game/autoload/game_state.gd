@@ -182,6 +182,8 @@ func _process(delta: float) -> void:
 		for e in StoreRules.tick(s, delta * speed, _rng):
 			_emit(e, {})
 			_dirty_urgent = true
+			for x in DayFun.on_tick_event(s, e):
+				_emit(x[0], x[1])
 	if s.phase == "day" and ForestMoments.eleven_eleven(before, float(s.get("clock", 0.0))):   # 11:11: make a wish
 		_emit("eleven", {"line": ForestMoments.ELEVEN_LINES[int(s.get("day", 1)) % ForestMoments.ELEVEN_LINES.size()]})
 	if s.phase == "day":
@@ -603,6 +605,8 @@ func _request(action: String, args: Array) -> void:
 	r["action"] = action
 	r["peer"] = peer
 	_emit("result", r)   # before the snapshot it belongs to (EventGate: the partner handles it once that lands)
+	for x in DayFun.on_result(s, action, r, peer):
+		_emit(x[0], x[1])
 	_dirty_urgent = false   # sent right here: one snapshot per request, not this one and another next frame
 	_dirty_soft = false
 	_since_sync = 0.0

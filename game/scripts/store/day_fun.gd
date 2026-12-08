@@ -32,3 +32,40 @@ static func _sync_gift_ready(s: Dictionary) -> void:
 	var ready := GiftRules.due(s, today())
 	if bool(s.get("gift_ready", false)) != ready:
 		s["gift_ready"] = ready
+
+
+## A request's outcome: a sale or a mistake of a player moves the suki combo. The tindera's own sales never come
+## through a request, so only players' work counts.
+static func on_result(s: Dictionary, action: String, r: Dictionary, peer: int) -> Array:
+	if str(s.get("phase", "")) != "day" or peer <= 0:
+		return []
+	var verdict := ComboRules.judge(action, r)
+	if verdict == "":
+		return []
+	return _combo_events(ComboRules.score(s, verdict, str(peer), _climb(s)), peer)
+
+
+## What StoreRules.tick reported: an angry leaver halves the streak, a shooed aswang counts as a sale of nobody in
+## particular, a revealed one as a mistake. (A served aswang comes back as handover "revealed" through
+## on_result, and GameState emits that reveal itself, so it is judged once.)
+static func on_tick_event(s: Dictionary, name: String) -> Array:
+	match name:
+		"angry":
+			return _combo_events(ComboRules.halve(s), 0)
+		"aswang_left":
+			return _combo_events(ComboRules.score(s, "good", "", _climb(s)), 0)
+		"aswang_reveal":
+			return _combo_events(ComboRules.score(s, "bad", ""), 0)
+	return []
+
+
+## How far a sale climbs: more in Bingo Hour.
+static func _climb(_s: Dictionary) -> int:
+	return 1
+
+
+static func _combo_events(res: Dictionary, peer: int) -> Array:
+	if res.is_empty():
+		return []
+	res["peer"] = peer
+	return [["combo_break" if int(res.broke) > 0 else "combo_step", res.merged({"from": int(res.broke)})]]

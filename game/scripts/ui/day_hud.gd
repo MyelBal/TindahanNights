@@ -22,6 +22,7 @@ var _card_left := 0.0
 var _pending_until := 0
 var _t := 0.0
 var _flags_done := false
+var _combo: ComboMeter
 
 
 func _ready() -> void:
@@ -32,6 +33,9 @@ func _ready() -> void:
 	_gs.event.connect(_on_event)
 	_build_gift()
 	_build_card()
+	_combo = ComboMeter.new()
+	_combo.name = "ComboMeter"
+	add_child(_combo)
 
 
 func _build_gift() -> void:
@@ -74,6 +78,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	_apply_test_flags()
 	var show := _shown()
+	_combo.set_wanted(show and str(_gs.s.get("phase", "")) == "day")
 	var s: Dictionary = _gs.s
 	var want_btn := show and bool(s.get("gift_ready", false)) and _card_left <= 0.0
 	_gift_btn.visible = want_btn
@@ -144,6 +149,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _on_event(name: String, data: Dictionary) -> void:
+	_combo.on_event(name, data)
 	match name:
 		"gift_open":
 			_pending_until = 0
@@ -217,6 +223,10 @@ func _apply_test_flags() -> void:
 			var g: Dictionary = _gs.s.get("gift", {"n": 0})
 			_gs.s["gift"] = {"last": "", "n": int(g.get("n", 0))}
 			_gs.s["gift_ready"] = true
+		elif a.begins_with("--combo="):   # screenshots: start with a streak of N
+			ComboRules.state(_gs.s).n = int(a.get_slice("=", 1))
+		elif a.begins_with("--pips="):
+			ComboRules.state(_gs.s).pips = int(a.get_slice("=", 1))
 		elif a == "--giftpress":   # screenshots: tap the gift once, 2 s in
 			get_tree().create_timer(2.0).timeout.connect(_press_gift)
 		elif a == "--ninth":
