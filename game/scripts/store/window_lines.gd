@@ -276,7 +276,7 @@ static func patience(s: Dictionary, dt: float, max_main: int) -> Array[String]:
 				continue
 			if c.has("job") or str(c.get("state", "")) == "paying":
 				continue   # being served: waits happily
-			c.patience -= dt * (1.0 if i == 0 else 0.5)
+			c.patience -= dt * (1.0 if i == 0 else 0.5) * EventRules.patience_rate(s)
 			if c.patience <= 0.0:
 				leave(s, k, i, false)
 				s.log.angry = int(s.log.get("angry", 0)) + 1

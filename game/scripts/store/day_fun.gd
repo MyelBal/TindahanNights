@@ -16,9 +16,10 @@ static func today() -> String:
 
 
 ## Every host frame in the day.
-static func tick(s: Dictionary, _rng: RandomNumberGenerator) -> Array:
+static func tick(s: Dictionary, rng: RandomNumberGenerator) -> Array:
 	var out := []
 	_sync_gift_ready(s)
+	out.append_array(EventRules.tick(s, rng))
 	return out
 
 
@@ -39,10 +40,26 @@ static func _sync_gift_ready(s: Dictionary) -> void:
 static func on_result(s: Dictionary, action: String, r: Dictionary, peer: int) -> Array:
 	if str(s.get("phase", "")) != "day" or peer <= 0:
 		return []
+	if action == "pet" and str(r.get("result", "")) in ["ok", "bond_up"]:
+		return EventRules.on_pet(s)
 	var verdict := ComboRules.judge(action, r)
 	if verdict == "":
 		return []
-	return _combo_events(ComboRules.score(s, verdict, str(peer), _climb(s)), peer)
+	var res := ComboRules.score(s, verdict, str(peer), _climb(s))
+	if verdict != "bad":
+		_add_event_bonus(s, res)
+	return _combo_events(res, peer)
+
+
+## A running event's extra pesos on a player's sale, shown with the combo's own ("+₱9").
+static func _add_event_bonus(s: Dictionary, res: Dictionary) -> void:
+	var bonus := EventRules.sale_bonus(s)
+	if bonus <= 0 or res.is_empty():
+		return
+	s.money = int(s.money) + bonus
+	if s.has("log"):
+		s.log["tips"] = int(s.log.get("tips", 0)) + bonus
+	res["pesos"] = int(res.pesos) + bonus
 
 
 ## What StoreRules.tick reported: an angry leaver halves the streak, a shooed aswang counts as a sale of nobody in
@@ -60,8 +77,8 @@ static func on_tick_event(s: Dictionary, name: String) -> Array:
 
 
 ## How far a sale climbs: more in Bingo Hour.
-static func _climb(_s: Dictionary) -> int:
-	return 1
+static func _climb(s: Dictionary) -> int:
+	return EventRules.climb(s)
 
 
 static func _combo_events(res: Dictionary, peer: int) -> Array:

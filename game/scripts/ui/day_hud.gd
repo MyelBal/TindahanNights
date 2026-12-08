@@ -23,6 +23,7 @@ var _pending_until := 0
 var _t := 0.0
 var _flags_done := false
 var _combo: ComboMeter
+var _banner: EventBanner
 
 
 func _ready() -> void:
@@ -36,6 +37,9 @@ func _ready() -> void:
 	_combo = ComboMeter.new()
 	_combo.name = "ComboMeter"
 	add_child(_combo)
+	_banner = EventBanner.new()
+	_banner.name = "EventBanner"
+	add_child(_banner)
 
 
 func _build_gift() -> void:
@@ -79,6 +83,7 @@ func _process(delta: float) -> void:
 	_apply_test_flags()
 	var show := _shown()
 	_combo.set_wanted(show and str(_gs.s.get("phase", "")) == "day")
+	_banner.set_wanted(show and str(_gs.s.get("phase", "")) == "day")
 	var s: Dictionary = _gs.s
 	var want_btn := show and bool(s.get("gift_ready", false)) and _card_left <= 0.0
 	_gift_btn.visible = want_btn
@@ -150,6 +155,7 @@ func _input(event: InputEvent) -> void:
 
 func _on_event(name: String, data: Dictionary) -> void:
 	_combo.on_event(name, data)
+	_banner.on_event(name, data)
 	match name:
 		"gift_open":
 			_pending_until = 0
@@ -225,6 +231,8 @@ func _apply_test_flags() -> void:
 			_gs.s["gift_ready"] = true
 		elif a.begins_with("--combo="):   # screenshots: start with a streak of N
 			ComboRules.state(_gs.s).n = int(a.get_slice("=", 1))
+		elif a.begins_with("--event="):   # screenshots: start this event 3 s in
+			get_tree().create_timer(3.0).timeout.connect(_start_test_event.bind(a.get_slice("=", 1)))
 		elif a.begins_with("--pips="):
 			ComboRules.state(_gs.s).pips = int(a.get_slice("=", 1))
 		elif a == "--giftpress":   # screenshots: tap the gift once, 2 s in
@@ -240,3 +248,9 @@ func _gift_spot(safe: Rect2) -> Vector2:
 	if _show_on_touch():
 		return Vector2(x, safe.position.y + PHONE_GIFT_DROP)
 	return Vector2(x, safe.position.y + safe.size.y * 0.5 - GIFT_SIZE * 0.5)
+
+
+func _start_test_event(id: String) -> void:
+	EventRules.plan(_gs.s, RandomNumberGenerator.new())
+	for x in EventRules.start(_gs.s, id, RandomNumberGenerator.new()):
+		_gs._emit(x[0], x[1])
