@@ -229,10 +229,16 @@ class Meter:
 			"choice":
 				var n := labels.size()
 				var font := get_theme_default_font()
-				var w := 150.0
-				var x0 := c.x - (n * w + (n - 1) * 16.0) * 0.5
+				var widths: Array[float] = []   # each box as wide as its words need
+				var total := (n - 1) * 16.0
+				for label in labels:
+					widths.append(maxf(150.0, font.get_string_size(str(label), HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 28.0))
+					total += widths.back()
+				var x0 := c.x - total * 0.5
 				for i in n:
-					var r := Rect2(x0 + i * (w + 16.0), 6, w, 52)
+					var w := widths[i]
+					var r := Rect2(x0, 6, w, 52)
+					x0 += w + 16.0
 					var on := i == count
 					draw_rect(r, Color("ff7aa8", 0.85) if on else Color(0, 0, 0, 0.55))
 					draw_rect(r, Color("ffd166") if on else Color(1, 1, 1, 0.3), false, 3.0 if on else 1.5)
