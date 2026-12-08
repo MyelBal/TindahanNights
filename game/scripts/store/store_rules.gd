@@ -281,6 +281,7 @@ static func make_customer(s: Dictionary, rng: RandomNumberGenerator) -> Dictiona
 		c.scare_in = rng.randf_range(SCARE_MIN, SCARE_MAX)
 		c.pay = "cash"
 		c.paid = cash_tendered(total, rng)
+	c.name = NeighbourRules.guest(s, c)   # a neighbour with a story to tell (barangay only)
 	c.suki = CustomerTalk.is_suki(s, c.name) and not c.get("disguised", false)
 	c.patience = float(c.patience) * PetRules.patience_mult(s) * StoreUpgrades.patience_mult(s) * (1.0 + CampaignRules.bonus(s, "patience"))
 	c.max_patience = c.patience
@@ -674,6 +675,8 @@ static func _finish_sale(s: Dictionary, c: Dictionary) -> int:
 		s.money += tip
 		s.log.tips += tip
 	_rep(s, 2 if mood > 0.5 else 1)
+	if mood > 0.25:
+		NeighbourRules.served(s, c.name)
 	if mood > 0.25 and CustomerTalk.visit(s, c.name):
 		if not s.log.has("new_suki"):
 			s.log.new_suki = []
