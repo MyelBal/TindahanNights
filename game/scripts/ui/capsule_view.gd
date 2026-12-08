@@ -6,17 +6,18 @@ extends Control
 ## First the opening: on a rooftop at night he finds a ribboned tin under the bench where she sits, opens
 ## it, light pours out while blurred scenes from the chapters flash by, and the camera falls into the light
 ## (a white-gold flash). Click, Space or F skips it. Then the memory wall: the title, the letter typing
-## itself onto a paper card in the middle, and their photos and videos hanging on strings of fairy lights
+## itself onto a paper card in the middle (LetterPaper: it scrolls), and their photos and videos hanging on strings of fairy lights
 ## to both sides. Hovering a card lifts it; clicking opens it big (CapsuleLightbox). Esc or Close leaves.
 
 signal closed
 var _prev_mouse := Input.MOUSE_MODE_VISIBLE
 
-const PAPER := Color("fbf6e4")
-const INK := Color("3a2a3f")
 const GOLD := Color("ffd166")
 const ROSE := Color("ff7aa8")
 const CREAM := Color("fff4d6")
+
+const LETTER_Y := 124.0
+const LETTER_FOOT := 118.0   # under the paper: the photo tip and the bottom row
 
 var data: Dictionary = {}
 ## Shown inside memory chapter 5: no Close button or Esc; a hint to press F appears `hint_after` seconds
@@ -32,8 +33,11 @@ var _flash_tex: Array = []
 var _flash_i := -1
 var _skip: Label
 var _wall_ui: Control
-var _letter: Label
+var _letter: LetterPaper
 var _hint: Label
+var _tip: Label
+## This player has said they read it; the partner is still reading (World).
+var waiting := false
 ## Phones, inside chapter 5: the capsule covers the touch controls (its layer is over theirs), so "Press F" had
 ## no F to press (user 2026-12-03). This button holds USE ("interact") while the finger is on it.
 var _go_on: Button
@@ -118,50 +122,17 @@ func _build_wall_ui() -> void:
 	subl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_wall_ui.add_child(subl)
 	# the letter: a paper card in the middle, a rose heart seal at the top
-	var card := PanelContainer.new()
-	var cs := StyleBoxFlat.new()
-	cs.bg_color = PAPER
-	cs.set_corner_radius_all(8)
-	cs.content_margin_left = 34
-	cs.content_margin_right = 30
-	cs.content_margin_top = 34
-	cs.content_margin_bottom = 26
-	cs.shadow_color = Color(0, 0, 0, 0.4)
-	cs.shadow_size = 18
-	cs.shadow_offset = Vector2(0, 8)
-	cs.border_color = Color("e9dcb8")
-	cs.set_border_width_all(2)
-	card.add_theme_stylebox_override("panel", cs)
-	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	card.position = Vector2(-270, 124)
-	card.custom_minimum_size = Vector2(540, 470)
-	card.size = Vector2(540, 470)
-	card.mouse_filter = Control.MOUSE_FILTER_PASS
-	card.rotation = deg_to_rad(-0.8)
-	card.pivot_offset = Vector2(270, 0)
-	_wall_ui.add_child(card)
-	var lines := Control.new()   # faint ruled lines on the paper
-	lines.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lines.draw.connect(func() -> void:
-		for y in range(56, 460, 29):
-			lines.draw_line(Vector2(-6, y), Vector2(480, y), Color("d9c9a8", 0.45), 1.0)
-		lines.draw_line(Vector2(-14, -10), Vector2(-14, 430), Color(ROSE, 0.35), 1.0))
-	card.add_child(lines)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	scroll.custom_minimum_size = Vector2(476, 410)
-	card.add_child(scroll)
-	_letter = SummaryScreen.text_label(str(data.get("letter", "")), 20, INK, true)
-	_letter.custom_minimum_size = Vector2(466, 0)
-	_letter.add_theme_constant_override("line_spacing", 6)
-	_letter.visible_ratio = 0.0
-	scroll.add_child(_letter)
+	_letter = LetterPaper.new()
+	_letter.text = str(data.get("letter", "")).replace("\r", "").strip_edges()
+	_letter.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_letter.position = Vector2(-LetterPaper.WIDTH * 0.5, LETTER_Y)
+	_wall_ui.add_child(_letter)
 	var seal := TextureRect.new()
 	seal.texture = CapsuleScene.heart_texture()
 	seal.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	seal.modulate = Color("e8433d")
 	seal.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	seal.size = Vector2(44, 44)
+	seal.custom_minimum_size = Vector2(44, 44)   # (a size alone is lost to the anchor preset: the seal was never drawn)
 	seal.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	seal.position = Vector2(-22, 102)
 	seal.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -170,11 +141,13 @@ func _build_wall_ui() -> void:
 			15, Color(CREAM, 0.6))
 	tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	tip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	tip.position = Vector2(-300, 604)
 	tip.custom_minimum_size = Vector2(600, 0)
 	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tip.visible = not CapsuleRules.wall_items(data).is_empty()
 	_wall_ui.add_child(tip)
+	_tip = tip
+	resized.connect(_fit_letter)
+	_fit_letter()
 	if embedded and Touch.active:
 		_go_on = UiKit.button("Go on", GOLD, "lg")
 		_go_on.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
@@ -200,6 +173,16 @@ func _build_wall_ui() -> void:
 		_wall_ui.add_child(close)
 
 
+## The paper may be as tall as the screen lets it, and the photo tip sits under it.
+func _fit_letter() -> void:
+	var h := size.y if size.y > 0.0 else get_viewport_rect().size.y
+	_letter.fit(h - LETTER_Y - LETTER_FOOT)
+	_tip.offset_left = -300.0   # (offsets, not position: the parent may not have its size yet)
+	_tip.offset_right = 300.0
+	_tip.offset_top = LETTER_Y + _letter.size.y + 10.0
+	_tip.offset_bottom = _tip.offset_top + 24.0
+
+
 func _on_flash_peak() -> void:
 	if _wall_t >= 0.0:
 		return
@@ -214,8 +197,7 @@ func _on_flash_peak() -> void:
 	var tw2 := create_tween()
 	tw2.tween_interval(0.5)
 	tw2.tween_property(_wall_ui, "modulate:a", 1.0, 0.8)
-	var n := str(data.get("letter", "")).length()
-	create_tween().tween_property(_letter, "visible_ratio", 1.0, clampf(n * 0.035, 1.5, 40.0)).set_delay(1.3)
+	_letter.start()
 	_play_once("chime", "chime", -2.0)
 	if _arg("--capsule-open", "") != "":   # test: open card N big after a moment
 		var k := 0   # --capsule-open=3,0: card 3 big, then card 0 (each 3.5 s)
@@ -277,9 +259,11 @@ func _process(delta: float) -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hit >= 0 else Control.CURSOR_ARROW
 	else:
 		scene.hovered = -1
-	if _go_on and _wall_t > hint_after and not _go_on.visible:
+	if _go_on and _wall_t > hint_after:
 		_go_on.visible = true
+		_go_on.text = "Waiting..." if waiting else "Go on"
 	if _hint and _wall_t > hint_after:
+		_hint.text = "Waiting for your partner to finish reading..." if waiting else "Press F to go on"
 		_hint.modulate.a = minf(1.0, _hint.modulate.a + delta) * (0.75 + 0.25 * sin(_wall_t * 3.0))
 
 
@@ -312,6 +296,10 @@ func _opening_overlays() -> void:
 
 
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and _wall_t >= 0.0 and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		_letter.scroll_by(LetterPaper.WHEEL if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -LetterPaper.WHEEL)
+		accept_event()
+		return
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 		if _wall_t < 0.0:
 			scene.skip()
@@ -321,8 +309,29 @@ func _gui_input(e: InputEvent) -> void:
 			accept_event()
 
 
+## The keys that turn the letter's page.
+func _scroll_key(key: Key) -> bool:
+	match key:
+		KEY_DOWN:
+			_letter.scroll_by(LetterPaper.WHEEL)
+		KEY_UP:
+			_letter.scroll_by(-LetterPaper.WHEEL)
+		KEY_PAGEDOWN:
+			_letter.scroll_page(1.0)
+		KEY_PAGEUP:
+			_letter.scroll_page(-1.0)
+		_:
+			return false
+	return true
+
+
 func _unhandled_input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed and not event.echo):
+	if not (event is InputEventKey and event.pressed):
+		return
+	if _wall_t >= 0.0 and _lightbox == null and _scroll_key(event.keycode):
+		get_viewport().set_input_as_handled()
+		return
+	if event.echo:
 		return
 	if _wall_t < 0.0 and event.keycode in [KEY_SPACE, KEY_ENTER, KEY_F]:
 		scene.skip()

@@ -649,6 +649,8 @@ func _memory_frame(delta: float) -> void:
 			_mem_ui.show_chapter(m, cdata)
 			_mem_ui.phone_prompt()
 		_capsule_overlay(str(ChapterRules.beat(cdata, m).get("kind", "")) == "capsule")
+		if _cap_layer != null:
+			(_cap_layer.get_child(0) as CapsuleView).waiting = ChapterRules.waits_for_partner(m, role)
 	else:
 		if not _args.has("nopose"):
 			_mem_stage.pose(m, delta)
@@ -1428,7 +1430,7 @@ func _teleport_fx(to: Vector3) -> void:
 var _cap_layer: CanvasLayer
 
 
-## Chapter 5's capsule beat: the capsule (letter, photos, videos) over the scene until someone presses F.
+## Chapter 5's capsule beat: the capsule (letter, photos, videos) over the scene until both have read it.
 func _capsule_overlay(on: bool) -> void:
 	if on and _cap_layer == null:
 		_cap_layer = CanvasLayer.new()

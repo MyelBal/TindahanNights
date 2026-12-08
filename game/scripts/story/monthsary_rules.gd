@@ -1,8 +1,9 @@
 class_name MonthsaryRules
 extends RefCounted
-## The ninth of the month: when the celebration is due and what it leaves behind. Pure rules, no nodes.
-## The host decides (GameState.s.monthsary_seen), a device remembers only that it has seen the scene
-## (so the title can offer a replay).
+## The Monthsary: when the celebration is due and what it leaves behind. Pure rules, no nodes. In the story it is
+## December 9 on the game's own calendar (the user, 2026-12-09: "play it on dec 9 in the game date not day 1"), never
+## the computer's; only the title dresses up on the real ninth. The host decides (GameState.s.monthsary_seen), a
+## device remembers only that it has seen the scene (so the title can offer a replay).
 
 const SEEN_SECTION := "story"
 const SEEN_KEY := "monthsary_seen"
@@ -12,7 +13,7 @@ const HEART_COUNT := 9
 const GAME_NIGHT := 9
 const KEY_GAME := "game"
 const HILL_LIST := "monthsary_seen"
-## Months in which the capsule memory has played in this save (same keys as HILL_LIST).
+## The capsule memory played in this save (same keys as HILL_LIST).
 const CAPSULE_LIST := "monthsary_capsule"
 ## The places (see heart_point) in the order the lanterns leave the hands: the tip, mirrored pairs climbing,
 ## the dip, and last the ninth to the middle.
@@ -39,17 +40,11 @@ static func autoplay_flag() -> bool:
 	return (OS.get_cmdline_user_args() + OS.get_cmdline_args()).has("--monthsary=play")
 
 
-## The celebration key this moment belongs to, or "" (a real ninth wins over the game's own).
-static func key_for(s: Dictionary, date: Dictionary) -> String:
-	if is_ninth(date):
-		return _month_key(date)
+## The celebration key this moment belongs to, or "".
+static func key_for(s: Dictionary) -> String:
 	if TownRules.id(s) == "barangay" and TownRules.night(s) == GAME_NIGHT and str(s.get("phase", "")) != "menu":
 		return KEY_GAME
 	return ""
-
-
-static func _month_key(date: Dictionary) -> String:
-	return "%04d-%02d" % [int(date.get("year", 0)), int(date.get("month", 0))]
 
 
 static func _list(s: Dictionary, name: String) -> Array:
@@ -58,8 +53,8 @@ static func _list(s: Dictionary, name: String) -> Array:
 
 
 ## The hill scene: the keys to mark right now ([] = nothing due).
-static func due(s: Dictionary, date: Dictionary, together: bool) -> Array:
-	return _due_in(_list(s, HILL_LIST), key_for(s, date), together)
+static func due(s: Dictionary, together: bool) -> Array:
+	return _due_in(_list(s, HILL_LIST), key_for(s), together)
 
 
 ## True when this save has had the hill scene at least once.
@@ -67,15 +62,12 @@ static func hill_seen(s: Dictionary) -> bool:
 	return not _list(s, HILL_LIST).is_empty()
 
 
-## The capsule memory (the gift itself): only on a real ninth, only when the host's capsule holds something.
-static func capsule_due(s: Dictionary, date: Dictionary, together: bool, has_capsule: bool) -> Array:
-	if not has_capsule or not is_ninth(date):
-		return []
-	return _due_in(_list(s, CAPSULE_LIST), _month_key(date), together)
+## The capsule memory (the gift itself): the same day, only when the host's capsule holds something.
+static func capsule_due(s: Dictionary, together: bool, has_capsule: bool) -> Array:
+	return _due_in(_list(s, CAPSULE_LIST), key_for(s), together) if has_capsule else []
 
 
-## Alone: once per month. Together: once more, even if one of them already saw it alone ("2026-12+" is the
-## shared one).
+## Alone: once. Together: once more, even if one of them already saw it alone ("game+" is the shared one).
 static func _due_in(seen: Array, key: String, together: bool) -> Array:
 	if key == "":
 		return []

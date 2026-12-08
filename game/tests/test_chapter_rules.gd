@@ -146,7 +146,7 @@ func test_every_chapter_script_is_playable() -> void:
 		var s := {"day": ch, "memories": range(1, ch)}
 		ChapterRules.start(s, ch)
 		var steps := 0
-		while not s.memory.done and steps < 6000:
+		while not s.memory.done and steps < 12000:   # (a capsule nobody answers: CAPSULE_IDLE)
 			ChapterRules.tick(s, 0.1, {"her": ChapterRules.ai_inputs("her", s.memory, data),
 				"him": ChapterRules.ai_inputs("him", s.memory, data)}, data)
 			steps += 1
@@ -188,6 +188,45 @@ func test_capsule_beat_waits_for_f_after_its_time() -> void:
 	assert_true(not s.memory.done, "nobody pressed F")
 	ChapterRules.tick(s, 0.1, {"her": {"f": true}}, data)
 	assert_true(s.memory.done)
+
+
+func _capsule() -> Array:
+	var s := {}
+	ChapterRules.start(s, 5)
+	return [s, {"beats": [{"set": "x", "kind": "capsule", "sec": 2.0}]}]
+
+
+func test_one_reader_never_shuts_the_letter_on_the_other() -> void:
+	var c := _capsule()
+	var s: Dictionary = c[0]
+	ChapterRules.tick(s, 2.5, {"her": {}, "him": {}}, c[1])
+	for i in 100:   # he keeps pressing: still one reader
+		ChapterRules.tick(s, 0.5, {"her": {}, "him": {"f": i % 2 == 0}}, c[1])
+	assert_true(not s.memory.done, "she is still reading")
+	assert_true(ChapterRules.waits_for_partner(s.memory, "him"))
+	assert_true(not ChapterRules.waits_for_partner(s.memory, "her"))
+	ChapterRules.tick(s, 0.1, {"her": {"f": true}, "him": {}}, c[1])
+	assert_true(s.memory.done, "both have read it")
+
+
+func test_a_partner_who_never_answers_does_not_hold_it_forever() -> void:
+	var c := _capsule()
+	var s: Dictionary = c[0]
+	ChapterRules.tick(s, 2.5, {"her": {}, "him": {"f": true}}, c[1])
+	ChapterRules.tick(s, ChapterRules.CAPSULE_WAIT - 1.0, {"her": {}, "him": {}}, c[1])
+	assert_true(not s.memory.done)
+	ChapterRules.tick(s, 1.5, {"her": {}, "him": {}}, c[1])
+	assert_true(s.memory.done)
+
+
+func test_alone_the_letter_stays_until_the_reader_goes_on() -> void:
+	var c := _capsule()
+	var s: Dictionary = c[0]
+	for i in 600:   # ten minutes of a very long letter
+		ChapterRules.tick(s, 1.0, {"her": ChapterRules.ai_inputs("her", s.memory, c[1]), "him": {}}, c[1])
+	assert_true(not s.memory.done, "the AI partner never closes it")
+	ChapterRules.tick(s, 0.1, {"her": ChapterRules.ai_inputs("her", s.memory, c[1]), "him": {"f": true}}, c[1])
+	assert_true(s.memory.done, "and never keeps the reader waiting")
 
 
 func test_square_crop_is_square() -> void:

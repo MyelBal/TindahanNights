@@ -3,7 +3,7 @@ extends Node
 ## Listens for everything that tells the couple's story outside the cutscene kit:
 ##  - the neighbours: when a snapshot shows a story one step further, this peer says that step's line as a
 ##    subtitle in the neighbour's voice (a join or a load syncs silently);
-##  - the Monthsary: the toast on the morning of the ninth, the host's "closed" trigger, the capsule memory that
+##  - the Monthsary: the toast on the morning of December 9, the host's "closed" trigger, the capsule memory that
 ##    follows the hill scene, and the keepsake toasts. The host decides, every peer plays its own copy (the event
 ##    "story_scene", id "monthsary"; "gift" says whether the host has a capsule).
 ## Added by World by path (`world` is set before it enters the tree).
@@ -102,7 +102,7 @@ func _morning_toast() -> void:
 	if world.get("_loading") != null:
 		get_tree().create_timer(MORNING_DELAY).timeout.connect(_morning_toast)
 		return
-	_toast("It's the ninth. After closing, meet on the hill. ♥")
+	_toast("It's December 9. After closing, meet on the hill. ♥")
 
 
 func _has_capsule() -> bool:
@@ -110,11 +110,11 @@ func _has_capsule() -> bool:
 
 
 func _gift_keys(has_capsule: bool) -> Array:
-	return MonthsaryRules.capsule_due(_gs.s, MonthsaryRules.today(), MonthsaryRules.is_together(_gs.s), has_capsule)
+	return MonthsaryRules.capsule_due(_gs.s, MonthsaryRules.is_together(_gs.s), has_capsule)
 
 
 func _anything_due(has_capsule: bool) -> bool:
-	return not MonthsaryRules.due(_gs.s, MonthsaryRules.today(), MonthsaryRules.is_together(_gs.s)).is_empty() \
+	return not MonthsaryRules.due(_gs.s, MonthsaryRules.is_together(_gs.s)).is_empty() \
 			or not _gift_keys(has_capsule).is_empty()
 
 
@@ -124,7 +124,7 @@ func _celebrate() -> void:
 	if not _gs.is_host() or str(_gs.s.get("phase", "")) != "summary" or not _anything_due(_has_capsule()):
 		return
 	var s: Dictionary = _gs.s
-	MonthsaryRules.celebrate(s, MonthsaryRules.due(s, MonthsaryRules.today(), MonthsaryRules.is_together(s)))
+	MonthsaryRules.celebrate(s, MonthsaryRules.due(s, MonthsaryRules.is_together(s)))
 	_gs.host_event("story_scene", {"id": ID_MONTHSARY, "gift": _has_capsule()})
 
 

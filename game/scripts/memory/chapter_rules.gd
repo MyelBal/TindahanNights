@@ -14,18 +14,23 @@ extends RefCounted
 ## - timed_press: `role` presses F while a window is open ([at] 2.5 s, [width] 1.2 s); a miss repeats.
 ## - choice:      `role` picks one of options [{label, lines}] with A/D, F to confirm; plays its lines.
 ## - together:    both players hold F at the same time for [sec] (1.5).
-## - capsule:     the memory capsule opens (letter, photos, videos); after [sec] (12) either player's F goes on.
+## - capsule:     the memory capsule opens (letter, photos, videos); after [sec] (12) each player's F says they have read it;
+##                both, or CAPSULE_WAIT after the first, goes on.
 ## - tap:         both players tap F (each press counts, team total [taps] 30); lines along the way.
 ## - look:        `role` holds Q or E to turn and look ([sec] 1.5).
 ## - freeze:      no control for [sec] (3); lines narrate the moment.
 
 ## The Monthsary memory's id (it keeps the number 5 so old saves load). It is a date, not a numbered chapter:
-## no night unlocks it, NeighbourWatch starts it on the real ninth.
+## no night unlocks it, NeighbourWatch starts it on the game's December 9.
 const MONTHSARY := 5
 ## s.memory[BACK] = "summary": this memory was opened over the closing screen and returns to it.
 const BACK := "back"
 const NARRATE_SEC := 4.0
 const LINE_SEC := 3.6
+## The capsule: one player has read it, the other has this long (s) before it goes on without them (never stuck).
+const CAPSULE_WAIT := 180.0
+## ...and a capsule nobody at all answers (a device that was put down) goes on after this much more than its [sec].
+const CAPSULE_IDLE := 900.0
 
 
 static func start(s: Dictionary, chapter: int) -> void:
@@ -47,6 +52,8 @@ static func _next(m: Dictionary, data: Dictionary) -> String:
 	m.meter = 0.0
 	m.choice = 0
 	m.picked = -1
+	for k in ["read_her", "read_him", "read_t"]:
+		m.erase(k)
 	if int(m.beat) >= (data.get("beats", []) as Array).size():
 		m.done = true
 		m.step = "done"
@@ -56,6 +63,19 @@ static func _next(m: Dictionary, data: Dictionary) -> String:
 
 static func _role(inputs: Dictionary, role: String) -> Dictionary:
 	return inputs.get(role, {})
+
+
+## Every real player in the scene has read the capsule (a part the AI plays keeps nobody waiting).
+static func _all_read(m: Dictionary, inputs: Dictionary) -> bool:
+	for r in inputs:
+		if not inputs[r].get("ai", false) and not m.get("read_" + str(r), false):
+			return false
+	return true
+
+
+## `role` has read the capsule and the other player has not yet.
+static func waits_for_partner(m: Dictionary, role: String) -> bool:
+	return bool(m.get("read_" + role, false))
 
 
 ## Advance by dt. inputs = {"her": {w,a,d,f,q,e}, "him": {...}} (missing roles: AI helps). Returns an event:
@@ -139,8 +159,13 @@ static func tick(s: Dictionary, dt: float, inputs: Dictionary, data: Dictionary)
 						return _next(m, data)
 					return "line"
 		"capsule":
-			var any_f2: bool = bool(_role(inputs, "her").get("f", false)) or bool(_role(inputs, "him").get("f", false))
-			if any_f2 and float(m.t) >= float(b.get("sec", 12.0)):
+			# One player's F must not shut a long letter the other is still reading.
+			if float(m.t) >= float(b.get("sec", 12.0)):
+				for r in ["her", "him"]:
+					if _role(inputs, r).get("f", false) and not m.get("read_" + r, false):
+						m["read_" + r] = true
+						m["read_t"] = float(m.get("read_t", m.t))
+			if m.has("read_t") and (_all_read(m, inputs) or float(m.t) >= float(m.read_t) + CAPSULE_WAIT):
 				return _next(m, data)
 		"tap":
 			var need := float(b.get("taps", 30))
@@ -220,7 +245,7 @@ static func chapter_due(s: Dictionary, available: Array) -> int:
 ## A gentle partner for a role nobody is playing (solo, or the other player is away): walks, holds,
 ## waves on time and picks after a moment, but never skips dialogue.
 static func ai_inputs(role: String, m: Dictionary, data: Dictionary) -> Dictionary:
-	var i := {"w": false, "a": false, "d": false, "f": false, "q": false, "e": false}
+	var i := {"w": false, "a": false, "d": false, "f": false, "q": false, "e": false, "ai": true}
 	var b := beat(data, m)
 	var mine: bool = str(b.get("role", "him")) == role
 	var t := float(m.get("t", 0.0))
@@ -231,7 +256,7 @@ static func ai_inputs(role: String, m: Dictionary, data: Dictionary) -> Dictiona
 		"tap":
 			i.f = fmod(t + (0.0 if role == "her" else 0.11), 0.32) < 0.16
 		"capsule":
-			i.f = t > float(b.get("sec", 12.0)) * 4.0   # an absent partner never rushes the capsule
+			i.f = t >= float(b.get("sec", 12.0)) + CAPSULE_IDLE   # an absent partner never rushes the reader
 		"hold":
 			i.f = mine
 		"look":

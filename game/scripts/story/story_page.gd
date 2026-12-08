@@ -19,7 +19,7 @@ static func fill(page: VBoxContainer, menu: Node) -> void:
 	if MonthsaryRules.hill_seen(s) or MonthsaryRules.seen_here():
 		page.add_child(_replay(menu, "monthsary", can_replay))
 	else:
-		page.add_child(UiKit.label("On the ninth, after closing, meet on the hill.", 17, CREAM, false))
+		page.add_child(UiKit.label("On December 9, after closing, meet on the hill.", 17, CREAM, false))
 	var held := NeighbourRules.keepsakes(s)
 	page.add_child(UiKit.label("KEEPSAKES  %d/%d" % [held.size(), NeighbourRules.KEEPSAKES.size()], 26, GOLD))
 	for k in NeighbourRules.KEEPSAKES:

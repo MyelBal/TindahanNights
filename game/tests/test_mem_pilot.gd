@@ -62,8 +62,8 @@ func test_a_phone_with_a_pc_partner_plays_its_part_and_the_pc_plays_the_other() 
 
 func test_with_a_partner_the_phone_never_closes_the_capsule_for_them() -> void:
 	var data := {"beats": [{"kind": "capsule", "sec": 12.0}]}
-	var m := {"chapter": 5, "beat": 0, "t": 12.0 + MemPilot.CAPSULE_READ + 1.0, "step": "beat"}
-	assert_true(not bool(MemPilot.keys("her", m, data, false).f), "the PC player may still be reading")
-	assert_true(bool(MemPilot.keys("her", m, data, true).f), "alone, it goes on after a while")
-	m.t = 12.0 + MemPilot.CAPSULE_READ - 1.0
-	assert_true(not bool(MemPilot.keys("her", m, data, true).f), "but not before it was open a little longer")
+	var m := {"chapter": 5, "beat": 0, "t": 12.0 + ChapterRules.CAPSULE_IDLE + 1.0, "step": "beat"}
+	assert_true(not bool(MemPilot.keys("her", m, data, false).f), "the Go on button is this player's own word")
+	assert_true(bool(MemPilot.keys("her", m, data, true).f), "a phone put down goes on in the end")
+	m.t = 12.0 + ChapterRules.CAPSULE_IDLE - 1.0
+	assert_true(not bool(MemPilot.keys("her", m, data, true).f), "but never over a long letter")

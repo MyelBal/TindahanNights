@@ -14,49 +14,51 @@ func test_only_the_ninth_counts() -> void:
 	assert_true(not MonthsaryRules.is_ninth({}), "no date, no celebration")
 
 
-func test_alone_then_together_in_one_month() -> void:
-	var s := _town(3)
-	assert_eq(MonthsaryRules.due(s, NINTH, false), ["2026-12"])
-	assert_true(MonthsaryRules.celebrate(s, ["2026-12"]))
-	assert_eq(MonthsaryRules.due(s, NINTH, false), [], "alone twice: nothing")
-	assert_eq(MonthsaryRules.due(s, NINTH, true), ["2026-12", "2026-12+"], "together still plays once")
-	assert_true(MonthsaryRules.celebrate(s, ["2026-12", "2026-12+"]))
-	assert_eq(MonthsaryRules.due(s, NINTH, true), [])
+func test_only_the_games_december_9() -> void:
+	for night in [1, 2, 8, 10, 24]:   # whatever the computer's calendar says today
+		assert_eq(MonthsaryRules.due(_town(night), true), [], "night %d" % night)
+		assert_eq(MonthsaryRules.capsule_due(_town(night), true, true), [], "night %d, the gift" % night)
+	assert_eq(MonthsaryRules.due(_town(9), false), ["game"])
+	assert_eq(MonthsaryRules.due(_town(9), true), ["game", "game+"])
+	assert_eq(MonthsaryRules.due(_town(9, "harbor"), true), [], "night 9 in the harbor is not it")
+	var menu := _town(9)
+	menu.phase = "menu"
+	assert_eq(MonthsaryRules.due(menu, false), [], "not on the title")
+	assert_eq(CampaignRules.date_text(MonthsaryRules.GAME_NIGHT), "December 9")
+
+
+func test_alone_then_together() -> void:
+	var s := _town(9)
+	assert_true(MonthsaryRules.celebrate(s, MonthsaryRules.due(s, false)))
+	assert_eq(MonthsaryRules.due(s, false), [], "alone twice: nothing")
+	assert_eq(MonthsaryRules.due(s, true), ["game", "game+"], "together still plays once")
+	assert_true(MonthsaryRules.celebrate(s, MonthsaryRules.due(s, true)))
+	assert_eq(MonthsaryRules.due(s, true), [])
 
 
 func test_together_first_then_alone_is_nothing() -> void:
-	var s := _town(3)
-	MonthsaryRules.celebrate(s, MonthsaryRules.due(s, NINTH, true))
-	assert_eq(MonthsaryRules.due(s, NINTH, false), [])
-	assert_eq(MonthsaryRules.due(s, NINTH, true), [])
-
-
-func test_twice_in_a_row_and_the_next_month() -> void:
-	var s := _town(3)
-	assert_true(MonthsaryRules.celebrate(s, MonthsaryRules.due(s, NINTH, false)))
-	assert_true(not MonthsaryRules.celebrate(s, MonthsaryRules.due(s, NINTH, false)), "nothing new the second time")
-	assert_eq(MonthsaryRules.due(s, {"year": 2027, "month": 1, "day": 9}, false), ["2027-01"])
-	assert_eq(MonthsaryRules.due(s, {"year": 2027, "month": 1, "day": 9}, true), ["2027-01", "2027-01+"])
-
-
-func test_the_games_own_ninth_is_the_barangays() -> void:
 	var s := _town(9)
-	assert_eq(MonthsaryRules.due(s, {}, false), ["game"])
-	assert_eq(MonthsaryRules.due(s, {}, true), ["game", "game+"])
-	assert_eq(MonthsaryRules.due(_town(9, "harbor"), {}, true), [], "night 9 in the harbor is not it")
-	assert_eq(MonthsaryRules.due(_town(8), {}, true), [])
-	var menu := _town(9)
-	menu.phase = "menu"
-	assert_eq(MonthsaryRules.due(menu, {}, false), [], "not on the title")
+	MonthsaryRules.celebrate(s, MonthsaryRules.due(s, true))
+	assert_eq(MonthsaryRules.due(s, false), [])
+	assert_eq(MonthsaryRules.due(s, true), [])
+
+
+# v1.0.3 played it on day 1 because the computer said December 9: that save must still get its own December 9.
+func test_a_save_that_had_it_early_still_gets_the_ninth() -> void:
+	var s := _town(9)
+	s.monthsary_seen = ["2026-12", "2026-12+"]
+	s.monthsary_capsule = ["2026-12", "2026-12+"]
+	assert_eq(MonthsaryRules.due(s, true), ["game", "game+"])
+	assert_eq(MonthsaryRules.capsule_due(s, true, true), ["game", "game+"])
 
 
 func test_an_old_save_with_none_of_the_keys() -> void:
 	var s := {"day": 9}
-	assert_eq(MonthsaryRules.due(s, NINTH, false), ["2026-12"])
+	assert_eq(MonthsaryRules.due(s, false), ["game"])
 	s.monthsary_seen = "broken"
-	assert_eq(MonthsaryRules.due(s, NINTH, false), ["2026-12"], "a wrong type counts as none")
-	assert_true(MonthsaryRules.celebrate(s, ["2026-12"]))
-	assert_eq(s.monthsary_seen, ["2026-12"])
+	assert_eq(MonthsaryRules.due(s, false), ["game"], "a wrong type counts as none")
+	assert_true(MonthsaryRules.celebrate(s, ["game"]))
+	assert_eq(s.monthsary_seen, ["game"])
 
 
 func test_celebrate_hangs_one_lantern_only() -> void:
@@ -74,44 +76,30 @@ func test_together_means_two_peers() -> void:
 	assert_true(MonthsaryRules.is_together({"peers": [1, 2]}))
 
 
-# The gift (the capsule memory) is a date, not a chapter: it plays on a real ninth whatever the progress.
-func test_the_gift_is_due_on_the_ninth_with_nothing_seen() -> void:
-	var s := {"day": 1, "memories": []}
-	assert_eq(MonthsaryRules.capsule_due(s, NINTH, false, true), ["2026-12"])
-	assert_eq(MonthsaryRules.capsule_due({}, NINTH, true, true), ["2026-12", "2026-12+"], "an old save has no list")
-
-
-func test_the_gift_is_only_the_real_ninth() -> void:
-	for day in [8, 10]:
-		assert_eq(MonthsaryRules.capsule_due(_town(3), {"year": 2026, "month": 12, "day": day}, true, true), [])
-	assert_eq(MonthsaryRules.capsule_due(_town(9), {}, true, true), [], "the game's own ninth night is not the date")
-
-
 func test_no_capsule_no_gift() -> void:
-	assert_eq(MonthsaryRules.capsule_due(_town(3), NINTH, true, false), [])
+	assert_eq(MonthsaryRules.capsule_due(_town(9), true, false), [])
 
 
 func test_the_gift_alone_then_together_plays_twice() -> void:
-	var s := _town(3)
-	assert_true(MonthsaryRules.mark_capsule(s, MonthsaryRules.capsule_due(s, NINTH, false, true)))
-	assert_eq(MonthsaryRules.capsule_due(s, NINTH, false, true), [], "once a month alone")
-	assert_true(MonthsaryRules.mark_capsule(s, MonthsaryRules.capsule_due(s, NINTH, true, true)))
-	assert_eq(MonthsaryRules.capsule_due(s, NINTH, true, true), [])
-	assert_eq(MonthsaryRules.capsule_due(s, {"year": 2027, "month": 1, "day": 9}, false, true), ["2027-01"], "next month again")
+	var s := _town(9)
+	assert_true(MonthsaryRules.mark_capsule(s, MonthsaryRules.capsule_due(s, false, true)))
+	assert_eq(MonthsaryRules.capsule_due(s, false, true), [], "once alone")
+	assert_true(MonthsaryRules.mark_capsule(s, MonthsaryRules.capsule_due(s, true, true)))
+	assert_eq(MonthsaryRules.capsule_due(s, true, true), [])
 	assert_eq(s.get("story_keepsakes", []), [], "the lantern belongs to the hill, not the capsule")
 
 
 func test_the_gift_together_then_alone_plays_once() -> void:
-	var s := _town(3)
-	MonthsaryRules.mark_capsule(s, MonthsaryRules.capsule_due(s, NINTH, true, true))
-	assert_eq(MonthsaryRules.capsule_due(s, NINTH, false, true), [])
-	assert_true(not MonthsaryRules.mark_capsule(s, ["2026-12"]), "marked already")
+	var s := _town(9)
+	MonthsaryRules.mark_capsule(s, MonthsaryRules.capsule_due(s, true, true))
+	assert_eq(MonthsaryRules.capsule_due(s, false, true), [])
+	assert_true(not MonthsaryRules.mark_capsule(s, ["game"]), "marked already")
 
 
 func test_the_hill_seen_does_not_spend_the_gift() -> void:
-	var s := _town(3)
-	MonthsaryRules.celebrate(s, MonthsaryRules.due(s, NINTH, true))
-	assert_eq(MonthsaryRules.capsule_due(s, NINTH, true, true), ["2026-12", "2026-12+"], "a capsule filled later still plays")
+	var s := _town(9)
+	MonthsaryRules.celebrate(s, MonthsaryRules.due(s, true))
+	assert_eq(MonthsaryRules.capsule_due(s, true, true), ["game", "game+"], "a capsule filled later still plays")
 
 
 func test_eight_lanterns_mirror_and_ninth_is_the_centre() -> void:
