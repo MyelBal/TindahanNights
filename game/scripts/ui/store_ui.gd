@@ -466,7 +466,7 @@ func _refresh() -> void:
 	else:
 		# Above the vitals panel, a line higher when tonight's line is on top.
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214 - (24 if _goal.text.contains("\n") else 0)
-	_goal.visible = s.phase != "memory" and not covered
+	_goal.visible = s.phase != "memory" and not covered and not SiegeRules.on(s)
 	_mode.visible = s.phase == "night" and not covered
 	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
 	var ws := WindowLines.view(s, my_id)   # my window's line and tray (each player serves their own)
@@ -1520,7 +1520,7 @@ func _update_summary_shop() -> void:
 func _open_dawn() -> void:
 	_drop_modal()
 	_modal_kind = "dawn"
-	_modal = DawnScreen.new()  # full-screen night report and the way on (portal or store)
+	_modal = SiegeOver.new() if SiegeRules.on(GameState.s) else DawnScreen.new()  # full-screen night report and the way on (portal or store)
 	add_child(_modal)
 	modal_changed.emit(true)
 

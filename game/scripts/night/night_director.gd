@@ -50,7 +50,7 @@ func start(night: int, players: int) -> void:
 		return
 	stop()
 	_rng.randomize()
-	_waves = load("res://scripts/wave_director.gd").new()
+	_waves = load(SiegeRules.director(GameState.s)).new()
 	add_child(_waves)
 	_waves.load_waves()
 	# The campaign decides the night's difficulty (advent nights hold their boss night's) and its bosses.
@@ -88,11 +88,12 @@ func start(night: int, players: int) -> void:
 			lanes[l] = true
 	GameState.s.night.preview = "Incoming: %s\nfrom %s" % [NightPreview.line(counts), LaneMap.describe(lanes.keys()).to_upper()]
 	GameState.s.night.lanes = lanes.keys()
-	GameState.s.night.prep = int(PREP_SEC)
+	var prep := SiegeRules.PREP_SEC if SiegeRules.on(GameState.s) else PREP_SEC
+	GameState.s.night.prep = int(prep)
 	GameState.touch()
-	GameState.host_event("prep", {"seconds": int(PREP_SEC)})
+	GameState.host_event("prep", {"seconds": int(prep)})
 	_running = true
-	_prep = PREP_SEC
+	_prep = prep
 	_pending = {"n": n, "players": players}
 	_raid = HouseRules.raid_chance(n)
 	if OS.get_cmdline_user_args().has("--raid"):  # test flag: every creature raids a house
@@ -586,6 +587,12 @@ func _finish() -> void:
 	if enemies:   # sunrise: whatever is left burns away
 		for e in enemies.get_children():
 			e.queue_free()
+	if SiegeRules.on(GameState.s):   # the arcade mode ends here: no repairs, no omen, no campaign
+		GameState.s.phase = "dawn"
+		GameState.touch()
+		GameState.host_event("dawn", GameState.s.night)
+		get_tree().create_timer(0.5).timeout.connect(stop)
+		return
 	StoreRules.night_end(GameState.s)
 	OmenRules.at_dawn(GameState.s)   # a voice from below, at a few dawns before the finale
 	GameState.touch()

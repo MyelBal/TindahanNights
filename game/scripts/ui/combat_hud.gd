@@ -546,13 +546,15 @@ func _draw_top() -> void:
 	# Night emblem
 	var er: Rect2 = rects.emblem
 	Ornate.plate(self, er, false)
-	draw_string(f, er.position + Vector2(0, 24), "NIGHT %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, GOLD)
+	draw_string(f, er.position + Vector2(0, 24), "SIEGE" if SiegeRules.on(GameState.s) else "NIGHT %d" % int(GameState.s.get("day", 1)), HORIZONTAL_ALIGNMENT_CENTER, er.size.x, 18, GOLD)
 	var waves := maxi(1, int(n.get("waves", 10)))
 	var wave := int(n.get("wave", 0))
 	var wtxt := ("WAVE %d/%d" % [wave, waves]) if wave > 0 else ("%d WAVES" % waves)
+	if SiegeRules.on(GameState.s):
+		wtxt = "WAVE %d" % maxi(1, wave)
 	if int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0:
 		wtxt += " ▶▶"
-	if n.has("left") and int(n.get("prep", 0)) <= 0:   # the whole night's countdown, beside the wave number
+	if n.has("left") and int(n.get("prep", 0)) <= 0 and not SiegeRules.on(GameState.s):   # the whole night's countdown, beside the wave number
 		draw_string(f, er.position + Vector2(6, 45), wtxt, HORIZONTAL_ALIGNMENT_CENTER, er.size.x * 0.6, 15, CREAM)
 		var lf := int(n.left)
 		_countdown(f, er.position + Vector2(er.size.x * 0.8, 40), "%d:%02d" % [lf / 60, lf % 60], 15, CREAM, lf, "night")

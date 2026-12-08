@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Main menu (Solo / Host / Join) over the live town, plus in-game status and aim reticle.
 
 signal solo_pressed
+signal siege_pressed
 signal host_pressed
 signal continue_solo_pressed
 signal continue_host_pressed
@@ -249,7 +250,7 @@ func _build_menu() -> void:
 	_menu.add_child(_press)
 	add_child(_fade)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10 if phone else 14)
+	col.add_theme_constant_override("separation", 10 if phone else 9)   # 9: the Endless Siege button must not push the column past a 900-high window
 	if phone:
 		var sc := ScrollContainer.new()
 		sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -292,6 +293,9 @@ func _build_menu() -> void:
 	var solo := _button("New game (solo)" if day > 0 else "Play solo", CREAM)
 	solo.pressed.connect(func() -> void: solo_pressed.emit())
 	col.add_child(solo)
+	var siege := _button("Endless Siege (solo)", Color("c58bff"))
+	siege.pressed.connect(func() -> void: siege_pressed.emit())
+	col.add_child(siege)
 	var host := _button("Host a new game" if day > 0 else "Host a game", GOLD)
 	host.pressed.connect(func() -> void: host_pressed.emit())
 	col.add_child(host)

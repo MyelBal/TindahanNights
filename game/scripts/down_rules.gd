@@ -6,7 +6,7 @@ extends RefCounted
 ## cleared `downed`, and nothing did when a night ended with the whole team down.
 
 ## Game events that start a safe stretch (the store, a story scene, the forest trip): everyone stands up whole.
-const RESTORE_EVENTS := ["day_start", "memory_start", "memory_end", "expedition_start"]
+const RESTORE_EVENTS := ["day_start", "memory_start", "memory_end", "expedition_start", "siege_start"]
 
 
 ## Whether a downed player gets up by themself after Player.SOLO_REVIVE_SEC: alone, or when every partner is

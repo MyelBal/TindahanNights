@@ -57,7 +57,7 @@ func test_the_lan_only_screen_has_no_invite_code_or_tailscale() -> void:
 	h.free()
 
 
-func test_only_the_campaign_mode_is_open_for_now() -> void:
+func test_only_the_campaign_and_the_siege_are_open_for_now() -> void:
 	var h := _screen()
 	var open := []
 	var soon := 0
@@ -66,10 +66,10 @@ func test_only_the_campaign_mode_is_open_for_now() -> void:
 		if t.contains("coming soon"):
 			soon += 1
 			assert_true((b as Button).disabled, t + " cannot be picked")
-		elif t == "Campaign":
+		elif t == "Campaign" or t == "Endless Siege":
 			open.append(t)
-	assert_eq(open, ["Campaign"])
-	assert_eq(soon, HostSetup.MODES.size() - 1)
+	assert_eq(open, ["Campaign", "Endless Siege"])
+	assert_eq(soon, HostSetup.MODES.size() - 2)
 	assert_eq(h.mode, "campaign")
 	assert_eq(h.difficulty, "normal")
 	h.free()
