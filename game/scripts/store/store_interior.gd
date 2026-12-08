@@ -346,6 +346,8 @@ func _process(delta: float) -> void:
 	if _flicker_t > 0.0:  # the aswang scare: the bulb stutters and dies
 		_flicker_t -= delta
 		_bulb.light_energy = 0.0 if randf() < 0.45 else randf_range(0.2, 1.8)
+	if EventRules.now(GameState.s) == "brownout":
+		_bulb.light_energy *= 1.0 + BrownoutLook.LAMP_BOOST
 	if _mess and int(GameState.s.get("day", 0)) != _mess_day:  # cleaned up by the next morning
 		_mess.queue_free()
 		_mess = null
@@ -2727,6 +2729,7 @@ func _sync_customers(s: Dictionary) -> void:
 			goal += Vector3(0, 0, 0.55)  # stands back: never pushes its face through the window or shutter
 		node.set_meta("goal", goal)
 		node.set_meta("front", i == 0)   # at every window: front_ready() also opens a partner's order card
+		_mark_lucky(node, EventRules.is_lucky(s, c))
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
 		var suki: bool = c.get("suki", false)
@@ -2752,6 +2755,7 @@ func _sync_customers(s: Dictionary) -> void:
 			_customers.erase(id)
 			node.set_meta("goal", ROAD_OUT if node.global_position.x >= 0.0 else ROAD_IN)
 			node.set_meta("front", false)
+			_mark_lucky(node, false)
 			var happy = s.get("gone", {}).get(int(id), null)
 			var b := node.get_node("Bubble") as Label3D
 			b.text = ""
@@ -2765,6 +2769,34 @@ func _sync_customers(s: Dictionary) -> void:
 					_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
 			(node.get_node("Patience") as Label3D).text = ""
 			_leaving.append(node)
+
+
+## A gold star bobbing over the lucky customer's name, so the player finds them without reading the lines.
+func _mark_lucky(node: Node3D, on: bool) -> void:
+	var star := node.get_node_or_null("Lucky")
+	if on == (star != null):
+		return
+	if not on:
+		star.name = "LuckyGone"   # the freed node lingers a frame: its name must not read as a live marker
+		star.queue_free()
+		return
+	var l := Label3D.new()
+	l.name = "Lucky"
+	l.text = "★"
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font_size = 84
+	l.outline_size = 18
+	l.pixel_size = 0.0009
+	l.fixed_size = true
+	l.no_depth_test = true   # never hidden by the awning or the shutter
+	l.modulate = Color("ffd166")
+	l.outline_modulate = Color("7a4a00")
+	l.position = Vector3(0, 2.55, 0)
+	l.offset = Vector2(0, 58)   # above the name tag by the same screen distance, near or far
+	node.add_child(l)
+	var bob := l.create_tween().set_loops()
+	bob.tween_property(l, "offset:y", 72.0, 0.45).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(l, "offset:y", 58.0, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 ## A customer says `line` (once per new line): a subtitle plus their babble voice from where they stand.

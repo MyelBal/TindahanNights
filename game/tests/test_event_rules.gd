@@ -213,3 +213,23 @@ func _real_day() -> Dictionary:
 	s.day = 2
 	StoreRules.start_day(s)
 	return s
+
+
+func test_only_the_customer_the_running_lucky_event_waits_on_is_marked() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	s.queue = [{"id": 4, "name": "A", "state": "waiting"}, {"id": 9, "name": "B", "state": "waiting"}]
+	EventRules.plan(s, _rng(1))
+	EventRules.start(s, "lucky", _rng(1))
+	EventRules.tick(s, _rng(1))
+	assert_true(EventRules.is_lucky(s, s.queue[1]), "the last in line")
+	assert_true(not EventRules.is_lucky(s, s.queue[0]))
+	var marked: Dictionary = s.queue[1]
+	s.clock = float(s.event.until)
+	assert_true(not EventRules.is_lucky(s, marked), "over: no star left behind")
+
+
+func test_the_brownout_leaves_a_share_of_each_light() -> void:
+	assert_eq(BrownoutLook.left(0.22, 0.0), 1.0)
+	assert_true(is_equal_approx(BrownoutLook.left(0.22, 1.0), 0.22))
+	assert_true(is_equal_approx(BrownoutLook.left(0.22, 5.0), 0.22), "clamped")
