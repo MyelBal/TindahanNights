@@ -36,6 +36,11 @@ const STATS := {
 	"boss_pontianak": {"hp": 1300, "speed": 1.9, "dmg": 30, "scale": 2.4, "knock": 0.05, "reach": 1.8},
 	# The finale's final boss (FinalBossRules): one slow giant; its HP is FinalBossRules.hp through hp_mult.
 	"boss_sitan": {"hp": 9000, "speed": 0.8, "dmg": 90, "scale": 3.6, "knock": 0.0, "reach": 3.2},
+	# Action update: a laughing giant, a healing mound, and the serpent that eats the moon (BakunawaEvent: no `boss`
+	# prefix on purpose, that brings the pillar, the crown and the boss music).
+	"bungisngis": {"hp": 260, "speed": 1.3, "dmg": 18, "scale": 1.5, "knock": 0.25, "reach": 1.3},
+	"nuno": {"hp": 110, "speed": 2.2, "dmg": 6, "scale": 1.0, "knock": 0.0, "reach": 0.9},
+	"bakunawa": {"hp": 700, "speed": 0.0, "dmg": 0, "scale": 1.6, "knock": 0.0, "reach": 1.0},
 }
 ## Flyers (Manananggal) hover this high and fly straight over houses to the store.
 const HOVER := 1.5
@@ -101,6 +106,9 @@ var flyer := false
 var hunter := false
 ## Host: the final boss during his entrance: towers skip him and hits do nothing (FinalBossRules "summon").
 var untargetable := false
+## Host: towers do not see it (a Sigbin in the dark); bullets still hit it.
+var veiled := false
+var _brain: CreatureBrain
 ## Host: stands where it is (the final boss waits in the cave, then stops to speak).
 var hold := false
 ## Host: walking-speed multiplier (the final boss strides out of his cave faster than he fights).
@@ -337,6 +345,7 @@ func _set_type(v: String) -> void:
 
 func _apply_type() -> void:
 	_s = stats(type)
+	_brain = null
 	flyer = type in FolkloreModels.FLYING
 	_hops = type in FolkloreModels.HOPPING
 	if flyer:
@@ -372,6 +381,7 @@ func _apply_type() -> void:
 		aura.omni_range = 2.5 * sc
 		aura.position = Vector3(0, 1.0 * sc, 0)
 		_model.add_child(aura)
+	_brain = CreatureBrain.make(self)
 
 
 ## Test runs log creature events (--log). Read once: get_cmdline_user_args() builds a new array per call, and a
@@ -461,6 +471,10 @@ func _host_step(delta: float) -> void:
 	_tick_status(delta / _pace)
 	if hold:
 		velocity = Vector3.ZERO
+		return
+	if _brain and _brain.host_step(delta / _pace):   # rooted this tick (laughing, dazed, a mound)
+		velocity = Vector3.ZERO
+		state = State.WALK
 		return
 	_boss_ability(delta)
 	var store_leg := path.is_empty() or _wp >= path.size()
@@ -757,6 +771,13 @@ func apply_status(kind: String, amount: float, dur: float, by := -2) -> void:
 	_show_status.rpc(kind)
 
 
+## Every peer, from the host: a moment in a special creature's behaviour (CreatureBrain.fx).
+@rpc("authority", "call_local", "reliable")
+func brain_fx(kind: String, at: Vector3) -> void:
+	if _brain:
+		_brain.fx(kind, at)
+
+
 func _tick_status(delta: float) -> void:
 	_hit_slow_t -= delta
 	if _hit_slow_t <= 0.0:
@@ -825,6 +846,8 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "
 		var gs := get_tree().root.get_node_or_null("GameState")
 		if gs:
 			amount = int(round(amount * (1.0 + CampaignRules.bonus(gs.s, "boss_dmg"))))
+	if _brain:   # the creature's own answer to a hit first (a shield, a weak spot)
+		amount = _brain.on_hit(amount, zone)
 	amount = BlessHooks.scale(self, amount, shooter)
 	var killed_now := health.take_damage(amount)
 	if knock:
@@ -1017,6 +1040,8 @@ func _animate(delta: float) -> void:
 				mi.set_instance_shader_parameter("flash", 0.0)
 	else:
 		_model.scale = Vector3.ONE * sc
+	if _brain:
+		_brain.animate(delta)
 
 
 var _lift := 0.0

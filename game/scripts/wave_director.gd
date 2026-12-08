@@ -21,7 +21,7 @@ const WAVE_GAP_SEC := 6.0
 ## the roster grows as the night goes on (UNLOCK: the first wave each kind may appear in); the bosses
 ## close the last wave.
 const WAVES := 10
-const UNLOCK := {"walker": 1, "duwende": 2, "runner": 3, "flyer": 5, "brute": 6, "santelmo": 7, "sigbin": 8}
+const UNLOCK := {"walker": 1, "duwende": 2, "runner": 3, "flyer": 5, "brute": 6, "santelmo": 7, "sigbin": 8, "nuno": 4, "bungisngis": 6}
 ## The newer creatures join the nights as they go on (count by night): duwende swarms from night 2,
 ## santelmo fire spirits from night 3, armored sigbin from night 4.
 static func newcomers(n: int) -> Dictionary:
@@ -32,6 +32,10 @@ static func newcomers(n: int) -> Dictionary:
 		out["santelmo"] = 2 + n
 	if n >= 4:
 		out["sigbin"] = 1 + n / 2
+	if n >= 2:
+		out["nuno"] = 1 + n / 3
+	if n >= 3:
+		out["bungisngis"] = 1 + n / 3
 	return out
 ## Calling the next wave early pays this much per second skipped.
 const CALL_BONUS_PER_SEC := 2.0

@@ -25,7 +25,7 @@ static var open := {"barangay": true, "harbor": true}
 ## Each town's creatures, role for role, in place of the barangay's (WaveDirector.swap_roster); bosses too.
 const ROSTER := {
 	"harbor": {"walker": "pontianak", "runner": "toyol", "duwende": "toyol", "brute": "jiangshi", "sigbin": "jiangshi",
-		"flyer": "penanggalan", "santelmo": "krasue",
+		"flyer": "penanggalan", "santelmo": "krasue", "bungisngis": "jiangshi", "nuno": "toyol",
 		"boss_kapre": "boss_jiangshi", "boss_aswang": "boss_penanggalan", "boss": "boss_pontianak"},
 }
 const MONTHS := [["December", 31], ["January", 31], ["February", 28], ["March", 31]]

@@ -1509,9 +1509,11 @@ func touch_context() -> Dictionary:
 		"heal": true, "melee": true, "throw": GunRules.has_tsinelas(s) and _me.slippers > 0,
 		"kidlat": GunRules.has_kidlat(s), "gun": _me.gun,
 		# At night USE shows only when it does something calm: revive, the roof ladder, a pat (TouchUse).
-		"use": phase != "night" or night_use != ""}
+		"use": phase != "night" or night_use != "" or BakunawaRules.pot_near(s, _me.global_position)}
 	if night_use != "":
 		ctx["use_label"] = night_use
+	if BakunawaRules.pot_near(s, _me.global_position):
+		ctx["use_label"] = "Bang!"
 	var slots: Array = []
 	var owned: Dictionary = s.get("guns", {"pistol": {}})
 	for i in GunRules.ORDER.size():

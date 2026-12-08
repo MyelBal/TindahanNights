@@ -155,6 +155,20 @@ func afflict_around(skill: String, at: Vector3) -> Array:
 	return hit
 
 
+## The valid Towers `lo` to `hi` metres (flat) from `at`, nearest first: a Bungisngis picks its target from them.
+func towers_within(at: Vector3, lo: float, hi: float) -> Array:
+	var out := []
+	for pad in _towers:
+		var tw: Tower = _towers[pad]
+		if not is_instance_valid(tw):
+			continue
+		var d := Vector2(tw.global_position.x - at.x, tw.global_position.z - at.z).length()
+		if d >= lo and d <= hi:
+			out.append([d, tw])
+	out.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	return out.map(func(e: Array) -> Tower: return e[1])
+
+
 func _update_ring() -> void:
 	var t: Dictionary = GameState.s.towers.get(str(selected_pad), {})
 	if selected_pad < 0 or t.is_empty():
