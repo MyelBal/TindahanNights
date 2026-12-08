@@ -915,10 +915,11 @@ func _sound_for(name: String, data: Dictionary) -> void:
 				"handover": sfx.play("error" if r == "wrong" else "click", null, -6.0)
 				"cash", "ewallet":
 					if r == "ok" or r == "over":
-						sfx.play("kaching")
+						sfx.sale(true)
 					elif r == "caught":
 						sfx.play("coin")
 					else:
+						sfx.sale(false)
 						sfx.play("error")
 				"utang": sfx.play("click")
 				"pet": sfx.play("coin" if r == "bond_up" else "chime", null, -4.0)
