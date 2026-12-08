@@ -538,16 +538,23 @@ func nightmare(k: float) -> void:
 		if k <= 0.0:
 			return
 		_nm_base = {"top": _sky_mat.sky_top_color, "hor": _sky_mat.sky_horizon_color, "gnd": _sky_mat.ground_horizon_color,
-			"fog": _env.volumetric_fog_albedo, "dens": _env.volumetric_fog_density, "sun": sun.light_color, "sat": _env.adjustment_saturation}
+			"fog": _env.volumetric_fog_albedo, "dens": _env.volumetric_fog_density, "sun": sun.light_color, "sat": _env.adjustment_saturation,
+			"amb": _env.ambient_light_energy, "amb_color": _env.ambient_light_color, "amb_sky": _env.ambient_light_sky_contribution,
+			"sun_e": sun.light_energy}
 	var b := _nm_base
 	_sky_mat.sky_top_color = (b.top as Color).lerp(Color("1c0204"), k)
 	_sky_mat.sky_horizon_color = (b.hor as Color).lerp(Color("7a0e0a"), k)
 	_sky_mat.ground_horizon_color = (b.gnd as Color).lerp(Color("2a0505"), k)
 	_env.volumetric_fog_albedo = (b.fog as Color).lerp(Color("8a1410"), k)
-	_env.volumetric_fog_density = lerpf(float(b.dens), 0.026, k)
-	sun.light_color = (b.sun as Color).lerp(Color("b86a58"), k)
+	_env.volumetric_fog_density = lerpf(float(b.dens), 0.022, k)
+	sun.light_color = (b.sun as Color).lerp(Color("d0604c"), k)
 	_env.adjustment_saturation = lerpf(float(b.sat), 0.62, k)
-	_env.adjustment_brightness = lerpf(1.0, 1.3, k)   # red and rot, but a phone must still show who is where
+	# A floor of light that does not come from the sky: a blood-black sky lights nothing, and on a phone
+	# outdoors the creatures and the path were lost.
+	_env.ambient_light_sky_contribution = lerpf(float(b.amb_sky), 0.25, k)
+	_env.ambient_light_color = (b.amb_color as Color).lerp(Color("c25a55"), k)
+	_env.ambient_light_energy = lerpf(float(b.amb), 0.62, k)
+	sun.light_energy = lerpf(float(b.sun_e), 0.9, k)
 	if k <= 0.0:
 		_nm_base.clear()
 var _hitstop := 0.0   # real seconds of hit-stop left

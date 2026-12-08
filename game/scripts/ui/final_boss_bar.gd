@@ -9,6 +9,9 @@ extends Control
 const W := 620.0
 const H := 26.0
 const SKULL_R := 30.0
+const FULL := Vector2(W + SKULL_R * 2.0 + 40.0, H + 70.0)
+const PHONE_SCALE := 0.8    # at full size it takes a third of a phone's height
+const NAME_RISE := 6.0      # the name sits this far above the bar's own origin
 const GHOST_WAIT := 0.6    # seconds the ghost holds before it drains
 const GHOST_RATE := 0.35   # share of the bar it drains per second
 const OBSIDIAN := Color("120a0e")
@@ -59,14 +62,21 @@ func _label(text: String, px: int, c: Color) -> Label:
 	return l
 
 
+## Where the bar is drawn: centred in the safe area, its name just under the HUD's top rows.
+static func place(safe: Rect2, touch: bool) -> Rect2:
+	var k := PHONE_SCALE if touch else 1.0
+	var top := HudRows.boss_top(safe.position.y, touch) + NAME_RISE * k
+	return Rect2(Vector2(safe.get_center().x - FULL.x * k * 0.5, top), FULL * k)
+
+
 func _process(delta: float) -> void:
 	_t += delta
-	var vp := get_viewport_rect().size
-	size = Vector2(W + SKULL_R * 2.0 + 40.0, H + 70.0)
-	position = Vector2((vp.x - size.x) * 0.5, vp.y * 0.075)   # under the HUD's night and store bars
-	var chip := get_tree().get_first_node_in_group(&"wave_chip") as Control   # phones: and under the wave chips
-	if chip != null and chip.is_visible_in_tree():
-		position.y = maxf(position.y, chip.global_position.y + chip.size.y + 2.0)
+	var t := get_node_or_null("/root/Touch")
+	var on_phone := t != null and bool(t.active)
+	var rect := place(t.safe_rect() if on_phone else get_viewport_rect(), on_phone)
+	size = FULL
+	scale = rect.size / FULL
+	position = rect.position
 	if is_instance_valid(boss) and boss.get("health"):
 		var h = boss.health
 		var f := clampf(float(h.hp) / maxf(1.0, float(h.max_hp)), 0.0, 1.0)
@@ -80,7 +90,7 @@ func _process(delta: float) -> void:
 		_ghost = move_toward(_ghost, _f, GHOST_RATE * delta)
 	_shake = move_toward(_shake, 0.0, delta * 3.0)
 	var ox := SKULL_R * 2.0 + 20.0
-	_name.position = Vector2(ox, -6.0)
+	_name.position = Vector2(ox, -NAME_RISE)
 	_name.size = Vector2(W, 34)
 	_title.position = Vector2(ox, H + 46.0)
 	_title.size = Vector2(W, 18)
