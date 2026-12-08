@@ -16,6 +16,7 @@ var _decks: Array[AudioStreamPlayer] = []
 ## Playing level for music (generated loops are normalized; the Music slider sets the bus).
 const MUSIC_DB := -7.0
 var _music_name := ""
+var _music_tween: Tween   # the running fade; a newer change must kill it
 var _tasks: Array[int] = []
 var _pending := {}   # loops being generated
 
@@ -79,7 +80,7 @@ func music(name: String) -> void:
 		return
 	_music_name = name
 	if name == "":
-		create_tween().tween_property(_music, "volume_db", -60.0, 1.5)
+		_new_music_tween().tween_property(_music, "volume_db", -60.0, 1.5)
 		return
 	if name == "night":
 		_generate("boss")   # ready before the first boss shows up
@@ -141,13 +142,23 @@ func _start_music(name: String) -> void:
 	var nxt: AudioStreamPlayer = _decks[1] if _music == _decks[0] else _decks[0]
 	nxt.stream = _streams["music_" + name]
 	nxt.volume_db = -50.0
+	nxt.pitch_scale = 1.0   # the loading turn drags a deck down to a crawl
 	nxt.play()
 	_music = nxt
-	var tw := create_tween().set_parallel(true)
+	var tw := _new_music_tween().set_parallel(true)
 	tw.tween_property(nxt, "volume_db", MUSIC_DB, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	if old.playing:
 		tw.tween_property(old, "volume_db", -60.0, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 		tw.chain().tween_callback(old.stop)
+
+
+## One fade at a time: an older one left running ends by stopping its "old" deck, which a quick second
+## change has since made the playing one (the music then went silent for good).
+func _new_music_tween() -> Tween:
+	if _music_tween and _music_tween.is_valid():
+		_music_tween.kill()
+	_music_tween = create_tween()
+	return _music_tween
 
 
 ## Never let a music generation thread outlive the game (that crashed the exit).

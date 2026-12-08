@@ -33,6 +33,31 @@ func test_the_shipped_tracks_loop_and_stay_small() -> void:
 	assert_true(total <= 20 * 1024 * 1024, "%d bytes in all" % total)
 
 
+func test_a_second_quick_track_change_kills_the_first_fade() -> void:
+	var sfx = load("res://autoload/sfx.gd").new()
+	tree.root.add_child(sfx)
+	for i in 2:   # the runner works before the tree starts, so no _ready: only the decks are needed
+		var deck := AudioStreamPlayer.new()
+		sfx.add_child(deck)
+		sfx._decks.append(deck)
+	sfx._music = sfx._decks[0]
+	for n in ["a", "b"]:
+		var w := AudioStreamWAV.new()
+		w.data = PackedByteArray([0, 0, 0, 0])
+		sfx._streams["music_" + n] = w
+	sfx._start_music("a")
+	sfx._start_music("b")   # the first fade now has an old deck to stop
+	var first: Tween = sfx._music_tween
+	assert_true(first.is_valid(), "a live fade to kill")
+	sfx._start_music("a")   # that deck is wanted again before the fade ends
+	assert_eq(first.is_valid(), false, "it would have stopped the playing deck")
+	sfx.music("")
+	var silence: Tween = sfx._music_tween
+	sfx._start_music("b")
+	assert_eq(silence.is_valid(), false)
+	sfx.free()
+
+
 func test_night_and_boss_themes_are_their_own_loops() -> void:
 	var sfx = load("res://autoload/sfx.gd").new()
 	var night: AudioStreamWAV = sfx._make_night()
