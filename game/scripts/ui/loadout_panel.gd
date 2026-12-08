@@ -137,7 +137,9 @@ func _ready() -> void:
 	# The live diorama.
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
-	svc.custom_minimum_size = Vector2(380, 300)
+	# A low minimum, it expands anyway: at 300 the panel needed more than a phone's height and was drawn
+	# smaller, buttons and all.
+	svc.custom_minimum_size = Vector2(380, 200)
 	svc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	split.add_child(svc)
 	var vp := SubViewport.new()
@@ -154,7 +156,7 @@ func _ready() -> void:
 	col.add_child(UiKit.label("Evolution", 18, CREAM))
 	_tree = EvoTree.new()
 	_tree.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_tree.custom_minimum_size = Vector2(340, 300)
+	_tree.custom_minimum_size = Vector2(340, 196)
 	_tree.picked.connect(func(i: int) -> void:
 		_step = i
 		_show_details())
@@ -263,7 +265,7 @@ func _refresh() -> void:
 
 func _slot_tile(i: int, t: String) -> Control:
 	var b := Button.new()
-	b.custom_minimum_size = Vector2(150, 86)
+	b.custom_minimum_size = Vector2(150, 70)   # with the previews' minimums, what fits a phone's 720
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.toggle_mode = true
 	b.button_pressed = i == _slot

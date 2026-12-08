@@ -79,7 +79,9 @@ func _ready() -> void:
 	rv.add_child(top)
 	var svc := SubViewportContainer.new()
 	svc.stretch = true
-	svc.custom_minimum_size = Vector2(380, 300)
+	# A low minimum, it expands anyway: at 300 the panel needed more than a phone's height and was drawn
+	# smaller, buttons and all.
+	svc.custom_minimum_size = Vector2(380, 200)
 	svc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_child(svc)
 	var vp := SubViewport.new()
