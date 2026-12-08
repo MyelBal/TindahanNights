@@ -104,25 +104,27 @@ class Dress:
 			mat.emission = c
 			mat.emission_energy_multiplier = 1.8
 			var pivot := Node3D.new()   # swings from where its string is tied
-			pivot.position = Vector3(-2.0 + float(i), 4.2 - 0.12 * absf(float(i) - 2.0), 2.35)
+			# on the string lights' wire, in front of the awning (it cut them in half) and short of the sign
+			pivot.position = Vector3(-2.0 + float(i), 3.42, 2.62)
+			pivot.scale = Vector3.ONE * 0.6
 			var cord := MeshInstance3D.new()
 			var cm := BoxMesh.new()
-			cm.size = Vector3(0.02, 0.5, 0.02)
+			cm.size = Vector3(0.02, 0.2, 0.02)
 			cord.mesh = cm
-			cord.position = Vector3(0, -0.25, 0)
+			cord.position = Vector3(0, -0.1, 0)
 			cord.material_override = _plain(Color("3a2a20"))
 			pivot.add_child(cord)
 			var body := MeshInstance3D.new()
 			body.mesh = star
 			body.material_override = mat
-			body.position = Vector3(0, -0.85, 0)
+			body.position = Vector3(0, -0.5, 0)
 			body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			pivot.add_child(body)
 			var tail := MeshInstance3D.new()
 			var tm := BoxMesh.new()
 			tm.size = Vector3(0.05, 0.3, 0.02)
 			tail.mesh = tm
-			tail.position = Vector3(0, -1.32, 0)
+			tail.position = Vector3(0, -0.97, 0)
 			tail.material_override = mat
 			pivot.add_child(tail)
 			add_child(pivot)
