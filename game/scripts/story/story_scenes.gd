@@ -29,6 +29,8 @@ static func spec(id: String, s: Dictionary, with_stage := true) -> CutsceneSpec:
 		return _nightfall(id, with_stage)
 	if id == "tier":
 		return _tier(s, with_stage)
+	if id == "tier_in":
+		return _tier_inside(s, with_stage)
 	if BOSSES.has(id):
 		return _boss(id, with_stage)
 	return null
@@ -47,7 +49,7 @@ static func display_name(id: String) -> String:
 
 ## Every id the table knows (the tests walk it).
 static func all_ids() -> Array:
-	var ids: Array = ["monthsary", "tier"]
+	var ids: Array = ["monthsary", "tier", "tier_in"]
 	ids.append_array(NIGHTFALL_IDS)
 	ids.append_array(BOSSES.keys())
 	return ids
@@ -86,19 +88,39 @@ static func _boss(id: String, with_stage: bool) -> CutsceneSpec:
 	return sp
 
 
-## The new store: live, in the real world, framed from the footprint of the tier just bought.
+## The new store: the makeover reveal, live in the real world. Its words are on TierStage's own stamp card, so the
+## spec has no title. The sari-sari store (tier 1) is not a new store: nothing plays.
 static func _tier(s: Dictionary, with_stage: bool) -> CutsceneSpec:
-	var rect := StoreLayout.footprint(int(s.get("store_tier", 1)))
+	var tier := int(s.get("store_tier", 1))
+	if tier < 2:
+		return null
 	var sp := CutsceneSpec.new()
 	sp.id = "tier"
-	sp.length = 6.5
+	sp.length = TierStage.LENGTH
 	sp.live = true
 	if with_stage:
-		sp.stage = (load("res://scripts/story/tier_stage.gd") as GDScript).new(rect.position.x + rect.size.x * 0.5, rect.size.x, rect.end.y)
-	sp.title_at = 4.6
-	sp.title = str(StoreTiers.tier(s).name).to_upper()
-	sp.subtitle = "Look what the two of you built."
-	sp.title_sec = 1.9
-	sp.cues = [[0.1, "thud", 0.0, 0.0], [0.3, "build", 0.0, 0.0], [1.5, "evolve", 0.0, 0.0], [2.0, "firework", -8.0, 0.0],
-		[2.4, "kaching", 0.0, 0.0], [2.8, "firework", -8.0, 0.0], [3.6, "firework", -8.0, 0.0], [4.6, "jingle", -4.0, 0.0]]
+		sp.stage = TierStage.new(tier)
+	sp.cues = [[0.1, "thud", 0.0, 0.0], [0.2, "wave", -12.0, 0.0]]
+	for i in TierMakeover.COLUMNS * 2:   # one tick per part, climbing
+		sp.cues.append([TierStage.BUILD_AT + TierMakeover.part_at(i), "build", -10.0, float(i)])
+	sp.cues.append_array([[TierStage.SIGN_AT, "clunk", -8.0, 0.0], [TierStage.SIGN_AT + 0.36, "evolve", 0.0, 0.0],
+		[TierStage.SIGNATURE_AT + 0.15, "chime", 0.0, 7.0], [TierStage.PULL_AT + 0.2, "kaching", 0.0, 0.0]])
+	for at in TierStage.BURSTS:
+		sp.cues.append([at, "firework", -9.0, 0.0])
+	sp.cues.append_array([[TierStage.CARD_AT, "thud", 0.0, 0.0], [TierStage.CARD_AT + 0.25, "jingle", -4.0, 0.0]])
+	return sp
+
+
+## The first step into a new store: a short sweep of the inside (TierInsideWatch decides when).
+static func _tier_inside(s: Dictionary, with_stage: bool) -> CutsceneSpec:
+	var tier := int(s.get("store_tier", 1))
+	if tier < 2:
+		return null
+	var sp := CutsceneSpec.new()
+	sp.id = "tier_in"
+	sp.length = TierInsideStage.LENGTH
+	sp.live = true
+	if with_stage:
+		sp.stage = TierInsideStage.new(tier)
+	sp.cues = [[0.1, "chime", -6.0, 0.0], [0.5, "chime", -8.0, 4.0], [0.9, "chime", -8.0, 7.0]]
 	return sp

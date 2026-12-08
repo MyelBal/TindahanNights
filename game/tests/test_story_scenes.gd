@@ -28,6 +28,8 @@ func test_every_scene_fits_inside_its_length() -> void:
 		for c in sp.cues:
 			assert_true(float(c[0]) >= 0.0 and float(c[0]) < sp.length, "%s cue %s" % [id, str(c[1])])
 			assert_true(text.contains("_streams.%s =" % str(c[1])), "%s: sound %s exists" % [id, str(c[1])])
+		if id in ["tier", "tier_in"]:
+			continue   # their words are on their own card and tags (test_tier_reveal.gd)
 		assert_true(sp.title_at >= 0.0 and sp.title_at + sp.title_sec <= sp.length, "%s title" % id)
 		assert_true(sp.title != "" and sp.subtitle != "")
 
@@ -39,10 +41,11 @@ func test_unknown_ids_give_nothing() -> void:
 	assert_eq(StoryScenes.display_name("nope"), "")
 
 
-func test_the_tier_scene_names_the_new_store() -> void:
-	var sp := StoryScenes.spec("tier", _s(3), false)
-	assert_true(sp.live)
-	assert_eq(sp.title, "DALE")
+func test_the_tier_scenes_are_live_and_need_a_grown_store() -> void:
+	assert_true(StoryScenes.spec("tier", _s(3), false).live)
+	assert_true(StoryScenes.spec("tier_in", _s(3), false).live)
+	assert_true(StoryScenes.spec("tier", {"store_tier": 1}, false) == null, "the sari-sari store is not new")
+	assert_true(StoryScenes.spec("tier_in", {}, false) == null)
 
 
 func test_nightfall_id() -> void:

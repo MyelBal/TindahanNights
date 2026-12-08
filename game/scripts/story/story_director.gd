@@ -56,9 +56,21 @@ func _ready() -> void:
 	_gs = get_node("/root/GameState")
 	_gs.event.connect(_on_event)
 	var args: Dictionary = world.get("_args") if world != null else {}
+	if world != null and not args.has("scene"):   # a scene asked for by flag has the screen to itself
+		var inside := TierInsideWatch.new()
+		inside.world = world
+		add_child(inside)
 	if args.has("scene"):   # test flag: --scene=ID --scene-at=S (default 4 s)
 		get_tree().create_timer(float(args.get("scene-at", 4.0))).timeout.connect(func() -> void:
 			play(str(args.scene))
+			if args.has("scene-shots") and args.has("shot"):
+				for c in world.get_children():
+					if c is Cutscene:
+						var shots := SceneShots.new()
+						shots.scene = c
+						shots.path = str(args.shot)
+						shots.times = Array(str(args["scene-shots"]).split(","))
+						add_child(shots)
 			if args.has("scene-skip"):   # --scene-skip=S: skip it S seconds in (to see the world given back)
 				get_tree().create_timer(float(args["scene-skip"])).timeout.connect(func() -> void:
 					for c in world.get_children():
