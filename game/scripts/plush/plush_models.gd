@@ -221,12 +221,12 @@ static func _halo(m: VoxelMesher) -> void:
 
 
 static func _kutsi(m: VoxelMesher) -> void:
-	var brown := Color("a05a30")
-	var snout := Color("7e4220")
+	var brown := Color("b86c3a")
+	var snout := Color("8f4e26")
 	_blob(m, Vector3(0, 5, -1), Vector3(6.4, 5, 6.2), brown)                      # a loaf of a body
 	for p: Vector3 in [Vector3(4.4, 1.6, 3.6), Vector3(5.2, 5.5, 3.0)]:
 		_blob(m, p, Vector3(2.2, 2.0, 2.4), brown.darkened(0.06), 2.4, true)
-	_blob(m, Vector3(0, 12, 2), Vector3(7.4, 5.6, 7.6), brown, 3.6)               # the wide, low, blunt head
+	_blob(m, Vector3(0, 12, 2), Vector3(7.6, 5.2, 7.8), brown, 3.6)               # the wide, low, blunt head
 	_blob(m, Vector3(5.4, 16.6, -0.5), Vector3(1.7, 1.4, 1.4), snout, 2.2, true)  # tiny ears
 	_dust(m, 14, 5, -4, 4, -4, 6, WHITE, 0, true)                                 # coconut snow
 	_face(m, 4, 12, 2, "none")                                                    # sleepy eyes
