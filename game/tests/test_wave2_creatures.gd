@@ -73,3 +73,14 @@ func test_the_balbal_eats_the_near_dead_three_times() -> void:
 	assert_true(not BalbalBrain.can_gulp("walker", 1.0, 0, 0, 100), "the dead do not eat")
 	for kind in ["balbal", "boss", "boss_kapre", "bakunawa"]:
 		assert_true(not BalbalBrain.can_gulp(kind, 1.0, 0, 50, 100), "not " + kind)
+
+
+func test_a_parol_lights_a_sigbin_only_in_reach_and_working() -> void:
+	assert_true(SigbinBrain.lights("parol", 4.0, 5.0, true, {}))
+	assert_true(not SigbinBrain.lights("parol", 5.1, 5.0, true, {}))
+	assert_true(not SigbinBrain.lights("turret", 1.0, 5.0, true, {}))
+	assert_true(not SigbinBrain.lights("parol", 1.0, 5.0, false, {}), "still down its shaft")
+	assert_true(not SigbinBrain.lights("parol", 1.0, 5.0, true, {"stun": 1.0}))
+	assert_true(not SigbinBrain.lights("parol", 1.0, 5.0, true, {"sleep": 0.5}))
+	assert_true(SigbinBrain.revealed(99.0, 99.0, false, 99.0, true))
+	assert_true(not SigbinBrain.revealed(99.0, 99.0, false, 99.0))

@@ -1,7 +1,7 @@
 class_name SigbinBrain
 extends CreatureBrain
 ## The Sigbin is the one you do not see: its body is hidden and only the ember eyes float in the dark.
-## Walk up to it, shoot the eyes, or fight near the store. Every peer works the look out from its own copy;
+## Walk up to it, shoot the eyes, light it with a Parol Beacon, or fight near the store. Every peer works the look out from its own copy;
 ## only the host's `veiled` flag (towers skip a veiled one) matters to the fight.
 
 const SEE_PLAYER := 7.0   # m: a living player this close sees it
@@ -18,9 +18,23 @@ var _stamp := 0           # msec of the last look: host_step and animate share o
 var _last_flash := 0.0
 
 
-## Is it seen right now? Pure: the four reasons of the design.
-static func revealed(player_d: float, since_hit: float, burning: bool, store_d: float) -> bool:
-	return player_d < SEE_PLAYER or since_hit < SEE_HIT or burning or store_d < SEE_STORE
+## Is it seen right now? Pure: the five reasons of the design.
+static func revealed(player_d: float, since_hit: float, burning: bool, store_d: float, lit := false) -> bool:
+	return player_d < SEE_PLAYER or since_hit < SEE_HIT or burning or store_d < SEE_STORE or lit
+
+
+## Does a tower `d` flat metres off light it? Only a Parol that is up and awake.
+static func lights(type: String, d: float, reach: float, up: bool, status: Dictionary) -> bool:
+	return type == "parol" and d <= reach and up 		and float(status.get("stun", 0.0)) <= 0.0 and float(status.get("sleep", 0.0)) <= 0.0
+
+
+## Every peer, from its own copy of the towers.
+func _lit() -> bool:
+	for tw in towers_within(z.global_position, 0.0, INF):
+		var d := Vector2(tw.global_position.x - z.global_position.x, tw.global_position.z - z.global_position.z).length()
+		if lights(tw.type, d, float(tw._st.get("range", 0.0)), tw.lift >= 0.98, tw.status):
+			return true
+	return false
 
 
 func host_step(_delta: float) -> bool:
@@ -56,7 +70,7 @@ func _refresh() -> void:
 		near = minf(near, Vector2(p.global_position.x - z.global_position.x, p.global_position.z - z.global_position.z).length())
 	var store := z.store_pos if z.store_pos != Vector3.ZERO else _trunk_end()
 	var sd := Vector2(store.x - z.global_position.x, store.z - z.global_position.z).length()
-	if revealed(near, _since_hit, z._burn_t > 0.0 or z._burn_vis > 0.0, sd):
+	if revealed(near, _since_hit, z._burn_t > 0.0 or z._burn_vis > 0.0, sd, _lit()):
 		_linger = LINGER
 	else:
 		_linger = maxf(0.0, _linger - dt)

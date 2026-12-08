@@ -14,7 +14,7 @@ const ENTRIES := {
 	"flyer": ["It splits at the waist and flies off on bat wings, leaving its legs behind.", "It flies. Cannons cannot reach it."],
 	"duwende": ["Say \"tabi tabi po\" when you pass their mound.", "Small and many. Splash damage clears them."],
 	"santelmo": ["A ball of fire over fields and rivers, said to be a wandering soul.", "It flies. Cannons cannot reach it."],
-	"sigbin": ["It is said to walk backwards, head between its hind legs, unseen.", "Hidden until you are close. Look for the eyes."],
+	"sigbin": ["It is said to walk backwards, head between its hind legs, unseen.", "Hidden in the dark. Get close, or light it with a Parol."],
 	"nuno": ["An old dwarf of the anthill. Disturb his home and you fall ill.", "Kill it first: it heals the others."],
 	"bungisngis": ["A giant of Tagalog tales who laughs at everything.", "Shoot the eye while it laughs."],
 	"batibat": ["An Ilocano tree spirit who sits on sleepers when her tree is cut.", "Shoot her while she sits by a tower."],
