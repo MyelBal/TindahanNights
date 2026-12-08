@@ -19,6 +19,11 @@ extends RefCounted
 ## - look:        `role` holds Q or E to turn and look ([sec] 1.5).
 ## - freeze:      no control for [sec] (3); lines narrate the moment.
 
+## The Monthsary memory's id (it keeps the number 5 so old saves load). It is a date, not a numbered chapter:
+## no night unlocks it, NeighbourWatch starts it on the real ninth.
+const MONTHSARY := 5
+## s.memory[BACK] = "summary": this memory was opened over the closing screen and returns to it.
+const BACK := "back"
 const NARRATE_SEC := 4.0
 const LINE_SEC := 3.6
 
@@ -192,12 +197,23 @@ static func current_line(data: Dictionary, m: Dictionary) -> Dictionary:
 	return l if l is Dictionary else {"speaker": "", "text": str(l)}
 
 
+## A memory opened over the closing screen gives it back (same day, the night still to come): true if it was one.
+static func back_to_closing(s: Dictionary) -> bool:
+	if str(s.get("memory", {}).get(BACK, "")) != "summary":
+		return false
+	s.phase = "summary"
+	return true
+
+
 ## Which chapter (2+) should play at a dawn: the next one whose night has passed, if its data exists.
+## Never the Monthsary: the chapter after it follows the one before it.
 static func chapter_due(s: Dictionary, available: Array) -> int:
 	var seen: Array = s.get("memories", [])
 	for ch in available:
-		if int(ch) >= 2 and not seen.has(int(ch)) and int(s.get("day", 0)) >= int(ch) and seen.has(int(ch) - 1):
-			return int(ch)
+		var n := int(ch)
+		var before := n - 2 if n - 1 == MONTHSARY else n - 1
+		if n >= 2 and n != MONTHSARY and not seen.has(n) and int(s.get("day", 0)) >= n and seen.has(before):
+			return n
 	return 0
 
 

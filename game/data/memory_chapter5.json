@@ -1,8 +1,7 @@
 {
-  "_note": "Memory chapter 5: Happy Monthsarry (Dec 9). The capsule beat opens the memory capsule (letter, photos, videos) that the host sets up with Ctrl+Shift+L. Rewrite any text in your own words, no code changes needed. Set: capsule_garden (a rooftop garden at night under fairy lights, their photos hanging on strings, all the pets playing).",
-  "title": "Memory 5",
-  "subtitle": "Happy Monthsarry",
-  "unlock_after_night": 5,
+  "_note": "The Monthsary memory (id 5 so old saves load; never numbered). It plays on the real 9th of a month, after the hill scene, when the host has filled the capsule. The capsule beat opens the memory capsule (letter, photos, videos) that the host sets up with Ctrl+Shift+L. Rewrite any text in your own words, no code changes needed. Set: capsule_garden (a rooftop garden at night under fairy lights, their photos hanging on strings, all the pets playing).",
+  "title": "Happy Monthsary ♥",
+  "subtitle": "The ninth",
   "reward_money": 1000,
   "beats": [
     {"set": "capsule_garden", "kind": "narrate", "lines": [
@@ -25,7 +24,7 @@
       {"speaker": "her", "text": "Come here, you."}
     ]},
     {"set": "capsule_garden", "kind": "narrate", "sec": 5.0, "lines": [
-      "Happy monthsarry.",
+      "Happy monthsary.",
       "Here's to every day after this one, and every one after that."
     ]}
   ]

@@ -768,7 +768,7 @@ static func safe_phase(phase: String) -> bool:
 @rpc("any_peer", "call_local", "reliable")
 func _hurt(dmg: int) -> void:
 	var gs := get_tree().root.get_node_or_null("GameState")
-	if not is_multiplayer_authority() or downed or (gs != null and safe_phase(str(gs.s.get("phase", "")))):
+	if not is_multiplayer_authority() or downed or BossEntranceCam.is_playing() or (gs != null and safe_phase(str(gs.s.get("phase", "")))):
 		return
 	if gs:
 		dmg = GunRules.reduced(dmg, int(gs.s.get("armor", 0)))

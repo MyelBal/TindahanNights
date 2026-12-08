@@ -55,6 +55,7 @@ func _ready() -> void:
 	tabs.add_child(_tab("Resume", GOLD, close, "play"))
 	tabs.add_child(_tab("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit(), "book"))
 	tabs.add_child(_tab("Campaign", Color("c9f2b0"), _campaign_page, "flag"))
+	tabs.add_child(_tab("Our story", Color("ff9cc2"), _story_page, "heart"))
 	tabs.add_child(_tab("Settings", CREAM, _settings_page, "gear"))
 	tabs.add_child(_tab("Controls", CREAM, _controls_page, "keys"))
 	tabs.add_child(_tab("Credits", Color("ffb3c7"), _credits_page, "heart"))
@@ -145,6 +146,11 @@ func _campaign_page() -> void:
 		_page.add_child(l)
 		if i == cur:
 			_page.add_child(UiKit.label("    " + CampaignRules.goal_text(ch) + "   reward ₱%d and the perk %s: %s" % [ch.reward, perk.name, perk.text], 15, CREAM, false))
+
+
+func _story_page() -> void:
+	_clear("Our story")
+	StoryPage.fill(_page, self)
 
 
 func _settings_page() -> void:

@@ -57,7 +57,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = mix(base, vec3(0.075, 0.05, 0.035), rot * 0.85) * mix(base_dark, tip_light, h);
+	ALBEDO = mix(base, vec3(0.15, 0.095, 0.065), rot * 0.85) * mix(base_dark, tip_light, h);
 	ROUGHNESS = 0.85;
 	if (gfx_level > 0) {
 		BACKLIGHT = vec3(0.25, 0.35, 0.1) * h;

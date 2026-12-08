@@ -197,7 +197,9 @@ func _spawn_one(type: String, lane: String) -> void:
 	z.killed.connect(_on_killed)
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
-		GameState.host_event("boss_arrive", {"type": type})
+		var intro := StoryDirector.claim_intro(GameState.s, type, Cutscene.is_playing() or BossEntranceCam.is_claimed(),
+				OS.get_cmdline_user_args().has("--boss-intro"))
+		GameState.host_event("boss_arrive", {"type": type, "intro": intro})
 	var raid := {}
 	if _raid > 0.0 and not (type in FolkloreModels.FLYING) and not type.begins_with("boss") and _rng.randf() < _raid:
 		raid = HouseRules.target_for_lane(GameState.s, lane)
@@ -325,10 +327,18 @@ func _summon() -> void:
 	var f: Dictionary = GameState.s.night.final
 	f["boss"] = boss
 	f["lane"] = lane
+	# nothing else can hold the screen by his wake: his own scene stops any other
+	f["intro"] = StoryDirector.claim_intro(GameState.s, boss, false, OS.get_cmdline_user_args().has("--boss-intro"))
 	_final_t = 0.0
 	_final = _spawn_final(boss, lane)
 	GameState.touch()
-	GameState.host_event("final_boss", {"boss": boss, "lane": lane})
+	GameState.host_event("final_boss", {"boss": boss, "lane": lane, "intro": f.intro})
+
+
+## Host, alone: the player skipped his entrance, so he wakes now instead of standing held until it would have ended.
+## (With a partner he waits: they may still be watching.)
+func end_final_entrance() -> void:
+	_final_t = maxf(_final_t, float(FinalBossRules.BEATS.awake) + BossCamPath.total(str(GameState.s.night.final.get("boss", ""))))
 
 
 func _spawn_final(boss: String, lane: String) -> Node3D:
@@ -467,7 +477,9 @@ func _final_tick(delta: float) -> void:
 		_tick_goons(delta, -1.0)
 		if is_instance_valid(_final):
 			_final.hold = true
-		if _final_t >= float(FinalBossRules.BEATS.awake) and FinalBossRules.advance(GameState.s, "summon", "awake"):
+		# he stays held and untargetable through the entrance camera's flight back to the players too
+		var entrance := BossCamPath.total(str(GameState.s.night.final.get("boss", ""))) if bool(GameState.s.night.final.get("intro", false)) else 0.0
+		if _final_t >= float(FinalBossRules.BEATS.awake) + entrance and FinalBossRules.advance(GameState.s, "summon", "awake"):
 			if is_instance_valid(_final):
 				_final.untargetable = false
 				_final.hold = false

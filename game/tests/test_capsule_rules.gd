@@ -6,8 +6,8 @@ func test_templates_fill_names_and_months() -> void:
 	d.to = "Mahal"
 	d.from = "Bau"
 	d.months = 7
-	var t := CapsuleRules.fill(CapsuleRules.TEMPLATES["Monthsarry"], d)
-	assert_true(t.contains("Dear Mahal") and t.contains("7th monthsarry") and t.contains("Bau"))
+	var t := CapsuleRules.fill(CapsuleRules.TEMPLATES["Monthsary"], d)
+	assert_true(t.contains("Dear Mahal") and t.contains("7th monthsary") and t.contains("Bau"))
 	assert_true(CapsuleRules.fill("{to}/{from}", CapsuleRules.blank()) == "my love/me", "blank names have soft defaults")
 
 
@@ -49,12 +49,6 @@ func test_pixelate_keeps_aspect() -> void:
 	var px := CapsuleRules.pixelate(img, 80)
 	assert_eq(px.get_width(), 80)
 	assert_eq(px.get_height(), 60)
-
-
-func test_opens_once_from_day_five() -> void:
-	assert_true(not CapsuleRules.should_open({"day": 4}))
-	assert_true(CapsuleRules.should_open({"day": 5}))
-	assert_true(not CapsuleRules.should_open({"day": 9, "capsule_opened": true}))
 
 
 func test_pack_chunk_unpack_round_trip() -> void:

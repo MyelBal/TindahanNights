@@ -51,7 +51,7 @@ void fragment() {
 		float k = clamp((rot_radius - d) / 6.0, 0.0, 1.0);
 		if (k > 0.0) {
 			float lum = dot(ALBEDO, vec3(0.3, 0.59, 0.11));
-			ALBEDO = mix(ALBEDO, vec3(lum * 0.62 + 0.012, lum * 0.42, lum * 0.4), k);
+			ALBEDO = mix(ALBEDO, vec3(lum * 0.95 + 0.03, lum * 0.66 + 0.008, lum * 0.62 + 0.008), k);
 			EMISSION = vec3(0.55, 0.06, 0.02) * k * (1.0 - k) * 2.4;
 		}
 	}

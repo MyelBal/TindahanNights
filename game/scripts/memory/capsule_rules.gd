@@ -1,6 +1,6 @@
 class_name CapsuleRules
 extends RefCounted
-## The memory capsule for chapter 5 ("Happy Monthsarry"): a letter plus the couple's own photos and
+## The memory capsule for chapter 5 ("Happy Monthsary"): a letter plus the couple's own photos and
 ## videos, set up by the host before playing (secret key, CapsuleEditor). Stored in user://capsule:
 ## capsule.json and the copied media files. Pure helpers here (tested); file IO takes a folder so tests
 ## can use a temporary one.
@@ -15,16 +15,16 @@ const VIDEO_EXT := ["ogv", "mp4", "mov", "webm", "mkv", "avi"]
 
 ## Letter starters the host can pick and then rewrite in their own words. {to}, {from}, {months} fill in.
 const TEMPLATES := {
-	"Monthsarry": "Dear {to},\n\nHappy {months}th monthsarry! I built this little world for us, and this is my favorite part of it.\n\n\n\nLove,\n{from}",
+	"Monthsary": "Dear {to},\n\nHappy {months}th monthsary! I built this little world for us, and this is my favorite part of it.\n\n\n\nLove,\n{from}",
 	"Thank you": "To {to},\n\nThank you for every ordinary day you made special. Thank you for staying, for laughing at my jokes, for choosing us.\n\n\n\nYours,\n{from}",
 	"Remember when": "{to},\n\nRemember when...\n\n\n\nI still smile every time I think about it.\n\n{from}",
 	"A promise": "My {to},\n\nI promise to keep showing up: on good days, on hard days, on every night in between.\n\n\n\nAlways,\n{from}",
-	"Short and sweet": "{to}, you are my favorite person. Happy monthsarry!\n\n{from}",
+	"Short and sweet": "{to}, you are my favorite person. Happy monthsary!\n\n{from}",
 }
 
 
 static func blank() -> Dictionary:
-	return {"title": "Happy Monthsarry!", "to": "", "from": "", "months": 1, "letter": "", "photos": [], "videos": [],
+	return {"title": "Happy Monthsary!", "to": "", "from": "", "months": 1, "letter": "", "photos": [], "videos": [],
 		"date": "2026-12-09"}
 
 
@@ -127,8 +127,6 @@ static func pixelate(img: Image, width := 96) -> Image:
 
 # ------------------------------------------------------------------ opening and sharing
 
-## The capsule opens by itself at dawn from this day on (once), or when the host opens it from the editor.
-const UNLOCK_DAY := 5
 const CHUNK := 60000
 const REMOTE_DIR := "user://capsule_remote"
 
@@ -136,10 +134,6 @@ const REMOTE_DIR := "user://capsule_remote"
 ## True once the host has put something in the capsule (a letter or a photo).
 static func has_content(data: Dictionary) -> bool:
 	return str(data.get("letter", "")).strip_edges() != "" or not (data.get("photos", []) as Array).is_empty()
-
-
-static func should_open(s: Dictionary) -> bool:
-	return int(s.get("day", 0)) >= UNLOCK_DAY and not bool(s.get("capsule_opened", false))
 
 
 ## Everything in a capsule folder (capsule.json and its media) as one compressed blob, for sending to the
