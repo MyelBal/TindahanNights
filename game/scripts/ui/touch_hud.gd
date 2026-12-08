@@ -217,6 +217,14 @@ func _put(n: String, key: String, c: Vector2, r_in: float) -> void:
 	_btn[n] = {"c": c, "r": r_in * _u * float(e.get("s", 1.0)), "key": key}
 
 
+## Where the bag is on this phone: its own button, or the drawer that holds it (INF: neither shows now).
+func bag_at() -> Vector2:
+	for n in ["bag", "more"]:
+		if _btn.has(n):
+			return _btn[n].c
+	return Vector2.INF
+
+
 ## The move stick's resting place (drawn faintly so a new player sees where to put the thumb).
 func _move_home() -> Vector2:
 	var e: Dictionary = _touch().layout.get("stick", {})

@@ -1160,18 +1160,19 @@ func toggle_inventory() -> void:
 var _last_find := ""   # the latest chest find: highlighted the next time the bag opens
 
 
-## A chest find, front and centre (ChestReveal) and marked in the bag.
+## A chest find: shown small, then it flies into the bag (ChestReveal), and marked there.
 func show_find(id: String) -> void:
 	if not (LootRules.BLUEPRINTS.has(id) or LootRules.MATERIALS.has(id)):
 		return
 	_last_find = id
 	for c in get_children():
 		if c is ChestReveal:
-			c.queue_free()
+			c.leave()   # the one before goes into the bag now
 	var cr := ChestReveal.new()
 	cr.item = id
+	cr.button = _loadout
 	add_child(cr)
-	Snd.play(self, "evolve", null, -4.0)
+	Snd.play(self, "take", null, -4.0)
 
 
 ## Whether the armory (tower loadout) may open now: any time in the store's day, night and dawn (user: "can be
