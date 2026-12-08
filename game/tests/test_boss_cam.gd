@@ -21,9 +21,10 @@ func test_the_flight_starts_still_and_lands() -> void:
 func test_every_entrance_is_slow_enough_to_see_and_ends_before_its_timeout() -> void:
 	for type in BossCamPath.CARDS:
 		var show := BossCamPath.show_sec(type)
-		assert_true(show >= 3.5 and show <= 4.5, "%s showcase %.1f" % [type, show])
+		# the finale's boss has none: the flight starts on the camera that watched him talk
+		assert_true((show == 0.0) if type == "boss_sitan" else (show >= 3.5 and show <= 4.5), "%s showcase %.1f" % [type, show])
 		var total := BossCamPath.total(type)
-		assert_true(total >= 8.0 and total <= (12.0 if type == "boss_sitan" else 9.0), "%s %.1f" % [type, total])
+		assert_true(total >= (6.0 if type == "boss_sitan" else 8.0) and total <= (9.0 if type == "boss_sitan" else 9.0), "%s %.1f" % [type, total])
 		assert_true(BossCamPath.timeout(type) >= 11.0 and BossCamPath.timeout(type) > total)
 
 

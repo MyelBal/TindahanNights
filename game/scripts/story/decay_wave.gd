@@ -6,6 +6,8 @@ extends Node3D
 ## until the fight ends, then everything is given back.
 
 const BORN := 0.6          # seconds into the wave before the ring leaves his feet
+const FRONT_SPEED := 8.5   # m/s as the ring leaves him
+const FRONT_ACCEL := 1.4   # and how much faster it gets, per second
 const SHAKE := 0.35
 const FLY := 2.8           # seconds a loosened thing takes to rise and burn out
 const PIECES := 40
@@ -22,6 +24,11 @@ var _to_town := Vector3.BACK
 var _side := Vector3.RIGHT
 var _smooth := false
 var _u := 0.0
+var _carry := false                # started from the finale's sky and rot
+var _carry_red := CALM
+var _carry_rot := 0.0
+var _rot_at := Vector3.ZERO
+var _rot_lead := 0.0
 var _own_clock := false            # true once the camera is gone
 var _mat: ShaderMaterial
 var _post: MeshInstance3D
@@ -34,10 +41,20 @@ var _clumps: Array[ArrayMesh] = []   # one per rubble colour: a few torn planks 
 ## How far the front is from him at `u` seconds: slow enough to watch at first, then it takes the town.
 static func radius(u: float) -> float:
 	var t := maxf(0.0, u - BORN)
-	return 8.5 * t + 1.4 * t * t
+	return FRONT_SPEED * t + FRONT_ACCEL * t * t
 
 
-func setup(world: Node3D, final_scene: Node, origin: Vector3, smooth_graphics: bool) -> void:
+## The front as the finale's camera follows it: the same run, but with its start rounded off so the speed does not
+## jump from 0 to FRONT_SPEED when the ring leaves him. Never nearer him than `radius`.
+static func front(u: float) -> float:
+	var t := u - BORN
+	var eased := 0.5 * (t + sqrt(t * t + 0.25))
+	return FRONT_SPEED * eased + FRONT_ACCEL * eased * eased
+
+
+## `carry`: the wave starts from the finale's own sky and rot (he has just spoken under them), not from a calm
+## night, so the first frame of the flight looks like the last of the talk.
+func setup(world: Node3D, final_scene: Node, origin: Vector3, smooth_graphics: bool, carry := false) -> void:
 	_world = world
 	_scene = final_scene
 	_origin = origin
@@ -46,6 +63,14 @@ func setup(world: Node3D, final_scene: Node, origin: Vector3, smooth_graphics: b
 	_to_town = to.normalized() if to.length() > 1.0 else Vector3.BACK
 	_side = _to_town.cross(Vector3.UP).normalized()
 	_rng.seed = 90909
+	if carry and is_instance_valid(final_scene):
+		_carry = true
+		_carry_red = float(final_scene.get("_red"))
+		_carry_rot = float(final_scene.get("_rot_r"))
+		_rot_at = final_scene.get("_face")
+		# the finale's rot is centred on the cave, the wave on him: widened by how far he stands ahead of the
+		# cave, its edge is the wave's along the town line, where the camera looks
+		_rot_lead = maxf(0.0, (origin - _rot_at).dot(_to_town))
 
 
 func _ready() -> void:
@@ -61,44 +86,10 @@ func _ready() -> void:
 	tick(0.0)
 
 
-## The camera of the wave at `u`: it starts at him, flies ahead of the front looking back, then sweeps the town.
-func camera(u: float) -> Transform3D:
-	var ahead := _origin + _to_town * (radius(3.1) + 9.0)
-	var town := Vector3(0, 0, -2.0)
-	var times := [0.0, 1.6, 3.1, 4.7, 6.4]
-	var eyes := [
-		_origin + _to_town * 15.0 + _side * 6.0 + Vector3(0, 4.5, 0),
-		_origin + _to_town * 24.0 + _side * 8.0 + Vector3(0, 11.0, 0),
-		ahead + _side * 7.0 + Vector3(0, 13.0 - _origin.y, 0),
-		town + _to_town * 16.0 + _side * 20.0 + Vector3(0, 27.0, 0),
-		town + _to_town * 24.0 + _side * 6.0 + Vector3(0, 33.0, 0),
-	]
-	var looks := [
-		_origin + Vector3(0, 4.5, 0),
-		_origin + _to_town * 3.0 + Vector3(0, 2.5, 0),
-		_origin + _to_town * 15.0,
-		town - _to_town * 8.0,
-		town,
-	]
-	return Transform3D(Basis.IDENTITY, _curve(times, eyes, u)).looking_at(_curve(times, looks, u), Vector3.UP)
-
-
-static func _curve(times: Array, pts: Array, u: float) -> Vector3:
-	var last := times.size() - 1
-	var i := 0
-	while i < last - 1 and u >= float(times[i + 1]):
-		i += 1
-	var a: Vector3 = pts[i]
-	var b: Vector3 = pts[i + 1]
-	var t0: float = times[i]
-	var span: float = times[i + 1] - t0
-	var pre: Vector3 = pts[maxi(i - 1, 0)]
-	var post: Vector3 = pts[mini(i + 2, last)]
-	var tpre: float = times[maxi(i - 1, 0)] - t0
-	var tpost: float = times[mini(i + 2, last)] - t0
-	# an end point repeated as its own neighbour needs a time of its own, or the curve divides by zero
-	return a.cubic_interpolate_in_time(b, pre, post, clampf((u - t0) / span, 0.0, 1.0), span,
-			tpre if i > 0 else -span, tpost if i + 2 <= last else span * 2.0)
+## The camera of the wave at `u`: from `talk` (the pose it starts on) out along the front, looking across it,
+## then down onto `live` (BossCamPath.final_flight).
+func camera(u: float, talk: Transform3D, live: Transform3D) -> Transform3D:
+	return BossCamPath.final_flight(u, talk, _origin, _to_town, live, Vector3(0, 0, -2.0))
 
 
 ## Everything the wave does at `u` seconds.
@@ -112,12 +103,18 @@ func tick(u: float) -> void:
 	_post.visible = fade > 0.0
 	if is_instance_valid(_world):
 		# the sky turns red as the screen tint lets go, so the two never stack
-		_world.nightmare(lerpf(CALM, 1.0, BossCamPath.smooth((u - 3.2) / 3.0)))
-	RenderingServer.global_shader_parameter_set("rot_origin", _origin)
-	RenderingServer.global_shader_parameter_set("rot_radius", r)
+		_world.nightmare(lerpf(_carry_red, 1.0, BossCamPath.smooth((u - 3.2) / 3.0)))
+	if _carry:
+		RenderingServer.global_shader_parameter_set("rot_origin", _rot_at)
+		RenderingServer.global_shader_parameter_set("rot_radius", lerpf(_carry_rot, r + _rot_lead, BossCamPath.smooth((u - 0.2) / 1.6)))
+	else:
+		RenderingServer.global_shader_parameter_set("rot_origin", _origin)
+		RenderingServer.global_shader_parameter_set("rot_radius", r)
 	for p in _flakes:
 		p.global_position = _origin + _to_town * r + Vector3(0, maxf(0.0, -_origin.y * clampf(r / 40.0, 0.0, 1.0)) + 0.4, 0)
-		p.emitting = r > 1.0 and u < BossCamPath.WAVE - 0.8
+		var on := r > 1.0 and u < BossCamPath.WAVE - 0.8
+		p.visible = p.visible or on   # an emitter that has not started still draws its seed particles: a bar of ash in the talk shot
+		p.emitting = on
 	_move_pieces(u, r)
 
 
@@ -125,7 +122,7 @@ func tick(u: float) -> void:
 ## back; otherwise they stay gone until the fight ends.
 func let_go(skipped: bool) -> void:
 	if is_instance_valid(_scene):
-		_scene.set("rot_floor", maxf(radius(_u), radius(BossCamPath.WAVE)))
+		_scene.set("rot_floor", maxf(radius(_u), radius(BossCamPath.WAVE)) + _rot_lead)
 	if skipped or _u < BossCamPath.WAVE - 0.5:
 		restore()
 		return
@@ -339,6 +336,7 @@ func _make_flakes(c: Color, glow: float, size: float) -> CPUParticles3D:
 	p.lifetime = 1.8
 	p.local_coords = false
 	p.emitting = false
+	p.visible = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(16.0, 0.3, 0.8)
 	p.direction = Vector3.UP
