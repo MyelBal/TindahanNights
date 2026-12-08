@@ -1,17 +1,21 @@
 extends SceneTree
 ## Headless test runner:
-##   godot --headless --path game -s res://tests/run_tests.gd
+##   godot --headless --path game -s res://tests/run_tests.gd [-- --only=part_of_a_file_name]
 ## Runs every test_* method in res://tests/test_*.gd. Exit code 1 on failure.
 
 
 func _init() -> void:
 	var passed := 0
 	var failed := 0
+	var only := ""
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=")
 	var dir := DirAccess.open("res://tests")
 	var files := Array(dir.get_files())
 	files.sort()
 	for f in files:
-		if not (f.begins_with("test_") and f.ends_with(".gd")) or f == "test_case.gd":
+		if not (f.begins_with("test_") and f.ends_with(".gd")) or f == "test_case.gd" or (only != "" and not f.contains(only)):
 			continue
 		var script: GDScript = load("res://tests/" + f)
 		if script == null or not script.can_instantiate():
