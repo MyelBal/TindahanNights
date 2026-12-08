@@ -1,0 +1,74 @@
+extends TestCase
+## The boss entrance camera's math: its clock, the route it flies, the spline and the arrival blend.
+
+
+func test_the_clock_holds_flies_and_lands() -> void:
+	assert_eq(BossCamPath.travel(0.0), 0.0)
+	assert_eq(BossCamPath.travel(BossCamPath.HOLD), 0.0, "still during the hold")
+	assert_eq(BossCamPath.travel(BossCamPath.TOTAL), 1.0)
+	assert_eq(BossCamPath.blend_weight(BossCamPath.TOTAL - BossCamPath.BLEND), 0.0)
+	assert_eq(BossCamPath.blend_weight(BossCamPath.TOTAL), 1.0, "the last frame is the gameplay camera")
+	var mid := BossCamPath.HOLD + (BossCamPath.TOTAL - BossCamPath.HOLD) * 0.5
+	assert_true(absf(BossCamPath.rush(mid) - 1.0) < 0.001, "fastest in the middle")
+	assert_eq(BossCamPath.rush(0.0), 0.0)
+	assert_eq(BossCamPath.rush(BossCamPath.TOTAL), 0.0)
+	var last := 0.0
+	for i in 60:
+		var k := BossCamPath.travel(i * 0.1)
+		assert_true(k >= last, "never flies backwards")
+		last = k
+	assert_true(BossCamPath.TOTAL >= 4.0 and BossCamPath.TOTAL <= 6.0 and BossCamPath.TIMEOUT > BossCamPath.TOTAL)
+
+
+func test_the_blend_ends_exactly_on_the_gameplay_camera() -> void:
+	var a := Transform3D(Basis.from_euler(Vector3(0.3, 3.0, 0.0)), Vector3(1, 2, 3))
+	var b := Transform3D(Basis.from_euler(Vector3(-1.0, -3.0, 0.0)), Vector3(-8, 20, 14))
+	assert_true(BossCamPath.blend(a, b, 1.0) == b, "no pop")
+	assert_true(BossCamPath.blend(a, b, 0.0) == a)
+	var half := BossCamPath.blend(a, b, 0.5)
+	assert_true(half.origin.is_equal_approx(Vector3(-3.5, 11, 8.5)))
+	assert_true(absf(half.basis.get_scale().x - 1.0) < 0.001, "a rotation, not a squash")
+
+
+func test_the_lane_is_read_from_where_the_boss_stands() -> void:
+	for lane in LaneMap.ORDER:
+		assert_eq(BossCamPath.lane_of(LaneMap.approach_point(lane) + Vector3(0.5, 0, -0.5)), lane)
+
+
+func test_the_route_follows_the_lane_to_the_player() -> void:
+	var path := LaneMap.path("west")
+	var from := LaneMap.approach_point("west")
+	var far := BossCamPath.route(from, path, path[path.size() - 1])
+	assert_eq(far.size(), path.size(), "the player at the store: the whole lane but its end at the wall")
+	assert_true(far[far.size() - 1].z > 0.0, "stops short of the store")
+	var near := BossCamPath.route(from, path, from)
+	assert_eq(near.size(), BossCamPath.MIN_LEGS + 1, "even next to the cave there is a flight")
+	assert_eq(BossCamPath.route(from, PackedVector3Array(), Vector3.ZERO).size(), 1)
+
+
+func test_the_spline_passes_through_every_point_without_overshoot() -> void:
+	var pts := BossCamPath.route(LaneMap.approach_point("far_nw"), LaneMap.path("far_nw"), Vector3(0, 0, -3))
+	var line := BossCamPath.spline(pts)
+	for i in pts.size():
+		assert_true(line[i * BossCamPath.SAMPLES].distance_to(pts[i]) < 0.01, "through point %d" % i)
+	for p in line:
+		var best := INF
+		for i in pts.size() - 1:
+			best = minf(best, LaneMap.seg_dist(Vector2(p.x, p.z), Vector2(pts[i].x, pts[i].z), Vector2(pts[i + 1].x, pts[i + 1].z)))
+		assert_true(best < 2.5, "stays by the lane (%.1f m)" % best)
+
+
+func test_along_walks_the_line_by_metres() -> void:
+	var line := PackedVector3Array([Vector3.ZERO, Vector3(10, 0, 0), Vector3(10, 0, 10)])
+	var cum := BossCamPath.lengths(line)
+	assert_eq(cum[2], 20.0)
+	assert_true(BossCamPath.along(line, cum, 0.0).is_equal_approx(Vector3.ZERO))
+	assert_true(BossCamPath.along(line, cum, 15.0).is_equal_approx(Vector3(10, 0, 5)))
+	assert_true(BossCamPath.along(line, cum, 25.0).is_equal_approx(Vector3(10, 0, 15)), "runs on past the end")
+
+
+func test_aim_matches_a_camera() -> void:
+	var dir := Vector3(0.4, 0.5, -0.7).normalized()
+	var a := BossCamPath.aim(dir)
+	var forward := -Basis.from_euler(Vector3(a.y, a.x, 0.0)).z
+	assert_true(forward.is_equal_approx(dir))

@@ -467,7 +467,8 @@ func _final_tick(delta: float) -> void:
 		_tick_goons(delta, -1.0)
 		if is_instance_valid(_final):
 			_final.hold = true
-		if _final_t >= float(FinalBossRules.BEATS.awake) and FinalBossRules.advance(GameState.s, "summon", "awake"):
+		# he stays held and untargetable through the entrance camera's flight back to the players too
+		if _final_t >= float(FinalBossRules.BEATS.awake) + BossCamPath.TOTAL and FinalBossRules.advance(GameState.s, "summon", "awake"):
 			if is_instance_valid(_final):
 				_final.untargetable = false
 				_final.hold = false

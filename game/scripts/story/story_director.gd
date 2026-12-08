@@ -89,10 +89,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					and str(_gs.s.get("phase", "")) in TIER_PHASES:
 				get_tree().create_timer(TIER_DELAY).timeout.connect(_play_tier)
 		"boss_arrive":
-			var type := str(data.get("type", ""))
-			if StoryScenes.BOSSES.has(type) and not Cutscene.is_playing():
-				var words: Array = StoryScenes.BOSSES[type]
-				Cutscene.name_card(world, str(words[1]), str(words[2]))
+			BossEntranceCam.arrive(world, str(data.get("type", "")))
 
 
 func _play_tier() -> void:

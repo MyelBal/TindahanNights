@@ -397,7 +397,10 @@ func _layout_bars() -> void:
 	_sub.position = Vector2(vp.x * 0.1, vp.y - vp.y * BAR_SHARE - 96.0)
 	_sub.size = Vector2(vp.x * 0.8, 90.0)
 	# 90% wide and zooming about its centre: its slow push-in (scale up to ~1.1) stays on screen (--fit-check).
-	_title.position = Vector2(vp.x * 0.05, vp.y * 0.3)
+	var flying := BossEntranceCam.is_playing()   # then his name sits low, off his face, and his health bar waits
+	if _bar:
+		_bar.visible = not flying
+	_title.position = Vector2(vp.x * 0.05, vp.y * (0.56 if flying else 0.3))
 	_title.size = Vector2(vp.x * 0.9, vp.y * 0.3)
 	_title.pivot_offset = _title.size * 0.5
 	_bars[0].visible = _bar_k > 0.0
@@ -974,7 +977,8 @@ func _wake() -> void:
 	_hidden.clear()
 	for l: Light3D in world._lamps:
 		create_tween().tween_property(l, "light_energy", 1.8 * float(world._night_amount), 1.5)
-	world.set_cutscene_camera(null)
+	if not BossEntranceCam.play_final(world, boss_type, lane):   # fly from him back to the player
+		world.set_cutscene_camera(null)
 
 
 ## Every peer, from "final_down": his death scene (if his body has not already started it).

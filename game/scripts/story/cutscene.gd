@@ -48,7 +48,8 @@ var _pops: Control
 
 
 static func is_playing() -> bool:
-	return is_instance_valid(_current) and not _current._ended
+	# a boss entrance is a cutscene too: the world treats the keys, the cursor and the touch controls the same
+	return (is_instance_valid(_current) and not _current._ended) or BossEntranceCam.is_playing()
 
 
 ## Start `spec` over `host` (the world). Null when refused (one already playing, no stage, or a live scene while a memory
