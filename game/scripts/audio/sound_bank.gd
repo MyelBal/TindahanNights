@@ -38,6 +38,10 @@ static func make(name: String) -> PackedFloat32Array:
 		_layer(out, rng, name)
 		return Synth.soft(out) if name == "layer_drums" else out
 	match name:
+		"heartbeat":   # low health (ActionFeel): lub-dub
+			var thump := TurnAudio.heart()
+			Synth.add(out, 0.0, thump)
+			Synth.add(out, 0.2, thump, 0.65)
 		"combo_up":
 			Synth.add(out, 0.0, Synth.tone("tri", 523.0, 523.0, 0.16, 0.35, 18.0))
 			Synth.add(out, 0.0, Synth.tone("sine", 1046.0, 1046.0, 0.16, 0.18, 18.0))
@@ -222,10 +226,6 @@ static func _layer(out: PackedFloat32Array, rng: RandomNumberGenerator, name: St
 			var rim := Synth.noise(rng, 0.01, 0.1)
 			for k in 8:
 				Synth.add(out, 0.6 * k, rim)
-		"heartbeat":   # low health (ActionFeel): lub-dub
-			var thump := TurnAudio.heart()
-			Synth.add(out, 0.0, thump)
-			Synth.add(out, 0.2, thump, 0.65)
 		"layer_danger":
 			var beat := TurnAudio.heart()
 			for at in [0.0, 0.8]:

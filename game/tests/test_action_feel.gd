@@ -12,15 +12,13 @@ func test_every_creature_has_five_death_colors() -> void:
 
 func test_hit_numbers_are_pooled() -> void:
 	var host := Node3D.new()
-	tree.root.add_child(host)
 	for i in 60:
-		HitPopup.show(host, "HEAD 9" if i % 2 == 0 else "9", Vector3.ZERO)
+		HitPopup._take(host)   # (the tests run before the tree is up: the ring is what is pooled)
 	var labels := host.find_children("*", "Label3D", false, false)
 	assert_true(labels.size() > 0 and labels.size() <= HitPopup.POOL, "%d labels for 60 hits" % labels.size())
 	host.free()
 	var next := Node3D.new()   # a new world: the freed labels are made again
-	tree.root.add_child(next)
-	HitPopup.show(next, "9", Vector3.ZERO)
+	HitPopup._take(next)
 	assert_eq(next.get_child_count(), 1)
 	next.free()
 

@@ -42,14 +42,14 @@ func test_a_pair_needs_both_players_killing_together() -> void:
 
 
 func test_a_wave_is_down_when_all_sent_so_far_are_dead() -> void:
-	var w := WaveDirector.new()
+	var w: Node = load("res://scripts/wave_director.gd").new()
 	w.current_wave = 0
 	assert_true(not w.wave_down(), "nothing was sent yet")
 	w.current_wave = 1
 	w.alive = 0
-	w.queue = [{"wave": 1}]
+	w.queue.assign([{"wave": 1}])
 	assert_true(not w.wave_down(), "one of this wave still has to appear")
-	w.queue = [{"wave": 2}]
+	w.queue.assign([{"wave": 2}])
 	assert_true(w.wave_down())
 	w.alive = 1
 	assert_true(not w.wave_down())
