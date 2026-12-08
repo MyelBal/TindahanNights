@@ -11,6 +11,8 @@ const GRACE := 0.35           # a button held in the fight must not skip it at o
 const BAR_SHARE := 0.09
 const FINAL_BAR_SHARE := 0.11 # = FinalScene.BAR_SHARE (not by its class: it names an autoload, and tests compile this file)
 const BLUR_SPEED := 28.0      # m/s of the finale's camera at which the edge blur is full
+const FINAL_BLUR := 0.06      # and how hard that is (the others' is 0.11): the front must read through it
+const FINAL_CORE := 0.2       # how much of the middle of the picture stays sharp
 const LOOK_AHEAD := 8.0
 const TURN_SEC := 1.8         # from "looking at the boss" to "looking down the lane"
 const CARD_FROM := 0.6
@@ -23,11 +25,12 @@ const BLUR_SHADER := "
 shader_type canvas_item;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform float zoom = 0.0;
+uniform float core = 0.08;
 uniform vec2 pan = vec2(0.0);
 void fragment() {
 	vec2 d = SCREEN_UV - vec2(0.5);
 	// the middle of the picture, where the eye is, stays sharp
-	vec2 step_uv = (d * zoom * smoothstep(0.08, 0.6, length(d)) + pan) / 5.0;
+	vec2 step_uv = (d * zoom * smoothstep(core, 0.6, length(d)) + pan) / 5.0;
 	vec3 c = vec3(0.0);
 	for (int i = 0; i < 6; i++) {
 		c += textureLod(screen_tex, SCREEN_UV - step_uv * (float(i) - 2.5), 0.0).rgb;
@@ -585,11 +588,12 @@ func _tick_ui(delta: float, w: float) -> void:
 		var swing := wrapf(_cam.global_rotation.y - _last_yaw, -PI, PI) / delta
 		var calm := 1.0 - BossCamPath.smooth((w - 0.5) / 0.5)
 		# the finale's blur is the camera's speed from the first moment (it starts at rest); the others' from a cruise
-		var zoom := clampf(speed / BLUR_SPEED if _talk_given else (speed - 5.0) / 22.0, 0.0, 1.0) * 0.11 * calm
+		var zoom := clampf(speed / BLUR_SPEED if _talk_given else (speed - 5.0) / 22.0, 0.0, 1.0) * (FINAL_BLUR if _talk_given else 0.11) * calm
 		var pan := clampf(swing * 0.005, -0.016, 0.016) * calm
 		_blur.visible = zoom > 0.004 or absf(pan) > 0.004
 		var mat := _blur.material as ShaderMaterial
 		mat.set_shader_parameter("zoom", zoom)
+		mat.set_shader_parameter("core", FINAL_CORE if _talk_given else 0.08)
 		mat.set_shader_parameter("pan", Vector2(pan, 0.0))
 	_last_pos = _cam.global_position
 	_last_yaw = _cam.global_rotation.y

@@ -112,7 +112,9 @@ func tick(u: float) -> void:
 		RenderingServer.global_shader_parameter_set("rot_radius", r)
 	for p in _flakes:
 		p.global_position = _origin + _to_town * r + Vector3(0, maxf(0.0, -_origin.y * clampf(r / 40.0, 0.0, 1.0)) + 0.4, 0)
-		p.emitting = r > 1.0 and u < BossCamPath.WAVE - 0.8
+		var on := r > 1.0 and u < BossCamPath.WAVE - 0.8
+		p.visible = p.visible or on   # an emitter that has not started still draws its seed particles: a bar of ash in the talk shot
+		p.emitting = on
 	_move_pieces(u, r)
 
 
@@ -334,6 +336,7 @@ func _make_flakes(c: Color, glow: float, size: float) -> CPUParticles3D:
 	p.lifetime = 1.8
 	p.local_coords = false
 	p.emitting = false
+	p.visible = false
 	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 	p.emission_box_extents = Vector3(16.0, 0.3, 0.8)
 	p.direction = Vector3.UP

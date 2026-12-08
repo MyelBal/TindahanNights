@@ -7,6 +7,7 @@ extends Node3D
 ## (he is untargetable and held in place until "awake"). The spotlights stay on him until he falls.
 
 const STORE := Vector3(0, 0, -8)    # the store's middle: the spotlights stand between it and the cave
+const WAKE_POSE_HOLD := 1.8        # seconds he keeps his raised arms after he wakes, under the camera's first move
 const BAR_SHARE := 0.11             # letterbox bar height, a share of the screen height
 const SPOT_COLOR := Color("dfe6ff")
 const SPOT_ENERGY := 9.0
@@ -966,7 +967,10 @@ func _blink_fx(at: Vector3) -> void:
 ## He wakes: letterbox out, the player's own camera and controls back, the HUD and the lamps on, his name.
 func _wake() -> void:
 	_cutscene = false
-	_pose("")
+	if not intro:
+		_pose("")
+	else:
+		_cast_t = WAKE_POSE_HOLD   # his arms stay up while the camera that watched him pulls away, then _process lowers them
 	_sub.text = ""
 	_title_t = 0.0
 	Snd.play(world, "boss_sting", null, 4.0)
