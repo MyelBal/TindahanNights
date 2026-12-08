@@ -116,7 +116,7 @@ func fx(kind: String, at: Vector3) -> void:
 		"laugh":
 			_pose = "laugh"
 			_pose_t = LAUGH_SEC
-			Snd.play(z, "boom", z.global_position, -6.0)
+			Snd.play(z, "laugh", z.global_position, -2.0)
 			if host:
 				var ring := FxKit.ground("gaze", Color("ff9a3c"), SPLASH_R)
 				host.add_child(ring)

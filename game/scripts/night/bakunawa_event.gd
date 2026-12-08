@@ -4,8 +4,9 @@ extends Node
 ## town: shoot it, or bang the pots by the store until the noise drives it down (stunned, it takes double
 ## damage). 48 seconds, then it gets away; killed, it pays well. Every peer runs this node: the host decides,
 ## every peer sends its own pot bangs. What it looks like is BakunawaShow (it follows `s.night.bakunawa`).
-## Test flags: --bakunawa=S starts it S s after the first wave, whatever `due` says; --lineup=a,b,c stands
-## those creatures in a row in front of the store, held, for a look.
+## Test flags: --bakunawa=S starts it S s after the first wave, whatever `due` says; --bakunawa-test=noise fills
+## the noise bar by itself (it stuns), =win kills it 10 s in; --lineup=a,b,c stands those creatures in a row in
+## front of the store, held, for a look.
 
 const ZOMBIE_SCENE := preload("res://scenes/zombie.tscn")
 const STUN_AT := Vector3(0.4, 0.8, 6.5)   # where it crashes (the crossroads)
@@ -32,6 +33,7 @@ var _my_bang_ms := 0         # this machine's own last request
 var _write_t := 0.0
 var _written := ""
 var _started := false
+var _test := ""              # --bakunawa-test=noise|win
 var _flag_left := -1.0       # --bakunawa=S: seconds until the forced start (-1 = no flag)
 var _flag_armed := false
 var _lineup_kinds := PackedStringArray()
@@ -43,6 +45,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bakunawa="):
 			_flag_left = float(a.get_slice("=", 1))
+		elif a.begins_with("--bakunawa-test="):
+			_test = a.get_slice("=", 1)
 		elif a.begins_with("--lineup="):
 			_lineup_kinds = a.get_slice("=", 1).split(",")
 	GameState.event.connect(_on_event)
@@ -126,6 +130,11 @@ func _physics_process(delta: float) -> void:
 		return
 	_move(delta, st)
 	_write(st)
+	if _test == "noise" and st == "fly":
+		_noise += 30.0 * delta
+	elif _test == "win" and _t >= 10.0:
+		_z.untargetable = false
+		_z.apply_hit(1000000, 1, _z.global_position)
 
 
 func _brain() -> BakunawaBrain:
@@ -188,9 +197,7 @@ func _land() -> void:
 	for p in _living_players():
 		if Vector2(p.global_position.x - _dive_to.x, p.global_position.z - _dive_to.z).length() <= BakunawaRules.DIVE_R:
 			p.apply_damage(BakunawaRules.DIVE_DMG)
-	var w := get_parent()
-	if w and w.has_method("shake_at"):
-		w.shake_at(_dive_to, 0.7, 40.0)
+	# (every peer's BakunawaShow shakes the ground itself)
 
 
 func _living_players() -> Array[Player]:
@@ -240,6 +247,8 @@ func _on_won(_type: String, _by: int) -> void:
 		if e is Zombie and e != _z and not e.health.is_dead():
 			e.apply_status("freeze", 0.0, FREEZE_SEC)
 	_write("won", true)
+	if Zombie.LOG:
+		print("BAKUNAWA won +%d money=%d moonstone=%d store=%d" % [coins, int(s.money), int(s.materials.moonstone), int(s.store_hp)])
 	GameState.host_event("bakunawa_end", {"won": true, "coins": coins})
 
 

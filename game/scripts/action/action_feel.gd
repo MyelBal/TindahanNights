@@ -61,6 +61,7 @@ func _ready() -> void:
 	hud.coin_landed.connect(_on_coin_landed)
 	layer.add_child(hud)
 	GameState.event.connect(_on_event)
+	add_child(BakunawaShow.new())   # the serpent night's look: its body, pots, light and moon picture
 
 
 ## World._process multiplies this into Engine.time_scale. Always 1.0 with a partner connected: slowing the

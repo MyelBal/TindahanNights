@@ -27,6 +27,8 @@ var low := false
 var arrow := Vector2.INF
 ## The right edge the chip may touch (a phone's safe area).
 var right_edge := 0.0
+## Pushes the banner down (px): the Bakunawa night's moon picture or badge sits above it (BakunawaShow).
+var top_inset := 0.0
 
 var _banner := {}   # {title, sub, color, sec, rank, t}
 var _queue: Array[Dictionary] = []
@@ -186,7 +188,7 @@ func _draw_banner() -> void:
 	var wide := f.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, TITLE_SIZE).x
 	var room := size.x * 0.6   # clear of a phone's round buttons on both sides
 	var fsize := TITLE_SIZE if wide <= room else int(TITLE_SIZE * room / wide)
-	var center := Vector2(size.x * 0.5, maxf(size.y * 0.24, 180.0))   # under the top bar
+	var center := Vector2(size.x * 0.5, maxf(size.y * 0.24, 180.0) + top_inset)   # under the top bar
 	draw_set_transform(center, 0.0, Vector2(pop, pop))
 	_line(f, title, 0.0, fsize, Color(_banner.color, a))
 	if str(_banner.sub) != "":

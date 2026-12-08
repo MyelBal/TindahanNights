@@ -12,6 +12,7 @@ const SECONDS := {
 	"victory": 1.4, "dawn_swell": 3.5, "step_tile": 0.07, "step_grass": 0.07, "step_stone": 0.07, "ui_tick": 0.02,
 	"amb_day": 8.0, "amb_night": 8.0, "trike_by": 4.0, "karaoke_far": 6.0, "rooster": 0.9,
 	"layer_tension": 6.0, "layer_drums": 4.8, "layer_danger": 1.6, "heartbeat": 0.4,
+	"pot": 0.4, "laugh": 1.6,
 }
 const LOOPS := ["amb_day", "amb_night", "layer_tension", "layer_drums", "layer_danger"]
 const COMBO_STEPS := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28]   # a major pentatonic, climbing
@@ -42,6 +43,12 @@ static func make(name: String) -> PackedFloat32Array:
 			var thump := TurnAudio.heart()
 			Synth.add(out, 0.0, thump)
 			Synth.add(out, 0.2, thump, 0.65)
+		"pot":   # a pot banged at the serpent (BakunawaShow)
+			Synth.add(out, 0.0, Synth.tone("sine", 980.0, 940.0, 0.38, 0.35, 9.0))
+			Synth.add(out, 0.0, Synth.tone("sine", 1510.0, 1480.0, 0.3, 0.25, 10.0))
+			Synth.add(out, 0.0, Synth.noise(rng, 0.03, 0.3))
+		"laugh":   # the Bungisngis (BungisngisBrain)
+			return Synth.normalize(Synth.laugh(rng), 0.8)
 		"combo_up":
 			Synth.add(out, 0.0, Synth.tone("tri", 523.0, 523.0, 0.16, 0.35, 18.0))
 			Synth.add(out, 0.0, Synth.tone("sine", 1046.0, 1046.0, 0.16, 0.18, 18.0))
