@@ -5,7 +5,7 @@ extends Node3D
 ## state, nothing is sent and nothing is saved. It is built from a few primitive meshes (not voxels), so it reads as a
 ## collectible figure walking around the store.
 ##
-## Our own character: upright triangle ears with caramel tips, caramel glaze with uneven drips, a heart nose, a red
+## Our own character: short round cream ears with a caramel inner ear, caramel glaze with uneven drips, a heart nose, a red
 ## collar. No hat, no beret, no floppy ears.
 
 const INTERACT_LAYER := 256         # the player's ray layer (the same number as StoreInterior.INTERACT_LAYER)
@@ -156,7 +156,7 @@ func _custard() -> StandardMaterial3D:
 
 
 func _caramel() -> StandardMaterial3D:
-	return _mat("caramel", Color("8a4a12"), 0.3, 0.3)
+	return _mat("caramel", Color("6e3f1f"), 0.2, 0.3)   # deep flan caramel: brown, not orange (orange + pointy ears read as a cat)
 
 
 func _sphere(parent: Node3D, r: Vector3, at: Vector3, mat: Material) -> MeshInstance3D:
@@ -283,16 +283,17 @@ func _eye(side: float) -> Node3D:
 	return holder
 
 
-## An upright triangle with a caramel tip, leaning a little out. Never floppy.
+## A short, round puppy ear, cream all over with a caramel inner ear on the front. Never floppy, and never long ears with
+## dark tips on a yellow body (that reads as another company's famous character).
 func _ear(side: float) -> Node3D:
 	var pivot := Node3D.new()
 	pivot.position = _skin(0.78, side * PI * 0.5, 0.98)
-	pivot.rotation.z = -side * 0.3
+	pivot.rotation.z = -side * 0.42
 	pivot.set_meta("rest", pivot.rotation.z)
 	var cone := CylinderMesh.new()
-	cone.top_radius = 0.0
-	cone.bottom_radius = 0.05
-	cone.height = 0.115
+	cone.top_radius = 0.03
+	cone.bottom_radius = 0.054
+	cone.height = 0.06
 	cone.radial_segments = 14
 	var body := MeshInstance3D.new()
 	body.mesh = cone
@@ -300,17 +301,10 @@ func _ear(side: float) -> Node3D:
 	body.scale = Vector3(1.0, 1.0, 0.55)
 	body.material_override = _custard()
 	pivot.add_child(body)
-	var tip_mesh := CylinderMesh.new()   # the top 40% of the cone, a hair wider so the two never fight for the same pixels
-	tip_mesh.top_radius = 0.0
-	tip_mesh.bottom_radius = 0.02 * 1.08
-	tip_mesh.height = 0.046 * 1.04
-	tip_mesh.radial_segments = 14
-	var tip := MeshInstance3D.new()
-	tip.mesh = tip_mesh
-	tip.position.y = 0.045 + 0.0345
-	tip.scale = Vector3(1.0, 1.0, 0.55)
-	tip.material_override = _caramel()
-	pivot.add_child(tip)
+	var tip := _sphere(pivot, Vector3(0.031, 0.031, 0.031 * 0.55), Vector3(0, 0.045 + 0.03, 0), _custard())   # the round top
+	tip.name = "Tip"
+	var inner := _sphere(pivot, Vector3(0.02, 0.03, 0.006), Vector3(0, 0.06, 0.017), _caramel())   # the inner ear, facing front
+	inner.name = "Inner"
 	_head.add_child(pivot)
 	return pivot
 
@@ -444,6 +438,11 @@ func _refresh() -> void:
 		_her_prev = Vector3.INF
 	visible = show
 	_hit.collision_layer = 0 if _night else INTERACT_LAYER   # nothing to click in a fight
+	if _night != was_night:   # a soft self-glow at night, so it still reads in a dark store window
+		var c := _custard()
+		c.emission_enabled = _night
+		c.emission = Color("ffd98a")
+		c.emission_energy_multiplier = 0.35
 	if show and _night != was_night:
 		_retarget_in = 0.0
 		var spot := night_spot(StoreNav.layout, StoreNav.active()) if _night else _pick_target(_her.global_position)
