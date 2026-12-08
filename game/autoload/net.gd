@@ -38,6 +38,8 @@ var _join_timer: SceneTreeTimer
 ## The hosting game's answer for the Join screen's search: {name, day} (World sets it; the port is added here).
 var lan_info := Callable()
 var _beacon: LanBeacon
+## The host's phone left the screen: both games hold (HostAway).
+var away: HostAway
 var _host_port := DEFAULT_PORT
 
 
@@ -45,6 +47,9 @@ func _ready() -> void:
 	_beacon = LanBeacon.new()
 	_beacon.name = "LanBeacon"
 	add_child(_beacon)
+	away = HostAway.new()
+	away.name = "Away"
+	add_child(away)
 	multiplayer.peer_connected.connect(func(id: int) -> void:
 		_tune_peer(id)
 		peer_joined.emit(id))
@@ -202,6 +207,14 @@ func solo() -> void:
 func leave() -> void:
 	_drop_peer()
 	close_online()
+
+
+## The link goes without a goodbye: the host keeps this player's place, as for a dropped link.
+func cut_link() -> void:
+	var p := multiplayer.multiplayer_peer
+	if p != null and not (p is OfflineMultiplayerPeer):
+		p.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 
 
 ## The connection goes; the open port stays (host() calls this first, after the Host screen opened it).

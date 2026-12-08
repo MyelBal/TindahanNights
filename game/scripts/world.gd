@@ -361,6 +361,9 @@ func _ready() -> void:
 		else:
 			_leave(reason))
 	Net.server_closed.connect(_on_server_closed)
+	Net.away.came_back.connect(_on_host_back)   # methods: they disconnect themselves when the world reloads
+	Net.away.gave_up.connect(_on_host_gone_quiet)
+	Net.away.leave_pressed.connect(_leave.bind(""))
 	Net.online_changed.connect(_on_online_changed)   # a method: it disconnects itself when the world reloads
 	var fps_layer := CanvasLayer.new()
 	fps_layer.layer = 5
@@ -1504,7 +1507,7 @@ func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
 	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
-			or _loading != null or _cap_layer != null or Cutscene.is_playing():   # (the capsule has its own Go on button: CapsuleView)
+			or _loading != null or _cap_layer != null or Cutscene.is_playing() or Net.away.holding():   # (the capsule has its own Go on button: CapsuleView)
 		return {}
 	if is_instance_valid(_final_scene) and _final_scene.owns_screen():   # his entrance and words: no stick or buttons over them
 		return {}
@@ -3108,6 +3111,16 @@ func _on_server_closed(on_purpose: bool) -> void:
 	_show_reconnect()
 	_reconnect_try = 0
 	_reconnect_later()
+
+
+func _on_host_back(who: String) -> void:
+	_store_ui.toast("%s is back ♥" % who, Color("ff9ad5"))
+
+
+## A minute without the host: the usual reconnect screen, with its Back to title.
+func _on_host_gone_quiet() -> void:
+	Net.cut_link()
+	_on_server_closed(false)
 
 
 ## The next try, after a short gap; past the last one, back to the title saying what to do.
