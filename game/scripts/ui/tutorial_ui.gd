@@ -98,7 +98,66 @@ const PAGES := [
 		+ "That's everything. Have fun, and look after each other!"],
 ]
 
-const KEYCAP := "[bgcolor=#ffd166][color=#2b1d2e][b] %s [/b][/color][/bgcolor]"
+## The same pages on a phone, for those whose PC text names a key, a click or the mouse (page index -> text):
+## the same facts and numbers, the buttons named as they read on screen. Change a PAGES entry, change this too.
+const TOUCH_TEXT := {
+	1: "Push the [b]left stick[/b] to move, all the way to the rim to run.   Drag on the right side to look and aim.   [b]JUMP[/b] jumps; small steps are hopped automatically.\n\n"
+		+ "[b]Outside (third person):[/b]\n"
+		+ "Drag with one finger to turn and tilt the view.\n"
+		+ "[b]Pinch[/b] to zoom in and out; twist two fingers to rotate.\n\n"
+		+ "[b]II[/b] pauses (settings, campaign, this guide). In Settings you can move and resize every button.",
+	3: "Look at a shelf: the prompt at the center tells you what it holds.\n\n"
+		+ "[b]Tap the shelf[/b] to take one item and put it on the tray on the counter. Repeat until every line of the order card is green.\n\n"
+		+ "Took the wrong thing? Tap the [b]tray[/b] to put the last item back.\n\n"
+		+ "When the order is complete, tap the [b]window[/b] to hand it over. Then the customer pays.",
+	4: "The cash register shows the [b]Total[/b] and what they [b]Paid[/b].\n\n"
+		+ "Change = Paid minus Total. Tap the coins and bills to count it out, [b]Undo[/b] fixes a mistake, then tap [b]Give change[/b].\n\n"
+		+ "[color=#ff8a8a]Too little[/color]: they complain and you count again.\n"
+		+ "[color=#ffd166]Too much[/color]: they happily take it, and the extra is your loss.\n"
+		+ "Exactly right: ka-ching, and often a tip.",
+	6: "Empty shelves mean customers cannot get what they want.\n\n"
+		+ "Walk to the [b]bodega[/b] (the storeroom at the back), tap a [b]box[/b] to carry it, then tap the shelf with the same product to fill it.\n\n"
+		+ "Cold drinks live in the [b]fridge[/b]: tap its door to open it.\n\n"
+		+ "Running low on boxes? Buy more from the supplier at closing time.",
+	8: "Night starts with a [b]build phase[/b] (2:30). Red [color=#ff6b6b]INCOMING[/color] arrows travel each path the creatures will use, and the top line says what is coming. Then the fight lasts [b]4 minutes[/b]: ten waves, each tougher and stranger, until sunrise.\n\n"
+		+ "Tap [b]Build mode[/b], then tap a glowing [b]pad[/b] beside a path and choose a tower:\n"
+		+ "[b]Turret[/b] (fast), [b]Albularyo Tower[/b] (magic splash), [b]Lantaka Cannon[/b] (heavy splash), [b]Asin Shrine[/b] (slows everything near it).\n\n"
+		+ "[b]Skip[/b] starts the night early; in the fight [b]•••[/b] then Call next wave brings the next one once the current one is all out (bonus money). Speed 1x / 2x runs the waves, the clock and the creatures faster; your towers and you keep your speed. [b]VIEW[/b] switches first and third person. Every creature you defeat pays a bounty. The NEXT WAVE timer under the night badge counts down to each wave.",
+	9: "You bring [b]five[/b] tower kinds into each night. In the closing summary's [b]Armory[/b] you unlock new kinds over the days and choose your loadout:\n\n"
+		+ "[b]Bakod[/b] (a bamboo fence across the path), [b]Tanod Outpost[/b] (tanods who block the path), [b]Parol Beacon[/b] (towers in its glow hit harder), [b]Lechon Pit[/b] (sets creatures on fire), [b]Kampanaryo[/b] (a bell that stuns), [b]Jeepney Garage[/b] (vehicles roll out of a hatch by the store and ram), [b]Air Base[/b] (jets loop overhead) and the [b]Kulog Coil[/b] (a thunderbolt tower, the hardest to get).\n\n"
+		+ "The Armory also sells the [b]bolo[/b] (a stronger melee spin), [b]tsinelas[/b] to throw with the slipper button, and [b]Kidlat[/b]: the lightning button shows a target that follows the middle of the screen, [b]FIRE[/b] strikes there. Every skill levels up to 3 there too (wider, longer, more, a new colour).",
+	10: "Tap any tower to see its range circle, stats and its own damage numbers.\n\n"
+		+ "- [b]Upgrade[/b] to level 2.\n"
+		+ "- At level 3 it [b]EVOLVES[/b]: pick one of two forms, each with a different power.\n"
+		+ "- [b]Target[/b] chooses who it shoots: first in line, strongest, or nearest.\n"
+		+ "- [b]Sell[/b] gives back 70%.\n\n"
+		+ "Cannons cannot hit flying creatures, so mix your towers.",
+	11: "[b]FIRE[/b] shoots; drag it to aim.   [b]RELOAD[/b] reloads.   The gun button switches guns.\n"
+		+ "In first person [b]AIM[/b] raises the sights and [b]LOCK[/b] keeps your view on one creature. Ipo-ipo (the bolo button): spin and hit everything around you, knocking it back.   [b]DASH[/b] dashes.   The heart button is a heal pulse (heals your partner too).   Tsinelas and Kidlat have their own buttons once you own them.\n\n"
+		+ "[b]Aswang[/b] walk, [b]Tiyanak[/b] run, [b]Kapre[/b] hit hard, the [b]Manananggal[/b] flies straight over the houses. Bosses wear crowns and have a health bar at the top.\n\n"
+		+ "If you go down, your partner holds [b]USE[/b] next to you to revive you. Keep the store's hearts above zero until dawn!",
+	12: "At dawn the store is repaired and a glowing [b]EXPEDITION[/b] portal opens. Walk into it.\n\n"
+		+ "In the endless forest:\n"
+		+ "- [b]USE[/b] opens glowing [b]chests[/b]. The further out, the more coins.\n"
+		+ "- [b]USE[/b] at a [b]LOT FOR SALE[/b] opens a branch store that pays you every morning. [b]USE[/b] at your branch upgrades it.\n"
+		+ "- A [b]WARP[/b] stone beside each branch ([b]USE[/b]) hops you to the next branch, and from the last one back to the HOME portal.\n"
+		+ "- Lost pets wait in clearings: follow the pink [b]heart[/b] on the map and tap [b]USE[/b] to bring them home.\n"
+		+ "- Creatures ambush explorers. The forest has three minutes of daylight: at [b]dusk[/b] wisps and duwende come out, and at sunset the portal pulls you home.\n\n"
+		+ "Walk into the [b]HOME[/b] portal to sleep and start the next day.",
+	13: "[b]Pets[/b] move into the store over the first days (two get lost in the forest: rescue them!). Tap them to pet them (3 times a day) and their bond grows, with perks for the store and help at night. Look at a pet and tap [b]WEAR[/b] for its panel: name, accessories, poses, tricks, grooming and coat colors. [b]•••[/b] then Next treat holds up a treat (buy them in Restock) and the pets come running; [b]CARRY[/b] picks a pet up and puts it down, even on the counter or a shelf.\n\n"
+		+ "Tap the round [b]minimap[/b] to open the map: red dots are creatures, the gold square is your store.\n\n"
+		+ "The green line under the top bar is your [b]campaign chapter[/b]. Finish its goal for a reward. [b]II[/b] then [b]Campaign[/b] lists them all.",
+	14: "Both of you join the [b]same Wi-Fi[/b], or one turns on a phone [b]hotspot[/b] and the other connects to it.\n\n"
+		+ "One player taps [b]Host a new game[/b]. The other taps [b]Join partner[/b] and taps the game under [b]GAMES ON THIS WI-FI[/b].\n\n"
+		+ "You share one wallet, one store and one save. The host's game saves every morning and at closing time; [b]Continue[/b] on the title screen picks it up.\n\n"
+		+ "That's everything. Have fun, and look after each other!",
+}
+
+## A swipe turns the page on a phone: this far across, and not much up or down (that is a scroll).
+const SWIPE_X := 160.0
+const SWIPE_Y := 90.0
+
+const KEYCAP :="[bgcolor=#ffd166][color=#2b1d2e][b] %s [/b][/color][/bgcolor]"
 
 var page := 0
 var _root: Control
@@ -143,6 +202,16 @@ static func keycaps(text: String) -> String:
 		out += c
 		i += 1
 	return out
+
+
+static func page_text(i: int, touch: bool) -> String:
+	return TOUCH_TEXT[i] if touch and TOUCH_TEXT.has(i) else PAGES[i][2]
+
+
+## The phone controls are on (headless tests have no autoloads).
+func _touch() -> bool:
+	var t := get_node_or_null("/root/Touch")
+	return t != null and t.active
 
 
 func _build() -> void:
@@ -232,8 +301,9 @@ func _build() -> void:
 	_body.fit_content = false
 	_body.scroll_active = true
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_body.add_theme_font_size_override("normal_font_size", 18)
-	_body.add_theme_font_size_override("bold_font_size", 18)
+	var body_size := 22 if _touch() else 18
+	_body.add_theme_font_size_override("normal_font_size", body_size)
+	_body.add_theme_font_size_override("bold_font_size", body_size)
 	_body.add_theme_color_override("default_color", UiKit.CREAM)
 	_body.add_theme_constant_override("line_separation", 5)
 	row.add_child(_body)
@@ -254,7 +324,11 @@ func _build() -> void:
 		else:
 			_show(page + 1))
 	foot.add_child(_next)
-	foot.add_child(UiKit.label("Arrow keys turn pages, Esc closes", 15, UiKit.CREAM.darkened(0.35), false))
+	foot.add_child(UiKit.label("Swipe or tap Next" if _touch() else "Arrow keys turn pages, Esc closes",
+			15, UiKit.CREAM.darkened(0.35), false))
+	if _touch():
+		for b: Button in [x, _prev, _next] + _toc.get_children():
+			b.custom_minimum_size.y = 64   # a fingertip
 
 
 func _show(i: int) -> void:
@@ -263,7 +337,7 @@ func _show(i: int) -> void:
 	_title.text = p[0]
 	var path := "res://tutorial/%s.jpg" % p[1]
 	_pic.texture = load(path) if ResourceLoader.exists(path) else null
-	_body.text = keycaps(p[2])
+	_body.text = keycaps(page_text(page, _touch()))
 	_body.scroll_to_line(0)
 	_count.text = "Page %d of %d   " % [page + 1, PAGES.size()]
 	_prev.disabled = page == 0
@@ -273,6 +347,22 @@ func _show(i: int) -> void:
 		var on := j == page
 		b.add_theme_color_override("font_color", UiKit.GOLD if on else UiKit.CREAM.darkened(0.3))
 		b.add_theme_color_override("font_hover_color", UiKit.GOLD.lightened(0.2))
+
+
+var _swipe_from := Vector2.INF
+
+
+## The phone's finger reaches the game as the left mouse button (Touch), so a swipe is a press and a release.
+func _input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventMouseButton) or event.button_index != MOUSE_BUTTON_LEFT or not _touch():
+		return
+	if event.pressed:
+		_swipe_from = event.position
+		return
+	var d: Vector2 = event.position - _swipe_from
+	_swipe_from = Vector2.INF
+	if d.is_finite() and not event.canceled and absf(d.x) > SWIPE_X and absf(d.y) < SWIPE_Y:
+		_show(page - signi(int(d.x)))
 
 
 func _unhandled_input(event: InputEvent) -> void:
