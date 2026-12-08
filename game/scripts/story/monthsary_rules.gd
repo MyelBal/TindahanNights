@@ -11,6 +11,7 @@ const HEART_COUNT := 9
 ## The game's own ninth night is the barangay's night 9 (December 9 in the game's calendar).
 const GAME_NIGHT := 9
 const KEY_GAME := "game"
+const CLEFT_SPREAD := 0.022
 
 static var _heart_cache: Array = []
 
@@ -88,6 +89,8 @@ static func heart_point(i: int) -> Vector2:
 	var k := (clampi(i, 0, HEART_COUNT - 1) + 1) / 2
 	var sign_ := 1.0 if i % 2 == 1 else -1.0
 	var frac := sign_ * float(k) / float(HEART_COUNT)
+	if k == 4:   # the pair either side of the cleft: nudged apart, the notch makes their chord short
+		frac -= sign_ * CLEFT_SPREAD
 	return _along(table, frac)
 
 

@@ -279,6 +279,7 @@ func _build_menu() -> void:
 	col.add_child(pick)
 	var gs := get_tree().root.get_node_or_null("GameState")
 	var day: int = gs.save_day() if gs else 0
+	MonthsaryTitle.dress(self, backdrop, col)   # the ninth of the month: hearts, parols and "To the hill"
 	if day > 0:
 		var cont := _button("Continue  (Day %d)" % day, Color("7ee081"))
 		if "--hold-btn" in OS.get_cmdline_user_args():   # test: show this button held down
