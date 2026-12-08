@@ -30,12 +30,12 @@ func _process(delta: float) -> void:
 	_wait = EVERY
 	var gs := get_node_or_null("/root/GameState")
 	var game := get_node_or_null("/root/Game")
-	if gs == null or game == null or not is_instance_valid(world) or not bool(world.get("_in_game")) or Cutscene.is_playing():
+	if gs == null or game == null or not is_instance_valid(world):
+		return
+	# Empty while a menu, panel, map, tutorial, loading screen or cutscene has the screen (World.touch_context).
+	if (world.call("touch_context") as Dictionary).is_empty():
 		return
 	var me = world.get("_me")
-	var ui = world.get("_store_ui")
-	if not is_instance_valid(me) or (is_instance_valid(ui) and ui.has_modal()):
-		return
 	var tier := int((gs.s as Dictionary).get("store_tier", 1))
 	var cfg := ConfigFile.new()
 	var seen: bool = cfg.load(str(game.call("_path"))) == OK and bool(cfg.get_value(SECTION, key(tier), false))
