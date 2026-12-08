@@ -30,6 +30,15 @@ var _time := 0.0
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_group(&"moon_hud")
+
+
+## The screen y under whatever it shows (picture or badge), or 0 when it shows nothing: the toast column hangs
+## below it so "Wave N of 10" never lands on the badge.
+func bottom() -> float:
+	if not shown:
+		return 0.0
+	return top + (PIC.y if picture_alpha(rise_t) > 0.0 else BADGE.y) + 6.0
 
 
 func _process(delta: float) -> void:

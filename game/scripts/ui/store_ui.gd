@@ -590,6 +590,9 @@ func _refresh() -> void:
 			var fb := get_tree().get_first_node_in_group(&"final_boss_bar") as Control
 			if fb and fb.is_visible_in_tree():   # the final boss's bar hangs under the HUD: toasts go below it
 				_toasts.position.y = maxf(_toasts.position.y, fb.get_global_rect().end.y + 4.0)
+			var moon := get_tree().get_first_node_in_group(&"moon_hud") as MoonHud   # the Bakunawa badge hangs under the HUD too
+			if moon:
+				_toasts.position.y = maxf(_toasts.position.y, moon.bottom())
 	elif _modal_kind.begins_with("summary") or _modal_kind == "shop":
 		_update_summary_shop()
 	# These lines change while you keep looking: the pat counter on the plate, a customer reaching the window (it said

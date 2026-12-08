@@ -174,11 +174,8 @@ func _card(id: String, index: int) -> Button:
 	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	title.clip_text = true
 	b.add_child(title)
-	var text := _label(str(def.text), 16, Color("f3ead9"))
+	var text := body_label(str(def.text))
 	text.position = Vector2(12, 58)
-	text.custom_minimum_size = Vector2(CARD.x - 24.0, 0)   # a wrapping label needs its width before it lays out
-	text.size = Vector2(CARD.x - 24.0, 46)
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.add_child(text)
 	var combo := BlessRules.completes(_gs.s, _gs.my_seat(), id)
 	if combo != "":
@@ -195,7 +192,16 @@ func _card(id: String, index: int) -> Button:
 	return b
 
 
-func _label(text: String, size: int, color: Color) -> Label:
+## The card's description, wrapped inside the card. Autowrap goes on before the size: an unwrapped label is as wide
+## as its whole line, `size` cannot go below that, and turning autowrap on later does not shrink it back.
+static func body_label(words: String) -> Label:
+	var l := _label(words, 16, Color("f3ead9"))
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.size = Vector2(CARD.x - 24.0, 46)
+	return l
+
+
+static func _label(text: String, size: int, color: Color) -> Label:
 	var l := Label.new()
 	l.text = text
 	l.add_theme_font_size_override("font_size", size)

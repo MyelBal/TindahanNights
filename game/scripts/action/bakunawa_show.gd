@@ -23,9 +23,12 @@ var _feel: Node
 var _world: Node
 var _moon: MoonHud
 var _body: MultiMeshInstance3D
+var _tail: MeshInstance3D
 var _shadow: MeshInstance3D
 var _pots: Array[Node3D] = []
 var _jump: Array[float] = [0.0, 0.0]
+var _ring_mat: StandardMaterial3D
+var _pulse_t := 0.0
 var _hint: Label3D
 var _head: Node3D
 var _find_t := 0.0
@@ -66,16 +69,17 @@ func _build_body() -> void:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	var box := BoxMesh.new()
-	box.size = Vector3.ONE
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED   # readable under the eclipse light
-	box.material = mat
-	mm.mesh = box
+	mat.albedo_color = Color(0.85, 0.85, 0.85)                # unshaded would glow beside the lit head
+	var segment := NewCreatureModels.bakunawa_segment()
+	segment.surface_set_material(0, mat)
+	mm.mesh = segment
 	mm.instance_count = SEGMENTS
 	for k in SEGMENTS:
-		mm.set_instance_color(k, Color("1f5f7a").lerp(Color("ffd166"), float(k) / (SEGMENTS - 1)))
+		mm.set_instance_color(k, Color.WHITE.lerp(Color(0.7, 0.72, 0.95), float(k) / (SEGMENTS - 1)))
 	_body = MultiMeshInstance3D.new()
 	_body.multimesh = mm
 	_body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -83,6 +87,14 @@ func _build_body() -> void:
 	_body.visible = false
 	_body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF   # it is posed every frame, not in physics
 	add_child(_body)
+	var fluke := NewCreatureModels.bakunawa_tail()
+	fluke.surface_set_material(0, mat)
+	_tail = MeshInstance3D.new()
+	_tail.mesh = fluke
+	_tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tail.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_tail.visible = false
+	add_child(_tail)
 	var disc := CylinderMesh.new()
 	disc.top_radius = 1.3
 	disc.bottom_radius = 1.3
@@ -99,24 +111,29 @@ func _build_body() -> void:
 	add_child(_shadow)
 
 
-## Two voxel pots on stumps at BakunawaRules.POTS: three boxes each (stump, pot, gold rim), shared meshes.
+## Two kaldero on stumps at BakunawaRules.POTS, shared meshes, each with a gold ring on the ground that shows it can
+## be banged.
 func _build_pots() -> void:
-	var parts := [[Vector3(0.55, 0.45, 0.55), 0.225, Color("6b4a2f")], [Vector3(0.5, 0.42, 0.5), 0.66, Color("b5532e")],
-			[Vector3(0.6, 0.09, 0.6), 0.92, Color("ffd166")]]
+	var mesh := NewCreatureModels.bakunawa_pot()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.66
+	torus.outer_radius = 0.8
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color = Color("ffd166")
+	torus.material = glow
+	_ring_mat = glow
 	for p: Vector3 in BakunawaRules.POTS:
 		var pot := Node3D.new()
 		pot.position = p
-		for part in parts:
+		for m: Mesh in [mesh, torus]:
 			var mi := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = part[0]
-			var m := StandardMaterial3D.new()
-			m.albedo_color = part[2]
-			bm.material = m
-			mi.mesh = bm
-			mi.position.y = part[1]
+			mi.mesh = m
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			pot.add_child(mi)
+		(pot.get_child(1) as Node3D).position.y = 0.08
+		(pot.get_child(1) as Node3D).scale.y = 0.25
 		pot.visible = false
 		add_child(pot)
 		_pots.append(pot)
@@ -177,6 +194,7 @@ func _trail_tick(delta: float, live: bool) -> void:
 func _show_world(live: bool, _delta: float) -> void:
 	var on := live and is_instance_valid(_head)
 	_body.visible = on
+	_tail.visible = on
 	_shadow.visible = on
 	if not on:
 		return
@@ -184,25 +202,43 @@ func _show_world(live: bool, _delta: float) -> void:
 	_shadow.global_position = Vector3(head.x, 0.07, head.z)
 	var mm := _body.multimesh
 	var back := head
+	var toward := Vector3.BACK
 	var k := 0
 	var walked := 0.0
 	var want := SEG_GAP
 	var i := 0
+	var at := head
+	var size := 1.0
 	while k < SEGMENTS and i < TRAIL_N:
 		var p := _trail[(_trail_head + i) % TRAIL_N]
 		var d := back.distance_to(p)
+		if d > 0.001:
+			toward = (back - p) / d
 		while k < SEGMENTS and walked + d >= want:
-			var at := back.lerp(p, (want - walked) / maxf(d, 0.0001))
-			var size := lerpf(1.3, 0.45, float(k) / (SEGMENTS - 1))
-			mm.set_instance_transform(k, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * size), at))
+			at = back.lerp(p, (want - walked) / maxf(d, 0.0001))
+			size = _seg_size(k)
+			mm.set_instance_transform(k, Transform3D(_facing(toward).scaled_local(Vector3.ONE * size), at))
 			k += 1
 			want += SEG_GAP
 		walked += d
 		back = p
 		i += 1
 	while k < SEGMENTS:   # a trail too short (never in practice): the rest stays on the last point
-		mm.set_instance_transform(k, Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.3), back))
+		at = back
+		size = _seg_size(k)
+		mm.set_instance_transform(k, Transform3D(_facing(toward).scaled_local(Vector3.ONE * size), at))
 		k += 1
+	_tail.global_transform = Transform3D(_facing(toward).scaled_local(Vector3.ONE * size), at - toward * size * 0.55)
+
+
+## Thick behind the head, tapering to the tail; still wide enough at the end to read from the night camera.
+static func _seg_size(k: int) -> float:
+	return lerpf(1.5, 0.7, float(k) / (SEGMENTS - 1))
+
+
+## +Z along `dir`. A dive can point straight down, where "up" cannot be UP.
+static func _facing(dir: Vector3) -> Basis:
+	return Basis.looking_at(dir, Vector3.FORWARD if absf(dir.y) > 0.98 else Vector3.UP, true)
 
 
 # --- the HUD picture --------------------------------------------------------------------------
@@ -263,10 +299,16 @@ func _show_light(st: String, delta: float) -> void:
 # --- pots and the hint --------------------------------------------------------------------------------
 
 func _pots_tick(s: Dictionary, live: bool, delta: float) -> void:
+	var ready := live and BakunawaRules.stage(s) != "stun"   # as BakunawaRules.pot_near: no banging a crashed serpent
+	_pulse_t += delta
+	var beat := 0.5 + 0.5 * sin(_pulse_t * 4.0)
+	_ring_mat.albedo_color.a = 0.35 + 0.5 * beat
 	for i in _pots.size():
 		_pots[i].visible = live
 		_jump[i] = maxf(0.0, _jump[i] - delta)
 		_pots[i].position.y = sin(_jump[i] / 0.18 * PI) * POT_JUMP if _jump[i] > 0.0 else 0.0
+		(_pots[i].get_child(0) as Node3D).scale = Vector3.ONE * (1.0 + 0.07 * beat if ready else 1.0)
+		(_pots[i].get_child(1) as Node3D).visible = ready
 	var me := _world.get("_me") as Node3D
 	var near := -1
 	if live and is_instance_valid(me) and BakunawaRules.pot_near(s, me.global_position):
