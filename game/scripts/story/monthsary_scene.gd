@@ -17,7 +17,7 @@ static func spec() -> CutsceneSpec:
 	sp.tap_hearts = true
 	sp.lines = [
 		[0.8, 3.4, "The store is closed. The hill is quiet."],
-		[5.2, 3.8, "Nothing comes up the hill tonight. Only the two of you."],
+		[5.2, 3.8, "Nothing comes up the hill tonight. Only the two of us."],
 		[10.4, 3.6, "Nine hearts..."],
 		[14.6, 3.4, "...on the ninth."],
 		[MonthsaryStage.FACES_FROM + 0.4, 3.0, "Keep one lit. For the next ninth."],

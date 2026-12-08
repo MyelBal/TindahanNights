@@ -549,7 +549,7 @@ func _title_make() -> void:
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.modulate.a = 0.0
 	layer.add_child(_title)
-	for part in [["HAPPY MONTHSARY", 52, Cutscene.GOLD, 12], ["Here's to the two of you.", 22, Cutscene.CREAM, 8]]:
+	for part in [["HAPPY MONTHSARY", 52, Cutscene.GOLD, 12], ["Here's to the two of us.", 22, Cutscene.CREAM, 8]]:
 		var l := Label.new()
 		l.text = part[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -199,7 +199,7 @@ func _story_camera(shot: int, u: float) -> void:
 		0:   # "On a hill above the sea ... a little sari-sari store": from over the water, rising, the hill and its store
 			cam.position = Vector3(-3.0 + u * 0.3, 3.2 + u * 0.22, -13.5 + u * 0.25)
 			cam.look_at(Vector3(2.2, 0.9, 3.0))
-		1:   # "Two keep it together": the couple and Queenchie side on, the sun beyond, easing in
+		1:   # "We keep it together": the couple and Queenchie side on, the sun beyond, easing in
 			# 4.5 m out: closer, her hair filled the frame and their heads were cut off.
 			cam.position = Vector3(4.6 - u * 0.12, 1.15, -2.5)
 			cam.look_at(Vector3(0.2, 0.7, -0.8))
@@ -208,7 +208,7 @@ func _story_camera(shot: int, u: float) -> void:
 			# hid the window.
 			cam.position = STORE_AT + Vector3(4.4 - u * 0.15, 3.6, -6.2)
 			cam.look_at(STORE_AT + Vector3(-0.1, 1.4, -1.5))
-		3:   # "the two of them climb up here to watch the sun set": from up the hill behind them, a slow dolly
+		3:   # "the two of us climb up here to watch the sun set": from up the hill behind them, a slow dolly
 			var k := minf(u / 7.0, 1.0)
 			cam.position = Vector3(sin(u * 0.12) * 0.7 + 0.6, 2.8 - k * 0.4, 7.5 - ease(k, 0.6) * 2.0)
 			cam.look_at(Vector3(-0.2, 0.0, -12.0))

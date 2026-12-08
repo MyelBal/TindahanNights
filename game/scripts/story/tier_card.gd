@@ -36,7 +36,7 @@ func _init(info: Dictionary, lines: Array[String]) -> void:
 		var row := _label("★  " + line, 26, CREAM, 6)
 		column.add_child(row)
 		_rows.append(row)
-	var foot := _label("Look what the two of you built. ♥", 22, Color("ff9ac0"), 6)
+	var foot := _label("Look what the two of us built. ♥", 22, Color("ff9ac0"), 6)
 	column.add_child(foot)
 	_rows.append(foot)
 	for c: Control in [_panel, column, _stamp]:

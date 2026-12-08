@@ -33,9 +33,9 @@ const INK := Color("0d0a14")
 ## The story under the sunset, one line at a time (the game's premise: the store by day, the couple, the pet).
 const STORY := [
 	"On a hill above the sea, in a small barangay, there is a little sari-sari store.",
-	"Two keep it together: one at the window, one at the shelves, and Queenchie by the door.",
+	"We keep it together: one at the window, one at the shelves, and Queenchie by the door.",
 	"All day the neighbors come by for bread, a cold drink and a little chismis. Every suki is known by name.",
-	"And when the shutter comes down, the two of them climb up here to watch the sun set.",
+	"And when the shutter comes down, the two of us climb up here to watch the sun set.",
 	"It is a small life. A good one. One worth keeping.",
 ]
 const TIPS := [
