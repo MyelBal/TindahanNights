@@ -83,11 +83,16 @@ func _process(delta: float) -> void:
 	# A path rises only when a night begins in front of the players; anything else (a loaded game, the menu)
 	# puts the town as it is.
 	var show := phase == "night" and _last_phase != "" and _last_phase != "menu" and _last_phase != "night"
-	show = show and CampaignRules.night_kind(s) != "finale"   # the finale's town stands as it is: he breaks it
+	# The finale's town stands as it is: he breaks it. And it has no next night, so no ghost's smoke column: far
+	# behind him they drew thin orange and black lines rising out of his crown (user 2026-12-08, "bugged elements").
+	var finale := CampaignRules.night_kind(s) == "finale" or FinalBossRules.stage(s) != ""
+	show = show and not finale
 	var night_lanes: Array = s.get("night", {}).get("lanes", []) if phase == "night" else []
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
 	for lane in LaneMap.ORDER:
 		var want := LaneReveal.state(s, lane)
+		if want == "ghost" and finale:
+			want = ""
 		if want != _shown[lane]:
 			if want == "open" and show and _shown[lane] != "?":
 				_rise_t[lane] = 0.0
