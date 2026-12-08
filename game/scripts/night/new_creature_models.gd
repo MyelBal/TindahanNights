@@ -88,25 +88,23 @@ static func bakunawa() -> Dictionary:
 	for side in [-1, 1]:
 		_mirror(h, side, Vector3i(3, 6, -3), Vector3i(8, 9, 3), SERPENT_DARK)      # brow ridges
 		_mirror(h, side, Vector3i(2, 5, 18), Vector3i(3, 5, 19), SERPENT_RED)      # nostrils
-		for i in 6:                                                                # horns sweep up and back
-			_mirror(h, side, Vector3i(5 + i / 2, 8 + i * 2, -6 - i * 2), Vector3i(7 + i / 2, 10 + i * 2, -4 - i * 2), SERPENT_GOLD)
-		for i in 14:                                                               # whiskers trail from the snout
-			_mirror(h, side, Vector3i(5 + i, 1 + i / 4, 15 - i * 2), Vector3i(5 + i, 1 + i / 4, 16 - i * 2), SERPENT_GOLD)
+		for i in 7:                                                                # whiskers flick out from the nose
+			_mirror(h, side, Vector3i(5 + i, 1 + i / 3, 17 - i), Vector3i(5 + i, 1 + i / 3, 18 - i), SERPENT_GOLD)
 	# The open mouth: a red palate, a dropped lower jaw with a tongue, and teeth top and bottom.
 	_slab(h, 6, -3, -3, -3, 6, SERPENT_RED)
 	_slab(h, 4, -3, -3, 7, 17, SERPENT_RED)
 	_slab(h, 6, -10, -3, -8, -4, SERPENT_RED)    # the throat
 	_slab(h, 6, -12, -10, -8, 4, SERPENT_BELLY)
-	_slab(h, 4, -12, -10, 5, 14, SERPENT_BELLY)
-	_slab(h, 2, -9, -9, -3, 11, SERPENT_RED)     # tongue
+	_slab(h, 4, -12, -10, 5, 23, SERPENT_BELLY)  # it juts past the nose, so the lower teeth show from above
+	_slab(h, 2, -9, -9, -3, 20, SERPENT_RED)     # tongue
 	for side in [-1, 1]:
 		for z in range(-1, 16, 3):
 			var top := 5 if z <= 6 else 3
 			_mirror(h, side, Vector3i(top, -5, z), Vector3i(top, -4, z), TOOTH)
-			if z <= 13:
-				var low := 5 if z <= 4 else 3
-				_mirror(h, side, Vector3i(low, -9, z + 1), Vector3i(low, -8, z + 1), TOOTH)
-		_mirror(h, side, Vector3i(2, -7, 17), Vector3i(3, -4, 18), TOOTH)          # the two long fangs
+			var low := 5 if z <= 4 else 3
+			_mirror(h, side, Vector3i(low, -9, z + 1), Vector3i(low, -7, z + 1), TOOTH)
+		_mirror(h, side, Vector3i(2, -7, 17), Vector3i(3, -3, 19), TOOTH)          # the long fangs, upper
+		_mirror(h, side, Vector3i(2, -9, 21), Vector3i(3, -5, 22), TOOTH)          # and lower
 	FolkloreModels._attach(r, r.head, h)
 	for side in [-1, 1]:   # fan fins on the arm pivots: Zombie's flyer animation beats them
 		var fin := VoxelMesher.new()
@@ -115,10 +113,13 @@ static func bakunawa() -> Dictionary:
 			_mirror(fin, side, Vector3i(i, 0, 5 - i / 2), Vector3i(i, 1, 6 - i / 2), SERPENT_GOLD)
 		FolkloreModels._attach(r, r.arm_r if side > 0 else r.arm_l, fin)
 	for x in [-6.0, 6.0]:
-		FolkloreModels._glow(r.head, Vector3(x, 10.4, 1.0), Vector3(4, 1.2, 5), Color("fff27a"), 3.0)   # eyes, seen from above
-		FolkloreModels._glow(r.head, Vector3(x, 8.0, 4.2), Vector3(4, 3, 0.8), Color("fff27a"), 3.0)    # and from the front
-		FolkloreModels._glow(r.head, Vector3(x, 11.2, 1.6), Vector3(1.2, 0.6, 4), Color("1a0b10"), 0.0)  # slit pupils
+		FolkloreModels._glow(r.head, Vector3(x, 10.4, 1.0), Vector3(4, 1.2, 5), Color("7df9ff"), 3.0)   # eyes, seen from above
+		FolkloreModels._glow(r.head, Vector3(x, 8.0, 4.2), Vector3(4, 3, 0.8), Color("7df9ff"), 3.0)    # and from the front
+		FolkloreModels._glow(r.head, Vector3(x, 11.2, 1.0), Vector3(1.2, 0.6, 3), Color("1a0b10"), 0.0)  # slit pupils
 		FolkloreModels._glow(r.head, Vector3(x, 8.0, 4.8), Vector3(1.2, 3, 0.6), Color("1a0b10"), 0.0)
+		for i in 6:   # thin horns sweep out, up and back; unshaded, because lit gold turns brown under the eclipse
+			FolkloreModels._glow(r.head, Vector3(x * (1.1 + 0.14 * i), 9.0 + i * 1.4, -6.0 - i * 1.3),
+					Vector3.ONE * (2.4 - 0.25 * i), Color("c98a3c"), 0.0)
 	return r
 
 
@@ -166,7 +167,7 @@ static func bakunawa_pot() -> ArrayMesh:
 		_mirror(m, side, Vector3i(6, 9, 1), Vector3i(9, 10, 2), Color("e4ebf3"))
 		_mirror(m, side, Vector3i(8, 9, -1), Vector3i(9, 10, 0), Color("e4ebf3"))
 	for i in 9:                                  # the ladle leans out over the rim
-		FolkloreModels._fill(m, Vector3i(i - 1, 12 + i, i / 2), Vector3i(i, 12 + i, i / 2 + 1), Color("c8873f"))
+		FolkloreModels._fill(m, Vector3i(i - 1, 11 + i, i / 2), Vector3i(i, 12 + i, i / 2 + 1), Color("c8873f"))
 	return m.build_chunks(0.07, VoxelMesher.ONE_MESH)[0]
 
 
