@@ -182,8 +182,13 @@ func _process(delta: float) -> void:
 		for e in StoreRules.tick(s, delta * speed, _rng):
 			_emit(e, {})
 			_dirty_urgent = true
+			for x in DayFun.on_tick_event(s, e):
+				_emit(x[0], x[1])
 	if s.phase == "day" and ForestMoments.eleven_eleven(before, float(s.get("clock", 0.0))):   # 11:11: make a wish
 		_emit("eleven", {"line": ForestMoments.ELEVEN_LINES[int(s.get("day", 1)) % ForestMoments.ELEVEN_LINES.size()]})
+	if s.phase == "day":
+		for x in DayFun.tick(s, _rng):
+			_emit(x[0], x[1])
 	if s.phase != _last_phase:   # a new phase always goes out at once
 		_last_phase = s.phase
 		_dirty_urgent = true
@@ -430,6 +435,14 @@ func _request(action: String, args: Array) -> void:
 			if r.result == "ok":   # for the partner's line ("Lara placed tomorrow's order: 8 boxes")
 				r["boxes"] = StoreRules.order_boxes(args[1])
 				r["cost"] = money_before - int(s.money)
+		"gift_open":   # [the count the player saw]: two taps, or both players at once, open one gift
+			r = GiftRules.open(s, int(args[0]), DayFun.today())
+			if r.result == "ok":
+				s.gift_ready = false
+				# Not saved here: a mid-day save restarts that day on load (begin -> start_day) with its money kept,
+				# which would let a day's sales be replayed. The closing save keeps the gift; a crash before it
+				# gives the gift back, which costs nothing.
+				_emit("gift_open", {"n": r.n, "pesos": r.pesos, "treats": r.treats, "ninth": r.ninth})
 		"continue":
 			_advance_phase()
 			r = {"phase": s.phase}
@@ -592,6 +605,8 @@ func _request(action: String, args: Array) -> void:
 	r["action"] = action
 	r["peer"] = peer
 	_emit("result", r)   # before the snapshot it belongs to (EventGate: the partner handles it once that lands)
+	for x in DayFun.on_result(s, action, r, peer):
+		_emit(x[0], x[1])
 	_dirty_urgent = false   # sent right here: one snapshot per request, not this one and another next frame
 	_dirty_soft = false
 	_since_sync = 0.0

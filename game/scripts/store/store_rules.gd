@@ -102,7 +102,7 @@ static func spawn_interval(s: Dictionary, rng: RandomNumberGenerator) -> float:
 	var opening := 1.3 if int(s.day) <= 1 else 1.0  # soft opening: a calmer first day
 	# Every open extra window (WindowLines) draws more customers.
 	var windows := 1.0 + 0.6 * WindowLines.open(s).size()
-	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25) / windows / StoreUpgrades.pace_mult(s) / (1.0 + CampaignRules.bonus(s, "pace"))
+	return clampf(base, 4.0, 12.0) * opening * float(StoreTiers.tier(s).pace) * rng.randf_range(0.8, 1.25) / windows / StoreUpgrades.pace_mult(s) / (1.0 + CampaignRules.bonus(s, "pace")) * EventRules.pace_mult(s)
 
 
 ## Disguised aswang: from day 2 a "customer" may be an aswang in disguise (pale, red eyes, twitchy, creepy
@@ -182,7 +182,7 @@ static func tick(s: Dictionary, dt: float, rng: RandomNumberGenerator) -> Array[
 			continue
 		if c.get("claimed", false):  # the tindera is fetching their order: they wait happily
 			continue
-		c.patience -= dt * (1.0 if i == 0 else 0.5) * (1.5 if shut else 1.0)
+		c.patience -= dt * (1.0 if i == 0 else 0.5) * (1.5 if shut else 1.0) * EventRules.patience_rate(s)
 		if c.get("disguised", false) and i == 0 and not shut:
 			c.scare_in = float(c.get("scare_in", SCARE_MAX)) - dt   # its fuse burns only while my window is open
 		if c.get("disguised", false) and i == 0 and (c.patience <= 0.0 or float(c.get("scare_in", 1.0)) <= 0.0):

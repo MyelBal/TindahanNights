@@ -26,6 +26,7 @@ const SPEC := {
 	"vehicle_buy": ["ride"], "ride": [], "buy_lot": ["int", "int"], "branch_up": ["text", "seen"],
 	"skip_prep": [], "speed": ["seen"],
 	"plush_grab": ["seen", "num"], "plush_fav": ["friend"], "plush_boop": ["friend"], "plush_plate": ["seen"],
+	"gift_open": ["seen"],
 }
 
 ## Actions that only make sense in some phases; the rest are checked by their own rules or harmless any time.
@@ -35,6 +36,7 @@ const PHASES := {
 	"rescue": ["expedition"], "buy_lot": ["expedition"], "branch_up": ["expedition"],
 	"speed": ["night"], "skip_prep": ["night"],
 	"plush_grab": ["day", "summary", "dawn"], "plush_plate": ["day", "summary"],
+	"gift_open": ["day", "summary"],
 }
 
 
