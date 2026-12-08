@@ -283,6 +283,14 @@ func _ready() -> void:
 	_tutorial = TutorialUI.new()
 	add_child(_tutorial)
 	_hud.tutorial_pressed.connect(_open_tutorial)
+	_story = StoryDirector.new()
+	_story.world = self
+	add_child(_story)
+	for extra in ["res://scripts/story/neighbour_watch.gd", "res://scripts/story/keepsake_shelf.gd"]:
+		if ResourceLoader.exists(extra):
+			var part: Node = (load(extra) as GDScript).new()
+			part.set("world", self)
+			add_child(part)
 	_hud.solo_pressed.connect(_first_time.bind(_start_solo_from_menu))
 	_hud.host_pressed.connect(_first_time.bind(_open_host_setup.bind(false)))
 	_hud.continue_solo_pressed.connect(_start_solo_from_menu.bind(true))
@@ -1162,7 +1170,7 @@ func _open_tutorial(at := 0) -> void:
 func _refresh_cursor() -> void:
 	if not _in_game:
 		return
-	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible)
+	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) or Cutscene.is_playing()
 	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on, _fps_combat, Game.store_click and not Touch.active)
 	_hud.set_reticle(d.reticle)
 	Input.mouse_mode = d.mouse
@@ -1440,7 +1448,7 @@ func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
 	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
-			or _loading != null or _cap_layer != null:   # (the capsule has its own Go on button: CapsuleView)
+			or _loading != null or _cap_layer != null or Cutscene.is_playing():   # (the capsule has its own Go on button: CapsuleView)
 		return {}
 	var s: Dictionary = GameState.s
 	var phase := str(s.get("phase", ""))
@@ -1862,6 +1870,7 @@ func _pets_come(to: Vector3) -> void:
 
 var _cam_goal: Camera3D       # the camera the view is on, or blending to
 var _cam_tween: Tween
+var _story: StoryDirector
 var _cutscene_cam: Camera3D   # FinalScene's shot camera while it runs
 
 
@@ -2088,6 +2097,8 @@ func _input(event: InputEvent) -> void:
 		return   # typing (the capsule letter, a name): keys are letters, not game controls
 	if _in_memory:
 		return   # a story scene reads its own keys (MemInput): no build, ride, lock or pet keys under it
+	if Cutscene.is_playing():
+		return
 	# Named actions (Game.KEYS), so the touch controls and a gamepad reach the same moves as the keyboard.
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	if event.is_action_pressed("build"):

@@ -56,7 +56,7 @@ static func is_playing() -> bool:
 static func play(host_node: Node, spec_in: CutsceneSpec) -> Cutscene:
 	if spec_in == null:
 		return null
-	var refuse := host_node == null or not host_node.is_inside_tree() or is_playing() or spec_in.stage == null \
+	var refuse := not is_instance_valid(host_node) or is_playing() or spec_in.stage == null \
 			or spec_in.stage.get("cam") == null
 	if not refuse and spec_in.live:
 		refuse = bool(host_node.get("_in_memory")) or is_instance_valid(host_node.get("_cutscene_cam"))
