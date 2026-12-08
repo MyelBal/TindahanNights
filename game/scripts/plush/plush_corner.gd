@@ -310,6 +310,9 @@ func _on_event(event: String, data: Dictionary) -> void:
 	var mine := int(data.get("peer", -1)) == int(_net().my_id())
 	var plate_pos := to_global(PLATE_AT + Vector3(0, PLATE_TOP + 0.3, 0))
 	match str(data.get("action", "")):
+		"plush_give":
+			if res == "ok":
+				_gift(str(data.get("id", "")), int(data.get("peer", -1)), mine)
 		"plush_boop":
 			if res != "ok":
 				return
@@ -343,6 +346,29 @@ func _on_event(event: String, data: Dictionary) -> void:
 					for k in 12:
 						get_tree().create_timer(0.125 * float(k)).timeout.connect(func() -> void:
 							_heart(plate_pos + Vector3(randf_range(-0.25, 0.25), randf_range(0.0, 0.3), randf_range(-0.2, 0.2))))
+
+
+## Both screens: hearts on the one who got the friend, and a line for each side.
+func _gift(id: String, giver: int, mine: bool) -> void:
+	if not PlushRules.FRIENDS.has(id):
+		return
+	_sync_favourites()
+	var friend := str(PlushRules.FRIENDS[id].name)
+	_toast(("You gave %s ♥" if mine else "%s is yours now ♥") % friend, Color("ffb3d9"))
+	var ui := world.get_node_or_null("StoreUI") if world else null
+	if ui:   # over the book or the closing screen, where the 3D hearts cannot be seen
+		CuteFx.burst(ui, get_viewport().get_visible_rect().size * Vector2(0.5, 0.35))
+	_sound("heart_pop", "chime", to_global(PLATE_AT), 0.0)
+	var players := world.get_node_or_null("Players") if world else null
+	if players == null:
+		return
+	for p in players.get_children():
+		if TowerRules.seat(str(p.name).to_int()) == TowerRules.seat(giver):
+			continue
+		for k in 8:
+			get_tree().create_timer(0.1 * float(k)).timeout.connect(func() -> void:
+				if is_instance_valid(p):
+					_heart((p as Node3D).global_position + Vector3(randf_range(-0.35, 0.35), randf_range(1.3, 1.8), randf_range(-0.35, 0.35))))
 
 
 func _toast(text: String, color: Color) -> void:

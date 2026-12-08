@@ -9,7 +9,7 @@ const CREAM := Color("fff4d6")
 const ROSE := Color("ff9cc2")
 const TURN := 0.6            # rad/s the model turns on its own
 const TAP_PX := 8.0          # less travel than this is a tap (a boop), more is a drag (a turn)
-const FAV_WAIT := 2.0        # the Carry me button waits this long for the host's answer, then is free again
+const FAV_WAIT := 2.0        # the Carry me and Give buttons wait this long for the host's answer, then is free again
 const THUMB_FIT := 0.84      # a sticker's picture: the toy fills about 70% of the card's width (ModelThumb's default is looser)
 const STAGE_WARM := 3        # frames after a new model before the placeholder heart goes: the 3D view needs a few to show it
 
@@ -32,6 +32,8 @@ var _drag := false
 var _press_at := Vector2.ZERO
 var _moved := 0.0
 var _fav_wait := 0.0
+var _give_btn: Button
+var _give_wait := 0.0
 var _cards := {}
 
 
@@ -102,10 +104,19 @@ func _left() -> Control:
 	_line_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line_l.custom_minimum_size = Vector2(0, 52)
 	col.add_child(_line_l)
+	var buttons := HBoxContainer.new()   # side by side: a second row would squeeze the model
+	buttons.add_theme_constant_override("separation", 8)
+	col.add_child(buttons)
 	_fav_btn = UiKit.button("Carry me", GOLD, "lg")
 	_fav_btn.custom_minimum_size = Vector2(0, 64)
+	_fav_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_fav_btn.pressed.connect(_on_fav)
-	col.add_child(_fav_btn)
+	buttons.add_child(_fav_btn)
+	_give_btn = UiKit.button("Give ♥", ROSE, "lg")
+	_give_btn.custom_minimum_size = Vector2(0, 64)
+	_give_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_give_btn.pressed.connect(_on_give)
+	buttons.add_child(_give_btn)
 	return panel
 
 
@@ -305,6 +316,11 @@ func _show_friend() -> void:
 	_fav_btn.text = "Put down" if carrying else "Carry me"
 	_fav_btn.visible = owned
 	_fav_btn.disabled = _fav_wait > 0.0
+	var seat := GameState.my_seat()
+	var given := PlushRules.gave_today(s, seat)
+	_give_btn.visible = PlushRules.count(s, _sel) >= 2 and GameState.present_players().size() >= 2
+	_give_btn.text = "Given today ♥" if given else "Give ♥"
+	_give_btn.disabled = given or _give_wait > 0.0
 
 
 func _stage_input(e: InputEvent) -> void:
@@ -339,6 +355,20 @@ func _process(delta: float) -> void:
 		_fav_wait -= delta
 		if _fav_wait <= 0.0:
 			_fav_btn.disabled = false
+	if _give_wait > 0.0:
+		_give_wait -= delta
+		if _give_wait <= 0.0:
+			_show_friend()
+
+
+func _on_give() -> void:
+	var s: Dictionary = GameState.s
+	var seat := GameState.my_seat()
+	if _give_wait > 0.0 or PlushRules.gave_today(s, seat):
+		return
+	_give_wait = FAV_WAIT   # one request per press, like Carry me
+	_give_btn.disabled = true
+	GameState.request("plush_give", [PlushRules.gifts(s, seat), _sel])
 
 
 func _on_fav() -> void:
@@ -351,7 +381,12 @@ func _on_fav() -> void:
 
 
 func _on_event(name: String, data: Dictionary) -> void:
-	if name == "result" and str(data.get("action", "")) == "plush_fav" and int(data.get("peer", -1)) == Net.my_id():
+	if name != "result" or int(data.get("peer", -1)) != Net.my_id():
+		return
+	if str(data.get("action", "")) == "plush_give":
+		_give_wait = 0.0
+		_show_friend()
+	elif str(data.get("action", "")) == "plush_fav":
 		_fav_wait = 0.0
 		if str(data.get("result", "")) == "ok":
 			CuteFx.sound(self, "heart_pop", "chime", -6.0)

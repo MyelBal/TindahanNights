@@ -236,3 +236,39 @@ func test_requests_the_host_will_not_take() -> void:
 	assert_eq(RequestRules.refusal("plush_plate", [0], "dawn"), "phase", "the plate is in the store")
 	assert_eq(RequestRules.refusal("plush_plate", [0], "day"), "")
 	assert_eq(RequestRules.refusal("plush_boop", ["keso"], "night"), "")
+
+
+func test_a_gift_moves_a_spare_to_the_partner_once() -> void:
+	var s := _game()
+	s.plush = {"own": {"keso": 3}, "hearts": {"host": 1, "guest": PlushRules.LUCKY}}
+	assert_eq(PlushRules.give(s, "host", 0, "keso", true), "ok")
+	assert_eq(PlushRules.count(s, "keso"), 2)
+	assert_eq(PlushRules.fav(s, "guest"), "keso")
+	assert_eq(PlushRules.hearts(s, "host"), 2)
+	assert_eq(PlushRules.hearts(s, "guest"), PlushRules.LUCKY, "capped")
+	var after := var_to_str(s)
+	assert_eq(PlushRules.give(s, "host", 0, "keso", true), "stale", "a double press is one gift")
+	assert_eq(PlushRules.give(s, "host", 1, "keso", true), "day", "once a game day")
+	assert_eq(var_to_str(s), after)
+	assert_eq(PlushRules.give(s, "guest", 0, "keso", true), "ok", "each seat has its own day")
+	s.day = int(s.day) + 1
+	s.plush.own.keso = 2
+	assert_eq(PlushRules.give(s, "host", 1, "keso", true), "ok", "again tomorrow")
+
+
+func test_a_gift_is_refused_without_a_partner_a_spare_or_a_known_friend() -> void:
+	var s := _game()
+	s.plush = {"own": {"keso": 2, "ubi": 1}}   # an old save: no gift counter
+	assert_eq(PlushRules.gifts(s, "host"), 0)
+	assert_true(not PlushRules.gave_today(s, "host"))
+	var before := var_to_str(s)
+	assert_eq(PlushRules.give(s, "host", 0, "keso", false), "alone")
+	assert_eq(PlushRules.give(s, "host", 0, "ubi", true), "none", "the only one stays")
+	assert_eq(PlushRules.give(s, "host", 0, "nobody", true), "none")
+	assert_eq(PlushRules.give(s, "host", 0, "", true), "none")
+	assert_eq(PlushRules.give(s, "nobody", 0, "keso", true), "bad")
+	assert_eq(var_to_str(s), before)
+	assert_eq(RequestRules.refusal("plush_give", [0, "keso"], "day"), "")
+	assert_eq(RequestRules.refusal("plush_give", [0, "keso"], "night"), "phase")
+	assert_eq(RequestRules.refusal("plush_give", ["0", "keso"], "day"), "args")
+	assert_eq(RequestRules.refusal("plush_give", [0, "nobody"], "day"), "args")

@@ -13,7 +13,7 @@ const FRIENDS := {
 	"ronron": {"name": "Ronron", "what": "Turon fox", "rarity": "sweet", "line": "Crunchy outside. Do not tell anyone about the inside."},
 	"halo": {"name": "Halo", "what": "Halo-halo penguin", "rarity": "rare", "line": "A little bit of everything, all at once."},
 	"kutsi": {"name": "Kutsi", "what": "Kutsinta capybara", "rarity": "rare", "line": "Has never once been in a hurry."},
-	"flan": {"name": "Flan", "what": "Leche flan puppy", "rarity": "secret", "line": "Came for the eggs. Stayed for the two of you."},
+	"flan": {"name": "Flan", "what": "Leche flan puppy", "rarity": "secret", "line": "Came for the eggs. Stayed for us."},
 }
 ## The book's order. The machine gives POOL; Flan is never in it.
 const ORDER := ["keso", "panpan", "pali", "bibi", "ubi", "sago", "ronron", "halo", "kutsi", "flan"]
@@ -76,6 +76,21 @@ static func lucky(s: Dictionary, seat: String) -> bool:
 static func fav(s: Dictionary, seat: String) -> String:
 	var id := str(_part(s, "fav").get(seat, ""))
 	return id if FRIENDS.has(id) and owns(s, id) else ""
+
+
+## The gifts this seat has made to the partner (also the "seen" guard of a gift).
+static func gifts(s: Dictionary, seat: String) -> int:
+	return int(_gift(s, seat)[0])
+
+
+static func gave_today(s: Dictionary, seat: String) -> bool:
+	return gifts(s, seat) > 0 and int(_gift(s, seat)[1]) == int(s.get("day", 1))
+
+
+## [gifts made, the game day of the last one]
+static func _gift(s: Dictionary, seat: String) -> Array:
+	var rec: Variant = _part(s, "gifts").get(seat, [])
+	return rec if rec is Array and rec.size() == 2 else [0, 0]
 
 
 ## The five in this seat's machine. One this version cannot read becomes the first five again.
@@ -158,7 +173,7 @@ static func _write(s: Dictionary) -> Dictionary:
 	if not (s.get("plush") is Dictionary):
 		s["plush"] = {}
 	var p: Dictionary = s["plush"]
-	for k in ["own", "line", "n", "hearts", "free", "fav"]:
+	for k in ["own", "line", "n", "hearts", "free", "fav", "gifts"]:
 		if not (p.get(k) is Dictionary):
 			p[k] = {}
 	return p
@@ -236,6 +251,29 @@ static func set_fav(s: Dictionary, seat: String, id: String) -> String:
 	if not TowerRules.SEATS.has(seat) or (id != "" and not owns(s, id)):
 		return "none"
 	_write(s)["fav"][seat] = id
+	return "ok"
+
+
+## A spare friend for the partner, once a game day: it goes on their head and both lucks grow.
+## `seen`: the gifts this player had seen, so a double press is one gift.
+static func give(s: Dictionary, seat: String, seen: int, id: String, partner_here: bool) -> String:
+	if not TowerRules.SEATS.has(seat):
+		return "bad"
+	if seen != gifts(s, seat):
+		return "stale"
+	if not partner_here:
+		return "alone"
+	if not FRIENDS.has(id) or count(s, id) < 2:
+		return "none"
+	if gave_today(s, seat):
+		return "day"
+	var other: String = TowerRules.SEATS[1 - TowerRules.SEATS.find(seat)]
+	var p := _write(s)
+	p["own"][id] = count(s, id) - 1
+	p["fav"][other] = id
+	for k: String in [seat, other]:
+		p["hearts"][k] = mini(hearts(s, k) + 1, LUCKY)
+	p["gifts"][seat] = [seen + 1, int(s.get("day", 1))]
 	return "ok"
 
 

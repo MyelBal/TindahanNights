@@ -627,6 +627,10 @@ func _request(action: String, args: Array) -> void:
 			r = PlushRules.grab(s, TowerRules.seat(peer), int(args[0]), float(args[1]), _rng)
 		"plush_fav":
 			r = {"id": str(args[0]), "result": PlushRules.set_fav(s, TowerRules.seat(peer), str(args[0]))}
+		"plush_give":   # [gifts seen, the friend]
+			var seat := TowerRules.seat(peer)
+			var together := present_players().any(func(p: Variant) -> bool: return TowerRules.seat(int(p)) != seat)
+			r = {"id": str(args[1]), "result": PlushRules.give(s, seat, int(args[0]), str(args[1]), together)}
 		"plush_boop":
 			r = {"id": str(args[0]), "result": "ok" if PlushRules.owns(s, str(args[0])) else "none"}
 		"plush_plate":   # [the step the player saw]

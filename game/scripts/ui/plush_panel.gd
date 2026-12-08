@@ -166,14 +166,14 @@ func _process(_delta: float) -> void:
 ## Rebuilding on every change made other panels blink: only what this panel shows is compared.
 func _on_state_changed() -> void:
 	var s: Dictionary = GameState.s
-	var sig := var_to_str([s.get("plush"), s.get("money"), s.get("day"), s.get("phase")])
+	var sig := var_to_str([s.get("plush"), s.get("money"), s.get("day"), s.get("phase"), s.get("peers")])
 	if sig != _sig:
 		_refresh()
 
 
 func _refresh() -> void:
 	var s: Dictionary = GameState.s
-	_sig = var_to_str([s.get("plush"), s.get("money"), s.get("day"), s.get("phase")])
+	_sig = var_to_str([s.get("plush"), s.get("money"), s.get("day"), s.get("phase"), s.get("peers")])
 	_money_l.text = "₱%d" % int(s.get("money", 0))
 	_hearts.queue_redraw()
 	if _stage != null:
