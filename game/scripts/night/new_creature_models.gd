@@ -150,6 +150,35 @@ static func bakunawa_tail() -> ArrayMesh:
 	return m.build_chunks(1.0 / 16.0, VoxelMesher.ONE_MESH)[0]
 
 
+## A kaldero on its stump, feet at y 0: a round aluminium belly, a wide rim around the dark inside, a handle each
+## side and a wooden ladle sticking out, so it reads as a cooking pot from the night camera above it.
+static func bakunawa_pot() -> ArrayMesh:
+	var m := VoxelMesher.new()
+	for y in 5:
+		_disc(m, y, 4.6, 0.0, Color("6b4a2f").darkened(0.12 * (y % 2)))
+	var belly := [4.6, 6.0, 6.6, 6.8, 6.6, 6.0, 5.4]
+	for i in belly.size():
+		_disc(m, 5 + i, belly[i], 0.0, Color("5c6573") if i < 2 else Color("aeb8c6"))   # sooty bottom
+	_disc(m, 12, 6.6, 4.8, Color("e4ebf3"))      # the rim
+	_disc(m, 11, 4.8, 0.0, Color("2a2430"))      # inside
+	for side in [-1, 1]:
+		_mirror(m, side, Vector3i(6, 9, -3), Vector3i(9, 10, -2), Color("e4ebf3"))
+		_mirror(m, side, Vector3i(6, 9, 1), Vector3i(9, 10, 2), Color("e4ebf3"))
+		_mirror(m, side, Vector3i(8, 9, -1), Vector3i(9, 10, 0), Color("e4ebf3"))
+	for i in 9:                                  # the ladle leans out over the rim
+		FolkloreModels._fill(m, Vector3i(i - 1, 12 + i, i / 2), Vector3i(i, 12 + i, i / 2 + 1), Color("c8873f"))
+	return m.build_chunks(0.07, VoxelMesher.ONE_MESH)[0]
+
+
+## One layer of voxels between two radii, centred on the corner shared by the four middle voxels.
+static func _disc(m: VoxelMesher, y: int, outer: float, inner: float, c: Color) -> void:
+	for x in range(-8, 8):
+		for z in range(-8, 8):
+			var d := Vector2(x + 0.5, z + 0.5).length()
+			if d <= outer and d >= inner:
+				m.add(Vector3i(x, y, z), c)
+
+
 ## A box `half` voxels to each side of the middle with its four long edges cut, so the head reads round.
 static func _slab(m: VoxelMesher, half: int, y0: int, y1: int, z0: int, z1: int, c: Color) -> void:
 	for x in range(-half, half):

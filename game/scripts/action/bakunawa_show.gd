@@ -27,6 +27,8 @@ var _tail: MeshInstance3D
 var _shadow: MeshInstance3D
 var _pots: Array[Node3D] = []
 var _jump: Array[float] = [0.0, 0.0]
+var _ring_mat: StandardMaterial3D
+var _pulse_t := 0.0
 var _hint: Label3D
 var _head: Node3D
 var _find_t := 0.0
@@ -109,24 +111,29 @@ func _build_body() -> void:
 	add_child(_shadow)
 
 
-## Two voxel pots on stumps at BakunawaRules.POTS: three boxes each (stump, pot, gold rim), shared meshes.
+## Two kaldero on stumps at BakunawaRules.POTS, shared meshes, each with a gold ring on the ground that shows it can
+## be banged.
 func _build_pots() -> void:
-	var parts := [[Vector3(0.55, 0.45, 0.55), 0.225, Color("6b4a2f")], [Vector3(0.5, 0.42, 0.5), 0.66, Color("b5532e")],
-			[Vector3(0.6, 0.09, 0.6), 0.92, Color("ffd166")]]
+	var mesh := NewCreatureModels.bakunawa_pot()
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.66
+	torus.outer_radius = 0.8
+	var glow := StandardMaterial3D.new()
+	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glow.albedo_color = Color("ffd166")
+	torus.material = glow
+	_ring_mat = glow
 	for p: Vector3 in BakunawaRules.POTS:
 		var pot := Node3D.new()
 		pot.position = p
-		for part in parts:
+		for m: Mesh in [mesh, torus]:
 			var mi := MeshInstance3D.new()
-			var bm := BoxMesh.new()
-			bm.size = part[0]
-			var m := StandardMaterial3D.new()
-			m.albedo_color = part[2]
-			bm.material = m
-			mi.mesh = bm
-			mi.position.y = part[1]
+			mi.mesh = m
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			pot.add_child(mi)
+		(pot.get_child(1) as Node3D).position.y = 0.08
+		(pot.get_child(1) as Node3D).scale.y = 0.25
 		pot.visible = false
 		add_child(pot)
 		_pots.append(pot)
@@ -292,10 +299,16 @@ func _show_light(st: String, delta: float) -> void:
 # --- pots and the hint --------------------------------------------------------------------------------
 
 func _pots_tick(s: Dictionary, live: bool, delta: float) -> void:
+	var ready := live and BakunawaRules.stage(s) != "stun"   # as BakunawaRules.pot_near: no banging a crashed serpent
+	_pulse_t += delta
+	var beat := 0.5 + 0.5 * sin(_pulse_t * 4.0)
+	_ring_mat.albedo_color.a = 0.35 + 0.5 * beat
 	for i in _pots.size():
 		_pots[i].visible = live
 		_jump[i] = maxf(0.0, _jump[i] - delta)
 		_pots[i].position.y = sin(_jump[i] / 0.18 * PI) * POT_JUMP if _jump[i] > 0.0 else 0.0
+		(_pots[i].get_child(0) as Node3D).scale = Vector3.ONE * (1.0 + 0.07 * beat if ready else 1.0)
+		(_pots[i].get_child(1) as Node3D).visible = ready
 	var me := _world.get("_me") as Node3D
 	var near := -1
 	if live and is_instance_valid(me) and BakunawaRules.pot_near(s, me.global_position):
