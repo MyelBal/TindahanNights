@@ -38,6 +38,8 @@ var _sub: Label
 var _line := -1
 var _title: VBoxContainer
 var _title_t := -1.0
+var _beam_level := 1.0
+var _beam_mat: ShaderMaterial          # the searchlights' shaft shader, dimmed once the sky goes red
 var _spots: Array[Node3D] = []      # pivots (each holds a SpotLight3D and its beam), aimed every frame
 var _spot_k := 0.0                  # how far the spotlights are up (0 off, 1 full)
 var _aim: Array[Vector3] = []
@@ -449,20 +451,11 @@ func _tick_title(delta: float) -> void:
 
 ## Three searchlights between the store and the cave, pointing at the sky until they wake.
 func _build_spots() -> void:
-	var beam_mat := StandardMaterial3D.new()
-	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	beam_mat.no_depth_test = false
-	beam_mat.albedo_color = Color(0.55, 0.6, 0.8, 0.05)
-	# Fade the cone where it nears the camera (and where it meets the ground), or a lens inside a beam sees
-	# a flat grey slab instead of a shaft of light.
-	beam_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	beam_mat.distance_fade_min_distance = 2.0
-	beam_mat.distance_fade_max_distance = 12.0
-	beam_mat.proximity_fade_enabled = true
-	beam_mat.proximity_fade_distance = 1.5
+	# A shader, not a flat additive cone: it fades at its silhouette and along its length, so there is no wedge
+	# edge and no disc where the cone is cut (SearchBeam shader).
+	_beam_mat = ShaderMaterial.new()
+	_beam_mat.shader = preload("res://shaders/search_beam.gdshader")
+	var beam_mat := _beam_mat
 	var housing := BoxMesh.new()
 	housing.size = Vector3(0.7, 0.5, 0.9)
 	var housing_mat := StandardMaterial3D.new()
@@ -517,6 +510,10 @@ func _tick_spots(delta: float) -> void:
 	var on := _t >= float(FinalBossRules.BEATS.spotlights) and not _fading
 	_spot_k = move_toward(_spot_k, 1.0 if on else 0.0, delta * (3.0 if on else 0.8))
 	var sweep := clampf((_t - float(FinalBossRules.BEATS.spotlights)) / SPOT_SWEEP, 0.0, 1.0)
+	# The shafts step back once he raises his arms and the sky turns red: they read as moonlit mist, not as lamps.
+	var dim := 0.3 if _t >= float(FinalBossRules.BEATS.bleed) else 1.0
+	_beam_level = move_toward(_beam_level, dim, delta * 0.8)
+	_beam_mat.set_shader_parameter("level", _beam_level)
 	var target := _face + Vector3(0, 3.0, 0)
 	if is_instance_valid(_boss) and _t >= float(FinalBossRules.BEATS.burst) + 1.0:
 		target = _body_at() + Vector3(0, 3.5 if _beat == "speak" else 5.5, 0)   # his chest while he speaks: the bone face stays in shadow
