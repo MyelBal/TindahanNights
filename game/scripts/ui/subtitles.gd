@@ -59,6 +59,16 @@ static func shown_in(phase: String) -> bool:
 	return phase in ["day", "summary"]
 
 
+## How far from the store's walls a customer is still heard (metres).
+const HEARD_M := 9.0
+
+
+## `footprint`: the store's walls on the ground (x, z).
+static func heard_at(pos: Vector3, footprint: Rect2) -> bool:
+	var at := Vector2(pos.x, pos.z)
+	return at.distance_to(at.clamp(footprint.position, footprint.end)) <= HEARD_M
+
+
 ## Show `text` spoken by `speaker`. Types out over the babble's length, holds, then fades out.
 func say(speaker: String, text: String, aswang := false, mood := "") -> void:
 	if text.strip_edges() == "":
