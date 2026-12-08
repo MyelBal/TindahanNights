@@ -453,6 +453,13 @@ func _gallery(what: String) -> void:
 	stage.add_child(ground)
 	var cam := Camera3D.new()
 	cam.fov = 40
+	var warm := Environment.new()   # the pictures judge the colours, so light them like the book and the reveal do
+	warm.background_mode = Environment.BG_COLOR
+	warm.background_color = Color("4a3350")
+	warm.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	warm.ambient_light_color = Color("fff1e0")
+	warm.ambient_light_energy = 0.8
+	cam.environment = warm
 	stage.add_child(cam)
 	cam.make_current()
 	for c in world.get_children():

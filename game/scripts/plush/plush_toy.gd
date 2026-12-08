@@ -33,6 +33,21 @@ static func make(friend: String, height := 0.3, silhouette := false) -> PlushToy
 	return t
 
 
+## Put `cam` where a toy `height` m tall (standing on y = 0 of its own space, turning on the spot) fits whole in a view
+## `aspect` wide per tall, with `margin` to spare. `min_radius` keeps a stand or a floor disc inside the picture too.
+## `dir` is the way the camera looks from, towards the toy's middle.
+static func frame(cam: Camera3D, friend: String, height: float, aspect := 1.0, margin := 1.14, dir := Vector3(0, 0.2, 1), min_radius := 0.0) -> void:
+	var box := PlushModels.bounds(friend)
+	var half_h := box.size.y * 0.5 * height
+	var reach := maxf(min_radius, Vector2(maxf(absf(box.position.x), absf(box.end.x)), maxf(absf(box.position.z), absf(box.end.z))).length() * height)
+	var v := deg_to_rad(cam.fov * 0.5)
+	var h := atan(tan(v) * clampf(aspect, 0.25, 1.0))   # an unlaid-out view (0 wide) must not divide by zero; the narrower side of the view decides
+	var dist := maxf(half_h / tan(v), reach / tan(h)) * margin + reach   # the toy's near side is closer than its middle
+	var mid := Vector3(0, half_h, 0)
+	var eye := mid + dir.normalized() * dist
+	cam.transform = Transform3D(Basis.looking_at(mid - eye, Vector3.UP), eye)
+
+
 static func _dark_material() -> StandardMaterial3D:
 	if _dark == null:
 		_dark = StandardMaterial3D.new()

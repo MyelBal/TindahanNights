@@ -33,6 +33,13 @@ static func offset(id: String) -> Vector3:
 	return Vector3(-0.5 * s, 0.0, -0.5 * s)
 
 
+## The mesh's box in the toy's own space (offset included), 1 m tall: what a camera has to frame.
+static func bounds(id: String) -> AABB:
+	var box := mesh(id).get_aabb()
+	box.position += offset(id)
+	return box
+
+
 ## A fresh mesher, lowest y already 0 and the middle of x and z on 0.
 static func voxels(id: String) -> VoxelMesher:
 	var m := VoxelMesher.new()
@@ -64,8 +71,8 @@ static func _height(m: VoxelMesher) -> int:
 # ------------------------------------------------------------------ the ten
 
 static func _keso(m: VoxelMesher) -> void:
-	var wool := Color("fff6e3")
-	var cheese := Color("ffd166")
+	var wool := Color("fff0cf")                                                   # warm, so the cool preview light keeps it cream
+	var cheese := Color("ffe07a")
 	var ear := Color("e8b98a")
 	_base(m, wool, wool, ear.lightened(0.12))
 	for p: Vector3 in [Vector3(4.8, 18.4, 3.0), Vector3(6.8, 15.5, 0.0), Vector3(5.0, 16.5, -5.0)]:
@@ -76,6 +83,8 @@ static func _keso(m: VoxelMesher) -> void:
 	_blob(m, Vector3(8.7, 12.0, 1.0), Vector3(1.6, 1.9, 1.8), ear, 2.4, true)
 	_box(m, Vector3i(-3, 20, -2), Vector3i(2, 20, 2), cheese)                    # the cheese slab, a little crooked
 	_box(m, Vector3i(-2, 21, -1), Vector3i(0, 21, 1), cheese.lightened(0.2))
+	for hole: Vector3i in [Vector3i(-1, 20, 2), Vector3i(1, 20, 2), Vector3i(2, 20, 0), Vector3i(-3, 20, 0)]:   # the holes
+		m.add(hole, Color("e9b84c"))
 	_mask(m, Vector2(0, 10.6), Vector2(5.8, 4.4), Color("fbe6d0"))
 	_muzzle(m, 9.6, Color("fff0de"), 2.6, 1.8, 1.2)
 	_face(m, 4, 11, 3, "u")
@@ -95,19 +104,21 @@ static func _panpan(m: VoxelMesher) -> void:
 
 
 static func _pali(m: VoxelMesher) -> void:
-	var rice := Color("fffaf0")
-	var fin := Color("e9dcc3")
-	var sesame := Color("5a4632")
+	var rice := Color("fff0d6")
+	var fin := Color("eac99a")                                                    # toasted flippers
+	var sesame := Color("6b4423")
 	_blob(m, Vector3(0, 7, 0), Vector3(8.5, 7, 8.5), rice)                        # one soft loaf
 	_blob(m, Vector3(0, 13, -0.5), Vector3(5.6, 2.6, 5.4), WHITE)                 # coconut on top
-	_blob(m, Vector3(8.4, 4.0, 2.5), Vector3(1.6, 1.4, 3.2), fin, 2.4, true)      # flippers
+	_blob(m, Vector3(8.6, 4.2, 2.0), Vector3(2.2, 1.8, 4.2), fin, 2.4, true)      # big flippers, flat on the floor
 	_blob(m, Vector3(3.0, 11.5, -9.5), Vector3(1.8, 3.2, 1.2), fin, 2.4, true)    # tail fins, up
 	_blob(m, Vector3(3.8, 14.0, -10.0), Vector3(1.4, 1.6, 1.0), fin.lightened(0.1), 2.4, true)
-	_dust(m, 9, 7, -5, 5, -5, 5, sesame, 14, false)
-	_dust(m, 7, 8, -7, 7, -7, 5, sesame, 3, false)
-	_muzzle(m, 5.6, fin.lightened(0.1), 3.4, 2.2, 1.6)
+	_dust(m, 26, 7, -6, 6, -6, 6, sesame, 12, false)                              # sesame dots you can see
+	_dust(m, 14, 8, -8, 8, -8, 4, sesame, 3, false)
+	_muzzle(m, 5.6, WHITE, 3.8, 2.4, 1.8)                                         # a white seal muzzle
 	_face(m, 4, 7, 3, "w")
+	_paint(m, [Vector2i(-1, 6), Vector2i(0, 6), Vector2i(1, 6)], NOSE)             # a seal's nose
 	_cheeks(m, 6, 5)
+	_whiskers(m, 6)
 
 
 static func _bibi(m: VoxelMesher) -> void:
@@ -221,17 +232,19 @@ static func _halo(m: VoxelMesher) -> void:
 
 
 static func _kutsi(m: VoxelMesher) -> void:
-	var brown := Color("b86c3a")
-	var snout := Color("8f4e26")
+	var brown := Color("cf8a45")                                                  # warm caramel
+	var snout := Color("ecc08a")
+	var ear := Color("8a4b22")
 	_blob(m, Vector3(0, 5, -1), Vector3(6.4, 5, 6.2), brown)                      # a loaf of a body
 	for p: Vector3 in [Vector3(4.4, 1.6, 3.6), Vector3(5.2, 5.5, 3.0)]:
 		_blob(m, p, Vector3(2.2, 2.0, 2.4), brown.darkened(0.06), 2.4, true)
 	_blob(m, Vector3(0, 12, 2), Vector3(7.6, 5.2, 7.8), brown, 3.6)               # the wide, low, blunt head
-	_blob(m, Vector3(5.4, 16.6, -0.5), Vector3(1.7, 1.4, 1.4), snout, 2.2, true)  # tiny ears
-	_dust(m, 14, 5, -4, 4, -4, 6, WHITE, 0, true)                                 # coconut snow
+	_blob(m, Vector3(5.2, 17.4, -0.5), Vector3(2.2, 2.2, 1.7), ear, 2.2, true)    # round ears that stand up out of the fur
+	_blob(m, Vector3(5.2, 17.2, 0.6), Vector3(1.2, 1.3, 0.9), Color("f2b4a0"), 2.2, true)   # the pink inside
+	_dust(m, 6, 5, -4, 4, -4, 6, Color("fff0cf"), 0, true)                        # a little coconut snow
 	_face(m, 4, 12, 2, "none")                                                    # sleepy eyes
-	_muzzle(m, 9.4, snout, 4.0, 2.3, 2.4)                                         # the blunt snout
-	_paint(m, [Vector2i(-2, 10), Vector2i(2, 10)], EYE)                            # nostrils
+	_muzzle(m, 9.4, snout, 4.2, 2.5, 2.4)                                         # the blunt, lighter snout
+	_paint(m, [Vector2i(-2, 10), Vector2i(2, 10), Vector2i(-1, 8), Vector2i(0, 8), Vector2i(1, 8)], NOSE)   # nostrils and a mouth
 	_cheeks(m, 6, 10)
 
 
@@ -274,7 +287,11 @@ static func _flan(m: VoxelMesher) -> void:
 	_muzzle(m, 9.0, Color("ffe7aa"), 3.4, 2.3, 1.2)
 	_face(m, 4, 10, 3, "none")
 	_cheeks(m, 6, 9)
-	_paint(m, [Vector2i(-1, 10), Vector2i(1, 10), Vector2i(-1, 9), Vector2i(0, 9), Vector2i(1, 9), Vector2i(0, 8)], Color("d8354f"))   # the heart nose
+	var heart: Array[Vector2i] = [Vector2i(-2, 11), Vector2i(-1, 11), Vector2i(1, 11), Vector2i(2, 11)]   # two bumps...
+	for x in range(-2, 3):
+		heart.append(Vector2i(x, 10))                                              # ...a five-wide row...
+	heart.append_array([Vector2i(-1, 9), Vector2i(0, 9), Vector2i(1, 9), Vector2i(0, 8)])   # ...and a point
+	_paint(m, heart, Color("d8354f"))                                             # the heart nose
 
 
 # ------------------------------------------------------------------ building blocks

@@ -77,7 +77,7 @@ func _ready() -> void:
 	var cam := Camera3D.new()
 	cam.fov = 30.0
 	vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 0.62, 2.9), Vector3(0, 0.46, 0))
+	PlushToy.frame(cam, id, 1.0, 1.0, 1.12)   # the whole toy, centred, whatever its shape
 	_name_l = _label(str(PlushRules.FRIENDS.get(id, {}).get("name", "A friend")), 44, CREAM)
 	var what := str(PlushRules.FRIENDS.get(id, {}).get("what", ""))
 	if is_new:

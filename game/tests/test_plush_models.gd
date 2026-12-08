@@ -44,3 +44,18 @@ func test_the_corner_stands_clear_in_every_grown_store() -> void:
 		for k: String in layout.nodes:
 			var node: Vector3 = layout.nodes[k]
 			assert_true(Vector2(node.x, node.z).distance_to(Vector2(at.x, at.z)) > 0.55, "tier %d: the walkway node %s is under the machine" % [tier, k])
+
+
+func test_a_camera_frames_every_friend_whole() -> void:
+	for id: String in PlushRules.ORDER:
+		var box := PlushModels.bounds(id)
+		assert_almost(box.size.y, 1.0, 0.02, "%s bounds height" % id)
+		assert_almost(box.get_center().x, 0.0, 0.08, "%s is centred on x" % id)
+		var cam := Camera3D.new()
+		cam.fov = 30.0
+		PlushToy.frame(cam, id, 1.0, 1.0, 1.1)
+		# the top and the bottom of the toy must both land inside the picture
+		var mid := Vector3(0, 0.5, 0)
+		var to_mid := (mid - cam.position).length()
+		assert_true(to_mid * tan(deg_to_rad(15.0)) > 0.5, "%s does not fit the view (%.2f m away)" % [id, to_mid])
+		cam.free()

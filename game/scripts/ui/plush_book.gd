@@ -10,11 +10,18 @@ const ROSE := Color("ff9cc2")
 const TURN := 0.6            # rad/s the model turns on its own
 const TAP_PX := 8.0          # less travel than this is a tap (a boop), more is a drag (a turn)
 const FAV_WAIT := 2.0        # the Carry me button waits this long for the host's answer, then is free again
+const THUMB_FIT := 0.84      # a sticker's picture: the toy fills about 70% of the card's width (ModelThumb's default is looser)
+const STAGE_WARM := 3        # frames after a new model before the placeholder heart goes: the 3D view needs a few to show it
 
 var _sel := ""
 var _toy: PlushToy
 var _stage_for := ""         # which friend, and whether found, the stage shows right now
 var _pivot: Node3D
+var _cam: Camera3D
+var _svc: SubViewportContainer
+var _holder: Label           # a faint heart on the stage until the model is drawn
+var _stage_age := 0
+var _thumbs := {}            # id -> its ModelThumb, while the picture is still on its way
 var _vp: SubViewport
 var _name_l: Label
 var _what_l: Label
@@ -67,6 +74,8 @@ func _left() -> Control:
 	svc.custom_minimum_size = Vector2(0, 250)
 	svc.mouse_filter = Control.MOUSE_FILTER_STOP
 	svc.gui_input.connect(_stage_input)
+	svc.resized.connect(_fit_stage)
+	_svc = svc
 	col.add_child(svc)
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
@@ -74,6 +83,15 @@ func _left() -> Control:
 	svc.add_child(_vp)
 	StaffDemo.tune_preview(svc, _vp)
 	_build_stage()
+	_holder = Label.new()   # a heart where the friend will be, so the stage is never an empty box
+	_holder.text = "♥"
+	_holder.add_theme_font_size_override("font_size", 150)
+	_holder.add_theme_color_override("font_color", Color(ROSE, 0.3))
+	_holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_holder.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_holder.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	svc.add_child(_holder)
 	_name_l = UiKit.label("", 34, CREAM)
 	_name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	col.add_child(_name_l)
@@ -124,10 +142,18 @@ func _build_stage() -> void:
 	_vp.add_child(disc)
 	_pivot = Node3D.new()
 	_vp.add_child(_pivot)
-	var cam := Camera3D.new()
-	cam.fov = 32.0
-	_vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 0.8, 3.4), Vector3(0, 0.46, 0))
+	_cam = Camera3D.new()
+	_cam.fov = 32.0
+	_vp.add_child(_cam)
+	_fit_stage()
+
+
+## Frame the whole friend (and the disc it stands on) for the stage's current shape.
+func _fit_stage() -> void:
+	if _cam == null or _svc == null:
+		return
+	var aspect := _svc.size.x / maxf(1.0, _svc.size.y)
+	PlushToy.frame(_cam, _sel if PlushRules.FRIENDS.has(_sel) else "keso", 1.0, aspect, 1.1, Vector3(0, 0.3, 1), 0.66)
 
 
 func refresh() -> void:
@@ -141,6 +167,7 @@ func _fill_cards() -> void:
 	for c in _grid.get_children():
 		c.queue_free()
 	_cards.clear()
+	_thumbs.clear()
 	var mine := PlushRules.fav(GameState.s, GameState.my_seat())
 	for i in PlushRules.ORDER.size():
 		var id: String = PlushRules.ORDER[i]
@@ -182,7 +209,9 @@ func _card(id: String, i: int, is_fav: bool) -> Control:
 		dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(dots)
 		return card
-	var thumb := ModelThumb.new().setup("plush:" + id, func() -> Node3D: return PlushToy.make(id, 1.0))
+	var thumb := ModelThumb.new().setup("plush:" + id, func() -> Node3D: return PlushToy.make(id, 1.0), THUMB_FIT)
+	if thumb.texture == null:
+		_thumbs[id] = thumb
 	thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	thumb.custom_minimum_size = Vector2(0, 90)
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -220,6 +249,9 @@ func _draw_card(card: Control, id: String, owned: bool, is_fav: bool, rar: Strin
 		sb.border_color = ROSE
 		sb.set_border_width_all(4)
 	card.draw_style_box(sb, Rect2(Vector2.ZERO, card.size))
+	var waiting: ModelThumb = _thumbs.get(id)
+	if waiting != null:   # the picture is not ready: a faint heart holds its place
+		CuteFx.heart(card, Vector2(card.size.x * 0.5, card.size.y * 0.4), 22.0, Color(ROSE, 0.35))
 	if owned and id != "flan":   # a coloured dot for its rarity, top left
 		card.draw_circle(Vector2(18, 18), 7.0, PlushRules.COLORS[rar])
 	if owned and id == "flan":
@@ -249,6 +281,9 @@ func _show_friend() -> void:
 		if _toy != null:
 			_toy.queue_free()
 			_toy = null
+		_stage_age = 0
+		_holder.visible = true
+		_fit_stage()
 		if not secret:
 			_toy = PlushToy.make(_sel, 1.0, not owned)
 			_pivot.add_child(_toy)
@@ -289,6 +324,15 @@ func _stage_input(e: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	if _toy != null and _stage_age < STAGE_WARM:
+		_stage_age += 1
+		_holder.visible = _stage_age < STAGE_WARM
+	for id: String in _thumbs.keys():   # a sticker's picture landed: draw the card again, without the heart
+		var t: ModelThumb = _thumbs[id]
+		if not is_instance_valid(t) or t.texture != null:
+			_thumbs.erase(id)
+			if _cards.has(id):
+				(_cards[id] as Control).queue_redraw()
 	if not _drag:
 		_pivot.rotation.y += delta * TURN
 	if _fav_wait > 0.0:
