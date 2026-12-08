@@ -71,3 +71,16 @@ func test_the_sign_hangs_under_every_house_eave() -> void:
 	for h in TownBuilder.HOUSES:
 		assert_true(ShopRules.SIGN_Y + ShopRules.SIGN_H * 0.5 < float((h.size as Vector3i).y) * TownBuilder.S, "under a %d-voxel wall" % h.size.y)
 	assert_true(ShopRules.SIGN_Y - ShopRules.SIGN_H * 0.5 > ShopRules.DOOR_SIZE.y, "over the door and a player's head")
+
+
+func test_a_tap_on_the_door_goes_in_and_a_tap_beside_it_does_not() -> void:
+	for i in ShopRules.SHOPS.size():
+		var out := ShopRules.facing(i)
+		var eye := ShopRules.door(i) + out * 1.5 + Vector3(0, 1.5, 0)
+		var wall := ShopRules.door(i) - out * ShopRules.DOOR_OUT
+		var side := out.cross(Vector3.UP)
+		assert_true(ShopRules.ray_hits_door(i, eye, (wall + Vector3(0, 1.0, 0) - eye).normalized()), "the door of shop %d" % i)
+		assert_true(ShopRules.ray_hits_door(i, eye, (wall + Vector3(0, ShopRules.SIGN_Y, 0) - eye).normalized()), "its sign")
+		assert_true(not ShopRules.ray_hits_door(i, eye, (wall + side * 2.5 + Vector3(0, 1.0, 0) - eye).normalized()), "the wall beside it")
+		assert_true(not ShopRules.ray_hits_door(i, eye, out), "looking away")
+		assert_true(not ShopRules.ray_hits_door(i, eye, Vector3.UP), "the sky")

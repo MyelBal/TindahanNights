@@ -65,6 +65,22 @@ static func near(pos: Vector3) -> int:
 	return -1
 
 
+## Whether a look from `from` along `dir` (a unit vector) lands on shop i's door or the sign over it (a phone
+## tap). A little wider than the door that is drawn: a thumb is not a mouse.
+static func ray_hits_door(i: int, from: Vector3, dir: Vector3) -> bool:
+	var f := facing(i)
+	var face := door(i) - f * DOOR_OUT   # on the wall, at the ground
+	var toward := -dir.dot(f)
+	if toward < 0.05:   # looking along the wall or away from it
+		return false
+	var t := (from - face).dot(f) / toward
+	if t <= 0.0:
+		return false
+	var at := from + dir * t - face
+	var side := absf(at.dot(f.cross(Vector3.UP)))
+	return side <= DOOR_SIZE.x * 0.5 + 0.4 and at.y >= -0.3 and at.y <= SIGN_Y + SIGN_H
+
+
 ## The shop with this id ({} if none).
 static func by_id(id: String) -> Dictionary:
 	for sh in SHOPS:

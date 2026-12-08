@@ -74,7 +74,8 @@ static func ui_scale(window: Vector2, dpi: float, size_pref: int) -> float:
 ## The buttons a moment shows, from World.touch_context(): `ctx.mode` is "tp" (overhead fight), "fp" (first
 ## person fight), "store" (first person by day), "walk" (overhead, no fight), "build", "memory", "down"
 ## (knocked down) or "" (no controls: a menu or panel is open). "gun" opens the half-circle gun wheel (the
-## phone has no hotbar). In the store a tap on the thing itself uses it, so it has no USE. What the game's own screen already offers as something to tap is left to it: Build /
+## phone has no hotbar). In the store a tap on the thing itself uses it, so USE shows only at a town shop's door
+## (`ctx.door`; user 2026-12-08: "The stores cant be entered at morning in mobile"). What the game's own screen already offers as something to tap is left to it: Build /
 ## Fight mode (its button), the towers (a tap on a pad opens their cards), the big map (tap the minimap), the
 ## build phase's Skip.
 static func buttons(ctx: Dictionary) -> Array[String]:
@@ -93,8 +94,10 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 		"build":
 			out.append("more")
 		"store":
-			# No USE: a tap on a shelf, box or the window uses it (TouchHud, World.tap_use).
+			# A tap on a shelf, box or the window uses it (TouchHud, World.tap_use): USE only at a shop's door.
 			out.append_array(["jump", "bag", "more"])
+			if ctx.get("door", false):
+				out.append("use")
 			if ctx.get("pet", false):
 				out.append_array(["carry", "wear"])
 			elif ctx.get("carrying", false):

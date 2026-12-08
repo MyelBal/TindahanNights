@@ -1414,13 +1414,28 @@ func is_first_person() -> bool:
 	return _fps_combat
 
 
+## The phone: a quick tap on the store's view (TouchHud) uses the shelf, box or window under the finger, or goes
+## in at the town shop's door it lands on.
+func tap_use(at: Vector2) -> bool:
+	if not is_instance_valid(_me) or not _fps_on:
+		return false
+	if _me.use_at(at):
+		return true
+	var i := _open_shop_near()
+	var cam := get_viewport().get_camera_3d()
+	if i < 0 or cam == null or not ShopRules.ray_hits_door(i, cam.project_ray_origin(at), cam.project_ray_normal(at)):
+		return false
+	_store_ui.open_shop(i)
+	return true
+
+
+## The town shop whose door the player stands at, while it is open (-1: none).
+func _open_shop_near() -> int:
+	return _store_ui.shop_near if ShopRules.is_open(str(GameState.s.get("phase", ""))) else -1
+
+
 ## What the phone controls (TouchHud) should offer right now: `mode` (TouchRules.buttons; "" while a menu,
 ## panel, the map or a loading screen is up, so every finger goes to it), and what is usable this moment.
-## The phone: a quick tap on the store's view (TouchHud) uses the shelf, box or window under the finger.
-func tap_use(at: Vector2) -> bool:
-	return is_instance_valid(_me) and _fps_on and _me.use_at(at)
-
-
 func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
@@ -1474,6 +1489,9 @@ func touch_context() -> Dictionary:
 		"melee": clampf(_me.melee_cd / maxf(0.01, float(GunRules.melee_stats(s).cd)), 0.0, 1.0),
 		"kidlat": clampf(_me.kidlat_cd / maxf(0.01, float(SkillRules.stats(s, "kidlat").cd)), 0.0, 1.0),
 	}
+	if _open_shop_near() >= 0:   # at a town shop's door: USE goes in (by day the phone has no other USE)
+		ctx["door"] = true
+		ctx["use_label"] = "Enter"
 	if mode == "store":
 		ctx["pet"] = _me.hovered_kind == "pet"
 		ctx["carrying"] = PetRules.carrying(s, Net.my_id()) != ""
@@ -3276,7 +3294,7 @@ func _shop_frame() -> void:
 			_store_ui.set_hover("shop", str(i))
 		elif is_instance_valid(_me):
 			_store_ui.set_hover(_me.hovered_kind, _me.hovered_pid)   # back to what the player looks at
-	if i >= 0 and ShopRules.is_open(phase) and Input.is_action_just_pressed("interact") and not _me.fps_combat:
+	if i >= 0 and ShopRules.is_open(phase) and Input.is_action_just_pressed("interact"):
 		_store_ui.open_shop(i)
 
 

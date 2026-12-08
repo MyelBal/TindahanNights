@@ -64,6 +64,7 @@ func test_each_moment_shows_only_the_buttons_that_mean_something() -> void:
 	assert_true(fp.has("ads") and fp.has("lock") and not fp.has("view"))
 	var store := TouchRules.buttons({"mode": "store", "pet": true})
 	assert_true(not store.has("use"), "the store: a tap on the shelf or window uses it")
+	assert_true(TouchRules.buttons({"mode": "store", "door": true}).has("use"), "at a town shop's door by day: USE goes in")
 	assert_true(store.has("carry") and store.has("wear") and store.has("bag") and not store.has("fire"))
 	var mem := TouchRules.buttons({"mode": "memory"})
 	assert_eq(mem, ["pause"] as Array[String], "a memory: the phone plays its part by itself")
