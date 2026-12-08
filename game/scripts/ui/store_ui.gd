@@ -641,7 +641,9 @@ func _on_event(name: String, data: Dictionary) -> void:
 		"night_start":
 			toast("Night falls... defend the store!", Color("c9bfff"))
 		"wave":
-			if data.get("horde", false):
+			if SiegeRules.on(GameState.s):
+				pass   # its cards come up with every wave and the badge counts them: a toast would sit behind the cards
+			elif data.get("horde", false):
 				toast("A HORDE is coming! Wave %d of %d" % [data.wave, data.waves], RED)
 			else:
 				toast("Wave %d of %d — here they come!" % [data.wave, data.waves], Color("c9bfff"))

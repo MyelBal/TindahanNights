@@ -2771,7 +2771,8 @@ func _sync_customers(s: Dictionary) -> void:
 			_leaving.append(node)
 
 
-## A gold star bobbing over the lucky customer's name, so the player finds them without reading the lines.
+## A gold star bobbing by the lucky customer's head, so the player finds them without reading the lines. Beside it, not
+## above: at the window the top of their head is already under the screen's top bar.
 func _mark_lucky(node: Node3D, on: bool) -> void:
 	var star := node.get_node_or_null("Lucky")
 	if on == (star != null):
@@ -2791,12 +2792,11 @@ func _mark_lucky(node: Node3D, on: bool) -> void:
 	l.no_depth_test = true   # never hidden by the awning or the shutter
 	l.modulate = Color("ffd166")
 	l.outline_modulate = Color("7a4a00")
-	l.position = Vector3(0, 2.55, 0)
-	l.offset = Vector2(0, 58)   # above the name tag by the same screen distance, near or far
+	l.position = Vector3(0.6, 1.75, 0)
 	node.add_child(l)
 	var bob := l.create_tween().set_loops()
-	bob.tween_property(l, "offset:y", 72.0, 0.45).set_trans(Tween.TRANS_SINE)
-	bob.tween_property(l, "offset:y", 58.0, 0.45).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(l, "offset:y", 14.0, 0.45).set_trans(Tween.TRANS_SINE)
+	bob.tween_property(l, "offset:y", 0.0, 0.45).set_trans(Tween.TRANS_SINE)
 
 
 ## A customer says `line` (once per new line): a subtitle plus their babble voice from where they stand.

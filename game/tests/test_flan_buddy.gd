@@ -97,3 +97,22 @@ func test_the_face_is_drawn_once_and_has_a_nose_and_a_mouth() -> void:
 	var nose := img.get_pixel(img.get_width() / 2, int(img.get_height() * 0.667))   # 0.15 rad below the eyes
 	assert_true(nose.r > 0.7 and nose.g < 0.4 and nose.a > 0.9, "a red heart nose at the middle of the face: %s" % str(nose))
 	assert_true(img.get_pixel(2, 2).a < 0.05, "the corners are clear")
+
+
+func test_gilding_skips_a_see_through_part_and_comes_off_again() -> void:
+	var root := Node3D.new()
+	var solid := MeshInstance3D.new()
+	solid.mesh = BoxMesh.new()
+	var face := MeshInstance3D.new()
+	face.mesh = BoxMesh.new()
+	var clear := StandardMaterial3D.new()
+	clear.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	face.material_override = clear
+	root.add_child(solid)
+	root.add_child(face)
+	PlushToy.gild(root, true)
+	assert_true(solid.material_overlay != null, "the body turns gold")
+	assert_true(face.material_overlay == null, "the drawn face does not")
+	PlushToy.gild(root, false)
+	assert_true(solid.material_overlay == null)
+	root.free()

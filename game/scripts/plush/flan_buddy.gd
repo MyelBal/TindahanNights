@@ -55,6 +55,7 @@ var _squish := Vector3.ONE        # tweened by a poke or a pop
 var _hop_y := 0.0
 var _hop_spin := 0.0
 var _fx: Tween
+var _gold := false                # golden, as the Flan on the plate is (PlushRules.golden)
 
 static var _mats := {}
 static var _face_tex: ImageTexture
@@ -437,6 +438,10 @@ func _refresh() -> void:
 		_ground_y = global_position.y
 		_her_prev = Vector3.INF
 	visible = show
+	var gold := PlushRules.golden_now(s, "flan")
+	if gold != _gold:
+		_gold = gold
+		PlushToy.gild(_rig, gold)
 	_hit.collision_layer = 0 if _night else INTERACT_LAYER   # nothing to click in a fight
 	if _night != was_night:   # a soft self-glow at night, so it still reads in a dark store window
 		var c := _custard()

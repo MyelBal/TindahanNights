@@ -73,6 +73,15 @@ static func _gold_material() -> StandardMaterial3D:
 	return _gold
 
 
+## Turn a figure built of meshes (the walking Flan) gold, or back. A see-through part (its drawn face) stays as it is:
+## the gold would show the whole patch it is drawn on.
+static func gild(root: Node3D, on: bool) -> void:
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.get_active_material(0) as BaseMaterial3D
+		if m == null or m.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED:
+			mi.material_overlay = _gold_material() if on else null
+
+
 ## Six slow glints around a 1 m toy (it scales with the body). CPU particles: cheap on the phone.
 static func _sparkle() -> CPUParticles3D:
 	if _glint == null:
