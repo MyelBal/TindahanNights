@@ -1,0 +1,33 @@
+extends TestCase
+
+
+## The two phone canvases the game is checked at, with a notch inset on one.
+const SAFE_RECTS := [Rect2(0, 0, 1600, 720), Rect2(60, 20, 1500, 690)]
+
+
+func test_the_boss_bar_starts_under_the_phones_wave_chips() -> void:
+	for safe: Rect2 in SAFE_RECTS:
+		var chips_end := safe.position.y + HudRows.TOUCH_TOP + HudRows.TIMER_DROP + HudRows.TOUCH_ROW_H
+		var bar := FinalBossBar.place(safe, true)
+		var name_top := bar.position.y - FinalBossBar.NAME_RISE * FinalBossBar.PHONE_SCALE
+		assert_true(name_top >= chips_end, "name %.0f chips %.0f" % [name_top, chips_end])
+		assert_true(safe.encloses(bar), str(bar))
+
+
+func test_the_boss_bar_starts_under_the_pcs_wave_timer() -> void:
+	var bar := FinalBossBar.place(Rect2(0, 0, 1600, 900), false)
+	assert_true(bar.position.y - FinalBossBar.NAME_RISE >= HudRows.PC_TIMER_Y + HudRows.PC_TIMER_H, str(bar))
+	assert_almost(bar.get_center().x, 800.0)
+
+
+func test_a_small_button_grows_to_a_fingertip_and_a_big_one_is_left_alone() -> void:
+	var small := Button.new()
+	small.custom_minimum_size = Vector2(40, 48)
+	TouchRules.fit_tap(small)
+	assert_eq(small.custom_minimum_size, Vector2(64, 64))
+	var big := CheckButton.new()
+	big.custom_minimum_size = Vector2(250, 86)
+	TouchRules.fit_tap(big)
+	assert_eq(big.custom_minimum_size, Vector2(250, 86))
+	small.free()
+	big.free()

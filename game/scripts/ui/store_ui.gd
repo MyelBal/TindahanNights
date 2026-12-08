@@ -13,6 +13,8 @@ const GOLD := Color("ffd166")
 const ROSE := Color("ff7aa8")
 const GREEN := Color("7ee081")
 const RED := Color("ff6b6b")
+## The night line (build timer, a boss's name and health) below the screen's top, outside a phone fight.
+const NIGHT_LINE_Y := 84.0
 
 var my_id := 1
 var player: Player
@@ -104,7 +106,7 @@ func _ready() -> void:
 	# line for what is coming. The rest lives in the bars, buttons and hints already on screen.
 	_night_hud = _label("", 20, Color("d9d2ff"))
 	_night_hud.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_night_hud.position = Vector2(-380, 84)
+	_night_hud.position = Vector2(-380, NIGHT_LINE_Y)
 	_night_hud.custom_minimum_size = Vector2(760, 0)
 	# Outlined: the world's red INCOMING labels and the store sign pass behind it, and the dim bare text
 	# got lost in them.
@@ -297,8 +299,6 @@ func _touch_fit() -> void:
 	var t := _touch()
 	if t == null:
 		return
-	for b: Button in [_mode, _skip, _shut, _wave_speed, _wave_skip]:
-		b.custom_minimum_size.y = 64.0   # a fingertip
 	_view.visible = false
 	_speed.visible = false
 	_loadout.visible = false
@@ -307,6 +307,9 @@ func _touch_fit() -> void:
 		_skip.visible = false   # the wave chips below call the next wave; the build phase's Skip stays (top centre)
 	_place_wave_chips(n)
 	var safe: Rect2 = t.safe_rect()
+	# In the fight a boss's line goes under the wave chips; the build phase has no chips and keeps the PC's spot.
+	var fighting: bool = GameState.s.phase == "night" and int(n.get("prep", 0)) <= 0
+	_night_hud.position.y = HudRows.boss_top(safe.position.y, true) if fighting else NIGHT_LINE_Y
 	var beside_map := safe.position.x + 12.0 + CombatHud.TOUCH_MAP + 16.0
 	# The order card and the shutter: down the right edge, under the round buttons.
 	var u: float = float(t.ui_per_inch()) * float(t.control_size)
@@ -586,7 +589,7 @@ func _refresh() -> void:
 			_toasts.position.y = _night_hud.position.y + _night_hud.size.y + 12.0
 			var fb := get_tree().get_first_node_in_group(&"final_boss_bar") as Control
 			if fb and fb.is_visible_in_tree():   # the final boss's bar hangs under the HUD: toasts go below it
-				_toasts.position.y = maxf(_toasts.position.y, fb.position.y + fb.size.y + 4.0)
+				_toasts.position.y = maxf(_toasts.position.y, fb.get_global_rect().end.y + 4.0)
 	elif _modal_kind.begins_with("summary") or _modal_kind == "shop":
 		_update_summary_shop()
 	if is_instance_valid(player) and player.hovered_kind == "plush":   # the pat counter moves while you keep looking at the plate
