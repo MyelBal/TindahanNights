@@ -34,6 +34,9 @@ static func text(data: Dictionary, who: String) -> String:
 		"tower_unlock":
 			if str(r) == "ok":
 				return "%s unlocked the %s." % [who, _name(TowerRules.TOWERS.get(str(data.get("type", "")), {}), "tower")]
+		"plush_grab":
+			if str(r) == "win":
+				return "%s won %s!" % [who, _name(PlushRules.FRIENDS.get(str(data.get("id", "")), {}), "a friend")]
 		"tower_bp":
 			if str(r) == "ok":
 				return "%s bought a tower blueprint." % who

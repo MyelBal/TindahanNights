@@ -16,6 +16,7 @@ const RED := Color("ff6b6b")
 
 var my_id := 1
 var player: Player
+var _money_seen := -1   # the wallet at the last _refresh: a rise floats up as "+₱N"
 var _night_hud: Label
 var _night_sub: Label   # the small dim "what is coming" line under it (build phase)
 var _skip: Button
@@ -400,6 +401,8 @@ func set_hover(kind: String, pid: String) -> void:
 			_prompt.text += "   [Right-click] Pet panel"
 			if str(s.get("treat_hold", {}).get(str(my_id), "")) != "":
 				_prompt.text = "[Click] Give the treat to %s" % PetRules.display_name(s, pid)
+		"plush":
+			_prompt.text = PlushRules.prompt(s, pid)
 		"shop":
 			_prompt.text = ShopRules.prompt(int(pid), str(s.phase))
 		"" when shop_near >= 0:
@@ -421,6 +424,10 @@ func _refresh() -> void:
 	# A full-screen panel (closing time, dawn, pet, armory) owns the screen: the day's top lines drew through
 	# its title (user: "display the money ... on top dont overlay it"); the panel shows its own wallet.
 	var covered := full_screen_open()
+	var rise := int(s.money) - _money_seen if _money_seen >= 0 else 0
+	_money_seen = int(s.money)
+	if rise > 0 and s.phase == "day" and not covered:   # sales and tips as a number flying up (the day wallet is text)
+		CuteFx.money(self, Vector2(get_viewport().get_visible_rect().size.x * 0.5, 120.0), rise)
 	_top.visible = s.phase not in ["night", "expedition"] and not covered  # CombatHud shows those top bars
 	_top.text = "Day %d · %s   %s   ₱%d   %s%s%s" % [s.day, CampaignRules.calendar_line(s), when, s.money, stars,
 		"" if _touch() != null else "   [Esc] Exit",   # (a phone's Pause button has Exit)
@@ -491,6 +498,8 @@ func _refresh() -> void:
 		_open_dawn()
 	elif (s.phase == "day" or s.phase == "night" or s.phase == "expedition") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
 		_close_modal()
+	elif _modal_kind == "plush" and not PlushRules.OPEN.has(str(s.phase)):
+		_close_modal()
 	elif _modal_kind == "shop" and not ShopRules.is_open(str(s.phase)):
 		_close_modal()   # the shops shut at night: whoever is still inside is shown out
 	if s.phase != "night":
@@ -555,6 +564,8 @@ func _refresh() -> void:
 				_toasts.position.y = maxf(_toasts.position.y, fb.position.y + fb.size.y + 4.0)
 	elif _modal_kind.begins_with("summary") or _modal_kind == "shop":
 		_update_summary_shop()
+	if is_instance_valid(player) and player.hovered_kind == "plush":   # the pat counter moves while you keep looking at the plate
+		set_hover("plush", player.hovered_pid)
 	_touch_fit()
 
 
@@ -567,6 +578,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 	var ns: Array = GameState.s.get("log", {}).get("new_suki", [])
 	while _suki_shown < ns.size():
 		toast("%s is now your suki! Regulars wait longer and tip more." % ns[_suki_shown], ROSE)
+		CuteFx.burst(self, _fx_mid(), "heart", 20)
 		_suki_shown += 1
 	match name:
 		"arrive":
@@ -686,10 +698,16 @@ func _on_event(name: String, data: Dictionary) -> void:
 						"short": toast("\"That's not enough change!\" (₱%d short)" % data.diff, RED)
 						"over": toast("You gave ₱%d too much change — a loss!" % data.diff, RED)
 						"till": toast("You do not have that much to give. Count it again.", RED)
-						"ok": toast("Ka-ching! Correct change." + (" Tip ₱%d" % data.tip if int(data.tip) > 0 else ""), GREEN)
+						"ok":
+							toast("Ka-ching! Correct change." + (" Tip ₱%d" % data.tip if int(data.tip) > 0 else ""), GREEN)
+							if int(data.tip) > 0:
+								CuteFx.burst(self, _fx_mid(), "coin", 14, GOLD)
 				"ewallet":
 					match data.result:
-						"ok": toast("Paid! The receipt is legit." + (" Tip ₱%d" % data.tip if int(data.get("tip", 0)) > 0 else ""), GREEN)
+						"ok":
+							toast("Paid! The receipt is legit." + (" Tip ₱%d" % data.tip if int(data.get("tip", 0)) > 0 else ""), GREEN)
+							if int(data.get("tip", 0)) > 0:
+								CuteFx.burst(self, _fx_mid(), "coin", 14, GOLD)
 						"scammed": toast("Scammed! The receipt was fake. -₱%d" % data.diff, RED)
 						"caught": toast("You caught a fake! The scammer ran off. +reputation", GREEN)
 						"wrongly_refused": toast("That payment was real... your regular is upset. -reputation", RED)
@@ -832,6 +850,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					match str(data.result):
 						"bond_up":
 							toast("%s loves you more! Bond %d/5" % [pn, PetRules.bond(GameState.s, data.pid)], ROSE)
+							CuteFx.burst(self, _fx_mid(), "heart", 20)
 						"ok":
 							toast("%s gobbles it up, happy!" % pn, ROSE)
 						"wrong":
@@ -842,6 +861,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 				"pet":
 					if data.result == "bond_up":
 						toast("%s loves you more! Bond %d/5" % [PetRules.PETS[data.pid].name, PetRules.bond(GameState.s, data.pid)], ROSE)
+						CuteFx.burst(self, _fx_mid(), "heart", 20)
 					elif data.result == "happy":
 						toast("%s is happy. Come back tomorrow." % PetRules.PETS[data.pid].name, CREAM)
 
@@ -875,7 +895,7 @@ func _sound_for(name: String, data: Dictionary) -> void:
 					else:
 						sfx.play("error")
 				"utang": sfx.play("click")
-				"pet": sfx.play("coin" if r == "bond_up" else "hover", null, -4.0)
+				"pet": sfx.play("coin" if r == "bond_up" else "chime", null, -4.0)
 				"stock":
 					if int(data.moved) > 0:
 						sfx.play("thud", null, -4.0)
@@ -942,6 +962,11 @@ func toast(text: String, color: Color) -> void:
 	var l := _label(text, 22, color)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_toasts.add_child(l)
+	l.scale = Vector2(0.7, 0.7)   # every reward in the game pops in
+	(func() -> void:
+		if is_instance_valid(l):
+			l.pivot_offset = l.size * 0.5).call_deferred()
+	l.create_tween().tween_property(l, "scale", Vector2.ONE, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	move_child(_toasts, get_child_count() - 1)   # above any panel opened since (the closing screen covered them)
 	if OS.get_cmdline_user_args().has("--log"):
 		print("TOAST ", text)
@@ -1017,6 +1042,24 @@ func open_pet_panel(pid: String) -> void:
 	_modal = p
 	add_child(_modal)
 	modal_changed.emit(true)
+
+
+## The Sungkit Machine and the sticker book (PlushPanel), over the game. `page`: "machine" or "book".
+func open_plush(page := "machine") -> void:
+	if not PlushRules.OPEN.has(str(GameState.s.phase)) or _modal_kind != "":
+		return
+	_modal_kind = "plush"
+	var p := PlushPanel.new()
+	p.page = page
+	p.closed.connect(_close_modal)
+	_modal = p
+	add_child(_modal)
+	modal_changed.emit(true)
+
+
+## Where bursts of hearts and coins start: the upper middle of the screen.
+func _fx_mid() -> Vector2:
+	return get_viewport().get_visible_rect().size * Vector2(0.5, 0.3)
 
 
 ## The tower loadout screen (LoadoutPanel) as a modal over the game: browse every tower and its steps, put
@@ -1114,7 +1157,7 @@ func _tindera_hint() -> String:
 
 ## A panel that covers the whole screen is open (not a payment, which leaves the store in view).
 func full_screen_open() -> bool:
-	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout", "inventory", "shop"]
+	return _modal_kind.begins_with("summary") or _modal_kind in ["dawn", "pet", "loadout", "inventory", "shop", "plush"]
 
 
 func has_modal() -> bool:

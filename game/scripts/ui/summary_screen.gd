@@ -673,8 +673,17 @@ func _bottom_bar() -> Control:
 	go.custom_minimum_size.x = 380
 	go.disabled = not host
 	go.pressed.connect(func() -> void: GameState.request("continue"))
+	var machine := UiKit.button("Sungkit Machine", Color("ff9cc2"), "lg")
+	UiKit.add_icon(machine, "heart")
+	machine.custom_minimum_size = Vector2(300, 64)
+	machine.pressed.connect(_open_plush)
+	h.add_child(machine)
 	h.add_child(go)
 	return h
+
+
+func _open_plush() -> void:
+	PlushPanel.open_over(self)
 
 
 ## A walk-in shop's bottom row: when it closes, and the way out (Esc works too).

@@ -60,6 +60,8 @@ func _ready() -> void:
 	body.add_child(_next(s))
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.35)
+	if not wrecked:   # a night survived is worth a little confetti
+		(func() -> void: CuteFx.burst(self, size * Vector2(0.4, 0.2), "star", 30, GOLD)).call_deferred()
 	if str(n.get("omen", "")) != "":   # a voice from below (OmenRules), over the report
 		add_child(OmenBanner.new(str(n.omen)))
 	# The siege's dawn: Christmas morning and the choice come first (the campaign's act may land just after
@@ -165,12 +167,19 @@ func _next(s: Dictionary) -> Control:
 		"Enter the portal" if host else "Waiting for the host...", GOLD, host, func() -> void: GameState.request("expedition")))
 	v.add_child(_choice("door", "Open the store", "Skip the forest and start day %d right away." % (int(s.day) + 1),
 		"Open the store" if host else "Waiting for the host...", CREAM, host, func() -> void: GameState.request("continue")))
+	# The guest has nothing to press above but "Waiting for the host...": the machine is theirs to play.
+	v.add_child(_choice("heart", "Sungkit Machine", "Win a Merienda Friend for the store.", "Play", Color("ff9cc2"), true, _open_plush, true))
 	return v
 
 
-func _choice(icon: String, title: String, text: String, action: String, color: Color, enabled: bool, cb: Callable) -> Control:
+func _open_plush() -> void:
+	PlushPanel.open_over(self)
+
+
+## `compact`: one slim row (the button beside the words) so a third card still fits 720 px.
+func _choice(icon: String, title: String, text: String, action: String, color: Color, enabled: bool, cb: Callable, compact := false) -> Control:
 	var p := PanelContainer.new()
-	p.add_theme_stylebox_override("panel", S.style_box(CARD, Color(color, 0.35), 2, 16, 22))
+	p.add_theme_stylebox_override("panel", S.style_box(CARD, Color(color, 0.35), 2, 16, 14 if compact else 22))
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 18)
 	p.add_child(h)
@@ -181,13 +190,18 @@ func _choice(icon: String, title: String, text: String, action: String, color: C
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	t.add_child(S.text_label(title, 26, CREAM))
 	var d := S.text_label(text, 16, DIM, true)
-	d.custom_minimum_size = Vector2(300, 0)
+	d.custom_minimum_size = Vector2(0 if compact else 300, 0)
 	t.add_child(d)
 	var b := UiKit.button(action, color, "lg")
 	b.disabled = not enabled
 	b.pressed.connect(cb)
-	t.add_child(b)
 	h.add_child(t)
+	if compact:
+		b.custom_minimum_size = Vector2(150, 64)
+		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(b)
+	else:
+		t.add_child(b)
 	return p
 
 

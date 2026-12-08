@@ -28,7 +28,7 @@ static func button(text: String, color: Color, size := "md") -> Button:
 	b.custom_minimum_size = Vector2(0, sz.h)
 	b.add_theme_font_size_override("font_size", sz.font)
 	paint(b, color, int(sz.pad))
-	b.button_down.connect(func() -> void: _pop(b, 0.985))
+	b.button_down.connect(func() -> void: _pop(b, 0.95))
 	b.button_up.connect(func() -> void: _pop(b, 1.0))
 	b.resized.connect(func() -> void: b.pivot_offset = b.size * 0.5)
 	return b
