@@ -93,6 +93,8 @@ func _top_rects() -> Dictionary:
 	var w := 140.0 + 14.0 + 280.0 + 14.0 + 120.0
 	var x := maxf(left, (left + right - w) * 0.5)
 	var y := safe.position.y + HudRows.TOUCH_TOP
+	# Left-handed the map and the round buttons swap corners: the group moves with them, still reading left to right.
+	x = (get_node("/root/Touch").hand_rect(Rect2(x, y, w, 0.0)) as Rect2).position.x
 	return {"emblem": Rect2(x, y, 140, 52), "timer": Rect2(x, y + HudRows.TIMER_DROP, 140, 30),
 		"store": Rect2(x + 154 + 16, y + 4, 280 - 16, 34), "money": Rect2(x + 448, y + 4, 120, 34)}
 

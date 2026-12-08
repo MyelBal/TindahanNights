@@ -27,6 +27,8 @@ var low := false
 var arrow := Vector2.INF
 ## The right edge the chip may touch (a phone's safe area).
 var right_edge := 0.0
+## Left-handed: the chip hangs from this left edge instead (below 0: from right_edge).
+var chip_left := -1.0
 ## Pushes the banner down (px): the Bakunawa night's moon picture or badge sits above it (BakunawaShow).
 var top_inset := 0.0
 
@@ -156,7 +158,8 @@ func _draw_chip() -> void:
 	var f := get_theme_default_font()
 	var w := f.get_string_size(_chip.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 28.0
 	var a := clampf(float(_chip.t) / FADE_SEC, 0.0, 1.0)
-	var r := Rect2(right_edge - w - 12.0, size.y * 0.36, w, 36.0)
+	var x := chip_left + 12.0 if chip_left >= 0.0 else right_edge - w - 12.0
+	var r := Rect2(x, size.y * 0.36, w, 36.0)
 	_chip_box.bg_color = Color(Ornate.INK, 0.82 * a)
 	draw_style_box(_chip_box, r)
 	draw_string(f, r.position + Vector2(14, 25), _chip.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color(_chip.color, a))

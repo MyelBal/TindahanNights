@@ -241,6 +241,11 @@ func _refresh_owned(show: bool) -> void:
 	_owned.visible = show
 	if not show:
 		return
+	# Down the stick's side, above the thumb; every frame, so it changes sides with the setting at once.
+	var safe := _safe()
+	var column := Rect2(safe.position.x + 10.0, maxf(240.0, safe.position.y + 200.0), 22.0 + ICON, 0.0)
+	var t := _touch()
+	_owned.position = TouchRules.hand_rect(column, safe, t != null and bool(t.mirrored())).position
 	var seat: String = _gs.my_seat()
 	var sig := ""
 	for id in BlessRules.ORDER:
@@ -271,8 +276,6 @@ func _refresh_owned(show: bool) -> void:
 		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		_owned.add_child(n)
 		y += ICON + 4.0
-	var safe := _safe()
-	_owned.position = Vector2(safe.position.x + 10.0, maxf(240.0, safe.position.y + 200.0))
 
 
 func _owned_spot(id: String) -> Vector2:

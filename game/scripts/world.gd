@@ -328,10 +328,10 @@ func _ready() -> void:
 	var touch := get_node_or_null("/root/Touch")
 	if touch != null and touch.active:
 		# A phone: the top-left corner (tap it for the big map), small; the bottom right is the fire button's.
-		var safe: Rect2 = touch.safe_rect()
 		_minimap.size = Vector2(CombatHud.TOUCH_MAP, CombatHud.TOUCH_MAP)
 		_minimap.radius_px = CombatHud.TOUCH_MAP * 0.5 - 12.0   # (its frame and N marker sit outside the disc)
-		_minimap.position = safe.position + Vector2(12, 10)
+		_place_phone_map()
+		touch.changed.connect(_place_phone_map)   # (a method: Godot drops it when this world is freed)
 	else:
 		_minimap.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		_minimap.size = Vector2(230, 230)
@@ -390,6 +390,12 @@ func _ready() -> void:
 	elif not testing or _args.has("intro"):
 		_hud.play_intro(_rig)
 	_run_test_flags()
+
+
+## The phone's small map: top left, or top right for a left-handed player.
+func _place_phone_map() -> void:
+	var safe := Touch.safe_rect()
+	_minimap.position = Touch.hand_rect(Rect2(safe.position + Vector2(12, 10), _minimap.size)).position
 
 
 func _process(_delta: float) -> void:

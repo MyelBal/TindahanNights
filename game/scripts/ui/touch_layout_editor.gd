@@ -51,12 +51,13 @@ func _ready() -> void:
 	_place.call_deferred(panel)
 
 
-## Along the top, a little left of the middle: clear of the move stick (bottom left), the fire button's ring
-## (right) and the gun (bottom middle).
+## Along the top, a little to the stick's side of the middle: clear of the move stick (bottom corner), the fire
+## button's ring (the other side) and the gun (bottom middle). Left-handed, all of it mirrored.
 func _place(panel: Control) -> void:
 	var vis := get_viewport().get_visible_rect().size
 	panel.size = panel.get_combined_minimum_size()
-	panel.position = Vector2(clampf(vis.x * 0.42 - panel.size.x * 0.5, 8.0, vis.x - panel.size.x - 8.0), 8.0)
+	var share := 0.58 if bool(get_node("/root/Touch").left_handed) else 0.42
+	panel.position = Vector2(clampf(vis.x * share - panel.size.x * 0.5, 8.0, vis.x - panel.size.x - 8.0), 8.0)
 
 
 func _process(_delta: float) -> void:

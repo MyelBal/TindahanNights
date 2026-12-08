@@ -277,6 +277,19 @@ static func strip_keys(text: String) -> String:
 	return _key_tag.sub(text, "", true).strip_edges()
 
 
+## Left-handed play is the right-handed layout seen in a mirror: nothing is laid out twice. `p`, `r` as
+## designed (right-handed); applying it again gives the original back, so the layout editor stores the
+## right-handed place and a moved button changes sides with the rest.
+static func hand(p: Vector2, safe: Rect2, left: bool) -> Vector2:
+	return Vector2(safe.position.x + safe.end.x - p.x, p.y) if left else p
+
+
+static func hand_rect(r: Rect2, safe: Rect2, left: bool) -> Rect2:
+	if left:
+		r.position.x = safe.position.x + safe.end.x - r.end.x
+	return r
+
+
 ## The smallest target a fingertip hits reliably, in UI pixels.
 const TAP_MIN := 64.0
 

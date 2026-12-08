@@ -57,6 +57,13 @@ var ui_size := 1:
 		_save("ui_size", ui_size)
 		apply_ui_scale()
 
+## Left-handed: the move stick on the right, the fire button and the rest on the left, and the HUD that keeps
+## clear of them with it (TouchRules.hand).
+var left_handed := false:
+	set(v):
+		left_handed = v
+		_save("left_handed", v)
+
 ## Buttons the player moved or resized (TouchLayoutEditor): layout key -> TouchRules.layout_entry().
 var layout := {}
 
@@ -69,6 +76,7 @@ var _dpi_override := 0.0
 var _kb_layer: CanvasLayer    # the layer moved up so the on-screen keyboard does not hide a text box
 var _kb_shift := 0.0
 var _loading := true
+var _force_left := false
 var _script: Array = []        # --touch-script: [{t, kind, i, at}] still to play
 var _script_t := 0.0
 var _script_last := {}         # finger -> its last scripted position (for the drag's `relative`)
@@ -93,9 +101,13 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--phone="):
 			_simulate_phone(a.trim_prefix("--phone="))
+		elif a == "--left-handed":
+			_force_left = true
 		elif a.begins_with("--touch-script="):
 			_script = TouchRules.parse_script(a.trim_prefix("--touch-script="))
 	_load()
+	if _force_left:
+		left_handed = true   # (still loading: a test flag never writes the setting)
 	_loading = false
 	if not active:
 		return
@@ -146,6 +158,7 @@ func _load() -> void:
 	vibration = bool(cfg.get_value("touch", "vibration", true))
 	fps_cap = int(cfg.get_value("touch", "fps_cap", 60))
 	ui_size = int(cfg.get_value("touch", "ui_size", 1))
+	left_handed = bool(cfg.get_value("touch", "left_handed", false))
 	if cfg.has_section("touch_layout"):
 		for k in cfg.get_section_keys("touch_layout"):
 			var e: Variant = cfg.get_value("touch_layout", k, {})
@@ -231,6 +244,16 @@ func ui_per_inch() -> float:
 	var root := get_tree().root
 	var canvas_h := root.get_visible_rect().size.y
 	return dpi() * canvas_h / maxf(1.0, float(root.size.y))
+
+
+## Whether the HUD is drawn for the left hand (never on a PC, which has no controls to keep clear of).
+func mirrored() -> bool:
+	return active and left_handed
+
+
+## `r`, placed for the right hand, where it goes for the hand in use.
+func hand_rect(r: Rect2) -> Rect2:
+	return TouchRules.hand_rect(r, safe_rect(), mirrored())
 
 
 ## The part of the screen free of the notch, the rounded corners and the gesture bar, in viewport

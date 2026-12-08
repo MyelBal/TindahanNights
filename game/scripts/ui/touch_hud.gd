@@ -16,6 +16,9 @@ extends CanvasLayer
 ## (Game.KEYS), so the game reacts exactly as to the keyboard. A finger that lands on a visible menu, panel
 ## or button goes to the mouse (Touch) instead.
 ##
+## All of it is designed for the right hand; left-handed (Touch.left_handed) mirrors each place as it is
+## handed out (`_hand`), here and nowhere else.
+##
 ## Every button can be moved and resized (TouchLayoutEditor sets `editing`): its place is kept in
 ## Touch.layout by layout key, in inches from the nearest screen corner (TouchRules.layout_entry), so a
 ## layout fits any phone.
@@ -183,7 +186,7 @@ func _layout() -> void:
 	if names.has("gun"):
 		_put("gun", "gun", Vector2(_safe.get_center().x, _safe.end.y - m - GUN_R * _u), GUN_R)
 	if editing:
-		_put("stick", "stick", _move_home(), MOVE_R)
+		_put("stick", "stick", _hand(_move_home()), MOVE_R)
 	if _drawer_open and _btn.has("more"):
 		# Rows down from under the "more" button, right-aligned to the screen; a second column to the left when
 		# they would run off the bottom.
@@ -196,7 +199,9 @@ func _layout() -> void:
 			if not _ctx.get(d[2], false):
 				continue
 			var x := _safe.end.x - m - w - float(i / fit) * (w + 0.08 * _u)
-			_drawer_rects.append([Rect2(Vector2(x, top + float(i % fit) * step), Vector2(w, ROW_H * _u)), d[1], d[0]])
+			var row := Rect2(Vector2(x, top + float(i % fit) * step), Vector2(w, ROW_H * _u))
+			# ("more" is already on the hand's side; the rows are measured from the right edge, so they flip.)
+			_drawer_rects.append([TouchRules.hand_rect(row, _safe, bool(_touch().left_handed)), d[1], d[0]])
 			i += 1
 	if _wheel_open and _btn.has("gun"):
 		# The guns on a half circle over the gun button, left to right (kept on the screen if it was moved).
@@ -209,12 +214,17 @@ func _layout() -> void:
 			_wheel_items.append({"c": c, "r": r, "slot": k, "id": str(list[k].id), "lock": str(list[k].lock)})
 
 
+## A right-handed place where it goes for the hand in use, and back again (the mirror undoes itself).
+func _hand(p: Vector2) -> Vector2:
+	return TouchRules.hand(p, _safe, bool(_touch().left_handed))
+
+
 ## Button `n` at `c` (radius `r_in` inches), or where the player put it (Touch.layout[key]).
 func _put(n: String, key: String, c: Vector2, r_in: float) -> void:
 	var e: Dictionary = _touch().layout.get(key, {})
 	if not e.is_empty():
 		c = TouchRules.layout_pos(e, _safe, _u)
-	_btn[n] = {"c": c, "r": r_in * _u * float(e.get("s", 1.0)), "key": key}
+	_btn[n] = {"c": _hand(c), "r": r_in * _u * float(e.get("s", 1.0)), "key": key}
 
 
 ## Where the bag is on this phone: its own button, or the drawer that holds it (INF: neither shows now).
@@ -229,8 +239,8 @@ func bag_at() -> Vector2:
 func _move_home() -> Vector2:
 	var e: Dictionary = _touch().layout.get("stick", {})
 	if not e.is_empty():
-		return TouchRules.layout_pos(e, _safe, _u)
-	return Vector2(_safe.position.x + 1.0 * _u, _safe.end.y - 0.95 * _u)
+		return _hand(TouchRules.layout_pos(e, _safe, _u))
+	return _hand(Vector2(_safe.position.x + 1.0 * _u, _safe.end.y - 0.95 * _u))
 
 
 func _move_r() -> float:
@@ -277,8 +287,8 @@ func claim(i: int, p: Vector2) -> bool:
 	if _touch().gui_at(p):
 		return false
 	var mode := str(_ctx.mode)
-	# 4. The left side moves (everywhere but the top strip, where the game's HUD sits).
-	if TouchRules.has_stick(mode) and p.x < _safe.position.x + _safe.size.x * 0.42 and p.y > _safe.position.y + 0.7 * _u:
+	# 4. The stick's side moves (everywhere but the top strip, where the game's HUD sits).
+	if TouchRules.has_stick(mode) and _hand(p).x < _safe.position.x + _safe.size.x * 0.42 and p.y > _safe.position.y + 0.7 * _u:
 		_role[i] = "move"
 		_move_origin = _clamp_ring(p, _move_r())
 		_move_pos = p
@@ -368,7 +378,7 @@ func drag(i: int, p: Vector2, rel: Vector2) -> void:
 	match role:
 		"edit":
 			var e: Dictionary = _edit[i]
-			_touch().set_layout(e.key, TouchRules.layout_entry(p - Vector2(e.grab), _safe, _u, float(e.s)))
+			_touch().set_layout(e.key, TouchRules.layout_entry(_hand(p - Vector2(e.grab)), _safe, _u, float(e.s)))
 		"move":
 			_move_pos = p
 			_move_far = _move_far or p.distance_to(_move_origin) > TAP_SLOP * _u
@@ -535,7 +545,7 @@ func resize_selected(by: float) -> void:
 	for n in _btn:
 		if str(_btn[n].key) == selected:
 			var s := float(_touch().layout.get(selected, {}).get("s", 1.0))
-			_touch().set_layout(selected, TouchRules.layout_entry(Vector2(_btn[n].c), _safe, _u, s + by))
+			_touch().set_layout(selected, TouchRules.layout_entry(_hand(Vector2(_btn[n].c)), _safe, _u, s + by))
 			_touch().save_layout()
 			return
 
@@ -732,10 +742,10 @@ func _draw_drawer(a: float) -> void:
 	var font := ThemeDB.fallback_font
 	for j in _drawer_rects.size():
 		var d: Array = _drawer_rects[j]
-		# Rows slide in from the right one after another.
+		# Rows slide in from their screen edge one after another.
 		var lag := clampf(e * 1.4 - 0.08 * j, 0.0, 1.0)
 		var r: Rect2 = d[0]
-		r.position.x += (1.0 - lag) * 0.6 * _u
+		r.position.x += (1.0 - lag) * 0.6 * _u * (-1.0 if bool(_touch().left_handed) else 1.0)
 		var al := lag * maxf(a, 0.85)
 		_canvas.draw_rect(r, Color(INK, 0.86 * al))
 		_canvas.draw_rect(Rect2(r.position, Vector2(4.0, r.size.y)), Color(GOLD, al))
