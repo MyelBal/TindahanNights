@@ -1636,11 +1636,6 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 			return
 	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
 		set_build_mode(false)
-	# The memory capsule: the host opens it at the first dawn from day 5 (if it was set up); everyone sees it.
-	if name == "dawn" and multiplayer.is_server() and CapsuleRules.should_open(GameState.s) and not GameState.chapters.has(5) \
-			and CapsuleRules.has_content(CapsuleRules.load_data()):
-		GameState.s.capsule_opened = true
-		get_tree().create_timer(2.5).timeout.connect(func() -> void: GameState.host_event("capsule_open", {}))
 	if name == "capsule_open":
 		get_tree().root.get_node("Game").open_capsule_view()
 	if name == "pet_trick":

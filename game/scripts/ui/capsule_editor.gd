@@ -85,11 +85,11 @@ func _ready() -> void:
 			closed.emit()
 			queue_free())
 		foot.add_child(now)
-	# From the title screen: play the whole Monthsarry chapter alone, as she will see it, on a throwaway
+	# From the title screen: play the whole Monthsary chapter alone, as she will see it, on a throwaway
 	# save (the real one is untouched), then come back here.
 	var w := get_tree().current_scene
 	if w and w.has_method("watch_chapter") and not bool(w.get("_in_game")) and gs and gs.chapters.has(5):
-		var watch := UiKit.button("Watch the Monthsarry scene", Color("ffb3c7"), "lg")
+		var watch := UiKit.button("Watch the Monthsary scene", Color("ffb3c7"), "lg")
 		watch.pressed.connect(func() -> void:
 			_save()
 			closed.emit()
@@ -133,7 +133,7 @@ func _letter_side() -> Control:
 	v.add_child(row)
 	var trow := HBoxContainer.new()
 	trow.add_theme_constant_override("separation", 10)
-	_title = _field(trow, "Title", str(data.get("title", "")), "Happy Monthsarry!")
+	_title = _field(trow, "Title", str(data.get("title", "")), "Happy Monthsary!")
 	v.add_child(trow)
 	v.add_child(_l("START FROM A TEMPLATE (then make it yours)", 13, DIM))
 	var tf := HFlowContainer.new()
@@ -319,7 +319,7 @@ func _collect() -> void:
 	data.to = _to.text.strip_edges()
 	data.from = _from.text.strip_edges()
 	data.months = int(_months.value)
-	data.title = _title.text.strip_edges() if _title.text.strip_edges() != "" else "Happy Monthsarry!"
+	data.title = _title.text.strip_edges() if _title.text.strip_edges() != "" else "Happy Monthsary!"
 	data.letter = _letter.text
 
 

@@ -99,7 +99,7 @@ func _build_wall_ui() -> void:
 	_wall_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_wall_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_wall_ui)
-	var title := SummaryScreen.text_label(str(data.get("title", "Happy Monthsarry!")), 50, GOLD)
+	var title := SummaryScreen.text_label(str(data.get("title", "Happy Monthsary!")), 50, GOLD)
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	title.position = Vector2(-500, 18)

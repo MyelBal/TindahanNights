@@ -90,6 +90,31 @@ func test_chapter_due_after_its_night() -> void:
 	assert_eq(ChapterRules.chapter_due({"day": 3, "memories": []}, [2]), 0, "chapter 1 first")
 
 
+func test_the_monthsary_is_never_due_by_night() -> void:
+	assert_eq(ChapterRules.chapter_due({"day": 9, "memories": [1, 2, 3, 4]}, [2, 3, 4, 5]), 0)
+	assert_eq(ChapterRules.chapter_due({"day": 6, "memories": [1, 2, 3, 4]}, [2, 3, 4, 5, 6]), 6, "6 chains from 4")
+	assert_eq(ChapterRules.chapter_due({"day": 5, "memories": [1, 2, 3, 4]}, [5, 6]), 0, "6 still waits for night 6")
+	assert_eq(ChapterRules.chapter_due({"day": 6, "memories": [1, 2, 3, 4, 5]}, [2, 3, 4, 5, 6]), 6, "an old save that saw 5")
+
+
+func test_a_memory_over_the_closing_screen_gives_it_back() -> void:
+	var s := {"day": 3, "phase": "summary"}
+	ChapterRules.start(s, ChapterRules.MONTHSARY)
+	assert_true(not ChapterRules.back_to_closing(s), "a chapter from dawn goes on to the next day")
+	assert_eq(s.phase, "memory")
+	s.memory[ChapterRules.BACK] = "summary"
+	assert_true(ChapterRules.back_to_closing(s))
+	assert_eq(s.phase, "summary", "the night is still to come")
+	assert_eq(int(s.day), 3)
+
+
+func test_the_monthsary_is_not_numbered_and_six_reads_as_five() -> void:
+	var all := ChapterRules.load_all()
+	assert_eq(str(all[5].title), "Happy Monthsary ♥")
+	assert_eq(str(all[5].subtitle), "The ninth")
+	assert_eq(str(all[6].title), "Memory 5")
+
+
 func test_ai_partner_finishes_a_chapter_alone() -> void:
 	var s := {"day": 2, "memories": [1]}
 	ChapterRules.start(s, 2)
@@ -171,7 +196,7 @@ func test_square_crop_is_square() -> void:
 	assert_eq(sq.get_size(), Vector2i(40, 40))
 
 
-func test_christmas_eve_has_its_own_street_not_the_monthsarry_garden() -> void:
+func test_christmas_eve_has_its_own_street_not_the_monthsary_garden() -> void:
 	var all := ChapterRules.load_all()
 	var eve: Dictionary = all[6]
 	var garden_sets := {}

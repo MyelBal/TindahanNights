@@ -11,9 +11,11 @@ const HEART_COUNT := 9
 ## The game's own ninth night is the barangay's night 9 (December 9 in the game's calendar).
 const GAME_NIGHT := 9
 const KEY_GAME := "game"
-const CLEFT_SPREAD := 0.022
-
-static var _heart_cache: Array = []
+const HILL_LIST := "monthsary_seen"
+## Months in which the capsule memory has played in this save (same keys as HILL_LIST).
+const CAPSULE_LIST := "monthsary_capsule"
+## The tip, then the left side going up and over the lobe into the cleft.
+const HEART_HALF := [Vector2(0.0, -0.95), Vector2(-0.52, -0.42), Vector2(-0.92, 0.2), Vector2(-0.62, 0.76), Vector2(-0.23, 0.36)]
 
 
 static func is_ninth(date: Dictionary) -> bool:
@@ -37,24 +39,43 @@ static func autoplay_flag() -> bool:
 ## The celebration key this moment belongs to, or "" (a real ninth wins over the game's own).
 static func key_for(s: Dictionary, date: Dictionary) -> String:
 	if is_ninth(date):
-		return "%04d-%02d" % [int(date.get("year", 0)), int(date.get("month", 0))]
+		return _month_key(date)
 	if TownRules.id(s) == "barangay" and TownRules.night(s) == GAME_NIGHT and str(s.get("phase", "")) != "menu":
 		return KEY_GAME
 	return ""
 
 
-static func _seen(s: Dictionary) -> Array:
-	var v: Variant = s.get("monthsary_seen", [])
+static func _month_key(date: Dictionary) -> String:
+	return "%04d-%02d" % [int(date.get("year", 0)), int(date.get("month", 0))]
+
+
+static func _list(s: Dictionary, name: String) -> Array:
+	var v: Variant = s.get(name, [])
 	return v if v is Array else []
 
 
-## The keys to mark right now ([] = nothing due). Alone: once per month. Together: once more, even if one
-## of them already saw it alone ("2026-12+" is the shared one).
+## The hill scene: the keys to mark right now ([] = nothing due).
 static func due(s: Dictionary, date: Dictionary, together: bool) -> Array:
-	var key := key_for(s, date)
+	return _due_in(_list(s, HILL_LIST), key_for(s, date), together)
+
+
+## True when this save has had the hill scene at least once.
+static func hill_seen(s: Dictionary) -> bool:
+	return not _list(s, HILL_LIST).is_empty()
+
+
+## The capsule memory (the gift itself): only on a real ninth, only when the host's capsule holds something.
+static func capsule_due(s: Dictionary, date: Dictionary, together: bool, has_capsule: bool) -> Array:
+	if not has_capsule or not is_ninth(date):
+		return []
+	return _due_in(_list(s, CAPSULE_LIST), _month_key(date), together)
+
+
+## Alone: once per month. Together: once more, even if one of them already saw it alone ("2026-12+" is the
+## shared one).
+static func _due_in(seen: Array, key: String, together: bool) -> Array:
 	if key == "":
 		return []
-	var seen := _seen(s)
 	var shared := key + "+"
 	if together:
 		return [] if seen.has(shared) else [key, shared]
@@ -68,66 +89,36 @@ static func is_together(s: Dictionary) -> bool:
 
 ## Host: marks the keys and hangs the lantern. False when nothing was new (a second call changes nothing).
 static func celebrate(s: Dictionary, keys: Array) -> bool:
-	if not s.has("monthsary_seen") or not s.monthsary_seen is Array:
-		s.monthsary_seen = []
-	var fresh := false
-	for k in keys:
-		if not s.monthsary_seen.has(str(k)):
-			s.monthsary_seen.append(str(k))
-			fresh = true
-	if not fresh:
+	if not _mark(s, HILL_LIST, keys):
 		return false
 	NeighbourRules.add_keepsake(s, LANTERN)
 	return true
 
 
-## The i-th of 9 lantern places on a unit heart (x right, y up, both within 1.1 of the middle). The points are
-## equally far apart along the outline, so the nine lanterns read as a heart: i = 0 is the bottom tip, then
-## the pairs climb both sides (1 left, 2 right, 3 left, ...), which is also the order they leave the hands.
+## Host: the capsule memory is starting. False when these keys were marked already.
+static func mark_capsule(s: Dictionary, keys: Array) -> bool:
+	return _mark(s, CAPSULE_LIST, keys)
+
+
+static func _mark(s: Dictionary, name: String, keys: Array) -> bool:
+	var seen := _list(s, name)
+	var fresh := false
+	for k in keys:
+		if not seen.has(str(k)):
+			seen.append(str(k))
+			fresh = true
+	if fresh:
+		s[name] = seen
+	return fresh
+
+
+## The i-th of 9 lantern places on a unit heart (x right, y up). Placed by hand: nine points spaced along the
+## heart curve lose the cleft and read as a shield. i = 0 is the bottom tip, then mirrored pairs climb and turn
+## in, which is also the order the lanterns leave the hands.
 static func heart_point(i: int) -> Vector2:
-	var table := _heart_table()
-	var k := (clampi(i, 0, HEART_COUNT - 1) + 1) / 2
-	var sign_ := 1.0 if i % 2 == 1 else -1.0
-	var frac := sign_ * float(k) / float(HEART_COUNT)
-	if k == 4:   # the pair either side of the cleft: nudged apart, the notch makes their chord short
-		frac -= sign_ * CLEFT_SPREAD
-	return _along(table, frac)
-
-
-## The heart curve sampled around from the bottom tip, with the distance walked at each sample.
-static func _heart_table() -> Array:
-	if not _heart_cache.is_empty():
-		return _heart_cache
-	var n := 720
-	var total := 0.0
-	var prev := _curve(PI)
-	_heart_cache.append([0.0, prev])
-	for j in range(1, n + 1):
-		var p := _curve(PI + TAU * float(j) / float(n))
-		total += p.distance_to(prev)
-		_heart_cache.append([total, p])
-		prev = p
-	return _heart_cache
-
-
-static func _curve(t: float) -> Vector2:
-	var x := 16.0 * pow(sin(t), 3.0)
-	var y := 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)
-	return Vector2(x, y) / 17.0
-
-
-## The point `frac` of the way round the outline from the tip (negative: the other way round).
-static func _along(table: Array, frac: float) -> Vector2:
-	var total: float = table[table.size() - 1][0]
-	var want := fposmod(frac, 1.0) * total
-	for j in range(1, table.size()):
-		if float(table[j][0]) >= want:
-			var a: Array = table[j - 1]
-			var b: Array = table[j]
-			var span := float(b[0]) - float(a[0])
-			var w := 0.0 if span <= 0.0 else (want - float(a[0])) / span
-			return (a[1] as Vector2).lerp(b[1], w)
-	return table[0][1]
+	var k := clampi(i, 0, HEART_COUNT - 1)
+	var p: Vector2 = HEART_HALF[(k + 1) / 2]
+	return Vector2(p.x if k % 2 == 1 else -p.x, p.y)
 
 
 ## The settings autoload, looked up at run time (a static script cannot name it, and tests run without one).

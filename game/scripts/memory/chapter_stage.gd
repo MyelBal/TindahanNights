@@ -508,7 +508,7 @@ func _pose_food(o: Vector3, kind: String, m: Dictionary, speaker: String) -> voi
 		_shot(o + Vector3(3.3, 2.0, 1.6), o + Vector3(0, 0.8, 0))
 
 
-# ---- chapter 6: Noche Buena (user: "change the christmas eve scene make it different from the monthsarry
+# ---- chapter 6: Noche Buena (user: "change the christmas eve scene make it different from the monthsary
 # show me what you got just go all in"): a barangay street at midnight under giant parols, the church lit
 # for the Misa de Gallo, a bibingka and puto bumbong stall steaming, a belen, carolers with tansan
 # tambourines, a set Noche Buena table and the tree; they light the big parol together and the sky
@@ -859,7 +859,7 @@ func _pose_noche(o: Vector3, kind: String, m: Dictionary, speaker: String, delta
 			_shot(o + Vector3(0.5, 5.8 + up * 9.0, 4.4 + up * 1.8), o + Vector3(0, 7.0 + up * 5.0, -12.0))   # above the big parol, the church and the fireworks over it
 
 
-# ---- chapter 5: Happy Monthsarry
+# ---- chapter 5: Happy Monthsary
 
 var _lantern: Node3D
 

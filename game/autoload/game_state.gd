@@ -701,11 +701,15 @@ func _memory_tick(delta: float) -> void:
 	if s.memory.step == "done":
 		if not s.has("memories"):
 			s.memories = []
-		s.memories.append(int(s.memory.chapter))
-		StoreRules.next_day(s)
+		if not s.memories.has(int(s.memory.chapter)):   # the Monthsary comes back every month
+			s.memories.append(int(s.memory.chapter))
+		var closing := ChapterRules.back_to_closing(s)
+		if not closing:
+			StoreRules.next_day(s)
 		save_game()
 		_emit("memory_end", {})
-		_emit("day_start", _day_start_news())
+		if not closing:
+			_emit("day_start", _day_start_news())
 
 
 ## Is the other player within 3.5 m of `peer` (a moment shared by both)?
