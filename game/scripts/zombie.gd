@@ -1081,11 +1081,20 @@ func _animate_sitan(delta: float, k: float, f: float) -> void:
 	_body.rotation.z = sin(f * 0.4) * (0.05 if _moving else 0.015)
 	if pose != "" or _arm_l.rotation.z != 0.0:
 		_animate_pose(k)
-		_staff.rotation.x = lerpf(_staff.rotation.x, 0.0 if pose in ["raise", "cast"] else 0.35, k * 0.25)
+		if pose in ["raise", "cast"]:
+			# Cancel the raised arm's whole turn so the staff stands above his hand; with 0 it was carried
+			# upside down and hung through his body (two dark bars crossing below him).
+			_staff.quaternion = _staff.quaternion.slerp(_arm_r.basis.get_rotation_quaternion().inverse(), k * 0.25)
+		else:
+			_staff.rotation.x = lerpf(_staff.rotation.x, 0.35, k * 0.25)
+			_staff.rotation.y = lerpf(_staff.rotation.y, 0.0, k * 0.25)
+			_staff.rotation.z = lerpf(_staff.rotation.z, 0.0, k * 0.25)
 	else:
 		_arm_l.rotation.x = lerpf(_arm_l.rotation.x, arm_l, rate)
 		_arm_r.rotation.x = lerpf(_arm_r.rotation.x, arm_r, rate)
 		_staff.rotation.x = lerpf(_staff.rotation.x, staff, rate)
+		_staff.rotation.y = lerpf(_staff.rotation.y, 0.0, rate)
+		_staff.rotation.z = lerpf(_staff.rotation.z, 0.0, rate)
 		_head.rotation.x = lerpf(_head.rotation.x, head, rate)
 	var sc: float = _s["scale"]
 	_model.position.y = 0.04 * sc * absf(sin(f * 0.8)) if _moving else lerpf(_model.position.y, 0.0, k)
