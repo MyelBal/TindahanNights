@@ -63,6 +63,14 @@ func test_nightfall_id() -> void:
 	assert_eq(StoryDirector.nightfall_id({}), "")
 
 
+func test_nightfall_plays_once_per_device() -> void:
+	assert_eq(StoryDirector.owed("nightfall", false), "nightfall")
+	assert_eq(StoryDirector.owed("nightfall", true), "", "a retried first night or a new game: not again")
+	assert_eq(StoryDirector.owed("nightfall_harbor", true), "", "the harbor's night one is the same store front")
+	assert_eq(StoryDirector.owed("boss_kapre", true), "boss_kapre", "boss scenes keep their own rule")
+	assert_eq(StoryDirector.owed("", false), "")
+
+
 func test_mark_is_true_once() -> void:
 	var s := {}
 	assert_true(StoryDirector.mark(s, "nightfall"))

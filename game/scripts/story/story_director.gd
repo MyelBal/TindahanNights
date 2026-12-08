@@ -7,6 +7,11 @@ extends Node
 
 const TIER_DELAY := 0.35   # on the host the event comes before the building is rebuilt
 const TIER_PHASES := ["summary", "day"]
+## The first-night scene (the two of them in front of the store) is the same in every town: once on this device,
+## kept in the settings file, not the save. A retried night rolls the save back, a new game starts one, and the
+## harbor's first night is another night one (user 2026-12-08: "not every single night").
+const PROFILE_SECTION := "story_seen"
+const PROFILE_NIGHTFALL := "nightfall"
 
 var world: Node3D
 var _gs: Node   # the GameState autoload, by path so a headless test can compile this file
@@ -27,6 +32,11 @@ static func nightfall_id(s: Dictionary) -> String:
 	if TownRules.night(s) == 1:
 		return "nightfall" if TownRules.id(s) == "barangay" else "nightfall_harbor"
 	return ""
+
+
+## The scene owed tonight once this device's own record is counted: a nightfall already seen here is not owed.
+static func owed(id: String, nightfall_seen_here: bool) -> String:
+	return "" if id in StoryScenes.NIGHTFALL_IDS and nightfall_seen_here else id
 
 
 ## Add `id` to s.story_seen; false when it was there already (an old save has no key).
@@ -104,8 +114,10 @@ func _on_event(name: String, data: Dictionary) -> void:
 	match name:
 		"night_start":
 			if _gs.is_host():
-				var id := nightfall_id(_gs.s)
+				var id := owed(nightfall_id(_gs.s), _nightfall_seen_here())
 				if id != "" and mark(_gs.s, id):
+					if id in StoryScenes.NIGHTFALL_IDS:
+						_game().call("_save", PROFILE_SECTION, PROFILE_NIGHTFALL, true)
 					start(id)
 		"story_scene":
 			play(str(data.get("id", "")))
@@ -115,6 +127,15 @@ func _on_event(name: String, data: Dictionary) -> void:
 				get_tree().create_timer(TIER_DELAY).timeout.connect(_play_tier)
 		"boss_arrive":
 			BossEntranceCam.arrive(world, str(data.get("type", "")), bool(data.get("intro", false)))
+
+
+func _game() -> Node:
+	return get_node("/root/Game")
+
+
+func _nightfall_seen_here() -> bool:
+	var cfg := ConfigFile.new()
+	return cfg.load(str(_game().call("_path"))) == OK and bool(cfg.get_value(PROFILE_SECTION, PROFILE_NIGHTFALL, false))
 
 
 func _play_tier() -> void:
