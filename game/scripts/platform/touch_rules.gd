@@ -235,6 +235,34 @@ static var _sentence: RegEx
 static var _key: RegEx
 
 
+## First person with FIRE held: a creature within ASSIST_CONE degrees of the crosshair pulls the view its way,
+## harder the closer it already is; within FRICTION_CONE the finger's own look slows so it does not overshoot.
+const ASSIST_CONE := 7.0
+const ASSIST_RATE := 70.0     # degrees a second at the crosshair
+const ASSIST_RANGE := 26.0    # metres
+const FRICTION_CONE := 3.5
+const FRICTION := 0.6
+
+
+## `angles`: Vector2(yaw, pitch) in degrees from the crosshair to each creature in range. Returns the degrees
+## to turn this frame, toward the nearest by angle and never past it.
+static func aim_assist(angles: Array, dt: float) -> Vector2:
+	var best := Vector2.ZERO
+	var off := ASSIST_CONE
+	for a: Vector2 in angles:
+		if a.length() < off:
+			off = a.length()
+			best = a
+	return best.limit_length(ASSIST_RATE * (1.0 - off / ASSIST_CONE) * dt) if off < ASSIST_CONE else Vector2.ZERO
+
+
+static func look_friction(angles: Array) -> float:
+	for a: Vector2 in angles:
+		if a.length() < FRICTION_CONE:
+			return FRICTION
+	return 1.0
+
+
 ## Whether the move stick is there: not while knocked down (pause only) or in a memory (the phone plays it).
 static func has_stick(mode: String) -> bool:
 	return mode not in ["down", "memory"]

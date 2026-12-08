@@ -233,11 +233,13 @@ const TOUCH_GROUPS := [
 		["JUMP / dash", "The buttons round the fire button."]]],
 	["Fight", "pistol", Color("ff8a5b"), [["FIRE", "Hold: locks on the nearest creature and shoots."],
 		["Drag FIRE", "The bullet leans: aim by hand."], ["Gun", "Bottom middle: pick a gun from the half circle."],
-		["Skills", "Heal, melee, slipper, kidlat: they shade while they recharge."]]],
+		["Skills", "Heal, melee, slipper, kidlat: they shade while they recharge."],
+		["USE at night", "Shows to revive, climb the ladder or pat."]]],
 	["Build", "build", Color("ffd166"), [["Build mode", "The button at the bottom."], ["A pad", "Tap a glowing pad: pick a tower."],
 		["A tower", "Tap it: upgrade, evolve, target, sell."], ["Open ground", "Tap it to close the panel."]]],
 	["Menus", "gear", Color("bfe3ef"), [["•••", "More: ride, pets, treats, inventory, speed..."], ["II", "Pause. The Back gesture too."],
-		["Minimap", "Tap it for the big map."], ["Settings", "Edit touch controls: move and resize any button."]]],
+		["Minimap", "Tap it for the big map."], ["Settings", "Edit touch controls: move and resize any button."],
+		["Hold a button", "Keep a finger on it to read more."]]],
 ]
 
 const CONTROL_GROUPS := [

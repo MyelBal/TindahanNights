@@ -132,6 +132,7 @@ func _process(delta: float) -> void:
 	_safe = t.safe_rect()
 	_layout()
 	_animate(delta)
+	_assist(delta)
 	_canvas.queue_redraw()
 
 
@@ -472,7 +473,9 @@ static func _axis(neg: String, pos: String, x: float) -> void:
 func _look(rel: Vector2) -> void:
 	var me: Node = _ctx.get("player")
 	if me != null and is_instance_valid(me) and me.has_method("add_look"):
-		me.add_look(rel * (420.0 / maxf(_u, 1.0)) * float(_touch().look_sens))
+		_finger_moved += rel.length()
+		var slow := TouchRules.look_friction(_creature_angles(me)) if str(_ctx.get("mode", "")) == "fp" else 1.0
+		me.add_look(rel * (420.0 / maxf(_u, 1.0)) * float(_touch().look_sens) * slow)
 
 
 ## Overhead: one finger turns and tilts the view; two pinch (zoom) and twist (turn).
@@ -535,6 +538,47 @@ func selected_size() -> float:
 
 
 # ---------------------------------------------------------------- drawing
+
+## A finger that moved this far (pixels) in a frame is aiming by hand: no help that frame.
+const ASSIST_MOVE := 6.0
+var _finger_moved := 0.0
+
+
+func _assist(delta: float) -> void:
+	var moved := _finger_moved
+	_finger_moved = 0.0
+	if moved > ASSIST_MOVE or str(_ctx.get("mode", "")) != "fp" or _ctx.get("lock_on", false) or not _pressed_btn.has("fire"):
+		return
+	var me: Variant = _ctx.get("player")
+	if me == null or not is_instance_valid(me):
+		return
+	var turn := TouchRules.aim_assist(_creature_angles(me), delta)
+	if turn != Vector2.ZERO:   # add_look SUBTRACTS its argument times LOOK_SENS
+		me.add_look(-turn * (PI / 180.0) / Player.LOOK_SENS)
+
+
+func _creature_angles(me: Player) -> Array:
+	var out: Array = []
+	var scene := get_tree().current_scene
+	var enemies := scene.get_node_or_null("Enemies") if scene != null else null
+	if enemies == null:
+		return out
+	var eye := me.fps_cam.global_position
+	var look := -me.fps_cam.global_transform.basis.z
+	var yaw := atan2(-look.x, -look.z)
+	var pitch := asin(clampf(look.y, -1.0, 1.0))
+	for e: Node3D in enemies.get_children():
+		if e.global_position.distance_to(eye) > TouchRules.ASSIST_RANGE or not Player._alive(e):
+			continue
+		var d := (Player.body_center(e) - eye).normalized()
+		out.append(Vector2(rad_to_deg(wrapf(atan2(-d.x, -d.z) - yaw, -PI, PI)), rad_to_deg(asin(clampf(d.y, -1.0, 1.0)) - pitch)))
+	return out
+
+
+## No game controls are up (a panel, the pause menu, closing time).
+func is_idle() -> bool:
+	return _ctx.is_empty()
+
 
 func _animate(delta: float) -> void:
 	for n in _btn:

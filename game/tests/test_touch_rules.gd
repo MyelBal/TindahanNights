@@ -167,6 +167,16 @@ func test_rewording_a_reworded_text_changes_nothing() -> void:
 		assert_eq(TouchRules.touchify(TouchRules.touchify(k)), TouchRules.touchify(k), k)
 
 
+func test_aim_assist_pulls_toward_a_close_creature_and_never_past_it() -> void:
+	assert_eq(TouchRules.aim_assist([], 0.1), Vector2.ZERO)
+	assert_eq(TouchRules.aim_assist([Vector2(8, 0)], 0.1), Vector2.ZERO, "outside the cone")
+	var turn := TouchRules.aim_assist([Vector2(3, 0), Vector2(-5, 0)], 0.02)
+	assert_true(turn.x > 0.0 and turn.x < 3.0 and turn.y == 0.0, "toward the nearest: %s" % turn)
+	assert_eq(TouchRules.aim_assist([Vector2(3, 0)], 5.0), Vector2(3, 0), "a long frame stops on it")
+	assert_almost(TouchRules.look_friction([Vector2(2, 0)]), 0.6)
+	assert_almost(TouchRules.look_friction([Vector2(5, 0)]), 1.0)
+
+
 func test_aim_is_a_switch_not_held() -> void:
 	assert_true(not TouchRules.HELD.has("ads"), "a tap puts the sights up, the next takes them down")
 	assert_true(TouchRules.HELD.has("fire"))
