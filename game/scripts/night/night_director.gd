@@ -260,6 +260,11 @@ func spawn_ambush(type: String, pos: Vector3) -> void:
 	enemies.add_child(z, true)
 
 
+## Host: nothing of the waves sent so far is left (the "Wave cleared!" moment).
+func wave_down() -> bool:
+	return is_instance_valid(_waves) and _waves.wave_down()
+
+
 func _on_killed(type: String, by: int) -> void:
 	var coins := StoreRules.night_kill(GameState.s, type)
 	if type.begins_with("boss"):

@@ -196,8 +196,7 @@ func _fall() -> void:
 		f.visible = false
 	var host := get_parent()
 	var boss := type.begins_with("boss")
-	var shirt: Color = Z.SHIRTS.get(type, Z.SHIRTS["walker"])
-	DeathFx.poof(host, global_position, global_position.y, float(_s.scale), [Z.SKIN, Z.SKIN_DARK, shirt, Z.PANTS, Z.SKIN], boss)
+	DeathFx.poof(host, global_position, global_position.y, float(_s.scale), DeathFx.palette(type), boss)
 	DeathFx.coin_pop(host, global_position, global_position.y, boss)
 	Snd.play(self, "kill", null, -11.0)
 

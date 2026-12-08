@@ -502,6 +502,13 @@ static func pace(gs: Node) -> float:
 	return 2.0 if s.get("phase", "") == "night" and int(n.get("speed", 1)) == 2 and int(n.get("prep", 0)) <= 0 else 1.0
 
 
+## Every creature of the waves sent so far has appeared and died.
+func wave_down() -> bool:
+	if current_wave <= 0 or alive > 0:
+		return false
+	return not queue.any(func(e: Dictionary) -> bool: return int(e["wave"]) <= current_wave)
+
+
 func _check_cleared() -> void:
 	if running and is_night_cleared(alive, queue.size()):
 		running = false

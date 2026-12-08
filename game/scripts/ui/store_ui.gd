@@ -638,7 +638,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 			else:
 				toast("Wave %d of %d — here they come!" % [data.wave, data.waves], Color("c9bfff"))
 		"kill":
-			if int(data.by) == my_id:
+			# Only a boss: ten ordinary kills made a wall of text (the coins and the streak answer those).
+			if int(data.by) == my_id and str(data.type).begins_with("boss"):
 				toast("+₱%d  %s" % [data.coins, FolkloreModels.display_name(data.type)], GOLD)
 		"aswang_reveal":
 			toast("It was an ASWANG! The store is damaged and your customers ran away.", RED)
@@ -902,9 +903,6 @@ func _sound_for(name: String, data: Dictionary) -> void:
 		"day_start": sfx.play("jingle", null, -4.0)
 		"wave": sfx.play("wave", null, -4.0)
 		"dawn": sfx.play("dawn", null, -4.0)
-		"kill":
-			if int(data.by) == my_id:
-				sfx.play("coin", null, -12.0)
 		"result":
 			if int(data.peer) != my_id or str(data.get("result", "")) == "refused":
 				return
