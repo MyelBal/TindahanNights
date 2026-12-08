@@ -2,22 +2,41 @@ extends TestCase
 ## The boss entrance camera's math: its clock, the route it flies, the spline and the arrival blend.
 
 
-func test_the_clock_holds_flies_and_lands() -> void:
+func test_the_flight_starts_still_and_lands() -> void:
 	assert_eq(BossCamPath.travel(0.0), 0.0)
-	assert_eq(BossCamPath.travel(BossCamPath.HOLD), 0.0, "still during the hold")
-	assert_eq(BossCamPath.travel(BossCamPath.TOTAL), 1.0)
-	assert_eq(BossCamPath.blend_weight(BossCamPath.TOTAL - BossCamPath.BLEND), 0.0)
-	assert_eq(BossCamPath.blend_weight(BossCamPath.TOTAL), 1.0, "the last frame is the gameplay camera")
-	var mid := BossCamPath.HOLD + (BossCamPath.TOTAL - BossCamPath.HOLD) * 0.5
-	assert_true(absf(BossCamPath.rush(mid) - 1.0) < 0.001, "fastest in the middle")
+	assert_eq(BossCamPath.travel(BossCamPath.FLIGHT), 1.0)
+	assert_eq(BossCamPath.blend_weight(BossCamPath.FLIGHT - BossCamPath.BLEND, BossCamPath.FLIGHT), 0.0)
+	assert_eq(BossCamPath.blend_weight(BossCamPath.FLIGHT, BossCamPath.FLIGHT), 1.0, "the last frame is the gameplay camera")
+	assert_eq(BossCamPath.blend_weight(BossCamPath.WAVE, BossCamPath.WAVE), 1.0)
+	assert_true(absf(BossCamPath.rush(BossCamPath.FLIGHT * 0.5) - 1.0) < 0.001, "fastest in the middle")
 	assert_eq(BossCamPath.rush(0.0), 0.0)
-	assert_eq(BossCamPath.rush(BossCamPath.TOTAL), 0.0)
+	assert_eq(BossCamPath.rush(BossCamPath.FLIGHT), 0.0)
 	var last := 0.0
 	for i in 60:
 		var k := BossCamPath.travel(i * 0.1)
 		assert_true(k >= last, "never flies backwards")
 		last = k
-	assert_true(BossCamPath.TOTAL >= 4.0 and BossCamPath.TOTAL <= 6.0 and BossCamPath.TIMEOUT > BossCamPath.TOTAL)
+
+
+func test_every_entrance_is_slow_enough_to_see_and_ends_before_its_timeout() -> void:
+	for type in BossCamPath.CARDS:
+		var show := BossCamPath.show_sec(type)
+		assert_true(show >= 3.5 and show <= 4.5, "%s showcase %.1f" % [type, show])
+		var total := BossCamPath.total(type)
+		assert_true(total >= 8.0 and total <= (12.0 if type == "boss_sitan" else 9.0), "%s %.1f" % [type, total])
+		assert_true(BossCamPath.timeout(type) >= 11.0 and BossCamPath.timeout(type) > total)
+
+
+func test_the_decay_wave_waits_then_takes_the_town() -> void:
+	assert_eq(DecayWave.radius(0.0), 0.0)
+	assert_eq(DecayWave.radius(DecayWave.BORN), 0.0)
+	var last := 0.0
+	for i in 72:
+		var r := DecayWave.radius(i * 0.1)
+		assert_true(r >= last, "only grows")
+		last = r
+	# from the farthest cave (about 45 m out) across the town's far edge (26 m past the middle)
+	assert_true(DecayWave.radius(BossCamPath.WAVE) >= 71.0, "%.1f" % DecayWave.radius(BossCamPath.WAVE))
 
 
 func test_the_blend_ends_exactly_on_the_gameplay_camera() -> void:

@@ -3,16 +3,18 @@ extends RefCounted
 ## The pure math of the boss entrance camera (BossEntranceCam): its clock, the route it flies, the spline through
 ## that route and the blend into the gameplay camera. No nodes, so it is all tested.
 
-const HOLD := 0.8          # the low shot at the boss before the camera moves
-const TOTAL := 5.4         # the whole entrance; the last frame is the gameplay camera
-const BLEND := 1.1         # its last part, spent easing onto the gameplay camera
+## An entrance is a slow showcase of the boss, then the way back to the player: the lane flight, or for Sitan the
+## decay wave. Each ends BLEND seconds into the gameplay camera.
+const FLIGHT := 4.2
+const WAVE := 7.2
+const BLEND := 1.0
+const HANDOVER := 0.9      # from the showcase's last frame onto the flight's path
 const SKIP_BLEND := 0.25
-const TIMEOUT := 7.0       # whatever happens, the player has control back by now
 const START_FOV := 60.0
 const RUSH_FOV := 77.0
 const STEP_OUT := 4.5      # a boss is born inside its cave: it is held this far out, where it can be seen
 const LOW := 0.75          # lens height over the boss's ground in the opening shot
-const HIGH := 2.7          # and in flight
+const HIGH := 4.4          # and in flight, over the bushes and fences
 const SAMPLES := 12        # spline samples per route leg
 const MIN_LEGS := 3        # lane points flown even when the player stands next to the cave
 ## Every boss with an entrance: its name card and its English title. A type not listed here never gets one.
@@ -27,9 +29,23 @@ const CARDS := {
 }
 
 
+static func show_sec(type: String) -> float:
+	return 4.4 if type in ["boss_kapre", "boss_sitan"] else 3.8
+
+
+## Seconds from the showcase's end to the gameplay camera.
+static func return_sec(type: String) -> float:
+	return WAVE if type == "boss_sitan" else FLIGHT
+
+
 ## Seconds a boss's whole entrance lasts (the host holds the final boss this long).
-static func total(_type: String) -> float:
-	return TOTAL
+static func total(type: String) -> float:
+	return show_sec(type) + return_sec(type)
+
+
+## Whatever happens, the player has control back by now.
+static func timeout(type: String) -> float:
+	return maxf(11.0, total(type) + 1.5)
 
 
 ## Eased 0..1 with no jerk at either end.
@@ -38,22 +54,22 @@ static func smooth(k: float) -> float:
 	return x * x * x * (x * (x * 6.0 - 15.0) + 10.0)
 
 
-## How far along the route the camera is at `t`: still in the hold, then slow, fast, slow.
-static func travel(t: float) -> float:
-	return smooth((t - HOLD) / (TOTAL - HOLD))
+## How far along the route the camera is, `u` seconds into the flight: slow, fast, slow.
+static func travel(u: float) -> float:
+	return smooth(u / FLIGHT)
 
 
-## The flight's speed at `t` as 0..1 of its peak (the middle): drives the fov rush.
-static func rush(t: float) -> float:
-	var x := clampf((t - HOLD) / (TOTAL - HOLD), 0.0, 1.0)
+## The flight's speed at `u` as 0..1 of its peak (the middle): drives the fov rush.
+static func rush(u: float) -> float:
+	var x := clampf(u / FLIGHT, 0.0, 1.0)
 	return 16.0 * x * x * (1.0 - x) * (1.0 - x)
 
 
-## How much of the gameplay camera is in the picture at `t`.
-static func blend_weight(t: float) -> float:
-	if t >= TOTAL:   # (the division below lands a hair under 1)
+## How much of the gameplay camera is in the picture, `u` seconds into a return `sec` long.
+static func blend_weight(u: float, sec: float) -> float:
+	if u >= sec:   # (the division below lands a hair under 1)
 		return 1.0
-	return smooth((t - (TOTAL - BLEND)) / BLEND)
+	return smooth((u - (sec - BLEND)) / BLEND)
 
 
 ## The camera between pose `a` and pose `b`. At w = 1 it is exactly `b`: the hand over must not pop.

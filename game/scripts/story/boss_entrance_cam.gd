@@ -1,9 +1,9 @@
 class_name BossEntranceCam
 extends Node3D
-## A boss's entrance on this screen: a low shot at it, a flight down the lane it will walk, and an arrival exactly on
-## the gameplay camera. Every peer plays its own from the events it already gets (nothing new on the network) and
-## can skip it. While it plays this peer's player takes no damage (Player._hurt), and the host holds the boss.
-## The math is in BossCamPath.
+## A boss's first entrance on this screen: a slow showcase of it (BossShowcase), then a flight down the lane it will
+## walk, or for Sitan the decay wave over the town (DecayWave), landing exactly on the gameplay camera. Every peer plays
+## its own from the host's event and can skip it. While it plays this peer's player takes no damage (Player._hurt),
+## and the host holds the boss. The math is in BossCamPath.
 
 const LAYER := 88
 const BOSS_WAIT := 1.0        # the event can come before the creature does
@@ -11,9 +11,8 @@ const GRACE := 0.35           # a button held in the fight must not skip it at o
 const BAR_SHARE := 0.09
 const LOOK_AHEAD := 8.0
 const TURN_SEC := 1.8         # from "looking at the boss" to "looking down the lane"
-const CARD_FROM := 0.25
-const CARD_TO := 2.9
-const ABORT_EVENTS := ["memory_start", "capsule_open", "expedition_start", "final_down", "dawn", "day_start"]
+const CARD_FROM := 0.6
+const ABORT_EVENTS := ["memory_start", "final_boss", "capsule_open", "expedition_start", "final_down", "dawn", "day_start"]
 
 const BLUR_SHADER := "
 shader_type canvas_item;
@@ -48,6 +47,12 @@ var _skip_fov := 70.0
 var _cam: Camera3D
 var _ground := 0.0
 var _side_dir := Vector3.RIGHT
+var _show_sec := 0.0
+var _show: BossShowcase          # null once the showcase is over
+var _show_end := Transform3D()
+var _show_fov := 50.0
+var _wave: DecayWave             # Sitan only; it lives in the world, and outlives this camera
+var _clean: CineDeclutter
 var _town := Vector3.BACK    # from the boss's lair toward the town
 var _start := Vector3.ZERO
 var _boss_look := Vector3.ZERO
@@ -59,12 +64,12 @@ var _ahead0 := 0.0
 var _hidden: Array[CanvasLayer] = []
 var _was_locked := false
 var _held: Array[Dictionary] = []
-var _lights: Array[OmniLight3D] = []
 var _ui: CanvasLayer
 var _root: Control
 var _blur: ColorRect
 var _bars: Array[ColorRect] = []
 var _card: VBoxContainer
+var _shade: TextureRect
 var _hint: Label
 var _last_pos := Vector3.ZERO
 var _last_yaw := 0.0
@@ -160,10 +165,17 @@ func _begin() -> void:
 		at = LaneMap.approach_point(lane) + _town * BossCamPath.STEP_OUT
 		at.y = _ground
 		_hold(_boss)
-	var tall := _height(_boss)
+	_show_sec = BossCamPath.show_sec(boss_type)
+	var smooth := int(world.get("_quality")) <= GraphicsQuality.SMOOTH
+	_show = BossShowcase.new()
+	add_child(_show)
+	_show.position = at
+	_show.rotation.y = atan2(_town.x, _town.z)
+	_show.setup(boss_type, float(_boss.get("_s")["scale"]), not smooth, world.get("_env"))
+	var tall := _show.tall
 	var back := clampf(tall * 1.05 + 1.8, 4.0, 15.0)
 	_start = at + _town * back + _side_dir * back * 0.12   # nearly down the trail: beside it the hills' props block the lens
-	_start.y = _ground + BossCamPath.LOW
+	_start.y = _ground + BossCamPath.LOW + tall * 0.2
 	_boss_look = at + Vector3(0, tall * 0.56, 0)
 	_line = BossCamPath.spline(BossCamPath.route(_start, lane_path, world.get("_me").global_position))
 	_cum = BossCamPath.lengths(_line)
@@ -175,18 +187,25 @@ func _begin() -> void:
 	_cam.cull_mask &= ~HpBar3D.LAYER
 	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_cam)
-	_light_boss(at, tall, back)
-	_build_ui(final)
-	_pose(0.0, 0.0)
+	_clean = CineDeclutter.new(world, self)
+	_clean.hide_all(_boss, true)   # its double is on screen
+	if boss_type == "boss_sitan":
+		_wave = DecayWave.new()
+		_wave.setup(world, world.get("_final_scene"), at, smooth)
+		world.add_child(_wave)
+		# his own spotlights keep lighting him, but their beams would veil the close shot
+		for spot: Node in world.get("_final_scene").get("_spots") if is_instance_valid(world.get("_final_scene")) else []:
+			_clean.hide_all(spot, true)
+	_build_ui()
+	_show.pose(0.0, _show_sec)
+	_apply(_show.camera(), _show.fov, 0.0)
 	_last_pos = _cam.global_position
 	_last_yaw = _cam.global_rotation.y
 	_was_locked = world.get("_me").locked
 	world.get("_me").set_locked(true)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var scene := world.get("_final_scene") as Node
 	for l: CanvasLayer in world.find_children("*", "CanvasLayer", true, false):
-		# the final boss's name card is his scene's own: it plays on over the flight
-		if l != _ui and l.visible and not (final and is_instance_valid(scene) and scene.is_ancestor_of(l)):
+		if l != _ui and l.visible:
 			l.visible = false
 			_hidden.append(l)
 	world.set_cutscene_camera(_cam)
@@ -195,18 +214,6 @@ func _begin() -> void:
 		gs.event.connect(_on_event)
 	if (world.get("_args") as Dictionary).has("log"):
 		print("BOSSCAM start %s lane=%s tall=%.1f t=%.2f" % [boss_type, lane, tall, Time.get_ticks_msec() / 1000.0])
-
-
-## Metres from the boss's feet to the top of its model.
-func _height(boss: Node3D) -> float:
-	var top := 0.0
-	var model := boss.get("_model") as Node3D
-	if model != null:
-		for m: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
-			if m.mesh != null and m.visible:
-				var box := m.global_transform * m.mesh.get_aabb()
-				top = maxf(top, box.end.y - boss.global_position.y)
-	return clampf(top, 2.0, 12.0)
 
 
 ## Host: the boss waits at its entrance, safe from the towers, facing the way it will walk. The release runs on its
@@ -223,7 +230,7 @@ func _hold(boss: Node3D) -> void:
 	boss.set("untargetable", true)
 	boss.rotation.y = atan2(_town.x, _town.z)
 	_held.append(held)
-	get_tree().create_timer(maxf(0.1, BossCamPath.TOTAL - _t), false).timeout.connect(_release.bind(held))
+	get_tree().create_timer(maxf(0.1, BossCamPath.total(boss_type) - _t), false).timeout.connect(_release.bind(held))
 
 
 func _hold_newest(type: String) -> void:
@@ -239,41 +246,62 @@ static func _release(held: Dictionary) -> void:
 		boss.set("untargetable", held.untargetable)
 
 
-## A warm key light from the camera's side and a red rim behind, so the boss reads against the night.
-func _light_boss(at: Vector3, tall: float, back: float) -> void:
-	for spec in [[at + _town * back * 0.5 - _side_dir * back * 0.4 + Vector3(0, tall * 0.5, 0), Color("ffb98a"), 2.2],
-			[at - _town * 1.5 + _side_dir * 1.5 + Vector3(0, tall * 1.1, 0), Color("ff2a1a"), 2.5]]:
-		var l := OmniLight3D.new()
-		l.light_color = spec[1]
-		l.light_energy = spec[2]
-		l.omni_range = tall * 2.5 + 4.0
-		l.shadow_enabled = false
-		add_child(l)
-		l.global_position = spec[0]
-		_lights.append(l)
-
-
 func _look_ahead(dist: float) -> Vector3:
 	var here := BossCamPath.along(_line, _cum, dist)
 	var there := BossCamPath.along(_line, _cum, dist + LOOK_AHEAD)
 	return (there - here).normalized() + Vector3(0, -0.16, 0)
 
 
-## The flight's camera at `t`, then blended toward the gameplay camera by `w`.
-func _pose(t: float, w: float) -> void:
+## The lane flight's camera `u` seconds in: [Transform3D, fov].
+func _flight(u: float) -> Array:
 	var length := _cum[_cum.size() - 1]
-	var dist := BossCamPath.travel(t) * length
+	var dist := BossCamPath.travel(u) * length
 	var at := BossCamPath.along(_line, _cum, dist)
-	at.y = _ground * (1.0 - BossCamPath.travel(t)) + lerpf(BossCamPath.LOW, BossCamPath.HIGH, BossCamPath.smooth(dist / 9.0))
-	at += _town * 0.45 * minf(t / BossCamPath.HOLD, 1.0) * -1.0 * (1.0 - BossCamPath.travel(t))   # the held shot creeps in
+	var low := _start.y - _ground
+	at.y = _ground * (1.0 - BossCamPath.travel(u)) + lerpf(low, BossCamPath.HIGH, BossCamPath.smooth(dist / 9.0))
 	var ahead := BossCamPath.aim(_look_ahead(dist))
 	var from := BossCamPath.aim(_boss_look - at)
-	var k := BossCamPath.smooth((t - BossCamPath.HOLD) / TURN_SEC)
+	var k := BossCamPath.smooth(u / TURN_SEC)
 	var yaw := lerpf(_yaw0 + wrapf(from.x - _yaw0, -PI, PI), _yaw0 + _turn + wrapf(ahead.x - _ahead0, -PI, PI), k)
 	var pitch := lerpf(from.y, ahead.y, k)
-	var flight := Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), at)
-	var fov := lerpf(BossCamPath.START_FOV, BossCamPath.RUSH_FOV, BossCamPath.rush(t))
-	_apply(flight, fov, w)
+	return [Transform3D(Basis.from_euler(Vector3(pitch, yaw, 0.0)), at), lerpf(BossCamPath.START_FOV, BossCamPath.RUSH_FOV, BossCamPath.rush(u))]
+
+
+## The picture at `_t`, and how much of it is already the gameplay camera.
+func _direct() -> float:
+	if _t < _show_sec:
+		if _wave != null:
+			_wave.tick(0.0)   # holds the night calm until the wave is born
+		_show.pose(_t, _show_sec)
+		_show_end = _show.camera()
+		_show_fov = _show.fov
+		_apply(_show_end, _show_fov, 0.0)
+		_clean.update(_show_end.origin, _show.subject())
+		return 0.0
+	_end_show()
+	var u := _t - _show_sec
+	var shot: Array
+	if _wave != null:
+		_wave.tick(u)
+		shot = [_wave.camera(u), 66.0]
+	else:
+		shot = _flight(u)
+	var k := BossCamPath.smooth(u / BossCamPath.HANDOVER)
+	var from := BossCamPath.blend(_show_end, shot[0], k)
+	var w := BossCamPath.blend_weight(u, BossCamPath.return_sec(boss_type))
+	_apply(from, lerpf(_show_fov, shot[1], k), w)
+	_clean.update(_cam.global_position, _cam.global_position - _cam.global_basis.z * 12.0)
+	return w
+
+
+## The double bows out and the real boss is back where it stood.
+func _end_show() -> void:
+	if _show == null:
+		return
+	_show.retire()
+	_show = null
+	if is_instance_valid(_boss):
+		_clean.hide_all(_boss, false)
 
 
 func _apply(from: Transform3D, from_fov: float, w: float) -> void:
@@ -309,7 +337,7 @@ func _process(delta: float) -> void:
 			_finish()
 		return
 	var gs := get_tree().root.get_node_or_null("GameState")
-	if _wall >= BossCamPath.TIMEOUT or not is_instance_valid(world.get("_me")) \
+	if _wall >= BossCamPath.timeout(boss_type) or not is_instance_valid(world.get("_me")) \
 			or (gs != null and str(gs.s.get("phase", "")) != "night"):
 		_finish()
 		return
@@ -321,8 +349,7 @@ func _process(delta: float) -> void:
 		w = BossCamPath.smooth(_skip_t / BossCamPath.SKIP_BLEND)
 		_apply(_skip_from, _skip_fov, w)
 	else:
-		w = BossCamPath.blend_weight(_t)
-		_pose(_t, w)
+		w = _direct()
 	_tick_ui(step, w)
 	if w >= 1.0:
 		_finish()
@@ -334,6 +361,8 @@ func skip() -> void:
 	_skip_t = 0.0
 	_skip_from = _cam.global_transform
 	_skip_fov = _cam.fov
+	_end_show()
+	_let_go_wave(true)   # the town jumps to how he left it
 	var gs := get_tree().root.get_node_or_null("GameState")
 	if gs != null and (gs.s.get("peers", [1]) as Array).size() <= 1:   # with a partner the boss waits for them
 		for held in _held:
@@ -354,7 +383,7 @@ func _on_tap(event: InputEvent) -> void:
 		skip()
 
 
-func _build_ui(final: bool) -> void:
+func _build_ui() -> void:
 	_ui = CanvasLayer.new()
 	_ui.layer = LAYER
 	add_child(_ui)
@@ -380,12 +409,12 @@ func _build_ui(final: bool) -> void:
 		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_root.add_child(bar)
 		_bars.append(bar)
-	if not final and StoryScenes.BOSSES.has(boss_type):
-		var words: Array = StoryScenes.BOSSES[boss_type]
+	if BossCamPath.CARDS.has(boss_type):
+		var words: Array = BossCamPath.CARDS[boss_type]
 		_card = VBoxContainer.new()
 		_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_card.add_theme_constant_override("separation", 0)
-		var name_l := Cutscene._label(str(words[1]), 70, Color("ff4a3a"), 16)
+		var name_l := Cutscene._label(str(words[0]), 70, Color("ff4a3a"), 16)
 		name_l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var rule := ColorRect.new()
@@ -393,11 +422,13 @@ func _build_ui(final: bool) -> void:
 		rule.custom_minimum_size = Vector2(120, 4)
 		rule.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var sub_l := Cutscene._label(str(words[2]), 26, Cutscene.CREAM, 8)
+		var sub_l := Cutscene._label(str(words[1]), 26, Cutscene.CREAM, 8)
 		sub_l.autowrap_mode = TextServer.AUTOWRAP_OFF
 		sub_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		for n: Control in [name_l, rule, sub_l]:
 			_card.add_child(n)
+		_shade = _card_shade()
+		_root.add_child(_shade)
 		_card.modulate.a = 0.0
 		_root.add_child(_card)
 	var touch := get_tree().root.get_node_or_null("Touch")
@@ -405,6 +436,22 @@ func _build_ui(final: bool) -> void:
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_root.add_child(_hint)
 	_tick_ui(0.0, 0.0)
+
+
+## A soft dark wash from the left edge, so the name reads over a lit ground.
+func _card_shade() -> TextureRect:
+	var g := Gradient.new()
+	g.set_color(0, Color(0.05, 0.02, 0.05, 0.75))
+	g.set_color(1, Color(0.05, 0.02, 0.05, 0.0))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.width = 64
+	tex.height = 4
+	var r := TextureRect.new()
+	r.texture = tex
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return r
 
 
 func _tick_ui(delta: float, w: float) -> void:
@@ -420,11 +467,12 @@ func _tick_ui(delta: float, w: float) -> void:
 	_hint.modulate.a = 0.75 * open
 	if _card != null:
 		var k := _t - CARD_FROM
-		_card.modulate.a = clampf(minf(k / 0.25, (CARD_TO - _t) / 0.5), 0.0, 1.0) * (1.0 - w)
+		_card.modulate.a = clampf(minf(k / 0.25, (_show_sec + 1.1 - _t) / 0.5), 0.0, 1.0) * (1.0 - w)
 		var slide := 1.0 - ease(clampf(k / 0.45, 0.0, 1.0), 0.35)
 		_card.position = Vector2(vp.x * 0.07 - 90.0 * slide, vp.y * (1.0 - BAR_SHARE) - 150.0)
-	for l in _lights:
-		l.visible = _t < BossCamPath.HOLD + 2.0 and _skip_t < 0.0
+		_shade.modulate.a = _card.modulate.a
+		_shade.position = Vector2(0, _card.position.y - 14.0)
+		_shade.size = Vector2(vp.x * 0.55, 150.0)
 	if _blur != null and delta > 0.0:
 		# from what the camera really did this frame, so the whip turn and the rise blur too, and a still shot never
 		var speed := _cam.global_position.distance_to(_last_pos) / delta
@@ -438,6 +486,12 @@ func _tick_ui(delta: float, w: float) -> void:
 		mat.set_shader_parameter("pan", Vector2(pan, 0.0))
 	_last_pos = _cam.global_position
 	_last_yaw = _cam.global_rotation.y
+
+
+func _let_go_wave(skipped: bool) -> void:
+	if is_instance_valid(_wave):
+		_wave.let_go(skipped)
+	_wave = null
 
 
 func _on_event(event_name: String, _data: Dictionary) -> void:
@@ -460,6 +514,9 @@ func _finish() -> void:
 		if is_instance_valid(l):
 			l.visible = true
 	_hidden.clear()
+	_let_go_wave(false)
+	if _clean != null:
+		_clean.restore()
 	if _begun and is_instance_valid(world) and world.is_inside_tree():
 		if world.get("_cutscene_cam") == _cam:
 			# A cut, not World's blend: the picture is already the gameplay camera's.
