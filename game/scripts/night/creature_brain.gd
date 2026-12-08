@@ -12,6 +12,7 @@ const DEBUT := {
 	"bungisngis": ["BUNGISNGIS", "It laughs, then it throws. Shoot the eye!"],
 	"nuno": ["NUNO SA PUNSO", "It heals the others. Keep your distance."],
 	"batibat": ["BATIBAT", "She sits a tower to sleep. Shoot her while she rests!"],
+	"balbal": ["BAL-BAL", "It feeds on the fallen. Take it down first!"],
 }
 var _debut_done := false
 
@@ -24,6 +25,7 @@ static func make(owner: Zombie) -> CreatureBrain:
 		"bungisngis": b = BungisngisBrain.new()
 		"nuno": b = NunoBrain.new()
 		"batibat": b = BatibatBrain.new()
+		"balbal": b = BalbalBrain.new()
 		"bakunawa": b = BakunawaBrain.new()
 	if b:
 		b.z = owner

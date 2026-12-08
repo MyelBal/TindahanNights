@@ -30,6 +30,7 @@ const PALETTES := {
 	"bungisngis": [Color("b5754f"), Color("8f5a3c"), Color("4f7a3a"), Color("f2efe6"), Color("ffd166")],
 	"nuno": [Color("7a5134"), Color("5c3c26"), Color("a9805a"), Color("eeeae0"), Color("e6c66e")],
 	"batibat": [Color("6b4a34"), Color("3f6b2f"), Color("b98a62"), Color("e8dcc0"), Color("ffb23c")],
+	"balbal": [Color("a8b49a"), Color("8a6a3c"), Color("d8455f"), Color("e8e4d4"), Color("c6ff4a")],
 	"bakunawa": [Color("1f5f7a"), Color("2f86a8"), Color("7df9ff"), Color("ffd166"), Color("15384a")],
 }
 

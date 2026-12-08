@@ -42,6 +42,7 @@ const STATS := {
 	"nuno": {"hp": 110, "speed": 2.2, "dmg": 6, "scale": 1.0, "knock": 0.0, "reach": 0.9},
 	# Wave 2: a tree spirit who sits towers to sleep.
 	"batibat": {"hp": 280, "speed": 1.2, "dmg": 20, "scale": 1.55, "knock": 0.15, "reach": 1.3},
+	"balbal": {"hp": 102, "speed": 2.8, "dmg": 11, "scale": 1.2, "knock": 0.5, "reach": 1.2},
 	"bakunawa": {"hp": 700, "speed": 0.0, "dmg": 0, "scale": 1.6, "knock": 0.0, "reach": 1.0},
 }
 ## Flyers (Manananggal) hover this high and fly straight over houses to the store.
@@ -865,6 +866,7 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "
 		state = State.DEAD
 		collision_layer = 0
 		killed.emit(type, shooter)
+		BalbalBrain.smell(self)
 		BlessHooks.killed(self, shooter)
 		die.rpc(global_position)
 		# Short delay so the death rpc reaches clients before the spawner despawns the node.

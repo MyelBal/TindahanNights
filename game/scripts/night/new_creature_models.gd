@@ -94,6 +94,44 @@ static func batibat() -> Dictionary:
 	return r
 
 
+## Bal-bal: a starved, ashen corpse-eater gliding on wide skin wings, ribs showing, a bald head with sunken
+## yellow-green eyes and a tongue that hangs past its chest. Pale and ochre, so it never reads as the dark
+## Manananggal.
+static func balbal() -> Dictionary:
+	var skin := Color("a8b49a")
+	var bone := Color("e8e4d4")
+	var wing := Color("8a6a3c")
+	var tongue := Color("d8455f")
+	var r := FolkloreModels._rig(7, 2.0, 10, 3.0)
+	for leg in [r.leg_l, r.leg_r]:
+		FolkloreModels._attach(r, leg, FolkloreModels._limb(r, leg, 2, 8, 2, skin, skin.darkened(0.25), 2, 0.15))
+	var t := VoxelMesher.new()
+	FolkloreModels._fill(t, Vector3i(-3, 0, -2), Vector3i(2, 10, 1), skin, 0.2, 61)
+	for y in [4, 6, 8]:
+		FolkloreModels._fill(t, Vector3i(-3, y, 2), Vector3i(2, y, 2), bone)   # ribs
+	FolkloreModels._attach(r, r.body, t)
+	for side in [-1, 1]:   # the wings ride the arm pivots: Zombie's flyer animation beats them
+		var w := VoxelMesher.new()
+		for i in 18:
+			var back := -8 + absi(i % 6 - 3)   # a scalloped trailing edge
+			_mirror(w, side, Vector3i(i, 0, back), Vector3i(i, 0, 1 - i / 6), wing.darkened(0.12 * (i % 2)))
+			_mirror(w, side, Vector3i(i, 0, 2 - i / 6), Vector3i(i, 1, 3 - i / 6), skin)   # the arm bone along the front
+		FolkloreModels._attach(r, r.arm_r if side > 0 else r.arm_l, w)
+	var h := VoxelMesher.new()
+	FolkloreModels._fill(h, Vector3i(-5, 0, -4), Vector3i(4, 8, 4), skin, 0.12, 62)
+	FolkloreModels._fill(h, Vector3i(-4, 4, 5), Vector3i(-1, 6, 5), Color("1c1a14"))   # sunken sockets
+	FolkloreModels._fill(h, Vector3i(0, 4, 5), Vector3i(3, 6, 5), Color("1c1a14"))
+	FolkloreModels._fill(h, Vector3i(-3, 1, 5), Vector3i(2, 2, 5), Color("3a0d12"))    # mouth
+	for x in [-3, 2]:
+		h.add(Vector3i(x, 2, 6), bone)   # fangs
+	FolkloreModels._fill(h, Vector3i(-1, -7, 6), Vector3i(0, 1, 6), tongue)           # the long tongue
+	FolkloreModels._fill(h, Vector3i(-1, -9, 7), Vector3i(0, -8, 8), tongue)
+	FolkloreModels._attach(r, r.head, h)
+	for x in [-2.5, 1.5]:
+		FolkloreModels._glow(r.head, Vector3(x, 5.5, 6.2), Vector3(1.6, 1.4, 0.4), Color("c6ff4a"), 4.0)
+	return r
+
+
 ## The Bakunawa's head only (BakunawaShow draws the body). Built at twice the voxel count of the walkers so a 1.6
 ## scale head still reads from the night camera, which looks down: the tapering snout, the eyes on the brow, the
 ## horns and the whiskers carry the shape from above; the open mouth carries it from the front and sides.

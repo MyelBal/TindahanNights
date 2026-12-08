@@ -2,7 +2,7 @@ extends TestCase
 ## Wave 2 creatures (Batibat, Bal-bal): complete in every table, when they come, their rules.
 
 const WaveDirector := preload("res://scripts/wave_director.gd")
-const NEW := ["batibat"]
+const NEW := ["batibat", "balbal"]
 
 
 func test_every_kind_is_complete() -> void:
@@ -55,3 +55,21 @@ func test_a_tower_never_stays_asleep() -> void:
 	BatibatBrain.set_sleep(status, 0.0)
 	assert_true(not status.has("sleep"), "woken at once")
 	assert_true(BatibatBrain.REFRESH < BatibatBrain.HOLD, "she refreshes before it runs out")
+
+
+func test_the_balbal_flies_and_comes_from_night_twelve() -> void:
+	assert_true("balbal" in FolkloreModels.FLYING)
+	assert_true(not WaveDirector.newcomers(11).has("balbal"))
+	assert_eq(int(WaveDirector.newcomers(12).balbal), 2)
+	assert_eq(int(WaveDirector.newcomers(60).balbal), 5)
+	assert_almost(float(Zombie.STATS.balbal.hp), float(Zombie.STATS.flyer.hp) * 1.2)
+
+
+func test_the_balbal_eats_the_near_dead_three_times() -> void:
+	assert_true(BalbalBrain.can_gulp("walker", 5.0, 0, 50, 100))
+	assert_true(not BalbalBrain.can_gulp("walker", 5.1, 0, 50, 100), "too far to smell")
+	assert_true(not BalbalBrain.can_gulp("walker", 1.0, 3, 50, 100), "three meals at most")
+	assert_true(not BalbalBrain.can_gulp("walker", 1.0, 0, 100, 100), "no meal wasted at full health")
+	assert_true(not BalbalBrain.can_gulp("walker", 1.0, 0, 0, 100), "the dead do not eat")
+	for kind in ["balbal", "boss", "boss_kapre", "bakunawa"]:
+		assert_true(not BalbalBrain.can_gulp(kind, 1.0, 0, 50, 100), "not " + kind)
