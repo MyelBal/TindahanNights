@@ -581,7 +581,7 @@ func _garage_cards(s: Dictionary) -> void:
 		var v: Dictionary = VehicleRules.VEHICLES[vid]
 		var why := VehicleRules.blocker(s, vid)
 		if why == "shop":
-			_body.add_child(_card(CREAM, "lock", "Bike shop", "Opens after a special memory...", "", -1, Callable()))
+			_body.add_child(_card(CREAM, "lock", "Kuya Ben's Garage", "Kuya Ben: \"Not open yet! Come back after your first memory together, and I will roll the bikes out.\"", "Opens after your first memory", -1, Callable()))
 			return
 		var mats := ""
 		for m in v.mats:

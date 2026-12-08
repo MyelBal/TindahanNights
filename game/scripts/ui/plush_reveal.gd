@@ -12,7 +12,8 @@ const POP_AT := 0.95
 const CREAM := Color("fff4d6")
 const GOLD := Color("ffd166")
 const PLUM := Color("2b1d2e")
-const R := 74.0   # the capsule's radius
+const R := 84.0   # the capsule's radius
+const PX := 440    # the plush's picture, square
 
 var id := "keso"
 var is_new := true
@@ -21,6 +22,7 @@ var all_found := false
 
 var _t := 0.0
 var _color := Color("c9f2b0")
+var _rays: Control
 var _svc: SubViewportContainer
 var _toy: PlushToy
 var _name_l: Label
@@ -37,10 +39,18 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_color = PlushRules.COLORS.get(str(PlushRules.FRIENDS.get(id, {}).get("rarity", "common")), PlushRules.COLORS.common)
+	_rays = Control.new()   # light adds up, so the rays glow instead of greying the dark behind them
+	_rays.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_rays.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var add := CanvasItemMaterial.new()
+	add.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_rays.material = add
+	_rays.draw.connect(_draw_rays)
+	add_child(_rays)
 	_svc = SubViewportContainer.new()
 	_svc.stretch = true
-	_svc.custom_minimum_size = Vector2(360, 360)
-	_svc.size = Vector2(360, 360)
+	_svc.custom_minimum_size = Vector2(PX, PX)
+	_svc.size = Vector2(PX, PX)
 	_svc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_svc.visible = false
 	add_child(_svc)
@@ -97,9 +107,9 @@ func _center() -> Vector2:
 
 func _layout() -> void:
 	var c := _center()
-	_svc.position = c - Vector2(180, 200)
-	_svc.pivot_offset = Vector2(180, 250)
-	var y := c.y + 180.0
+	_svc.position = c - Vector2(PX, PX) * 0.5 - Vector2(0, 10)
+	_svc.pivot_offset = Vector2(PX, PX) * 0.5
+	var y := c.y + 222.0
 	for l: Label in [_name_l, _sub_l, _more_l, _hint_l]:
 		if l == null:
 			continue
@@ -150,6 +160,7 @@ func _process(delta: float) -> void:
 					tw.tween_property(l, "modulate:a", 1.0, 0.2)
 					tw.tween_property(l, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	queue_redraw()
+	_rays.queue_redraw()
 
 
 func _pop() -> void:
@@ -164,6 +175,23 @@ func _pop() -> void:
 	tw.tween_property(_svc, "scale", Vector2(1.15, 1.15), 0.22).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(_svc, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.tween_callback(_toy.cheer)
+
+
+## Turning rays and a soft glow behind the plush, in its rarity colour (the idea of ChestReveal).
+func _draw_rays() -> void:
+	if not _popped:
+		return
+	var k := clampf((_t - POP_AT) / 0.3, 0.0, 1.0)
+	var c := _center()
+	var rr := maxf(size.x, size.y) * 0.62
+	for i in 10:
+		var a := _t * 0.45 + TAU * i / 10.0
+		var d := Vector2(cos(a), sin(a))
+		var p := Vector2(-d.y, d.x)
+		_rays.draw_colored_polygon(PackedVector2Array([c + d * 40.0, c + d * rr + p * 70.0, c + d * rr - p * 70.0]),
+			Color(_color, 0.13 * k))
+	for i in 6:
+		_rays.draw_circle(c, 300.0 - i * 44.0, Color(_color, 0.035 * k))
 
 
 func _half(c: Vector2, rot: float, top: bool, color: Color) -> void:
@@ -182,15 +210,6 @@ func _draw() -> void:
 	var c := _center()
 	if _popped:
 		var k := _t - POP_AT
-		var rr := maxf(size.x, size.y)
-		for i in 14:   # turning rays in the rarity colour (the idea of ChestReveal)
-			var a := _t * 0.5 + TAU * i / 14.0
-			var d := Vector2(cos(a), sin(a))
-			var p := Vector2(-d.y, d.x)
-			draw_colored_polygon(PackedVector2Array([c + d * 70.0, c + d * rr * 0.6 + p * 60.0, c + d * rr * 0.6 - p * 60.0]),
-				Color(_color, 0.16 * clampf(k / 0.3, 0.0, 1.0)))
-		for i in 5:
-			draw_circle(c, 250.0 - i * 40.0, Color(_color, 0.05 + i * 0.03))
 		var flash := 1.0 - clampf(k / 0.35, 0.0, 1.0)   # the white pop
 		if flash > 0.0:
 			draw_circle(c, 80.0 + 260.0 * (1.0 - flash), Color(1, 1, 1, flash * 0.9))

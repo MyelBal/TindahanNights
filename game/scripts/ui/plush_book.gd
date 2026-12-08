@@ -127,7 +127,7 @@ func _build_stage() -> void:
 	var cam := Camera3D.new()
 	cam.fov = 32.0
 	_vp.add_child(cam)
-	cam.look_at_from_position(Vector3(0, 0.78, 2.9), Vector3(0, 0.46, 0))
+	cam.look_at_from_position(Vector3(0, 0.8, 3.4), Vector3(0, 0.46, 0))
 
 
 func refresh() -> void:
@@ -188,7 +188,7 @@ func _card(id: String, i: int, is_fav: bool) -> Control:
 	thumb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	thumb.modulate = Color.WHITE if owned else Color("2a1c30")
 	inner.add_child(thumb)
-	var nm := UiKit.label(str(PlushRules.FRIENDS[id].name) if owned else "???", 18, PLUM, false)
+	var nm := UiKit.label(str(PlushRules.FRIENDS[id].name) if owned else "???", 22, PLUM, false)
 	nm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_child(nm)

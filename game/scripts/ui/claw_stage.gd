@@ -8,10 +8,10 @@ const PLUM := Color("2b1d2e")
 const GOLD := Color("ffd166")
 const CREAM := Color("fff4d6")
 const ROSE := Color("ff9cc2")
-const WORLD_X := 2.0        # the claw's world x at sweep_x = 1
-const TOY_H := 0.62
-const CLAW_TOP := 2.3       # the hub's height at rest
-const CLAW_LOW := 0.85      # the hub's height when it has dropped: the prongs end at about the plush's belly
+const WORLD_X := 2.3        # the claw's world x at sweep_x = 1 (the turtle is wide: 0.92 m between friends)
+const TOY_H := 0.74
+const CLAW_TOP := 2.05      # the hub's height at rest
+const CLAW_LOW := TOY_H + 0.25   # the hub's height when it has dropped: the prongs end at about the plush's belly
 const DROP_SEC := 0.6
 const ARM_SEC := 0.25       # a press this soon after PLAY is the same tap
 const WAIT_SEC := 4.0       # then "the machine blinked"
@@ -158,20 +158,20 @@ func _build_scene() -> void:
 	env.background_color = Color("3b2a40")
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("fff1e0")
-	env.ambient_light_energy = 0.62
+	env.ambient_light_energy = 0.5
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_vp.add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.rotation = Vector3(-0.75, 0.35, 0)
-	sun.light_energy = 1.1
+	sun.light_energy = 0.9
 	_vp.add_child(sun)
 	StaffDemo.tune_light(env, sun)
 	var fill := OmniLight3D.new()
 	fill.position = Vector3(0, 2.0, 2.4)
 	fill.omni_range = 9.0
 	fill.light_color = Color("ffd9e6")
-	fill.light_energy = 0.7
+	fill.light_energy = 0.55
 	_vp.add_child(fill)
 	# Rose wall with polka dots, cream checker floor, gold posts: the inside of the cabinet.
 	var wall_m := _mat(Color.WHITE, 0.9)
@@ -180,7 +180,7 @@ func _build_scene() -> void:
 	wall_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	_box(_vp, Vector3(12, 5, 0.1), Vector3(0, 1.6, -1.3), wall_m)
 	var floor_m := _mat(Color.WHITE, 0.9)
-	floor_m.albedo_texture = _tile_tex(Color("fff4d6"), Color("ffe3b8"), false)
+	floor_m.albedo_texture = _tile_tex(Color("ffdca8"), Color("ffc58a"), false)
 	floor_m.uv1_scale = Vector3(7, 3, 1)
 	floor_m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	_box(_vp, Vector3(12, 0.1, 5), Vector3(0, -0.05, 0.9), floor_m)
@@ -223,15 +223,15 @@ func _build_scene() -> void:
 	_set_open(0.5)
 	# A soft dark disc on the floor under the claw: this is how you aim.
 	var sm := StandardMaterial3D.new()
-	sm.albedo_color = Color(0.1, 0.04, 0.12, 0.4)
+	sm.albedo_color = Color(0.25, 0.08, 0.12, 0.5)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_shadow = _cyl(_vp, 0.3, 0.006, Vector3(0, 0.012, 0), sm)
+	_shadow = _cyl(_vp, 0.36, 0.006, Vector3(0, 0.012, 0), sm)
 	_cam = Camera3D.new()
 	_cam.fov = 46.0
-	_cam.position = Vector3(0, 1.3, 3.9)
+	_cam.position = Vector3(0, 1.0, 3.5)
 	_vp.add_child(_cam)
-	_cam.look_at_from_position(_cam.position, Vector3(0, 1.0, 0))
+	_cam.look_at_from_position(_cam.position, Vector3(0, 0.72, 0))
 
 
 func _set_open(v: float) -> void:
@@ -255,10 +255,11 @@ func _rebuild_toys(pop: bool) -> void:
 		node.add_child(toy)
 		_toys.append(toy)
 		var l := Label3D.new()
-		l.text = str(PlushRules.FRIENDS[id].name) if PlushRules.owns(GameState.s, id) else "???"
-		l.font_size = 64
+		var known := PlushRules.owns(GameState.s, id)
+		l.text = str(PlushRules.FRIENDS[id].name) if known else "???"
+		l.font_size = 56 if known else 40
 		l.pixel_size = 0.0042
-		l.outline_size = 22
+		l.outline_size = 18 if known else 12
 		l.outline_modulate = PLUM
 		l.modulate = PlushRules.COLORS[rar] if PlushRules.owns(GameState.s, id) else Color(CREAM, 0.7)
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
@@ -288,11 +289,19 @@ func _build_hud() -> void:
 	_bar.draw.connect(_draw_bar)
 	_bar.visible = false
 	_bottom.add_child(_bar)
+	var hud := PanelContainer.new()   # a plum pill, so the buttons and hearts read on the bright floor
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(PLUM, 0.86)
+	pill.set_corner_radius_all(30)
+	pill.set_content_margin_all(10)
+	hud.add_theme_stylebox_override("panel", pill)
+	_bottom.add_child(hud)
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 18)
-	_bottom.add_child(row)
+	hud.add_child(row)
 	var luck := VBoxContainer.new()
 	luck.custom_minimum_size = Vector2(190, 84)
 	luck.mouse_filter = Control.MOUSE_FILTER_IGNORE
