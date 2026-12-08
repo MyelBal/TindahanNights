@@ -592,8 +592,10 @@ func _refresh() -> void:
 				_toasts.position.y = maxf(_toasts.position.y, fb.get_global_rect().end.y + 4.0)
 	elif _modal_kind.begins_with("summary") or _modal_kind == "shop":
 		_update_summary_shop()
-	if is_instance_valid(player) and player.hovered_kind == "plush":   # the pat counter moves while you keep looking at the plate
-		set_hover("plush", player.hovered_pid)
+	# These lines change while you keep looking: the pat counter on the plate, a customer reaching the window (it said
+	# "No customer at your window" to a customer standing there), the tray filling.
+	if is_instance_valid(player) and player.hovered_kind in ["plush", "window", "tray"]:
+		set_hover(player.hovered_kind, player.hovered_pid)
 	_touch_fit()
 
 
