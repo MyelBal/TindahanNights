@@ -11,9 +11,12 @@ const RELEASE_GAP := 0.8
 const FLIGHT := 5.0
 const KEEPER_AT := 24.4          # the last lantern, the one they keep
 ## The big heart over the sea (the camera of the 18 to 25 s shot looks at it from about 35 m).
-const HEART_AT := Vector3(0.0, 14.2, -23.0)
-const HEART_R := 3.7
+const HEART_AT := Vector3(0.0, 16.4, -23.0)
+const HEART_R := 3.4
 const HANDS := Vector3(0.0, 1.25, -0.45)
+const KEEPER_DROP := 0.32        # the last lantern sits low and small: at hand height it hid her face
+const KEEPER_SIZE := 0.7
+const FIRST_DROP := 0.26
 const PIXEL := 0.2                       # one lantern pixel (metres): a lantern is 7 wide, 1.4 m
 const HELD_SCALE := 0.32
 const FW_FROM := 18.6
@@ -29,7 +32,7 @@ const SHOTS := [
 	[0.0, 4.5, Vector3(1.9, 1.7, 9.4), Vector3(0.9, 2.0, 8.4), Vector3(0.0, 1.8, -6.0), Vector3(0.0, 1.9, -6.0)],
 	[4.5, 9.5, Vector3(0.8, 1.7, -3.9), Vector3(0.4, 1.7, -3.4), Vector3(0.0, 1.75, 0.3), Vector3(0.0, 1.75, 0.3)],
 	[9.5, 18.0, Vector3(0.4, 1.4, 5.5), Vector3(0.0, 2.6, 8.5), Vector3(0.0, 2.0, -2.0), Vector3(0.0, 8.0, -20.0)],
-	[18.0, 25.0, Vector3(0.0, 3.2, 10.0), Vector3(0.0, 4.2, 12.5), Vector3(0.0, 6.4, -20.0), Vector3(0.0, 6.8, -20.0)],
+	[18.0, 25.0, Vector3(0.0, 3.2, 10.0), Vector3(0.0, 4.2, 12.5), Vector3(0.0, 8.0, -20.0), Vector3(0.0, 8.6, -20.0)],
 	[25.0, 29.1, Vector3(-1.6, 1.7, -3.7), Vector3(-1.0, 1.7, -3.2), Vector3(0.0, 1.75, 0.3), Vector3(0.0, 1.75, 0.3)],
 ]
 
@@ -384,11 +387,13 @@ func _lantern_state(i: int, t: float) -> Array:
 		if t < KEEPER_AT:
 			return [HANDS, 0.0, false]
 		var grow := smoothstep(0.0, 0.6, t - KEEPER_AT)
-		return [HANDS + Vector3(0, sin(t * 1.7) * 0.02, 0), HELD_SCALE * grow, true]
+		return [HANDS + Vector3(0, sin(t * 1.7) * 0.02 - KEEPER_DROP, 0), HELD_SCALE * KEEPER_SIZE * grow, true]
 	var release := FIRST_RELEASE + RELEASE_GAP * float(i)
 	if i == 0 and t < release:
 		var lit := smoothstep(4.3, 5.2, t)   # lit between their hands as the second shot opens
-		return [HANDS + Vector3(0, sin(t * 1.9) * 0.02, 0), HELD_SCALE * lit, t >= 4.3]
+		# Low while the camera is on their faces, up to the hands before it leaves them.
+		var drop := FIRST_DROP * (1.0 - smoothstep(9.3, release, t))
+		return [HANDS + Vector3(0, sin(t * 1.9) * 0.02 - drop, 0), HELD_SCALE * lit, t >= 4.3]
 	if t < release - 0.4:
 		return [HANDS, 0.0, false]
 	if t < release:
