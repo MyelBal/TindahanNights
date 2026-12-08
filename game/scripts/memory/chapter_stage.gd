@@ -981,8 +981,8 @@ func _pose_noche(o: Vector3, b: Dictionary, m: Dictionary, delta: float) -> void
 			if shot == "light":
 				(her.get_node("Torso/ArmL") as Node3D).rotation = Vector3(-1.2 - meter * 1.4, 0, -0.2)
 				(him.get_node("Torso/ArmR") as Node3D).rotation = Vector3(-1.2 - meter * 1.4, 0, 0.2)
-			cam.fov = 52.0
-			_shot(o + Vector3(0, 1.9, 6.35), o + Vector3(0, 1.45, 0.4))
+			cam.fov = 66.0
+			_shot(o + Vector3(0, 1.9, 6.6), o + Vector3(0, 2.2, 0.4))   # wider and tilted up: the whole big parol (over y 3.35, 1 m) and both of them, short of the walls behind the lens
 		_:   # the promise: from the two of them at the table up to the whole sky
 			_seat_them(o)
 			cam.fov = 52.0
