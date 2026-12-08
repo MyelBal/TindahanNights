@@ -58,31 +58,111 @@ static func nuno() -> Dictionary:
 	return r
 
 
-## The Bakunawa's head only (BakunawaShow draws the body as a ribbon of boxes). Built at twice the voxel count of
-## the walkers so a 1.6 scale head still reads from the night camera.
+## The Bakunawa's head only (BakunawaShow draws the body). Built at twice the voxel count of the walkers so a 1.6
+## scale head still reads from the night camera, which looks down: the tapering snout, the eyes on the brow, the
+## horns and the whiskers carry the shape from above; the open mouth carries it from the front and sides.
+const SERPENT := Color("1f6f86")
+const SERPENT_DARK := Color("154a63")
+const SERPENT_BELLY := Color("e9d9a0")
+const SERPENT_GOLD := Color("ffd166")
+const SERPENT_RED := Color("c43c4c")
+const TOOTH := Color("f6f3e8")
+
+
 static func bakunawa() -> Dictionary:
-	var sea := Color("1f5f7a")
-	var jaw := Color("2f86a8")
-	var gold := Color("ffd166")
 	var r := FolkloreModels._rig(0, 2.0, 6, 5.0)
 	var h := VoxelMesher.new()
-	FolkloreModels._fill(h, Vector3i(-10, -6, -16), Vector3i(9, 8, 12), sea, 0.2, 51)        # skull and snout
-	FolkloreModels._fill(h, Vector3i(-8, -12, -2), Vector3i(7, -7, 14), jaw, 0.15, 52)       # the lighter jaw
-	for x in range(-7, 8, 3):
-		h.add(Vector3i(x, -6, 13), Color("f2efe6"))   # fangs along the jaw's front
-		h.add(Vector3i(x, -7, 13), Color("f2efe6"))
+	_slab(h, 7, -3, 6, -13, -9, SERPENT)         # the neck end
+	_slab(h, 9, -3, 7, -8, 1, SERPENT)           # the wide skull
+	_slab(h, 7, -2, 5, 2, 7, SERPENT)            # the snout narrows in steps
+	_slab(h, 5, -2, 3, 8, 15, SERPENT)
+	_slab(h, 4, -2, 4, 16, 19, SERPENT)          # the nose bump
+	for z in range(-12, 15, 4):                  # scale bands and a gold crest down the middle
+		for x in range(-9, 9):
+			for y in range(7, 2, -1):
+				if h.has(Vector3i(x, y, z)):
+					h.add(Vector3i(x, y, z), SERPENT_DARK)
+					break
+	for z in [-11, -7, -3]:
+		FolkloreModels._fill(h, Vector3i(-1, 8, z), Vector3i(0, 10, z + 1), SERPENT_GOLD)
 	for side in [-1, 1]:
-		var x0 := -12 if side < 0 else 10
-		FolkloreModels._fill(h, Vector3i(x0, -3, -6), Vector3i(x0 + 1, 5, 1), Color("c43c4c"), 0.2, 53)   # red gill frills
-		var hx := -8 if side < 0 else 6
-		FolkloreModels._fill(h, Vector3i(hx, 9, -10), Vector3i(hx + 2, 18, -8), gold)                    # horns sweep up
-		FolkloreModels._fill(h, Vector3i(hx, 15, -14), Vector3i(hx + 2, 20, -11), gold)                  # and back
+		_mirror(h, side, Vector3i(3, 6, -3), Vector3i(8, 9, 3), SERPENT_DARK)      # brow ridges
+		_mirror(h, side, Vector3i(2, 5, 18), Vector3i(3, 5, 19), SERPENT_RED)      # nostrils
+		for i in 6:                                                                # horns sweep up and back
+			_mirror(h, side, Vector3i(5 + i / 2, 8 + i * 2, -6 - i * 2), Vector3i(7 + i / 2, 10 + i * 2, -4 - i * 2), SERPENT_GOLD)
+		for i in 14:                                                               # whiskers trail from the snout
+			_mirror(h, side, Vector3i(5 + i, 1 + i / 4, 15 - i * 2), Vector3i(5 + i, 1 + i / 4, 16 - i * 2), SERPENT_GOLD)
+	# The open mouth: a red palate, a dropped lower jaw with a tongue, and teeth top and bottom.
+	_slab(h, 6, -3, -3, -3, 6, SERPENT_RED)
+	_slab(h, 4, -3, -3, 7, 17, SERPENT_RED)
+	_slab(h, 6, -10, -3, -8, -4, SERPENT_RED)    # the throat
+	_slab(h, 6, -12, -10, -8, 4, SERPENT_BELLY)
+	_slab(h, 4, -12, -10, 5, 14, SERPENT_BELLY)
+	_slab(h, 2, -9, -9, -3, 11, SERPENT_RED)     # tongue
+	for side in [-1, 1]:
+		for z in range(-1, 16, 3):
+			var top := 5 if z <= 6 else 3
+			_mirror(h, side, Vector3i(top, -5, z), Vector3i(top, -4, z), TOOTH)
+			if z <= 13:
+				var low := 5 if z <= 4 else 3
+				_mirror(h, side, Vector3i(low, -9, z + 1), Vector3i(low, -8, z + 1), TOOTH)
+		_mirror(h, side, Vector3i(2, -7, 17), Vector3i(3, -4, 18), TOOTH)          # the two long fangs
 	FolkloreModels._attach(r, r.head, h)
-	for side in [-1, 1]:   # fins on the arm pivots: Zombie's flyer animation beats them
+	for side in [-1, 1]:   # fan fins on the arm pivots: Zombie's flyer animation beats them
 		var fin := VoxelMesher.new()
-		var x0 := 0 if side > 0 else -10
-		FolkloreModels._fill(fin, Vector3i(x0, -2, -8), Vector3i(x0 + 10, 2, 6), gold, 0.1, 54)
+		for i in 12:
+			_mirror(fin, side, Vector3i(i, 0, -4 - i), Vector3i(i, 1, 4 - i / 2), SERPENT_GOLD if i % 4 == 0 else SERPENT_RED)
+			_mirror(fin, side, Vector3i(i, 0, 5 - i / 2), Vector3i(i, 1, 6 - i / 2), SERPENT_GOLD)
 		FolkloreModels._attach(r, r.arm_r if side > 0 else r.arm_l, fin)
-	FolkloreModels._glow(r.head, Vector3(-6.0, 3.0, 12.4), Vector3(3, 3, 0.8), Color("7df9ff"), 5.0)
-	FolkloreModels._glow(r.head, Vector3(5.0, 3.0, 12.4), Vector3(3, 3, 0.8), Color("7df9ff"), 5.0)
+	for x in [-6.0, 6.0]:
+		FolkloreModels._glow(r.head, Vector3(x, 10.4, 1.0), Vector3(4, 1.2, 5), Color("fff27a"), 3.0)   # eyes, seen from above
+		FolkloreModels._glow(r.head, Vector3(x, 8.0, 4.2), Vector3(4, 3, 0.8), Color("fff27a"), 3.0)    # and from the front
+		FolkloreModels._glow(r.head, Vector3(x, 11.2, 1.6), Vector3(1.2, 0.6, 4), Color("1a0b10"), 0.0)  # slit pupils
+		FolkloreModels._glow(r.head, Vector3(x, 8.0, 4.8), Vector3(1.2, 3, 0.6), Color("1a0b10"), 0.0)
 	return r
+
+
+## One body segment, 1 m wide at scale 1 and facing +Z: round back, cream belly, a gold fin on top. BakunawaShow
+## instances it along the head's path.
+static func bakunawa_segment() -> ArrayMesh:
+	var m := VoxelMesher.new()
+	for y in range(-7, 7):
+		var half := int(round(sqrt(maxf(0.0, 49.0 - pow(y + 0.5, 2.0))))) + 1
+		for x in range(-half, half):
+			for z in range(-10, 10):
+				var col := SERPENT_BELLY if y < -3 else SERPENT
+				if y >= -3 and (z + absi(x) / 2 + 20) % 7 == 0:
+					col = SERPENT_DARK                       # scale rows
+				m.add(Vector3i(x, y, z), col)
+	for z in range(-6, 6):
+		FolkloreModels._fill(m, Vector3i(-1, 7, z), Vector3i(0, 7 + (z + 6) / 2, z), SERPENT_GOLD)   # swept dorsal fin
+	return m.build_chunks(1.0 / 16.0, VoxelMesher.ONE_MESH)[0]
+
+
+## The tail fluke, same scale as a segment: it widens away from the body (-Z).
+static func bakunawa_tail() -> ArrayMesh:
+	var m := VoxelMesher.new()
+	for i in 14:
+		var half := 3 + i
+		var notch := maxi(0, i - 8) * 2
+		for side in [-1, 1]:
+			_mirror(m, side, Vector3i(notch, -1, -i), Vector3i(half, 1, -i), SERPENT_GOLD if i > 10 else SERPENT_RED)
+	return m.build_chunks(1.0 / 16.0, VoxelMesher.ONE_MESH)[0]
+
+
+## A box `half` voxels to each side of the middle with its four long edges cut, so the head reads round.
+static func _slab(m: VoxelMesher, half: int, y0: int, y1: int, z0: int, z1: int, c: Color) -> void:
+	for x in range(-half, half):
+		for y in range(y0, y1 + 1):
+			if (x == -half or x == half - 1) and (y == y0 or y == y1) and y1 > y0:
+				continue
+			for z in range(z0, z1 + 1):
+				m.add(Vector3i(x, y, z), c)
+
+
+## A box given for the right side, mirrored to the left for side -1 (x 0 mirrors to -1: the middle is between them).
+static func _mirror(m: VoxelMesher, side: int, a: Vector3i, b: Vector3i, c: Color) -> void:
+	if side < 0:
+		FolkloreModels._fill(m, Vector3i(-b.x - 1, a.y, a.z), Vector3i(-a.x - 1, b.y, b.z), c)
+	else:
+		FolkloreModels._fill(m, a, b, c)
