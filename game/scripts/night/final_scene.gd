@@ -88,6 +88,9 @@ func _ready() -> void:
 	_pit_at = FinalBossRules.pit_at(lane)
 	_pit_r = FinalBossRules.pit_r(lane)
 	_face = _pit_at - _out * CaveMouth.FACE_IN
+	var paths = world.get("_lane_paths")
+	if is_instance_valid(paths):
+		paths.settle()   # the caves he breaks stand whole from his first frame, never half risen
 	for l in FinalBossRules.broken_caves(lane):
 		var c: Node3D = world._caves.get(l)
 		if c:

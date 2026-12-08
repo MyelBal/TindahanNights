@@ -83,6 +83,7 @@ func _process(delta: float) -> void:
 	# A path rises only when a night begins in front of the players; anything else (a loaded game, the menu)
 	# puts the town as it is.
 	var show := phase == "night" and _last_phase != "" and _last_phase != "menu" and _last_phase != "night"
+	show = show and CampaignRules.night_kind(s) != "finale"   # the finale's town stands as it is: he breaks it
 	var night_lanes: Array = s.get("night", {}).get("lanes", []) if phase == "night" else []
 	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.004)
 	for lane in LaneMap.ORDER:
@@ -140,6 +141,16 @@ func _set_state(lane: String, want: String) -> void:
 			mi.visible = false
 			o.visible = false
 			_rise_t.erase(lane)
+
+
+## Every rise show ends at once: each path and its cave, thicket or tree stands whole. The final boss's entrance
+## calls it under its first dark beat, so the caves he breaks were never seen half risen (user 2026-12-08: they
+## "pop up just to be destroyed immediately").
+func settle() -> void:
+	for lane: String in _rise_t.keys():
+		_reveal(lane, 1.0 + BAND)
+		((origins[lane] as Node3D).get_node("Body") as Node3D).position = Vector3.ZERO
+		_rise_t.erase(lane)
 
 
 func _rise_step(lane: String, delta: float) -> void:
