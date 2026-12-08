@@ -112,6 +112,9 @@ func _night_card(n: Dictionary) -> Control:
 		c.add_child(S.text_label("%s ×%d" % [FolkloreModels.display_name(k), int(by[k])], 15, DIM))
 		kills.add_child(c)
 	v.add_child(kills)
+	var streak := StreakRules.dawn_line(n)
+	if streak.text != "":
+		v.add_child(S.text_label(streak.text, 16, GOLD if streak.best else DIM))
 	if int(n.get("wire", 0)) > 0:   # the barbed wire upgrade at work (StoreRules.night_wire)
 		var wk := int(n.get("wire_kills", 0))
 		v.add_child(S.text_label("Barbed wire hit back %d damage%s" % [int(n.wire),

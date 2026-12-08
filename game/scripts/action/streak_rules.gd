@@ -59,6 +59,30 @@ static func pair(book: Dictionary, now: float) -> bool:
 	return players >= 2 and total >= PAIR_MIN
 
 
+## Host: keep the save's best streak, and, at night, tonight's best and its Perfect Pairs for the dawn report.
+static func tally(s: Dictionary, n: int, was_pair: bool) -> void:
+	var best := int(s.get("streak_best", 0))
+	s["streak_best"] = maxi(best, n)
+	if str(s.get("phase", "")) != "night":
+		return
+	var night: Dictionary = s.night
+	if not night.has("best_before"):
+		night["best_before"] = best
+	night["streak_top"] = maxi(int(night.get("streak_top", 0)), n)
+	if was_pair:
+		night["pairs"] = int(night.get("pairs", 0)) + 1
+
+
+## The dawn report's line for `night` ("" when there is nothing to tell), and whether it beat the save's best.
+static func dawn_line(night: Dictionary) -> Dictionary:
+	var top := int(night.get("streak_top", 0))
+	var pairs := int(night.get("pairs", 0))
+	if top < 2 and pairs <= 0:
+		return {"text": "", "best": false}
+	var best := top >= 2 and top > int(night.get("best_before", top))
+	return {"text": "Best streak %d  ·  Perfect Pairs %d%s" % [top, pairs, "  ·  New best!" if best else ""], "best": best}
+
+
 ## What may still be paid tonight out of `pay`.
 static func allowed(paid: int, pay: int) -> int:
 	return clampi(pay, 0, maxi(0, NIGHT_CAP - paid))

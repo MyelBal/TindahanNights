@@ -143,9 +143,9 @@ func _on_kill(data: Dictionary) -> void:
 func _count(by: int) -> int:
 	var n := StreakRules.add(_book, by, _clock)
 	var s: Dictionary = GameState.s
-	s["streak_best"] = maxi(int(s.get("streak_best", 0)), n)
 	var tier := StreakRules.tier_at(n)
 	var pair := _clock - _pair_at >= StreakRules.PAIR_CD and StreakRules.pair(_book, _clock)
+	StreakRules.tally(s, n, pair)
 	if tier.is_empty() and not pair:
 		return n
 	if pair:
