@@ -51,13 +51,12 @@ static func is_playing() -> bool:
 	return is_instance_valid(_current) and not _current._ended
 
 
-## Start `spec` over `host` (the world). Null when refused (one already playing, or a live scene while a memory or
-## another cutscene camera holds the view); the spec's stage is freed then.
+## Start `spec` over `host` (the world). Null when refused (one already playing, no stage, or a live scene while a memory
+## or another cutscene camera holds the view); the spec's stage is freed then.
 static func play(host_node: Node, spec_in: CutsceneSpec) -> Cutscene:
 	if spec_in == null:
 		return null
-	var refuse := not is_instance_valid(host_node) or is_playing() or spec_in.stage == null \
-			or spec_in.stage.get("cam") == null
+	var refuse := not is_instance_valid(host_node) or is_playing() or spec_in.stage == null
 	if not refuse and spec_in.live:
 		refuse = bool(host_node.get("_in_memory")) or is_instance_valid(host_node.get("_cutscene_cam"))
 	if refuse:
@@ -162,6 +161,10 @@ func _ready() -> void:
 			_took_cam = true
 	else:
 		_view.add_child(spec.stage)
+	if spec.stage.get("cam") == null:   # a stage builds its camera in its own _ready, which has run by now
+		push_warning("Cutscene %s: its stage has no camera" % spec.id)
+		_end(true)
+		return
 	if spec.music != "":
 		Snd.music(host, spec.music)
 	var gs := get_tree().root.get_node_or_null("GameState")

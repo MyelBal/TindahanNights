@@ -5,7 +5,7 @@ extends TitleScene
 ## Cutscene drives it through scene_time; the title's own camera drift is switched off.
 
 const DIM_AT := 2.6          # the lights start to die
-const DIM_SPAN := 1.6        # all 26 bulbs
+const DIM_SPAN := 1.3        # all 26 bulbs
 const EYES_COME := 3.0       # metres the eyes move toward the store
 
 var _st := 0.0               # the cutscene's clock
@@ -23,14 +23,18 @@ func scene_time(t: float, _delta: float) -> void:
 		var k := smoothstep(0.0, 2.6, t)
 		from = Vector3(3.4, 1.7, 8.0).lerp(Vector3(3.4, 1.7, 8.0) + (Vector3(-0.3, 1.2, 2.2) - Vector3(3.4, 1.7, 8.0)).normalized() * 0.6, k)
 		look = Vector3(-0.3, 1.2, 2.2)
+	elif t < 3.9:
+		# low under the eaves: the string lights die along the row, the sign and the window go dark
+		from = Vector3(-0.2, 1.0, 7.0).lerp(Vector3(-0.2, 1.1, 6.4), (t - 2.6) / 1.3)
+		look = Vector3(-0.2, 3.0, 2.4)
 	elif t < 4.8:
-		var k2 := (t - 2.6) / 2.2
-		from = Vector3(1.2, 1.5, 4.6 - 0.5 * k2)   # a slow push
-		look = Vector3(0, 2.2, -10)
+		# past the store's left corner, out at the tree line: the eyes come nearer
+		from = Vector3(-5.8, 1.5, 6.0).lerp(Vector3(-5.8, 1.5, 5.4), (t - 3.9) / 0.9)
+		look = Vector3(-8.5, 1.9, -9.0)
 	else:
 		var k3 := smoothstep(4.8, 7.0, t)
-		from = Vector3(0.3, 1.1, 5.6).lerp(Vector3(0.3, 1.1, 5.1), k3)
-		look = Vector3(-0.3, 1.5, 2.2)
+		from = Vector3(0.4, 1.4, 6.9).lerp(Vector3(0.3, 1.4, 6.4), k3)   # wide enough for both faces and the title between the bars
+		look = Vector3(-0.3, 1.75, 2.2)
 	cam.global_transform = Transform3D(Basis.looking_at(look - from, Vector3.UP), from)
 
 
@@ -60,6 +64,8 @@ func _animate(delta: float) -> void:
 		var b := e.b as Node3D
 		a.visible = _st >= DIM_AT
 		b.visible = a.visible
+		a.scale = Vector3.ONE * 2.6   # far away and small: bigger than the title's, to read at this distance
+		b.scale = a.scale
 		e.next = 99.0   # the title's random blinking stays out of the scene
 		var toward := (Vector3(0, a.position.y, 2.0) - _eye_home[i * 2]).normalized() * EYES_COME * near
 		a.position = _eye_home[i * 2] + toward
