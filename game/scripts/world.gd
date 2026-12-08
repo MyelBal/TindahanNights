@@ -1477,6 +1477,8 @@ func touch_context() -> Dictionary:
 	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
 			or _loading != null or _cap_layer != null or Cutscene.is_playing():   # (the capsule has its own Go on button: CapsuleView)
 		return {}
+	if is_instance_valid(_final_scene) and _final_scene.owns_screen():   # his entrance and words: no stick or buttons over them
+		return {}
 	var s: Dictionary = GameState.s
 	var phase := str(s.get("phase", ""))
 	var mode := "tp"

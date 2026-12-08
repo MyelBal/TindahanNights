@@ -126,6 +126,11 @@ func _find_boss() -> void:
 			return
 
 
+## His entrance holds the screen (until he wakes): the phone's controls step away too (World.touch_context).
+func owns_screen() -> bool:
+	return _cutscene
+
+
 ## A cutscene owns the screen: the player stands still and the world's UI layers hide (the HUD keeps several).
 func _take_screen() -> void:
 	if is_instance_valid(world._me):
