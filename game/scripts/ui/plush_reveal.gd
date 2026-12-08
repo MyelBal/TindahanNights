@@ -72,7 +72,7 @@ func _ready() -> void:
 	sun.rotation = Vector3(-0.7, 0.45, 0)
 	sun.light_energy = 1.1
 	vp.add_child(sun)
-	_toy = PlushToy.make(id, 1.0)
+	_toy = PlushToy.make(id, 1.0, false, PlushRules.golden_now(GameState.s, id))
 	vp.add_child(_toy)
 	var cam := Camera3D.new()
 	cam.fov = 30.0

@@ -31,6 +31,7 @@ const BACK := 10          # what a duplicate gives back
 const LUCKY := 3          # pity hearts that make the next grab sure
 const PLAY_SEC := 8.0     # then the claw drops by itself
 const PATS := 9           # pats on Flan's plate
+const GOLDEN := 3         # this many of one friend and it turns golden
 const HOME := 10          # the plate's step once Flan lives there
 
 
@@ -294,6 +295,16 @@ static func plate(s: Dictionary, seen: int, carrying: String, ninth: bool) -> St
 		return "pat"
 	_write(s)["own"]["flan"] = 1
 	return "flan"
+
+
+## Golden: three or more of a friend; Flan, who is only ever one, on a ninth.
+static func golden(s: Dictionary, id: String, real_day: int) -> bool:
+	return count(s, id) >= GOLDEN or (id == "flan" and owns(s, id) and is_ninth(s, real_day))
+
+
+## golden() on this machine's calendar, as the plate reads it.
+static func golden_now(s: Dictionary, id: String) -> bool:
+	return golden(s, id, int(Time.get_date_dict_from_system().day))
 
 
 ## Is it a ninth, on the real calendar (`real_day`) or in the game's?

@@ -5,16 +5,19 @@ extends Node3D
 const SILHOUETTE_COLOR := Color("1a1020")
 
 static var _dark: StandardMaterial3D
+static var _gold: StandardMaterial3D
+static var _glint: QuadMesh
 
 var id := ""
+var golden := false
 var _body: Node3D
 var _height := 0.3
 var _tween: Tween
 var _rest_y := NAN
 
 
-## A toy `height` metres tall; `silhouette` draws it all dark (a friend not found yet).
-static func make(friend: String, height := 0.3, silhouette := false) -> PlushToy:
+## A toy `height` metres tall; `silhouette` draws it all dark (a friend not found yet), `shiny` gold with a slow sparkle.
+static func make(friend: String, height := 0.3, silhouette := false, shiny := false) -> PlushToy:
 	var t := PlushToy.new()
 	t.id = friend
 	t._height = height
@@ -30,6 +33,10 @@ static func make(friend: String, height := 0.3, silhouette := false) -> PlushToy
 	if silhouette:
 		mi.material_override = _dark_material()
 	body.add_child(mi)
+	if shiny and not silhouette:
+		t.golden = true
+		mi.material_overlay = _gold_material()
+		body.add_child(_sparkle())
 	return t
 
 
@@ -54,6 +61,51 @@ static func _dark_material() -> StandardMaterial3D:
 		_dark.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_dark.albedo_color = SILHOUETTE_COLOR
 	return _dark
+
+
+## A see-through warm gold over the toy's own colours.
+static func _gold_material() -> StandardMaterial3D:
+	if _gold == null:
+		_gold = StandardMaterial3D.new()
+		_gold.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_gold.albedo_color = Color(1.0, 0.74, 0.12, 0.34)
+		_gold.metallic_specular = 0.8
+		_gold.roughness = 0.35
+		_gold.emission_enabled = true
+		_gold.emission = Color(0.3, 0.18, 0.0)
+	return _gold
+
+
+## Six slow glints around a 1 m toy (it scales with the body). CPU particles: cheap on the phone.
+static func _sparkle() -> CPUParticles3D:
+	if _glint == null:
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m.billboard_keep_scale = true
+		m.albedo_color = Color("fff0a8")
+		_glint = QuadMesh.new()
+		_glint.size = Vector2(0.07, 0.07)
+		_glint.material = m
+	var p := CPUParticles3D.new()
+	p.name = "Sparkle"
+	p.mesh = _glint
+	p.amount = 6
+	p.lifetime = 1.8
+	p.preprocess = 1.8
+	p.local_coords = true
+	p.position.y = 0.55
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE_SURFACE
+	p.emission_sphere_radius = 0.6
+	p.gravity = Vector3(0, 0.08, 0)
+	p.angle_min = 45.0
+	p.angle_max = 45.0   # squares on their corner read as glints
+	var swell := Curve.new()
+	swell.add_point(Vector2(0.0, 0.0))
+	swell.add_point(Vector2(0.5, 1.0))
+	swell.add_point(Vector2(1.0, 0.0))
+	p.scale_amount_curve = swell
+	return p
 
 
 ## A squish and a wobble: squashed flat in 0.07 s, then it springs back; Flan wobbles longer and further, like custard.

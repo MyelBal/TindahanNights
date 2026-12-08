@@ -272,3 +272,28 @@ func test_a_gift_is_refused_without_a_partner_a_spare_or_a_known_friend() -> voi
 	assert_eq(RequestRules.refusal("plush_give", [0, "keso"], "night"), "phase")
 	assert_eq(RequestRules.refusal("plush_give", ["0", "keso"], "day"), "args")
 	assert_eq(RequestRules.refusal("plush_give", [0, "nobody"], "day"), "args")
+
+
+func test_three_of_a_friend_is_golden_and_flan_on_a_ninth() -> void:
+	var s := _game()
+	s.date = {"d": 3}
+	s.plush = {"own": {"keso": 3, "ubi": 2, "flan": 1}}
+	assert_true(PlushRules.golden(s, "keso", 1))
+	assert_true(not PlushRules.golden(s, "ubi", 9), "a ninth gilds only Flan")
+	assert_true(not PlushRules.golden(s, "flan", 1))
+	assert_true(PlushRules.golden(s, "flan", 9), "the real ninth")
+	s.date = {"d": 9}
+	assert_true(PlushRules.golden(s, "flan", 1), "the game's ninth")
+	s.plush = {}
+	assert_true(not PlushRules.golden(s, "flan", 9), "not before Flan moves in")
+
+
+func test_a_golden_toy_wears_gold_and_sparkles() -> void:
+	var plain := PlushToy.make("keso", 0.3)
+	var gold := PlushToy.make("keso", 0.3, false, true)
+	var hidden := PlushToy.make("keso", 0.3, true, true)
+	assert_true(not plain.golden and gold.golden and not hidden.golden)
+	assert_true(gold.get_node("Body").has_node("Sparkle"))
+	assert_true(not plain.get_node("Body").has_node("Sparkle"))
+	for t in [plain, gold, hidden]:
+		t.free()

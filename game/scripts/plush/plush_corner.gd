@@ -234,15 +234,19 @@ func _tick() -> void:
 
 
 func _on_changed() -> void:
-	var key := var_to_str(_gs().s.get("plush", {}))
-	if key != _seen_key:
+	if _key() != _seen_key:
 		_rebuild()
+
+
+## What the toys here depend on: the friends, and whether today is a ninth (Flan turns golden).
+func _key() -> String:
+	return var_to_str([_gs().s.get("plush", {}), PlushRules.golden_now(_gs().s, "flan")])
 
 
 ## The toys: the five in this seat's machine, the friends on the shelf, the egg and Flan on the plate.
 func _rebuild() -> void:
 	var s: Dictionary = _gs().s
-	_seen_key = var_to_str(s.get("plush", {}))
+	_seen_key = _key()
 	var had := _shelf.keys()
 	var had_flan := _flan != null
 	for c in _dyn.get_children():
@@ -265,7 +269,7 @@ func _rebuild() -> void:
 		var row := 0 if int(placed[0]) < int(SHELF_SPOTS[0]) else 1
 		var n: int = placed[row]
 		placed[row] = n + 1
-		var toy := PlushToy.make(id, 0.19)
+		var toy := PlushToy.make(id, 0.19, false, PlushRules.golden_now(s, id))
 		var half := float(int(SHELF_SPOTS[row]) - 1) * 0.5
 		toy.position = Vector3((float(n) - half) * 0.23, float(SHELF_Y[row]), -0.3)
 		_boards.add_child(toy)
@@ -275,7 +279,7 @@ func _rebuild() -> void:
 			toy.cheer()
 	var step := PlushRules.plate_step(s)
 	if step >= PlushRules.HOME:
-		_flan = PlushToy.make("flan", 0.34)
+		_flan = PlushToy.make("flan", 0.34, false, PlushRules.golden_now(s, "flan"))
 		_flan.position = PLATE_AT + Vector3(0, PLATE_TOP, 0)
 		_dyn.add_child(_flan)
 		if _built_once and not had_flan:
@@ -413,13 +417,14 @@ func _sync_favourites() -> void:
 		if head == null:
 			continue
 		var cur := head.get_node_or_null("PlushFav") as PlushToy
-		if cur != null and cur.id == want:
+		var shiny := want != "" and PlushRules.golden_now(_gs().s, want)
+		if cur != null and cur.id == want and cur.golden == shiny:
 			continue
 		if cur != null:
 			head.remove_child(cur)
 			cur.queue_free()
 		if want != "":
-			var toy := PlushToy.make(want, 0.42)
+			var toy := PlushToy.make(want, 0.42, false, shiny)
 			toy.name = "PlushFav"
 			toy.position = Vector3(0, 11.0 * CharacterBuilder.V, 0)
 			head.add_child(toy)

@@ -220,7 +220,9 @@ func _card(id: String, i: int, is_fav: bool) -> Control:
 		dots.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		inner.add_child(dots)
 		return card
-	var thumb := ModelThumb.new().setup("plush:" + id, func() -> Node3D: return PlushToy.make(id, 1.0), THUMB_FIT)
+	var shiny := owned and PlushRules.golden_now(s, id)
+	var thumb := ModelThumb.new().setup("plush:%s%s" % [id, ":gold" if shiny else ""],
+		func() -> Node3D: return PlushToy.make(id, 1.0, false, shiny), THUMB_FIT)
 	if thumb.texture == null:
 		_thumbs[id] = thumb
 	thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -259,7 +261,16 @@ func _draw_card(card: Control, id: String, owned: bool, is_fav: bool, rar: Strin
 	elif chosen:
 		sb.border_color = ROSE
 		sb.set_border_width_all(4)
+	var shiny := owned and PlushRules.golden_now(GameState.s, id)
+	if shiny:   # the gold frame: a thick warm border round warm paper
+		sb.bg_color = Color("ffe9a0")
+		sb.border_color = Color("e39b12")
+		sb.set_border_width_all(7)
 	card.draw_style_box(sb, Rect2(Vector2.ZERO, card.size))
+	if shiny:
+		card.draw_rect(Rect2(Vector2(9, 9), card.size - Vector2(18, 18)), Color("fffbe6"), false, 2.0)
+		for at: Vector2 in [Vector2(18, card.size.y - 22), Vector2(card.size.x - 18, card.size.y - 22)]:
+			card.draw_string(card.get_theme_default_font(), at - Vector2(8, -7), "★", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Color("d98e04"))
 	var waiting: ModelThumb = _thumbs.get(id)
 	if waiting != null:   # the picture is not ready: a faint heart holds its place
 		CuteFx.heart(card, Vector2(card.size.x * 0.5, card.size.y * 0.4), 22.0, Color(ROSE, 0.35))
@@ -286,7 +297,8 @@ func _show_friend() -> void:
 	var owned := PlushRules.owns(s, _sel)
 	var secret := _sel == "flan" and not owned
 	var info: Dictionary = PlushRules.FRIENDS[_sel]
-	var key := "%s:%s" % [_sel, owned]
+	var shiny := owned and PlushRules.golden_now(s, _sel)
+	var key := "%s:%s:%s" % [_sel, owned, shiny]
 	if key != _stage_for:   # a new model only when the friend (or whether it is found) changed
 		_stage_for = key
 		if _toy != null:
@@ -296,7 +308,7 @@ func _show_friend() -> void:
 		_holder.visible = true
 		_fit_stage()
 		if not secret:
-			_toy = PlushToy.make(_sel, 1.0, not owned)
+			_toy = PlushToy.make(_sel, 1.0, not owned, shiny)
 			_pivot.add_child(_toy)
 			_pivot.rotation.y = 0.0
 	if secret:
