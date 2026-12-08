@@ -247,6 +247,8 @@ func _on_won(_type: String, _by: int) -> void:
 		if e is Zombie and e != _z and not e.health.is_dead():
 			e.apply_status("freeze", 0.0, FREEZE_SEC)
 	_write("won", true)
+	if BookRules.record(s, "bakunawa"):   # it pays no bounty, so it is not counted by the night's kills
+		GameState.host_event("book_new", {"type": "bakunawa"})
 	if Zombie.LOG:
 		print("BAKUNAWA won +%d money=%d moonstone=%d store=%d" % [coins, int(s.money), int(s.materials.moonstone), int(s.store_hp)])
 	GameState.host_event("bakunawa_end", {"won": true, "coins": coins})

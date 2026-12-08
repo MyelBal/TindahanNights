@@ -289,8 +289,16 @@ func wave_down() -> bool:
 	return is_instance_valid(_waves) and _waves.wave_down()
 
 
-func _on_killed(type: String, by: int, elite := false) -> void:
+## Host: every kill of the night goes through here: the bounty, the dawn's tally and the Talaan.
+func _count_kill(type: String) -> int:
 	var coins := StoreRules.night_kill(GameState.s, type)
+	if BookRules.record(GameState.s, type):
+		GameState.host_event("book_new", {"type": type})
+	return coins
+
+
+func _on_killed(type: String, by: int, elite := false) -> void:
+	var coins := _count_kill(type)
 	var full := BlessRules.coins(GameState.s, by, coins * (2 if elite else 1))   # an elite pays double; Lucky Coins
 	GameState.s.money = int(GameState.s.money) + full - coins
 	GameState.s.night.bounty = int(GameState.s.night.bounty) + full - coins
@@ -446,7 +454,7 @@ func _spawn_goon(g: Dictionary) -> Node3D:
 
 
 func _on_goon_killed(type: String, by: int) -> void:
-	var coins := StoreRules.night_kill(GameState.s, type)
+	var coins := _count_kill(type)
 	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
 
 
@@ -582,7 +590,7 @@ func _tick_blink(delta: float) -> void:
 
 ## Host: the final boss fell. The rot heals back while his body breaks apart, then dawn.
 func _on_final_killed(type: String, by: int) -> void:
-	var coins := StoreRules.night_kill(GameState.s, type)
+	var coins := _count_kill(type)
 	GameState.host_event("kill", {"type": type, "by": by, "coins": coins}, true)
 	if FinalBossRules.advance(GameState.s, "awake", "down"):
 		if LOG:
