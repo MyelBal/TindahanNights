@@ -343,6 +343,10 @@ func _lineup_tick(delta: float) -> void:
 	_lineup_t += delta
 	for z in _lineup:
 		if is_instance_valid(z) and z._brain:
+			if z.type == "batibat" and fmod(_lineup_t, 5.0) < delta:
+				z.brain_fx.rpc("sit", z.global_position)
+			elif z.type == "balbal" and fmod(_lineup_t, 3.0) < delta:
+				z.brain_fx.rpc("gulp", z.aim_point())
 			if z.type == "bungisngis" and fmod(_lineup_t, 4.0) < delta:
 				z.brain_fx.rpc("laugh", z.global_position + Vector3(2, 0, 4))
 			elif z.type == "nuno" and fmod(_lineup_t, 6.0) < delta:

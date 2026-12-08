@@ -74,10 +74,10 @@ func _wake() -> void:
 	_tower = null
 
 
-## The nearest tower in reach that is working: not stunned, not already sat on.
+## The nearest tower in reach that is working: up its shaft, not stunned, not already sat on.
 func _pick() -> Node:
 	for tw in towers_within(z.global_position, 0.0, REACH):
-		if float(tw.status.get("stun", 0.0)) <= 0.0 and float(tw.status.get("sleep", 0.0)) <= 0.0:
+		if tw.lift >= 0.98 and float(tw.status.get("stun", 0.0)) <= 0.0 and float(tw.status.get("sleep", 0.0)) <= 0.0:
 			return tw
 	return null
 

@@ -1967,7 +1967,7 @@ static func _status_disc_mat(kind: String) -> StandardMaterial3D:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color = Color(0.35, 0.15, 0.6, 0.45) if kind == "stun" else Color(0.3, 0.45, 0.1, 0.45)
 		if kind == "sleep":   # the dimming laid over an asleep tower's own meshes
-			m.albedo_color = Color(0.02, 0.04, 0.14, 0.6)
+			m.albedo_color = Color(0.02, 0.04, 0.14, 0.42)
 		_disc_mats[kind] = m
 	return _disc_mats[kind]
 
