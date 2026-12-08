@@ -1,11 +1,10 @@
 class_name MonthsaryTitle
 extends RefCounted
-## The title on the ninth: paper hearts rising and star lanterns (parol) hung over the store, a gold line and
-## "Happy monthsary" under the logo, and the rose button that plays the scene at once. On other days it does
+## The title on the ninth: paper hearts rising and star lanterns (parol) hung over the store, and the rose button
+## that plays the scene at once. No greeting by the logo (the user had it removed, 2026-12-09). On other days it does
 ## nothing, except that a device which has seen the scene keeps a quiet "The ninth night" button for a replay.
 
 const ROSE := Color("ff7aa8")
-const GOLD := Color("ffd166")
 const CREAM := Color("fff4d6")
 const PAROL_COLORS := [Color("ff6f9c"), Color("ffd166"), Color("fff0c8"), Color("ff9ad5"), Color("7ee0ff")]
 const HEARTS := 10
@@ -25,7 +24,6 @@ static func dress(hud: Node, backdrop: TitleBackdrop, col: VBoxContainer) -> voi
 		return
 	if backdrop != null and backdrop.scene != null:
 		backdrop.scene.add_child(Dress.new())
-	_logo_line(hud)
 	if MonthsaryRules.autoplay_flag():
 		hud.get_tree().create_timer(AUTOPLAY_SEC).timeout.connect(func() -> void: _play(hud, btn))
 
@@ -41,23 +39,6 @@ static func _play(hud: Node, btn: Button) -> void:
 	cs.finished.connect(func(_id: String, _skipped: bool) -> void:
 		if is_instance_valid(btn):
 			btn.disabled = false)
-
-
-## A gold line and "Happy monthsary" under the logo.
-static func _logo_line(hud: Node) -> void:
-	var logo: Control = hud.get("_logo")
-	if logo == null:
-		return
-	var line := ColorRect.new()
-	line.color = GOLD
-	line.position = Vector2(572, 152)
-	line.size = Vector2(270, 4)
-	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo.add_child(line)
-	var words := UiKit.label("Happy monthsary ♥", 30, ROSE)
-	words.position = Vector2(572, 108)
-	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	logo.add_child(words)
 
 
 ## A star lantern (parol): a five-pointed star prism, built once.
