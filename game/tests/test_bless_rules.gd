@@ -165,9 +165,10 @@ func test_auto_all_closes_every_open_offer_once() -> void:
 	assert_eq(BlessRules.auto_all(s).size(), 0, "nothing left to pick")
 
 
-func test_the_card_rounds_come_at_waves_one_three_five_seven_nine_and_every_siege_wave() -> void:
+func test_card_rounds_come_every_siege_wave_and_never_on_a_story_night() -> void:
 	for w in range(0, 12):
-		assert_eq(BlessRules.round_due({}, w), w in [1, 3, 5, 7, 9])
+		assert_true(not BlessRules.round_due({}, w), "a story night deals no cards")
+		assert_true(not BlessRules.round_due({"mode": ""}, w))
 		assert_eq(BlessRules.round_due({"mode": "siege"}, w), w >= 1)
 	assert_true(not BlessRules.round_due({"mode": 1}, 2), "a mode that is no text reads as the campaign")
 

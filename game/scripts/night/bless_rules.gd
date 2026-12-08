@@ -53,13 +53,10 @@ static func fresh() -> Dictionary:
 	return {"round": 0, "got": {}, "offer": {}, "jack": 0}
 
 
-## Does a card round start at this wave? A siege: every wave. A night: waves 1, 3, 5, 7, 9.
+## Does a card round start at this wave? Only in the Endless Siege, every wave. The story's nights deal no cards
+## (user 2026-12-08: "I don't like these here, maybe in a different game mode").
 static func round_due(s: Dictionary, wave: int) -> bool:
-	if wave < 1:
-		return false
-	if s.get("mode", "") is String and s.get("mode", "") == "siege":
-		return true
-	return wave in [1, 3, 5, 7, 9]
+	return wave >= 1 and s.get("mode", "") is String and s.get("mode", "") == "siege"
 
 
 ## Who plays: the host, and the guest when two are in.
