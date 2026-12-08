@@ -147,7 +147,10 @@ func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
 		return
 	var kind: String = b.get("kind", "narrate")
 	if int(m.get("beat", 0)) == 0 and int(m.get("line", 0)) == 0:
-		_title.text = "%s: %s" % [cdata.get("title", "Memory"), cdata.get("subtitle", "")]
+		# The Monthsary's title ends in a heart, which a colon would trail: its subtitle goes underneath.
+		var joint := "
+" if int(m.get("chapter", 0)) == ChapterRules.MONTHSARY else ": "
+		_title.text = "%s%s%s" % [cdata.get("title", "Memory"), joint, cdata.get("subtitle", "")]
 	var ln := ChapterRules.current_line(cdata, m)
 	var show_line := not ln.is_empty()
 	if kind in ["hold", "timed_press", "look"] and float(m.get("meter", 0.0)) < 0.5:
@@ -226,10 +229,16 @@ class Meter:
 			"choice":
 				var n := labels.size()
 				var font := get_theme_default_font()
-				var w := 150.0
-				var x0 := c.x - (n * w + (n - 1) * 16.0) * 0.5
+				var widths: Array[float] = []   # each box as wide as its words need
+				var total := (n - 1) * 16.0
+				for label in labels:
+					widths.append(maxf(150.0, font.get_string_size(str(label), HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 28.0))
+					total += widths.back()
+				var x0 := c.x - total * 0.5
 				for i in n:
-					var r := Rect2(x0 + i * (w + 16.0), 6, w, 52)
+					var w := widths[i]
+					var r := Rect2(x0, 6, w, 52)
+					x0 += w + 16.0
 					var on := i == count
 					draw_rect(r, Color("ff7aa8", 0.85) if on else Color(0, 0, 0, 0.55))
 					draw_rect(r, Color("ffd166") if on else Color(1, 1, 1, 0.3), false, 3.0 if on else 1.5)

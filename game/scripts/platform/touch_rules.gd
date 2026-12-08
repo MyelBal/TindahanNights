@@ -275,3 +275,12 @@ static func strip_keys(text: String) -> String:
 	if _key_tag == null:
 		_key_tag = RegEx.create_from_string("\\s*\\[(?:[A-Z0-9]|Esc|Tab|Ctrl|Shift|Space|Enter|1-5|Click|Right mouse|Left mouse)\\]")
 	return _key_tag.sub(text, "", true).strip_edges()
+
+
+## The smallest target a fingertip hits reliably, in UI pixels.
+const TAP_MIN := 64.0
+
+
+## Grow a button to a fingertip, never shrink one.
+static func fit_tap(b: BaseButton) -> void:
+	b.custom_minimum_size = b.custom_minimum_size.max(Vector2(TAP_MIN, TAP_MIN))

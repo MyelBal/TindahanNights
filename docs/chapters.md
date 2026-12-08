@@ -12,7 +12,8 @@ corner with pastel polka-dot plastic drawer cabinets, clothes hanging, a plastic
 
 Built on the chapter 1 framework (MemoryRules step machine, MemoryStage sets and puppets, subtitles,
 both players play: him and her). Each chapter unlocks at a dawn: chapter 2 after night 2, chapter 3 after
-night 3, chapter 4 after night 4, chapter 5 (the capsule) from day 5, so on Dec 9 they can reach all of it.
+night 3, chapter 4 after night 4, and the one after it (id 6, shown as "Memory 5") after night 6. The Monthsary
+(id 5) is not unlocked by a night: it plays on the real 9th of a month, whatever the save's progress.
 
 ## Chapter 2: "The Spark"
 Senior high: classmates again after two years apart.
@@ -51,9 +52,11 @@ Told gently, without making anyone the villain.
 2. **Dates montage.** The cinema (seats, popcorn), a mall walk, dinner and long talks at a table.
 3. **Home.** Back at her place with the dogs. Card: "When I'm with you, it feels like home."
 
-## Chapter 5: "Happy Monthsarry" (Dec 9)
-The memory capsule (CapsuleView): their real photos as pixel polaroids, the letter he writes (secret editor
-Ctrl+Shift+L), their videos, Queenchie and Queenie (and the other pets) playing. Opens for both players.
+## The Monthsary: "Happy Monthsary ♥" (the real 9th)
+After closing on the 9th the hill scene plays for both; then, if the host's capsule holds a letter or a photo,
+the memory capsule (CapsuleView): their real photos as pixel polaroids, the letter he writes (secret editor
+Ctrl+Shift+L), their videos, Queenchie and Queenie (and the other pets) playing. Once a month (once alone and
+once more together), and it returns to the closing screen. `--monthsary` pretends today is the 9th.
 
 ## Open questions for him
 - The school name on the sign: real name or a nickname?

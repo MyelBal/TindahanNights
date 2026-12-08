@@ -17,6 +17,8 @@ const TITLE_SEC := 3.6
 var world: Node3D
 var boss_type := ""
 var lane := ""
+var intro := false        # the host's word: this is his first time, play his entrance (BossEntranceCam)
+var rot_floor := 0.0      # the entrance's decay wave left the rot this far out: it never shrinks back
 
 var _t := 0.0
 var _beat := ""
@@ -397,7 +399,10 @@ func _layout_bars() -> void:
 	_sub.position = Vector2(vp.x * 0.1, vp.y - vp.y * BAR_SHARE - 96.0)
 	_sub.size = Vector2(vp.x * 0.8, 90.0)
 	# 90% wide and zooming about its centre: its slow push-in (scale up to ~1.1) stays on screen (--fit-check).
-	_title.position = Vector2(vp.x * 0.05, vp.y * 0.3)
+	var flying := BossEntranceCam.is_playing()   # then his name sits low, off his face, and his health bar waits
+	if _bar:
+		_bar.visible = not flying
+	_title.position = Vector2(vp.x * 0.05, vp.y * (0.56 if flying else 0.3))
 	_title.size = Vector2(vp.x * 0.9, vp.y * 0.3)
 	_title.pivot_offset = _title.size * 0.5
 	_bars[0].visible = _bar_k > 0.0
@@ -868,7 +873,7 @@ func _tick_rot(delta: float) -> void:
 		_rot_r = FinalBossRules.heal_radius(_heal_from, _heal_t)
 		_red = clampf(1.0 - _heal_t / FinalBossRules.HEAL_SEC, 0.0, 1.0)
 	elif _t >= bleed:
-		_rot_r = FinalBossRules.rot_radius(_t - bleed)
+		_rot_r = maxf(FinalBossRules.rot_radius(_t - bleed), rot_floor)
 		_red = clampf((_t - bleed) / 2.5, 0.0, 1.0)
 	RenderingServer.global_shader_parameter_set("rot_origin", _face)
 	RenderingServer.global_shader_parameter_set("rot_radius", _rot_r)
@@ -974,7 +979,8 @@ func _wake() -> void:
 	_hidden.clear()
 	for l: Light3D in world._lamps:
 		create_tween().tween_property(l, "light_energy", 1.8 * float(world._night_amount), 1.5)
-	world.set_cutscene_camera(null)
+	if not (intro and BossEntranceCam.play_final(world, boss_type, lane)):   # his entrance, then the player
+		world.set_cutscene_camera(null)
 
 
 ## Every peer, from "final_down": his death scene (if his body has not already started it).

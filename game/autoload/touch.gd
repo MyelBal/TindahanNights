@@ -114,6 +114,10 @@ func _ready() -> void:
 			_controls_dirty = true   # (removed too: the list never holds a freed control)
 	get_tree().node_added.connect(mark)
 	get_tree().node_removed.connect(mark)
+	# Every button of every panel, one rule. Deferred: panels set their own sizes right after adding a button.
+	get_tree().node_added.connect(func(n: Node) -> void:
+		if n is BaseButton:
+			_fit_tap.call_deferred(n.get_instance_id()))
 	# After every other node each frame, so the relabel pass has the last word on a label's text.
 	process_priority = 1000
 	apply_ui_scale()
@@ -123,6 +127,13 @@ func _ready() -> void:
 	var state := get_node_or_null("/root/GameState")
 	if state != null:
 		state.event.connect(_on_game_event)
+
+
+## By id: a panel rebuilt in the same frame may have freed the button already.
+func _fit_tap(id: int) -> void:
+	var b := instance_from_id(id) as BaseButton
+	if b != null:
+		TouchRules.fit_tap(b)
 
 
 func _load() -> void:

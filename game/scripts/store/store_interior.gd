@@ -1562,7 +1562,7 @@ func _grown_shell(L: Dictionary, info: Dictionary, t: int) -> void:
 		big.pixel_size = 0.009
 		_fit_label(big, r.size.x)   # the tall facade is as wide as the store
 		big.modulate = info.text
-		big.position = Vector3(cx, h + 1.25, fz + 0.24)
+		big.position = Vector3(cx, h + 1.25, fz + 0.29)   # in front of the pilasters, or they cross the letters
 		_decor.add_child(big)
 
 

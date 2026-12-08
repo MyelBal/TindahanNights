@@ -292,6 +292,8 @@ func _entrance() -> void:
 	pillar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	host.add_child(pillar)
 	pillar.global_position = at + Vector3(0, 15.0, 0)
+	if BossEntranceCam.is_claimed():   # behind it, as a backdrop: around it the pillar veils the close shot
+		pillar.global_position += CaveMouth.out_dir(BossCamPath.lane_of(at)) * 1.5
 	pillar.scale = Vector3(0.2, 1.0, 0.2)
 	var pt := pillar.create_tween()
 	pt.tween_property(pillar, "scale", Vector3(1.0, 1.0, 1.0), 0.25).set_ease(Tween.EASE_OUT)

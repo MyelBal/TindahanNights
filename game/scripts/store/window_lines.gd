@@ -374,6 +374,8 @@ static func _pay(s: Dictionary, k: int, c: Dictionary, rng: RandomNumberGenerato
 			s.money += tip
 			s.log.tips += tip
 		_rep(s, 2 if mood > 0.5 else 1)
+		if mood > 0.25:
+			NeighbourRules.served(s, c.name)
 		if mood > 0.25 and CustomerTalk.visit(s, c.name):
 			if not s.log.has("new_suki"):
 				s.log.new_suki = []

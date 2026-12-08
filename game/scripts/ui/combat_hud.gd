@@ -85,15 +85,15 @@ func _touch_on() -> bool:
 func _top_rects() -> Dictionary:
 	if not _touch_on():
 		var cx := size.x * 0.5
-		return {"emblem": Rect2(cx - 430, 18, 170, 52), "timer": Rect2(cx - 430, 74, 170, 30),
+		return {"emblem": Rect2(cx - 430, 18, 170, 52), "timer": Rect2(cx - 430, HudRows.PC_TIMER_Y, 170, HudRows.PC_TIMER_H),
 			"store": Rect2(cx - 240, 22, 480, 34), "money": Rect2(cx + 260, 22, 150, 34)}
 	var safe: Rect2 = get_node("/root/Touch").safe_rect()
 	var left := safe.position.x + TOUCH_MAP + 24.0
 	var right := safe.end.x - TOUCH_TOP_RESERVE
 	var w := 140.0 + 14.0 + 280.0 + 14.0 + 120.0
 	var x := maxf(left, (left + right - w) * 0.5)
-	var y := safe.position.y + 10.0
-	return {"emblem": Rect2(x, y, 140, 52), "timer": Rect2(x, y + 56, 140, 30),
+	var y := safe.position.y + HudRows.TOUCH_TOP
+	return {"emblem": Rect2(x, y, 140, 52), "timer": Rect2(x, y + HudRows.TIMER_DROP, 140, 30),
 		"store": Rect2(x + 154 + 16, y + 4, 280 - 16, 34), "money": Rect2(x + 448, y + 4, 120, 34)}
 
 

@@ -290,6 +290,14 @@ func _ready() -> void:
 	_tutorial = TutorialUI.new()
 	add_child(_tutorial)
 	_hud.tutorial_pressed.connect(_open_tutorial)
+	_story = StoryDirector.new()
+	_story.world = self
+	add_child(_story)
+	for extra in ["res://scripts/story/neighbour_watch.gd", "res://scripts/story/keepsake_shelf.gd"]:
+		if ResourceLoader.exists(extra):
+			var part: Node = (load(extra) as GDScript).new()
+			part.set("world", self)
+			add_child(part)
 	_hud.solo_pressed.connect(_first_time.bind(_start_solo_from_menu))
 	_hud.host_pressed.connect(_first_time.bind(_open_host_setup.bind(false)))
 	_hud.continue_solo_pressed.connect(_start_solo_from_menu.bind(true))
@@ -532,15 +540,23 @@ func nightmare(k: float) -> void:
 		if k <= 0.0:
 			return
 		_nm_base = {"top": _sky_mat.sky_top_color, "hor": _sky_mat.sky_horizon_color, "gnd": _sky_mat.ground_horizon_color,
-			"fog": _env.volumetric_fog_albedo, "dens": _env.volumetric_fog_density, "sun": sun.light_color, "sat": _env.adjustment_saturation}
+			"fog": _env.volumetric_fog_albedo, "dens": _env.volumetric_fog_density, "sun": sun.light_color, "sat": _env.adjustment_saturation,
+			"amb": _env.ambient_light_energy, "amb_color": _env.ambient_light_color, "amb_sky": _env.ambient_light_sky_contribution,
+			"sun_e": sun.light_energy}
 	var b := _nm_base
 	_sky_mat.sky_top_color = (b.top as Color).lerp(Color("1c0204"), k)
 	_sky_mat.sky_horizon_color = (b.hor as Color).lerp(Color("7a0e0a"), k)
 	_sky_mat.ground_horizon_color = (b.gnd as Color).lerp(Color("2a0505"), k)
 	_env.volumetric_fog_albedo = (b.fog as Color).lerp(Color("8a1410"), k)
-	_env.volumetric_fog_density = lerpf(float(b.dens), 0.026, k)
-	sun.light_color = (b.sun as Color).lerp(Color("b86a58"), k)
+	_env.volumetric_fog_density = lerpf(float(b.dens), 0.022, k)
+	sun.light_color = (b.sun as Color).lerp(Color("d0604c"), k)
 	_env.adjustment_saturation = lerpf(float(b.sat), 0.62, k)
+	# A floor of light that does not come from the sky: a blood-black sky lights nothing, and on a phone
+	# outdoors the creatures and the path were lost.
+	_env.ambient_light_sky_contribution = lerpf(float(b.amb_sky), 0.25, k)
+	_env.ambient_light_color = (b.amb_color as Color).lerp(Color("c25a55"), k)
+	_env.ambient_light_energy = lerpf(float(b.amb), 0.62, k)
+	sun.light_energy = lerpf(float(b.sun_e), 0.9, k)
 	if k <= 0.0:
 		_nm_base.clear()
 var _feel: ActionFeel   # streaks, banners and the other answers of a fight
@@ -1167,7 +1183,7 @@ func _open_tutorial(at := 0) -> void:
 func _refresh_cursor() -> void:
 	if not _in_game:
 		return
-	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible)
+	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) or Cutscene.is_playing()
 	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on, _fps_combat, Game.store_click and not Touch.active)
 	_hud.set_reticle(d.reticle)
 	Input.mouse_mode = d.mouse
@@ -1458,7 +1474,7 @@ func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
 	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
-			or _loading != null or _cap_layer != null:   # (the capsule has its own Go on button: CapsuleView)
+			or _loading != null or _cap_layer != null or Cutscene.is_playing():   # (the capsule has its own Go on button: CapsuleView)
 		return {}
 	var s: Dictionary = GameState.s
 	var phase := str(s.get("phase", ""))
@@ -1647,11 +1663,6 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 			return
 	if name == "wave" and int(_data.get("wave", 0)) == 1 and _build_mode:
 		set_build_mode(false)
-	# The memory capsule: the host opens it at the first dawn from day 5 (if it was set up); everyone sees it.
-	if name == "dawn" and multiplayer.is_server() and CapsuleRules.should_open(GameState.s) and not GameState.chapters.has(5) \
-			and CapsuleRules.has_content(CapsuleRules.load_data()):
-		GameState.s.capsule_opened = true
-		get_tree().create_timer(2.5).timeout.connect(func() -> void: GameState.host_event("capsule_open", {}))
 	if name == "capsule_open":
 		get_tree().root.get_node("Game").open_capsule_view()
 	if name == "pet_trick":
@@ -1663,6 +1674,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_final_scene.world = self
 		_final_scene.boss_type = str(_data.get("boss", ""))
 		_final_scene.lane = str(_data.get("lane", ""))
+		_final_scene.intro = bool(_data.get("intro", false))
 		add_child(_final_scene)
 	if name == "boss_skill" and is_instance_valid(_final_scene):
 		_final_scene.warn(str(_data.get("skill", "")), Vector3(float(_data.get("x", 0.0)), 0.0, float(_data.get("z", 0.0))), float(_data.get("r", 0.0)))
@@ -1881,6 +1893,7 @@ func _pets_come(to: Vector3) -> void:
 
 var _cam_goal: Camera3D       # the camera the view is on, or blending to
 var _cam_tween: Tween
+var _story: StoryDirector
 var _cutscene_cam: Camera3D   # FinalScene's shot camera while it runs
 
 
@@ -2109,6 +2122,8 @@ func _input(event: InputEvent) -> void:
 		return   # typing (the capsule letter, a name): keys are letters, not game controls
 	if _in_memory:
 		return   # a story scene reads its own keys (MemInput): no build, ride, lock or pet keys under it
+	if Cutscene.is_playing():
+		return
 	# Named actions (Game.KEYS), so the touch controls and a gamepad reach the same moves as the keyboard.
 	var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE
 	if event.is_action_pressed("build"):
