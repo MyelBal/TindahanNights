@@ -188,7 +188,7 @@ func _begin() -> void:
 	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_cam)
 	_clean = CineDeclutter.new(world, self)
-	_clean.hide_all(_boss, true)   # its double is on screen
+	_clean.hide_cast(true)   # the boss's double is on screen, alone
 	if boss_type == "boss_sitan":
 		_wave = DecayWave.new()
 		_wave.setup(world, world.get("_final_scene"), at, smooth)
@@ -212,7 +212,10 @@ func _begin() -> void:
 	var gs := get_tree().root.get_node_or_null("GameState")
 	if gs:
 		gs.event.connect(_on_event)
-	if (world.get("_args") as Dictionary).has("log"):
+	var args: Dictionary = world.get("_args")
+	if args.has("boss-skip"):   # test flag: --boss-skip=S skips the entrance S seconds in (to see the world given back)
+		get_tree().create_timer(float(args["boss-skip"])).timeout.connect(skip)
+	if args.has("log"):
 		print("BOSSCAM start %s lane=%s tall=%.1f t=%.2f" % [boss_type, lane, tall, Time.get_ticks_msec() / 1000.0])
 
 
@@ -249,7 +252,7 @@ static func _release(held: Dictionary) -> void:
 func _look_ahead(dist: float) -> Vector3:
 	var here := BossCamPath.along(_line, _cum, dist)
 	var there := BossCamPath.along(_line, _cum, dist + LOOK_AHEAD)
-	return (there - here).normalized() + Vector3(0, -0.16, 0)
+	return (there - here).normalized() + Vector3(0, -0.28, 0)
 
 
 ## The lane flight's camera `u` seconds in: [Transform3D, fov].
@@ -294,14 +297,13 @@ func _direct() -> float:
 	return w
 
 
-## The double bows out and the real boss is back where it stood.
+## The double bows out; the real boss is back where it stood, with whoever came with it.
 func _end_show() -> void:
 	if _show == null:
 		return
 	_show.retire()
 	_show = null
-	if is_instance_valid(_boss):
-		_clean.hide_all(_boss, false)
+	_clean.hide_cast(false)
 
 
 func _apply(from: Transform3D, from_fov: float, w: float) -> void:
@@ -392,7 +394,8 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP   # how Touch.gui_at hands a finger over as the mouse
 	_root.gui_input.connect(_on_tap)
 	_ui.add_child(_root)
-	if int(world.get("_quality")) > GraphicsQuality.SMOOTH:   # the world's level: --quality and the setting
+	# the world's level: --quality and the setting. Never over the decay wave, which is there to be looked at.
+	if int(world.get("_quality")) > GraphicsQuality.SMOOTH and boss_type != "boss_sitan":
 		var shader := Shader.new()
 		shader.code = BLUR_SHADER
 		var mat := ShaderMaterial.new()

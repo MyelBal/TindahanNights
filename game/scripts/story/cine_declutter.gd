@@ -14,22 +14,28 @@ var _keep: Node                  # the entrance's own nodes
 var _things: Array = []
 var _hidden := {}                # node -> the layers it had
 var _forced := {}                # hidden by hide_all: the per-frame check leaves these alone
+var _cast: Node                  # the creatures
+var _cast_hidden := false
 
 
 func _init(world: Node, keep: Node) -> void:
 	_world = world
 	_keep = keep
+	_cast = world.get_node_or_null("Enemies")
 	for n in world.find_children("*", "GeometryInstance3D", true, false):
 		_add(n)
 	world.get_tree().node_added.connect(_add)
 
 
 func _add(n: Node) -> void:
-	if not n is GeometryInstance3D or not _world.is_ancestor_of(n) or _keep.is_ancestor_of(n) or n.has_meta("cine_keep"):
+	if not n is GeometryInstance3D or not _world.is_ancestor_of(n) or _keep.is_ancestor_of(n) or n.has_meta("cine_keep") 			or n.get_viewport() != _world.get_viewport():   # the HUD's little 3D previews are not in this picture
 		return
 	if n is Label3D:
 		hide(n)
 		return
+	if _cast_hidden and _cast.is_ancestor_of(n):
+		_forced[n] = true
+		hide(n)
 	var box := (n as GeometryInstance3D).get_aabb()
 	if maxf(box.size.x, box.size.z) < BIG and box.size.y < BIG * 2.0:
 		_things.append(n)
@@ -66,7 +72,14 @@ func show(n: VisualInstance3D) -> void:
 		_hidden.erase(n)
 
 
-## Hide or give back every mesh under `root` (the real boss while its double is on screen), whatever it blocks.
+## Take every creature out of the picture (a showcase is its boss's double alone), newcomers too, or bring them back.
+func hide_cast(on: bool) -> void:
+	_cast_hidden = on and _cast != null
+	if _cast != null:
+		hide_all(_cast, on)
+
+
+## Hide or give back every mesh under `root`, whatever it blocks.
 func hide_all(root: Node, on: bool) -> void:
 	for n in root.find_children("*", "GeometryInstance3D", true, false):
 		if on:

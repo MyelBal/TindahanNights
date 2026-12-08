@@ -14,7 +14,7 @@ const START_FOV := 60.0
 const RUSH_FOV := 77.0
 const STEP_OUT := 4.5      # a boss is born inside its cave: it is held this far out, where it can be seen
 const LOW := 0.75          # lens height over the boss's ground in the opening shot
-const HIGH := 4.4          # and in flight, over the bushes and fences
+const HIGH := 8.0          # and in flight, over the fences and the crowns of the trees
 const SAMPLES := 12        # spline samples per route leg
 const MIN_LEGS := 3        # lane points flown even when the player stands next to the cave
 ## Every boss with an entrance: its name card and its English title. A type not listed here never gets one.

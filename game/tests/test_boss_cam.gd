@@ -122,3 +122,18 @@ func test_only_bosses_with_a_card_get_one_and_the_test_flag_replays_it() -> void
 		assert_true(StoryDirector.claim_intro(s, type, false), type)
 		assert_true(StoryDirector.claim_intro(s, type, false, true), "forced")
 	assert_eq((s.boss_intro_seen as Array).size(), BossCamPath.CARDS.size(), "a forced replay is not listed twice")
+
+
+func test_what_the_wave_took_comes_back() -> void:
+	var wave := DecayWave.new()
+	var fence := Node3D.new()
+	var flying_copy := Node3D.new()
+	fence.visible = false
+	wave._pieces.append({"source": fence, "copy": flying_copy})
+	wave.restore()
+	assert_true(fence.visible, "the real thing is shown again")
+	assert_true(flying_copy.is_queued_for_deletion())
+	assert_eq(wave._pieces.size(), 0)
+	fence.free()
+	flying_copy.free()
+	wave.free()

@@ -27,6 +27,7 @@ var _post: MeshInstance3D
 var _flakes: Array[CPUParticles3D] = []
 var _pieces: Array[Dictionary] = []
 var _rng := RandomNumberGenerator.new()
+var _planks: Array[BoxMesh] = []   # one per rubble colour, shared by every torn sheet
 
 
 ## How far the front is from him at `u` seconds: slow enough to watch at first, then it takes the town.
@@ -202,11 +203,14 @@ func _pick_pieces() -> void:
 		print("DECAY pieces %d things, %d rubble" % [torn, _pieces.size() - torn])
 
 
-## Characters, towers and the players' own store never come apart.
+## Characters, towers, the players' own store and the finale's props never come apart, nor anything that is not in
+## this 3D world at all (the HUD's little previews have viewports of their own).
 func _is_kept(n: Node, store: Node) -> bool:
+	if n.get_viewport() != _world.get_viewport():
+		return true
 	var p := n
 	while p != null and p != _world:
-		if p == store or p is CharacterBody3D or p is BossShowcase or p.name in ["Enemies", "Players", "Towers"]:
+		if p == store or p == _scene or p is CharacterBody3D or p is BossShowcase or p.name in ["Enemies", "Players", "Towers"]:
 			return true
 		p = p.get_parent()
 	return false
@@ -239,18 +243,21 @@ func _pick_roofs(n: int) -> void:
 
 ## A few torn sheets and planks, as one thing.
 func _rubble() -> Node3D:
+	if _planks.is_empty():
+		for c: Color in RUBBLE:
+			var mat := StandardMaterial3D.new()
+			mat.albedo_color = c
+			mat.emission_enabled = true
+			mat.emission = Color("b8300a")
+			mat.emission_energy_multiplier = 0.9
+			var bm := BoxMesh.new()
+			bm.material = mat
+			_planks.append(bm)
 	var root := Node3D.new()
 	for i in 5:
 		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		bm.size = Vector3(_rng.randf_range(0.7, 2.0), _rng.randf_range(0.12, 0.28), _rng.randf_range(0.4, 1.1))
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = RUBBLE[_rng.randi() % RUBBLE.size()]
-		mat.emission_enabled = true
-		mat.emission = Color("b8300a")
-		mat.emission_energy_multiplier = 0.9
-		bm.material = mat
-		mi.mesh = bm
+		mi.mesh = _planks[_rng.randi() % _planks.size()]
+		mi.scale = Vector3(_rng.randf_range(0.7, 2.0), _rng.randf_range(0.12, 0.28), _rng.randf_range(0.4, 1.1))
 		mi.position = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(0.0, 0.5), _rng.randf_range(-0.6, 0.6))
 		mi.rotation = Vector3(_rng.randf_range(-0.6, 0.6), _rng.randf_range(-PI, PI), _rng.randf_range(-0.6, 0.6))
 		root.add_child(mi)

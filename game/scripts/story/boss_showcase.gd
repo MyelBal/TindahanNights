@@ -139,7 +139,7 @@ func _kapre(t: float, sec: float) -> void:
 	_rot("arm_r", Vector3(-0.9 * _bump(t, 0.6, 2.9) - 0.2, 0, 0.14))   # the cigar hand
 	for i in 3:
 		if _cue("ring%d" % i, t, 2.55 + i * 0.26):
-			_smoke_ring(_rig.head.to_global(Vector3(-0.5, 2.0, 11.0) * FolkloreModels.V), h * (0.032 + i * 0.006))
+			_smoke_ring(_rig.head.to_global(Vector3(-0.5, 2.0, 11.0) * FolkloreModels.V), h * (0.05 + i * 0.008))
 	var lift := _ease(t, sec - 1.2, sec - 0.75) * (1.0 - _ease(t, sec - 0.62, sec - 0.52))
 	_rot("leg_r", Vector3(-0.9 * lift, 0, 0))
 	_rot("leg_l", Vector3.ZERO)
@@ -241,8 +241,8 @@ func _pontianak(t: float, sec: float) -> void:
 func _sitan(t: float, sec: float) -> void:
 	var h := tall
 	var crane := _ease(t, 0.0, sec - 0.9)
-	_eye = Vector3(lerpf(0.42, 0.2, crane), lerpf(0.07, 0.8, crane), lerpf(1.05, 1.42, crane)) * h
-	_look = Vector3(-0.16, lerpf(0.4, 0.62, crane), 0.0) * h
+	_eye = Vector3(lerpf(0.42, 0.2, crane), lerpf(0.07, 0.8, crane), lerpf(1.3, 1.6, crane)) * h
+	_look = Vector3(-0.16, lerpf(0.48, 0.64, crane), 0.0) * h
 	fov = 54.0
 	var rise := _ease(t, 1.7, 2.8)
 	var flare := _bump(t, 2.5, 3.9)
