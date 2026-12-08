@@ -10,6 +10,8 @@ const PITCH_MAX := 75.0
 const DIST_MIN := 12.0
 const DIST_MAX := 46.0   # zoom far out to see the whole fight
 const LOOK_LIFT := 1.4   # the camera frames a point this high over the player
+const FOV := 32.0
+const PUNCH_SECONDS := 0.15
 
 var target: Node3D
 var camera: Camera3D
@@ -23,6 +25,10 @@ var _pitch_goal := 56.0
 var _dist_goal := 23.0
 var _dragging := false
 var _shake := 0.0
+var _punch := 0.0   # degrees the fov is pulled in
+var _punch_rate := 0.0
+## The "Screen shake" setting (Game sets it).
+static var shake_on := true
 
 
 func _ready() -> void:
@@ -30,7 +36,7 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	camera = Camera3D.new()
 	camera.name = "RigCam"   # (VIEW log lines name the camera)
-	camera.fov = 32.0
+	camera.fov = FOV
 	camera.near = 0.5
 	camera.far = 140.0
 	var attrs := CameraAttributesPractical.new()
@@ -56,7 +62,16 @@ func set_view(new_yaw: float, new_pitch: float, new_distance: float) -> void:
 
 ## Add camera shake (0.1 small bump .. 1.0 huge). Decays quickly.
 func shake(amount: float) -> void:
+	if not shake_on:
+		return
 	_shake = clampf(_shake + amount, 0.0, 1.2)
+
+
+## A quick zoom pulled in by `deg` and eased back: the answer to a kill of yours.
+func punch(deg: float) -> void:
+	if deg > _punch:
+		_punch = deg
+		_punch_rate = deg / PUNCH_SECONDS
 
 
 ## Rotates a screen-space 2D input (x right, y down) into world XZ using the camera yaw.
@@ -94,6 +109,7 @@ func zoom(factor: float) -> void:
 
 
 func _process(delta: float) -> void:
+	_punch = move_toward(_punch, 0.0, _punch_rate * delta)
 	if is_instance_valid(target):
 		if input_enabled:
 			_yaw_goal -= Input.get_axis("cam_left", "cam_right") * 110.0 * delta
@@ -114,6 +130,7 @@ func _apply() -> void:
 	rotation_degrees.y = yaw
 	var p := deg_to_rad(pitch)
 	camera.rotation_degrees = Vector3(-pitch, 0, 0)
+	camera.fov = FOV - _punch
 	camera.position = Vector3(0, sin(p) * distance, cos(p) * distance)
 	var s := distance / 23.0
 	var attrs := camera.attributes as CameraAttributesPractical

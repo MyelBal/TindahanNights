@@ -11,7 +11,7 @@ const SECONDS := {
 	"bakunawa_bite": 0.4, "bakunawa_down": 2.2, "cutscene_in": 0.9, "cutscene_out": 0.5, "cutscene_hit": 0.8,
 	"victory": 1.4, "dawn_swell": 3.5, "step_tile": 0.07, "step_grass": 0.07, "step_stone": 0.07, "ui_tick": 0.02,
 	"amb_day": 8.0, "amb_night": 8.0, "trike_by": 4.0, "karaoke_far": 6.0, "rooster": 0.9,
-	"layer_tension": 6.0, "layer_drums": 4.8, "layer_danger": 1.6,
+	"layer_tension": 6.0, "layer_drums": 4.8, "layer_danger": 1.6, "heartbeat": 0.4,
 }
 const LOOPS := ["amb_day", "amb_night", "layer_tension", "layer_drums", "layer_danger"]
 const COMBO_STEPS := [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24, 26, 28]   # a major pentatonic, climbing
@@ -38,6 +38,10 @@ static func make(name: String) -> PackedFloat32Array:
 		_layer(out, rng, name)
 		return Synth.soft(out) if name == "layer_drums" else out
 	match name:
+		"heartbeat":   # low health (ActionFeel): lub-dub
+			var thump := TurnAudio.heart()
+			Synth.add(out, 0.0, thump)
+			Synth.add(out, 0.2, thump, 0.65)
 		"combo_up":
 			Synth.add(out, 0.0, Synth.tone("tri", 523.0, 523.0, 0.16, 0.35, 18.0))
 			Synth.add(out, 0.0, Synth.tone("sine", 1046.0, 1046.0, 0.16, 0.18, 18.0))

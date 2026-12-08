@@ -100,6 +100,12 @@ var minimap_rotate := false:
 	set(v):
 		minimap_rotate = v
 		_save("video", "minimap_rotate", v)
+## Camera shake on hits, blasts and bosses (CameraRig).
+var screen_shake := true:
+	set(v):
+		screen_shake = v
+		CameraRig.shake_on = v
+		_save("video", "screen_shake", v)
 var mouse_sens := 1.0:
 	set(v):
 		mouse_sens = v
@@ -173,6 +179,7 @@ func _ready() -> void:
 			quality = GraphicsQuality.default_level()
 		tutorial_seen = cfg.get_value("player", "tutorial_seen", false)
 		minimap_rotate = cfg.get_value("video", "minimap_rotate", false)
+		screen_shake = cfg.get_value("video", "screen_shake", true)
 		if cfg.get_value("video", "fullscreen", false):
 			fullscreen = true
 	# Every scene, the title and memories included, starts at the saved level (the world re-applies it).

@@ -168,6 +168,7 @@ func _settings_page() -> void:
 			func(on: bool) -> void: game.store_click = on, "mouse"))
 	_page.add_child(_quality_picker(game))
 	_page.add_child(_toggle("Minimap turns with you", game.minimap_rotate, func(on: bool) -> void: game.minimap_rotate = on, "map"))
+	_page.add_child(_toggle("Screen shake", game.screen_shake, func(on: bool) -> void: game.screen_shake = on, "screen"))
 	if touch == null:
 		_page.add_child(_toggle("Fullscreen", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN,
 			func(on: bool) -> void: game.fullscreen = on, "screen"))

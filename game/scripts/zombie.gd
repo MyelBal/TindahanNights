@@ -1353,7 +1353,6 @@ func _poof(at: Vector3) -> void:
 	var host := _fx_parent()
 	if host == null:
 		return
-	var shirt: Color = SHIRTS.get(type, SHIRTS["walker"])
 	var pd := Prof.begin()
-	DeathFx.poof(host, at, global_position.y, float(_s["scale"]), [SKIN, SKIN_DARK, shirt, PANTS, SKIN], type.begins_with("boss"))
+	DeathFx.poof(host, at, global_position.y, float(_s["scale"]), DeathFx.palette(type), type.begins_with("boss"))
 	Prof.end("death fx", pd)

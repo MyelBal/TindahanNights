@@ -199,6 +199,9 @@ func _ready() -> void:
 	_boot_mark("add_child(_night)")
 	_night.setup(self)
 	_night.towers = _towers
+	_feel = ActionFeel.new()
+	_feel.name = "ActionFeel"
+	add_child(_feel)
 	_build_lamps()
 	_boot_mark("_build_lamps()")
 	_exp = ExpeditionWorld.new()
@@ -439,9 +442,8 @@ func _process(_delta: float) -> void:
 	# 2x speed for the fight (s.night.speed, any peer can toggle; everyone follows); normal otherwise.
 	var n: Dictionary = GameState.s.get("night", {})
 	var ts := 1.0   # 2x speed no longer scales time: only the waves, the night clock and the creatures speed up (WaveDirector.pace)
-	if _hitstop > 0.0:   # a beat of hit-stop on your own kills (real seconds, not scaled)
-		_hitstop -= _delta / maxf(Engine.time_scale, 0.01)
-		ts *= 0.12
+	if is_instance_valid(_feel):   # hit-stop and the last kill's slow motion, only when nobody else is connected
+		ts *= _feel.time_scale(_delta / maxf(Engine.time_scale, 0.01))
 	ts *= _ff
 	if Engine.time_scale != ts:
 		Engine.time_scale = ts
@@ -557,7 +559,7 @@ func nightmare(k: float) -> void:
 	sun.light_energy = lerpf(float(b.sun_e), 0.9, k)
 	if k <= 0.0:
 		_nm_base.clear()
-var _hitstop := 0.0   # real seconds of hit-stop left
+var _feel: ActionFeel   # streaks, banners and the other answers of a fight
 
 
 ## The forest at dusk (0 = day, 1 = sunset): a low orange sun, long shadows, a pink-and-purple sky, warm haze.
@@ -1644,8 +1646,6 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_exp_hover_kind = ""   # re-read the prompt (the blanket or shrine has been used)
 	if name == "eleven":   # 11:11 on the store clock
 		_shooting_star(Vector3(0, 0, -2))
-	if name == "kill" and int(_data.get("by", 0)) == multiplayer.get_unique_id() and not _args.has("no-hitstop"):
-		_hitstop = 0.2 if str(_data.get("type", "")).begins_with("boss") else 0.05
 	if name == "expedition_end":
 		get_tree().create_timer(0.3).timeout.connect(_exp.end)
 		if _dusk_amount > 0.0:   # home in the town's own light
