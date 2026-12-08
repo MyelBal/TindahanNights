@@ -14,8 +14,11 @@ const KEY_GAME := "game"
 const HILL_LIST := "monthsary_seen"
 ## Months in which the capsule memory has played in this save (same keys as HILL_LIST).
 const CAPSULE_LIST := "monthsary_capsule"
-## The tip, then the left side going up and over the lobe into the cleft.
-const HEART_HALF := [Vector2(0.0, -0.95), Vector2(-0.52, -0.42), Vector2(-0.92, 0.2), Vector2(-0.62, 0.76), Vector2(-0.23, 0.36)]
+## The places (see heart_point) in the order the lanterns leave the hands: the tip, mirrored pairs climbing,
+## the dip, and last the ninth to the middle.
+const RELEASE_PLACES := [4, 3, 5, 2, 6, 1, 7, 0, 8]
+## Samples along one half of the heart: fine enough that the drawn ribbon has no visible corners.
+const HALF_STEPS := 96
 
 
 static func is_ninth(date: Dictionary) -> bool:
@@ -112,13 +115,61 @@ static func _mark(s: Dictionary, name: String, keys: Array) -> bool:
 	return fresh
 
 
-## The i-th of 9 lantern places on a unit heart (x right, y up). Placed by hand: nine points spaced along the
-## heart curve lose the cleft and read as a shield. i = 0 is the bottom tip, then mirrored pairs climb and turn
-## in, which is also the order the lanterns leave the hands.
+## The i-th lantern place on a unit heart (x right, y up, 2 wide, centred): 0..7 go clockwise from the dip at the
+## top (0 = dip, 4 = bottom tip), evenly spaced along the line; 8 is the middle, where the ninth one goes.
 static func heart_point(i: int) -> Vector2:
 	var k := clampi(i, 0, HEART_COUNT - 1)
-	var p: Vector2 = HEART_HALF[(k + 1) / 2]
-	return Vector2(p.x if k % 2 == 1 else -p.x, p.y)
+	if k == HEART_COUNT - 1:
+		return Vector2.ZERO
+	var around := HEART_COUNT - 1
+	var right := k <= around / 2
+	var p := _along_half(float(k if right else around - k) / float(around / 2))
+	return Vector2(p.x if right else -p.x, p.y)
+
+
+## The right half of the heart as a line from the dip over the lobe to the tip, HALF_STEPS + 1 points evenly spaced
+## along it. The left half is its mirror.
+static func heart_half_outline() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in HALF_STEPS + 1:
+		out.append(_along_half(float(i) / float(HALF_STEPS)))
+	return out
+
+
+static var _table_points := PackedVector2Array()
+static var _table_lengths := PackedFloat32Array()
+
+
+## The classic heart curve, sampled finely once, with the length run up to each sample (the curve's own parameter
+## crowds points at the dip and the tip, so equal steps of it are not equal steps along the line).
+static func _heart_table() -> void:
+	if not _table_points.is_empty():
+		return
+	var raw := PackedVector2Array()
+	var low := INF
+	var high := -INF
+	for i in 721:
+		var t := PI * float(i) / 720.0
+		var p := Vector2(16.0 * pow(sin(t), 3.0), 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
+		raw.append(p)
+		low = minf(low, p.y)
+		high = maxf(high, p.y)
+	var run := 0.0
+	for i in raw.size():
+		var p := Vector2(raw[i].x, raw[i].y - (low + high) * 0.5) / 16.0
+		if i > 0:
+			run += p.distance_to(_table_points[i - 1])
+		_table_points.append(p)
+		_table_lengths.append(run)
+
+
+## The point a share `f` (0 = the dip, 1 = the tip) of the way along the right half.
+static func _along_half(f: float) -> Vector2:
+	_heart_table()
+	var want := clampf(f, 0.0, 1.0) * _table_lengths[_table_lengths.size() - 1]
+	var i := clampi(_table_lengths.bsearch(want), 1, _table_lengths.size() - 1)
+	var span := _table_lengths[i] - _table_lengths[i - 1]
+	return _table_points[i - 1].lerp(_table_points[i], clampf((want - _table_lengths[i - 1]) / maxf(span, 0.000001), 0.0, 1.0))
 
 
 ## The settings autoload, looked up at run time (a static script cannot name it, and tests run without one).

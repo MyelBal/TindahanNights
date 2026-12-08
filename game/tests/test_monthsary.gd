@@ -114,22 +114,91 @@ func test_the_hill_seen_does_not_spend_the_gift() -> void:
 	assert_eq(MonthsaryRules.capsule_due(s, NINTH, true, true), ["2026-12", "2026-12+"], "a capsule filled later still plays")
 
 
-func test_nine_heart_points_make_a_heart() -> void:
-	var seen := []
-	for i in 9:
+func test_eight_lanterns_mirror_and_ninth_is_the_centre() -> void:
+	for i in range(1, 8):
 		var p := MonthsaryRules.heart_point(i)
-		assert_true(p.length() <= 1.1, "point %d is inside the unit heart" % i)
-		for q in seen:
-			assert_true(p.distance_to(q) > 0.25, "points are apart (readable lanterns)")
-		seen.append(p)
-	var tip := MonthsaryRules.heart_point(0)
-	assert_true(tip.y < -0.8 and absf(tip.x) < 0.05, "the first lantern is the bottom tip")
-	assert_almost(MonthsaryRules.heart_point(1).x, -MonthsaryRules.heart_point(2).x, 0.01, "pairs mirror")
-	assert_almost(MonthsaryRules.heart_point(1).y, MonthsaryRules.heart_point(2).y, 0.01)
+		var m := MonthsaryRules.heart_point(8 - i)
+		assert_almost(p.x, -m.x, 0.001, "lantern %d mirrors %d" % [i, 8 - i])
+		assert_almost(p.y, m.y, 0.001)
+	assert_eq(MonthsaryRules.heart_point(8), Vector2.ZERO, "the ninth goes to the middle")
 
 
-func test_the_heart_has_a_cleft() -> void:
-	var peak := MonthsaryRules.heart_point(5)
-	var inner := MonthsaryRules.heart_point(7)
-	assert_true(peak.y - inner.y > 0.25, "the middle dips below the two lobes, or it reads as a shield")
-	assert_true(absf(inner.x) < absf(peak.x))
+func test_the_heart_has_a_cleft_and_a_tip() -> void:
+	var cleft := MonthsaryRules.heart_point(0)
+	var tip := MonthsaryRules.heart_point(4)
+	assert_almost(cleft.x, 0.0, 0.001)
+	assert_almost(tip.x, 0.0, 0.001)
+	var top := 0.0
+	for p in MonthsaryRules.heart_half_outline():
+		top = maxf(top, p.y)
+		assert_true(p.y >= tip.y - 0.001, "the tip is the lowest point")
+	assert_true(top - cleft.y > 0.3, "the top centre dips well below the lobes")
+
+
+func test_eight_distinct_points_in_order_evenly_spaced() -> void:
+	var line := _whole_outline()
+	var along: Array[float] = []
+	for i in 8:
+		along.append(_arc_at(line, MonthsaryRules.heart_point(i)))
+	var total := _length(line)
+	for i in 8:
+		assert_almost(along[i], total * float(i) / 8.0, total * 0.01, "lantern %d sits an eighth further round" % i)
+		for j in i:
+			assert_true(MonthsaryRules.heart_point(i).distance_to(MonthsaryRules.heart_point(j)) > 0.5)
+
+
+func test_the_outline_passes_through_every_lantern() -> void:
+	var line := _whole_outline()
+	for i in 8:
+		var p := MonthsaryRules.heart_point(i)
+		var best := INF
+		for k in line.size() - 1:
+			best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1])))
+		assert_true(best <= 0.02, "outline is %f from lantern %d" % [best, i])
+
+
+func test_the_lanterns_come_to_rest_on_the_drawn_heart() -> void:
+	var stage := MonthsaryStage.new()
+	var seen := {}
+	for i in 8:
+		var at: Vector3 = stage._lantern_state(i, MonthsaryStage.DRAW_FROM)[0]
+		var local := MonthsaryStage.heart_basis().inverse() * (at - MonthsaryStage.HEART_AT) / MonthsaryStage.HEART_R
+		var place: int = MonthsaryRules.RELEASE_PLACES[i]
+		seen[place] = true
+		assert_true(Vector2(local.x, local.y).distance_to(MonthsaryRules.heart_point(place)) <= 0.02, "lantern %d is on its place" % i)
+	assert_eq(seen.size(), 8, "each place gets one lantern")
+	stage.free()
+
+
+func test_the_camera_faces_the_heart_straight_on() -> void:
+	var view := (MonthsaryStage.HEART_LOOK - MonthsaryStage.HEART_CAM).normalized()
+	assert_almost(view.dot(MonthsaryStage.heart_basis().z), -1.0, 0.001)
+
+
+func _whole_outline() -> PackedVector2Array:
+	var half := MonthsaryRules.heart_half_outline()
+	var line := half.duplicate()
+	for k in range(half.size() - 2, -1, -1):
+		line.append(Vector2(-half[k].x, half[k].y))
+	return line
+
+
+func _length(line: PackedVector2Array) -> float:
+	var d := 0.0
+	for k in line.size() - 1:
+		d += line[k].distance_to(line[k + 1])
+	return d
+
+
+## How far round the closed line (from its start) the point nearest to p is.
+func _arc_at(line: PackedVector2Array, p: Vector2) -> float:
+	var run := 0.0
+	var best := INF
+	var at := 0.0
+	for k in line.size() - 1:
+		var q := Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1])
+		if p.distance_to(q) < best - 0.0001:
+			best = p.distance_to(q)
+			at = run + line[k].distance_to(q)
+		run += line[k].distance_to(line[k + 1])
+	return at
