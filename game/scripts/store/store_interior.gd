@@ -2711,6 +2711,7 @@ func _sync_customers(s: Dictionary) -> void:
 		var ln: Array = s.lines[key]
 		for i in ln.size():
 			entries.append([ln[i], int(key), i])
+	var talking := WindowLines.talk_window(s, Net.my_id())
 	for e in entries:
 		var c: Dictionary = e[0]
 		var win: int = e[1]
@@ -2725,13 +2726,13 @@ func _sync_customers(s: Dictionary) -> void:
 		if c.get("disguised", false):
 			goal += Vector3(0, 0, 0.55)  # stands back: never pushes its face through the window or shutter
 		node.set_meta("goal", goal)
-		node.set_meta("front", i == 0 and win == 0)
+		node.set_meta("front", i == 0)   # at every window: front_ready() also opens a partner's order card
 		var bubble := node.get_node("Bubble") as Label3D
 		var mood := float(c.patience) / float(c.max_patience)
 		var suki: bool = c.get("suki", false)
 		if bubble.text != "":
 			bubble.text = ""  # speech shows as a subtitle with a babble voice (Subtitles, Sfx.babble)
-		if i == 0 and win == 0:   # only the main window talks (four windows at once would drown each other)
+		if i == 0 and win == talking:
 			var aswang: bool = c.get("disguised", false)
 			var line := CustomerTalk.line("order", int(c.seed), suki, Catalog.town) if c.state == "waiting" else CustomerTalk.line(str(c.pay), int(c.seed), suki, Catalog.town)
 			if aswang:
@@ -2760,7 +2761,7 @@ func _sync_customers(s: Dictionary) -> void:
 				if last_sorry != "" and int(s.get("last_sorry_id", -1)) == int(id):
 					kind = last_sorry
 				var bye := CustomerTalk.line(kind, int(node.get_meta("seed", 0)), node.get_meta("suki", false) and kind == "thanks", Catalog.town)
-				if int(node.get_meta("win", 0)) == 0:
+				if int(node.get_meta("win", 0)) == talking:
 					_speak(node, str(node.get_meta("cname", "")), bye, int(node.get_meta("seed", 0)), false, "" if happy else "angry")
 			(node.get_node("Patience") as Label3D).text = ""
 			_leaving.append(node)

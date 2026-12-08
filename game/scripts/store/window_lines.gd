@@ -441,6 +441,13 @@ static func owns(s: Dictionary, peer: int, k: int) -> bool:
 	return k == player_window(s, peer)
 
 
+## The one window whose customer `peer` hears, or -1 (silence). Each player hears their own window only: two
+## voices at once drown each other, and a window staff serve is not the player's conversation.
+static func talk_window(s: Dictionary, peer: int) -> int:
+	var k := player_window(s, peer)
+	return -1 if k == 0 and StaffRules.serves_main(s) else k
+
+
 ## Below this share of its patience, a customer waiting at a window nobody is serving gets the red marker.
 const UNATTENDED_FRAC := 0.6
 

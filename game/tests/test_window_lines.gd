@@ -249,3 +249,24 @@ func test_red_marker_on_windows_left_waiting_low_on_patience() -> void:
 	assert_true(not WindowLines.unattended(s).has(2), "the cashier is on it")
 	s.phase = "night"
 	assert_true(WindowLines.unattended(s).is_empty(), "only in the day")
+
+
+func test_each_player_hears_only_their_own_window() -> void:
+	var s := _store(2)
+	s.peers = [1, 7]
+	assert_eq(WindowLines.talk_window(s, 1), 0, "the host hears the main window")
+	assert_eq(WindowLines.talk_window(s, 7), 1, "the partner hears theirs")
+
+
+func test_a_partner_without_a_window_hears_the_shared_main_one() -> void:
+	var s := _store(1)
+	s.peers = [1, 7]
+	assert_eq(WindowLines.talk_window(s, 7), 0)
+
+
+func test_a_window_the_tindera_serves_stays_quiet() -> void:
+	var s := _store(1)
+	assert_eq(StaffRules.hire(s, "tindera"), "ok")
+	assert_eq(WindowLines.talk_window(s, 1), -1)
+	s.tindera_on = false
+	assert_eq(WindowLines.talk_window(s, 1), 0, "taken back: the player talks to them again")
