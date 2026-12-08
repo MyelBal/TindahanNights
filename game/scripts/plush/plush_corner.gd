@@ -64,6 +64,9 @@ func _ready() -> void:
 	add_child(tick)
 	_gs().changed.connect(_on_changed)
 	_gs().event.connect(_on_event)
+	var sfx := get_tree().root.get_node_or_null("Sfx")
+	if sfx:   # the long ones are only made when asked for: ask before the first win
+		sfx.warm(["plush_win", "plush_win_rare", "claw_hum"])
 	_test_flags()
 
 
@@ -317,6 +320,11 @@ func _on_event(event: String, data: Dictionary) -> void:
 		"plush_give":
 			if res == "ok":
 				_gift(str(data.get("id", "")), int(data.get("peer", -1)), mine)
+		"plush_fav":   # the friend squeaks as it lands on a head ("" is putting it down)
+			var worn := str(data.get("id", ""))
+			var who := world.get_node_or_null("Players/%d" % int(data.get("peer", -1))) as Node3D if world else null
+			if res == "ok" and worn != "" and who:
+				_sound("squeak_" + worn, "chirp", who.global_position + Vector3(0, 1.6, 0), -6.0)
 		"plush_boop":
 			if res != "ok":
 				return
@@ -324,7 +332,7 @@ func _on_event(event: String, data: Dictionary) -> void:
 			var toy: PlushToy = _shelf.get(id, _flan if id == "flan" else null)
 			if toy and is_instance_valid(toy):
 				toy.boop()
-				_sound("chirp", "chirp", toy.global_position, -6.0)
+				_sound("squeak_" + id, "chirp", toy.global_position, -6.0)
 				_heart(toy.global_position + Vector3(0, 0.35, 0))
 		"plush_plate":
 			match res:
@@ -344,7 +352,7 @@ func _on_event(event: String, data: Dictionary) -> void:
 					_sound("bark", "bark", plate_pos, -8.0)
 					_heart(plate_pos)
 				"flan":
-					_sound("plush_win", "evolve", plate_pos, 0.0)
+					_sound("plush_win_rare", "evolve", plate_pos, 0.0)
 					_sound("bark", "bark", plate_pos, -4.0)
 					_toast("Flan moved in! One more free play every day. ♥", Color("ffd166"))
 					for k in 12:
@@ -363,6 +371,7 @@ func _gift(id: String, giver: int, mine: bool) -> void:
 	if ui:   # over the book or the closing screen, where the 3D hearts cannot be seen
 		CuteFx.burst(ui, get_viewport().get_visible_rect().size * Vector2(0.5, 0.35))
 	_sound("heart_pop", "chime", to_global(PLATE_AT), 0.0)
+	CuteFx.sound(self, "squeak_" + id, "chirp", -6.0)
 	var players := world.get_node_or_null("Players") if world else null
 	if players == null:
 		return

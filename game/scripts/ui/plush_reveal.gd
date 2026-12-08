@@ -165,7 +165,8 @@ func _process(delta: float) -> void:
 
 func _pop() -> void:
 	_popped = true
-	CuteFx.sound(self, "plush_win", "evolve", -2.0)
+	var special := str(PlushRules.FRIENDS.get(id, {}).get("rarity", "")) in ["rare", "secret"]
+	CuteFx.sound(self, "plush_win_rare" if special else "plush_win", "evolve", -2.0)
 	Touch.buzz(60)
 	CuteFx.burst(self, _center(), "heart", 40)
 	CuteFx.burst(self, _center(), "star", 14, GOLD)

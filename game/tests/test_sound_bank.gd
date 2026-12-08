@@ -33,3 +33,12 @@ func test_the_combo_climbs_and_is_clamped() -> void:
 		assert_true(SoundBank.combo_pitch(level) > SoundBank.combo_pitch(level - 1), "level %d" % level)
 	assert_almost(SoundBank.combo_pitch(-3), 1.0)
 	assert_almost(SoundBank.combo_pitch(99), SoundBank.combo_pitch(12))
+
+
+func test_each_friend_has_its_own_squeak() -> void:
+	var heard := {}
+	for id: String in PlushRules.ORDER:
+		assert_true(SoundBank.SECONDS.has("squeak_" + id), id)
+		var buf := SoundBank.make("squeak_" + id)
+		assert_true(not heard.has(buf), id + " sounds like another friend")
+		heard[buf] = true

@@ -344,7 +344,7 @@ func _stage_input(e: InputEvent) -> void:
 		else:
 			if _drag and _moved < TAP_PX and _toy != null:   # a tap, not a turn
 				_toy.boop()
-				CuteFx.sound(self, "chirp", "chirp", -6.0)
+				CuteFx.sound(self, "squeak_" + _sel, "chirp", -6.0)
 			_drag = false
 	elif e is InputEventMouseMotion and _drag:
 		_moved = maxf(_moved, (e.position - _press_at).length())
