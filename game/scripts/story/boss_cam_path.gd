@@ -15,6 +15,14 @@ const RUSH_FOV := 77.0
 const STEP_OUT := 4.5      # a boss is born inside its cave: it is held this far out, where it can be seen
 const LOW := 0.75          # lens height over the boss's ground in the opening shot
 const HIGH := 8.0          # and in flight, over the fences and the crowns of the trees
+const FINAL_REST := 1.3    # the finale's camera leaves the talk shot from rest: eased over this long
+const FINAL_LAND := 3.8    # seconds into it the descent onto the player's camera begins
+const FINAL_TOP := 34.0    # lens height (world y) when the whole landscape is under the wave
+const FINAL_MARGIN := 7.0  # metres from the ring's edge to the lens while it tracks the front
+const FINAL_OVERSHOOT := 10.0  # how far past the player's camera (from him) the lens may run ahead of the ring
+const FINAL_SIDE := 1.08   # radians off the town line the lens swings to (62 degrees): the front seen from the side
+const FINAL_PEAK_FOV := 74.0
+const LIVE_LOOK := 23.0    # how far ahead of the player's camera its look-at point is taken
 const SAMPLES := 12        # spline samples per route leg
 const MIN_LEGS := 3        # lane points flown even when the player stands next to the cave
 ## Every boss with an entrance: its name card and its English title. A type not listed here never gets one.
@@ -30,7 +38,9 @@ const CARDS := {
 
 
 static func show_sec(type: String) -> float:
-	return 4.4 if type in ["boss_kapre", "boss_sitan"] else 3.8
+	if type == "boss_sitan":
+		return 0.0   # no showcase: he was just on screen, and the flight starts from the camera that watched him
+	return 4.4 if type == "boss_kapre" else 3.8
 
 
 ## Seconds from the showcase's end to the gameplay camera.
@@ -161,3 +171,67 @@ static func along(line: PackedVector3Array, cum: PackedFloat32Array, dist: float
 static func aim(dir: Vector3) -> Vector2:
 	var d := dir.normalized()
 	return Vector2(atan2(-d.x, -d.z), asin(clampf(d.y, -1.0, 1.0)))
+
+
+# ------------------------------------------------------------------ the finale's flight (DecayWave.camera)
+# One unbroken shot from the camera that watched him talk to the player's own camera. Worked out in polar terms
+# around him (distance, angle off the town line, height) so "just outside the ring" is one number, and eased
+# from rest at both ends.
+
+## Smaller of `a` and `b`, rounded over `k` so neither's slope jumps where the other takes over.
+static func soft_min(a: float, b: float, k: float) -> float:
+	return 0.5 * (a + b - sqrt((a - b) * (a - b) + k * k))
+
+
+## The camera at `u` seconds into the finale's flight. `talk` is the pose it starts on, `origin` where he stands,
+## `to_town` the way the wave goes, `live` the player's camera it lands on, `town` the middle of the town.
+static func final_flight(u: float, talk: Transform3D, origin: Vector3, to_town: Vector3, live: Transform3D, town: Vector3) -> Transform3D:
+	var fwd := Vector3(to_town.x, 0.0, to_town.z).normalized()
+	var side := fwd.cross(Vector3.UP)
+	var leave := smooth(u / FINAL_REST)
+	var land := smooth((u - FINAL_LAND) / (WAVE - FINAL_LAND))
+	var from := _polar(talk.origin, origin, fwd, side)
+	var to := _polar(live.origin, origin, fwd, side)
+	var front := DecayWave.front(u)
+	# out: just beyond the ring, never nearer than the margin, and no farther than a little past the player's camera
+	var gap := lerpf(from.x - DecayWave.front(0.0), FINAL_MARGIN, smooth(u / 2.4))
+	var dist := soft_min(front + gap, to.x + FINAL_OVERSHOOT, 8.0)
+	# round to the side the player's camera is on (else the talk camera's), so the swing and the landing turn
+	# the same way and never flip through the far side
+	var side_of := signf(to.y) if absf(to.y) > 0.35 else (1.0 if from.y >= 0.0 else -1.0)
+	var swing := lerpf(from.y, side_of * FINAL_SIDE, smooth(u / 3.2))
+	var high := lerpf(from.z, maxf(FINAL_TOP, from.z + 10.0), smooth(u / 4.6))
+	var chase := talk.origin.lerp(_ring_point(origin, fwd, side, Vector3(dist, swing, high)), leave)
+	# looking: first at him, then ahead of the front along the town line, then at the town
+	var reach := lerpf(front + 10.0 * smooth(u / 2.5), (town - origin).dot(fwd), smooth((u - 1.5) / 3.0))
+	var aim := origin + fwd * reach + Vector3(0, 5.0 * (1.0 - smooth(u / 2.5)), 0)
+	var held := talk.origin - talk.basis.z * maxf(8.0, talk.origin.distance_to(origin + Vector3(0, 5.0, 0)))
+	var looking := Transform3D(Basis.IDENTITY, chase).looking_at(held.lerp(aim, leave), Vector3.UP)
+	# the descent: the lens swings round to the player's camera at the same distance from him, and turns to its
+	# heading by slerp (aiming at a point would pass straight over it, where a look has no heading)
+	var down := _ring_point(origin, fwd, side, Vector3(lerpf(dist, to.x, land), lerpf(swing, to.y, land), lerpf(high, to.z, land)))
+	var turned := looking.basis.get_rotation_quaternion().slerp(live.basis.get_rotation_quaternion(), land)
+	return Transform3D(Basis(turned), talk.origin.lerp(down, leave))
+
+
+## The lens's field of view in the finale's flight: the talk shot's, a push out wide, and the player's camera's.
+static func final_fov(u: float, talk_fov: float, live_fov: float) -> float:
+	var land := smooth((u - FINAL_LAND) / (WAVE - FINAL_LAND))
+	return lerpf(lerpf(talk_fov, FINAL_PEAK_FOV, smooth(u / 2.2)), live_fov, land)
+
+
+## 0..1 of the way down onto the player's camera: what blur, near and far planes and the grade follow.
+static func final_land(u: float) -> float:
+	return smooth((u - FINAL_LAND) / (WAVE - FINAL_LAND))
+
+
+## (distance from `origin` along the town line and across it as an angle, height) of the point `p`.
+static func _ring_point(origin: Vector3, fwd: Vector3, side: Vector3, polar: Vector3) -> Vector3:
+	var at := origin + fwd * (polar.x * cos(polar.y)) + side * (polar.x * sin(polar.y))
+	at.y = polar.z
+	return at
+
+
+static func _polar(p: Vector3, origin: Vector3, fwd: Vector3, side: Vector3) -> Vector3:
+	var rel := p - origin
+	return Vector3(Vector2(rel.dot(fwd), rel.dot(side)).length(), atan2(rel.dot(side), rel.dot(fwd)), p.y)

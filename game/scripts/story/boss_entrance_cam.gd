@@ -9,9 +9,13 @@ const LAYER := 88
 const BOSS_WAIT := 1.0        # the event can come before the creature does
 const GRACE := 0.35           # a button held in the fight must not skip it at once
 const BAR_SHARE := 0.09
+const FINAL_BAR_SHARE := 0.11 # = FinalScene.BAR_SHARE (not by its class: it names an autoload, and tests compile this file)
+const BLUR_SPEED := 28.0      # m/s of the finale's camera at which the edge blur is full
 const LOOK_AHEAD := 8.0
 const TURN_SEC := 1.8         # from "looking at the boss" to "looking down the lane"
 const CARD_FROM := 0.6
+const CARD_FINAL_FROM := 1.0
+const CARD_FINAL_TO := 4.6
 const FLIGHT_LIFT := 0.5      # added brightness over the lane flight: the night streets are otherwise black shapes
 const ABORT_EVENTS := ["memory_start", "final_boss", "capsule_open", "expedition_start", "final_down", "dawn", "day_start"]
 
@@ -53,6 +57,16 @@ var _show: BossShowcase          # null once the showcase is over
 var _show_end := Transform3D()
 var _show_fov := 50.0
 var _wave: DecayWave             # Sitan only; it lives in the world, and outlives this camera
+var _talk_given := false         # the finale: the flight starts on the camera that watched him talk, no showcase
+var _talk := Transform3D()
+var _talk_fov := 34.0
+var _talk_near := 0.05
+var _talk_far := 4000.0
+var _attrs: CameraAttributesPractical   # the finale's grade, eased from the talk camera's to the player's
+var _exp_a := 1.0
+var _dof_a := 0.0
+var _near0 := 0.1                # the near and far planes the blend into the gameplay camera starts from
+var _far0 := 220.0
 var _clean: CineDeclutter
 var _lifted := false
 var _town := Vector3.BACK    # from the boss's lair toward the town
@@ -99,12 +113,22 @@ static func arrive(host_world: Node3D, type: String, intro: bool) -> void:
 	_spawn(host_world, type, "")
 
 
-## The final boss has woken: fly from him back to the player instead of a plain cut. False when it cannot.
-static func play_final(host_world: Node3D, type: String, boss_lane: String) -> bool:
+## The final boss has woken: fly on from the camera that watched him talk (`from`, its fov, and `talk_cam` for its
+## near and far planes and grade) back to the player, with no cut. False when it cannot.
+static func play_final(host_world: Node3D, type: String, boss_lane: String, from: Transform3D, from_fov: float, talk_cam: Camera3D = null) -> bool:
 	if _refused(host_world) or (is_instance_valid(_current) and not _current._ended):
 		return false
 	_spawn(host_world, type, boss_lane)
-	_current._try_begin()
+	var c := _current
+	c._talk_given = true
+	c._talk = from
+	c._talk_fov = from_fov
+	if is_instance_valid(talk_cam):
+		c._talk_near = talk_cam.near
+		c._talk_far = talk_cam.far
+		var grade := talk_cam.attributes as CameraAttributesPractical
+		c._exp_a = grade.exposure_multiplier if grade != null else 1.0
+	c._try_begin()
 	return _current._begun
 
 
@@ -169,38 +193,53 @@ func _begin() -> void:
 		_hold(_boss)
 	_show_sec = BossCamPath.show_sec(boss_type)
 	var smooth := int(world.get("_quality")) <= GraphicsQuality.SMOOTH
-	_show = BossShowcase.new()
-	add_child(_show)
-	_show.position = at
-	_show.rotation.y = atan2(_town.x, _town.z)
-	_show.setup(boss_type, float(_boss.get("_s")["scale"]), not smooth, world.get("_env"))
-	var tall := _show.tall
-	var back := clampf(tall * 1.05 + 1.8, 4.0, 15.0)
-	_start = at + _town * back + _side_dir * back * 0.12   # nearly down the trail: beside it the hills' props block the lens
-	_start.y = _ground + BossCamPath.LOW + tall * 0.2
-	_boss_look = at + Vector3(0, tall * 0.56, 0)
-	_line = BossCamPath.spline(BossCamPath.route(_start, lane_path, world.get("_me").global_position))
-	_cum = BossCamPath.lengths(_line)
-	_yaw0 = BossCamPath.aim(_boss_look - _start).x
-	_ahead0 = BossCamPath.aim(_look_ahead(0.0)).x
-	_turn = wrapf(_ahead0 - _yaw0, -PI, PI)
+	var tall := 0.0
+	if _show_sec > 0.0:
+		_show = BossShowcase.new()
+		add_child(_show)
+		_show.position = at
+		_show.rotation.y = atan2(_town.x, _town.z)
+		_show.setup(boss_type, float(_boss.get("_s")["scale"]), not smooth, world.get("_env"))
+		tall = _show.tall
+		var back := clampf(tall * 1.05 + 1.8, 4.0, 15.0)
+		_start = at + _town * back + _side_dir * back * 0.12   # nearly down the trail: beside it the hills' props block the lens
+		_start.y = _ground + BossCamPath.LOW + tall * 0.2
+		_boss_look = at + Vector3(0, tall * 0.56, 0)
+		_line = BossCamPath.spline(BossCamPath.route(_start, lane_path, world.get("_me").global_position))
+		_cum = BossCamPath.lengths(_line)
+		_yaw0 = BossCamPath.aim(_boss_look - _start).x
+		_ahead0 = BossCamPath.aim(_look_ahead(0.0)).x
+		_turn = wrapf(_ahead0 - _yaw0, -PI, PI)
 	_cam = Camera3D.new()
 	_cam.name = "BossCam"
 	_cam.cull_mask &= ~HpBar3D.LAYER
 	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(_cam)
 	_clean = CineDeclutter.new(world, self)
-	_clean.hide_cast(true)   # the boss's double is on screen, alone
+	if _show != null:
+		_clean.hide_cast(true)   # the boss's double is on screen, alone
 	if boss_type == "boss_sitan":
 		_wave = DecayWave.new()
-		_wave.setup(world, world.get("_final_scene"), at, smooth)
+		_wave.setup(world, world.get("_final_scene"), at, smooth, _talk_given)
 		world.add_child(_wave)
-		# his own spotlights keep lighting him, but their beams would veil the close shot
-		for spot: Node in world.get("_final_scene").get("_spots") if is_instance_valid(world.get("_final_scene")) else []:
-			_clean.hide_all(spot, true)
+		if _show != null:
+			# his own spotlights keep lighting him, but their beams would veil the close shot
+			for spot: Node in world.get("_final_scene").get("_spots") if is_instance_valid(world.get("_final_scene")) else []:
+				_clean.hide_all(spot, true)
+	if _talk_given:
+		_attrs = CameraAttributesPractical.new()
+		_grade(0.0)
+		_cam.attributes = _attrs
+		_cam.near = _talk_near
+		_cam.far = _talk_far
+		_near0 = _talk_near
+		_far0 = _talk_far
 	_build_ui()
-	_show.pose(0.0, _show_sec)
-	_apply(_show.camera(), _show.fov, 0.0)
+	if _show != null:
+		_show.pose(0.0, _show_sec)
+		_apply(_show.camera(), _show.fov, 0.0)
+	else:
+		_apply(_talk, _talk_fov, 0.0)
 	_last_pos = _cam.global_position
 	_last_yaw = _cam.global_rotation.y
 	_was_locked = world.get("_me").locked
@@ -274,7 +313,7 @@ func _flight(u: float) -> Array:
 
 ## The picture at `_t`, and how much of it is already the gameplay camera.
 func _direct() -> float:
-	if _t < _show_sec:
+	if _show != null and _t < _show_sec:
 		if _wave != null:
 			_wave.tick(0.0)   # holds the night calm until the wave is born
 		_show.pose(_t, _show_sec)
@@ -285,20 +324,54 @@ func _direct() -> float:
 		return 0.0
 	_end_show()
 	var u := _t - _show_sec
-	var shot: Array
+	var w := BossCamPath.blend_weight(u, BossCamPath.return_sec(boss_type))
 	if _wave != null:
 		_wave.tick(u)
-		shot = [_wave.camera(u), 66.0]
-	else:
-		shot = _flight(u)
+		_fly_wave(u)
+		_clean.update(_cam.global_position, _cam.global_position - _cam.global_basis.z * 12.0)
+		return w
+	var shot := _flight(u)
 	var k := BossCamPath.smooth(u / BossCamPath.HANDOVER)
-	var from := BossCamPath.blend(_show_end, shot[0], k)
-	var w := BossCamPath.blend_weight(u, BossCamPath.return_sec(boss_type))
-	_apply(from, lerpf(_show_fov, shot[1], k), w)
-	if _wave == null:
-		_lift(k * (1.0 - w))
+	_apply(BossCamPath.blend(_show_end, shot[0], k), lerpf(_show_fov, shot[1], k), w)
+	_lift(k * (1.0 - w))
 	_clean.update(_cam.global_position, _cam.global_position - _cam.global_basis.z * 12.0)
 	return w
+
+
+## The wave's flight: no handover, its first frame is the pose it starts from (the talk camera's, or the
+## showcase's last). Planes and grade ease from that camera's to the player's as it descends.
+func _fly_wave(u: float) -> void:
+	var live := _live_cam()
+	var land := _talk if live == null else live.get_global_transform_interpolated()
+	var from := _talk if _talk_given else _show_end
+	var from_fov := _talk_fov if _talk_given else _show_fov
+	var down := BossCamPath.final_land(u)
+	if _talk_given and live != null:
+		_near0 = _geo(_talk_near, live.near, down)
+		_far0 = _geo(_talk_far, live.far, down)
+		_grade(down)
+	var fov := BossCamPath.final_fov(u, from_fov, live.fov if live != null else from_fov)
+	_apply(_wave.camera(u, from, land), fov, BossCamPath.blend_weight(u, BossCamPath.WAVE))
+
+
+## `a` to `b` by `k`, as a ratio: a far plane does not shrink in one visible lurch.
+static func _geo(a: float, b: float, k: float) -> float:
+	return a * pow(b / a, k)
+
+
+## The finale's grade at `k` of the way to the player's camera: exposure and depth of field.
+func _grade(k: float) -> void:
+	var live := _live_cam()
+	var goal := live.attributes as CameraAttributesPractical if live != null else null
+	_attrs.exposure_multiplier = lerpf(_exp_a, goal.exposure_multiplier if goal != null else 1.0, k)
+	if goal != null:
+		_attrs.dof_blur_near_enabled = goal.dof_blur_near_enabled
+		_attrs.dof_blur_far_enabled = goal.dof_blur_far_enabled
+		_attrs.dof_blur_near_distance = goal.dof_blur_near_distance
+		_attrs.dof_blur_near_transition = goal.dof_blur_near_transition
+		_attrs.dof_blur_far_distance = goal.dof_blur_far_distance
+		_attrs.dof_blur_far_transition = goal.dof_blur_far_transition
+		_attrs.dof_blur_amount = lerpf(_dof_a, goal.dof_blur_amount, k)
 
 
 ## 0..1 of FLIGHT_LIFT (nothing else sets the night's brightness outside the finale, which has no flight).
@@ -326,9 +399,9 @@ func _apply(from: Transform3D, from_fov: float, w: float) -> void:
 		return
 	_cam.global_transform = BossCamPath.blend(from, live.get_global_transform_interpolated(), w)
 	_cam.fov = lerpf(from_fov, live.fov, w)
-	_cam.near = lerpf(0.1, live.near, w)
-	_cam.far = lerpf(220.0, live.far, w)
-	_cam.attributes = live.attributes if w > 0.92 else null
+	_cam.near = lerpf(_near0, live.near, w)
+	_cam.far = lerpf(_far0, live.far, w)
+	_cam.attributes = live.attributes if w > 0.92 else _attrs
 
 
 ## The camera the game goes back to (World._wanted_camera without the cutscene).
@@ -362,6 +435,8 @@ func _process(delta: float) -> void:
 		_skip_t += step
 		w = BossCamPath.smooth(_skip_t / BossCamPath.SKIP_BLEND)
 		_apply(_skip_from, _skip_fov, w)
+		if _attrs != null:
+			_grade(w)
 		if _lifted:
 			_lift(1.0 - w)
 	else:
@@ -377,6 +452,11 @@ func skip() -> void:
 	_skip_t = 0.0
 	_skip_from = _cam.global_transform
 	_skip_fov = _cam.fov
+	_near0 = _cam.near   # the blend goes on from the lens as it is now
+	_far0 = _cam.far
+	if _attrs != null:
+		_exp_a = _attrs.exposure_multiplier
+		_dof_a = _attrs.dof_blur_amount
 	_end_show()
 	_let_go_wave(true)   # the town jumps to how he left it
 	var gs := get_tree().root.get_node_or_null("GameState")
@@ -411,8 +491,9 @@ func _build_ui() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_STOP   # how Touch.gui_at hands a finger over as the mouse
 	_root.gui_input.connect(_on_tap)
 	_ui.add_child(_root)
-	# the world's level: --quality and the setting. Never over the decay wave, which is there to be looked at.
-	if int(world.get("_quality")) > GraphicsQuality.SMOOTH and boss_type != "boss_sitan":
+	# the world's level: --quality and the setting. Over the decay wave only in the finale's flight, where it follows
+	# the camera's speed and leaves the middle of the picture, and so the front, clear.
+	if int(world.get("_quality")) > GraphicsQuality.SMOOTH and (boss_type != "boss_sitan" or _talk_given):
 		var shader := Shader.new()
 		shader.code = BLUR_SHADER
 		var mat := ShaderMaterial.new()
@@ -476,20 +557,25 @@ func _card_shade() -> TextureRect:
 
 func _tick_ui(delta: float, w: float) -> void:
 	var vp := get_viewport().get_visible_rect().size
-	var open := minf(_t / 0.35, 1.0) * (1.0 - w)
-	var h := vp.y * BAR_SHARE * ease(open, 0.6)
+	# the finale's bars are the ones the talk had: the same height from the first frame, no opening
+	var share := FINAL_BAR_SHARE if _talk_given else BAR_SHARE
+	var open := (1.0 if _talk_given else minf(_t / 0.35, 1.0)) * (1.0 - w)
+	var h := vp.y * share * ease(open, 0.6)
 	_bars[0].position = Vector2.ZERO
 	_bars[0].size = Vector2(vp.x, h)
 	_bars[1].position = Vector2(0, vp.y - h)
 	_bars[1].size = Vector2(vp.x, h)
 	_hint.size = Vector2(300.0, 30.0)
-	_hint.position = Vector2(vp.x - 340.0, vp.y - vp.y * BAR_SHARE * 0.5 - 15.0)
+	_hint.position = Vector2(vp.x - 340.0, vp.y - vp.y * share * 0.5 - 15.0)
 	_hint.modulate.a = 0.75 * open
 	if _card != null:
-		var k := _t - CARD_FROM
-		_card.modulate.a = clampf(minf(k / 0.25, (_show_sec + 1.1 - _t) / 0.5), 0.0, 1.0) * (1.0 - w)
+		# the finale has no showcase to hold the name: it comes in once the camera is moving, and is gone before it lands
+		var from := CARD_FINAL_FROM if _talk_given else CARD_FROM
+		var until := CARD_FINAL_TO if _talk_given else _show_sec + 1.1
+		var k := _t - from
+		_card.modulate.a = clampf(minf(k / 0.25, (until - _t) / 0.5), 0.0, 1.0) * (1.0 - w)
 		var slide := 1.0 - ease(clampf(k / 0.45, 0.0, 1.0), 0.35)
-		_card.position = Vector2(vp.x * 0.07 - 90.0 * slide, vp.y * (1.0 - BAR_SHARE) - 150.0)
+		_card.position = Vector2(vp.x * 0.07 - 90.0 * slide, vp.y * (1.0 - share) - 150.0)
 		_shade.modulate.a = _card.modulate.a
 		_shade.position = Vector2(0, _card.position.y - 14.0)
 		_shade.size = Vector2(vp.x * 0.55, 150.0)
@@ -498,7 +584,8 @@ func _tick_ui(delta: float, w: float) -> void:
 		var speed := _cam.global_position.distance_to(_last_pos) / delta
 		var swing := wrapf(_cam.global_rotation.y - _last_yaw, -PI, PI) / delta
 		var calm := 1.0 - BossCamPath.smooth((w - 0.5) / 0.5)
-		var zoom := clampf((speed - 5.0) / 22.0, 0.0, 1.0) * 0.11 * calm
+		# the finale's blur is the camera's speed from the first moment (it starts at rest); the others' from a cruise
+		var zoom := clampf(speed / BLUR_SPEED if _talk_given else (speed - 5.0) / 22.0, 0.0, 1.0) * 0.11 * calm
 		var pan := clampf(swing * 0.005, -0.016, 0.016) * calm
 		_blur.visible = zoom > 0.004 or absf(pan) > 0.004
 		var mat := _blur.material as ShaderMaterial

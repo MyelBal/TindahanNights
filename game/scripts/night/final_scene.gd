@@ -979,7 +979,8 @@ func _wake() -> void:
 	_hidden.clear()
 	for l: Light3D in world._lamps:
 		create_tween().tween_property(l, "light_energy", 1.8 * float(world._night_amount), 1.5)
-	if not (intro and BossEntranceCam.play_final(world, boss_type, lane)):   # his entrance, then the player
+	# his entrance, then the player: one flight that starts on this camera's last frame
+	if not (intro and BossEntranceCam.play_final(world, boss_type, lane, _cam.global_transform, _cam.fov, _cam)):
 		world.set_cutscene_camera(null)
 
 
