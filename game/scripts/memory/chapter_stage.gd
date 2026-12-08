@@ -1573,7 +1573,7 @@ func _ensure_built() -> void:
 	if _built:
 		return
 	_built = true
-	her = _puppet(CharacterBuilder.LOOKS["her"])
+	her = _puppet(CharacterBuilder.her_memory_look())
 	him = _puppet(CharacterBuilder.LOOKS["him"])
 	Cine.add_face(her, CharacterBuilder.LOOKS["her"].skin)
 	her.set_meta("long_hair", true)

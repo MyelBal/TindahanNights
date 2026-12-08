@@ -31,6 +31,13 @@ static func build(look_id: String) -> Node3D:
 	return build_look(LOOKS.get(look_id, LOOKS["him"]))
 
 
+## Her in a memory chapter, where the camera mostly sees her from the front.
+static func her_memory_look() -> Dictionary:
+	var look: Dictionary = LOOKS["her"].duplicate()
+	look["front_locks"] = true
+	return look
+
+
 ## Random townsfolk look for customers, deterministic per seed.
 static func random_look(seed_value: int) -> Dictionary:
 	var r := RandomNumberGenerator.new()
@@ -257,6 +264,13 @@ static func _head(l: Dictionary) -> VoxelMesher:
 			if posmod(x, 3) == 0:
 				for y in range(-6, 10):
 					m.add(Vector3i(x, y, -6), hl)  # strand highlights
+		if l.get("front_locks", false):
+			# Down past the shoulders in front, so the length shows face on. Outside the face (x -6..5), widening
+			# only below the chin.
+			for x in [-7, 6]:
+				_fill(m, Vector3i(x, -7, 3), Vector3i(x, 3, 5), hair)
+			for x in [-6, 5]:
+				_fill(m, Vector3i(x, -6, 4), Vector3i(x, -1, 5), hair)
 	elif l.get("fade", false):
 		# Faded sides: the lower side hair turns to a short dark fade, a soft fringe on top.
 		for z in range(-5, 6):
