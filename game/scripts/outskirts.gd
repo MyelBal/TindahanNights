@@ -12,6 +12,9 @@ const DRAW_DIST := 70.0
 
 ## Graphics level: how far (m) the terrain is drawn, 0 = the full design range (DRAW_DIST). Set with set_view.
 static var far_m := 0.0
+## Off on phones (set before this is built): the hills' grass tufts are 143 MB of meshes, most of the mainland's
+## memory, seen only from the town's edge. The grass blades (GrassStreamer) stay.
+static var tufts := true
 ## With a view limit on, terrain and bushes farther than this from the town center cast no sun shadow: the sun's
 ## shadows only reach 28 to 80 m, so shadow passes over far hills are wasted work.
 const SHADOW_CUT := 40.0
@@ -250,6 +253,10 @@ func _build_chunk(c: Vector2i) -> void:
 
 ## Materials are shared and not saved with the cache; put them on by node name after loading.
 func _dress(holder: Node3D) -> void:
+	if not tufts:
+		for n in holder.get_children():
+			if str(n.name).begins_with("T"):
+				n.free()
 	_apply_view(holder)
 	for n in holder.get_children():
 		if n is MeshInstance3D:

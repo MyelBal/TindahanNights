@@ -18,6 +18,7 @@ const HINTS := [
 ]
 
 var progress := 1.0   # 0..1 while loading; 1 hides the bar
+var covered := false  # under the loading screen: drawing this too made a phone draw two 3D scenes at once
 var status := ""
 const MENU_RIGHT := 650.0   # the title menu's right edge plus a gap (HUD menu panel)
 var scene: TitleScene
@@ -58,7 +59,7 @@ func intro() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	var on := is_visible_in_tree()
+	var on := is_visible_in_tree() and not covered
 	# The diorama renders only while the title is up (no cost during play).
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	scene.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED

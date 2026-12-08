@@ -625,19 +625,7 @@ func _wav(samples: PackedFloat32Array, loop := false) -> AudioStreamWAV:
 		var g := 0.8 / peak
 		for i in samples.size():
 			samples[i] *= g
-	var bytes := PackedByteArray()
-	bytes.resize(samples.size() * 2)
-	for i in samples.size():
-		bytes.encode_s16(i * 2, int(clampf(samples[i], -1.0, 1.0) * 32000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.stereo = false
-	w.data = bytes
-	if loop:
-		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_end = samples.size()
-	return w
+	return Synth.wav(samples, loop)
 
 
 ## 8-bar loops. Day: warm plucked pentatonic over soft chords. Night: low drone, heartbeat drum, eerie bells.

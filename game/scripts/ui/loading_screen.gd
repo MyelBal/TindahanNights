@@ -403,15 +403,18 @@ func _draw_iris(w: float, h: float, r: float) -> void:
 	var soft := 70.0
 	var inner := maxf(0.0, hole - soft)
 	var steps := 72
+	var black := PackedColorArray([Color.BLACK, Color.BLACK, Color.BLACK, Color.BLACK])
+	var edge := PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color.BLACK, Color.BLACK])
+	var uvs := PackedVector2Array()
 	for i in steps:
 		var a0 := TAU * i / steps
 		var a1 := TAU * (i + 1) / steps
 		var d0 := Vector2.from_angle(a0)
 		var d1 := Vector2.from_angle(a1)
-		_overlay.draw_colored_polygon(PackedVector2Array([c + d0 * hole, c + d1 * hole, c + d1 * outer, c + d0 * outer]), Color.BLACK)
+		# (Primitives: a polygon cannot be triangulated while the hole is still a point.)
+		_overlay.draw_primitive(PackedVector2Array([c + d0 * hole, c + d1 * hole, c + d1 * outer, c + d0 * outer]), black, uvs)
 		# The soft edge: clear inside, black at the rim.
-		_overlay.draw_polygon(PackedVector2Array([c + d0 * inner, c + d1 * inner, c + d1 * hole, c + d0 * hole]),
-			PackedColorArray([Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color.BLACK, Color.BLACK]))
+		_overlay.draw_primitive(PackedVector2Array([c + d0 * inner, c + d1 * inner, c + d1 * hole, c + d0 * hole]), edge, uvs)
 
 
 func _text(font: Font, at: Vector2, text: String, size_px: int, col: Color, align: HorizontalAlignment, width: float) -> void:

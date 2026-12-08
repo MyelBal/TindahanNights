@@ -133,18 +133,23 @@ static func rms(buf: PackedFloat32Array, from_sec: float, sec: float) -> float:
 	return sqrt(sum / (to - from))
 
 
+## Godot plays a loop up to and INCLUDING the sample loop_end. One past the last sample was a read past the end of
+## the data: silent on a PC, but on Android the memory ends there, and the app crashed the first time the title
+## music came round (v1.0.3). So a loop carries its first sample once more at the end.
 static func wav(buf: PackedFloat32Array, loop := false) -> AudioStreamWAV:
+	var n := buf.size()
+	loop = loop and n > 0
 	var bytes := PackedByteArray()
-	bytes.resize(buf.size() * 2)
-	for i in buf.size():
-		bytes.encode_s16(i * 2, int(clampf(buf[i], -1.0, 1.0) * 32000.0))
+	bytes.resize((n + int(loop)) * 2)
+	for i in n + int(loop):
+		bytes.encode_s16(i * 2, int(clampf(buf[i % n], -1.0, 1.0) * 32000.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = RATE
 	w.data = bytes
 	if loop:
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		w.loop_end = buf.size()
+		w.loop_end = n
 	return w
 
 

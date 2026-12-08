@@ -68,3 +68,33 @@ func test_night_and_boss_themes_are_their_own_loops() -> void:
 	assert_almost(night.get_length(), 32.0, 0.1)
 	assert_almost(boss.get_length(), 32.0 * 60.0 / 138.0, 0.1)
 	sfx.free()
+
+
+## Godot plays the sample loop_end too. A loop without one there reads past its data, and v1.0.3 crashed every phone
+## when the title music came round.
+func test_every_loop_has_the_sample_its_loop_ends_on() -> void:
+	var sfx = load("res://autoload/sfx.gd").new()
+	var loops := {"short": Synth.wav(PackedFloat32Array([0.5, -0.5, 0.25]), true)}
+	for name in ["title", "day", "night", "boss", "forest", "memory"]:
+		loops[name] = sfx._make_music(name)
+	for name: String in SoundBank.LOOPS:
+		loops[name] = Synth.wav(SoundBank.make(name), true)
+	for name in loops:
+		var w: AudioStreamWAV = loops[name]
+		assert_eq(w.loop_mode, AudioStreamWAV.LOOP_FORWARD, name)
+		assert_true(w.loop_end > 0 and (w.loop_end + 1) * 2 <= w.data.size(), "%s: loop_end %d, %d bytes" % [name, w.loop_end, w.data.size()])
+		assert_eq(w.data.decode_s16(w.loop_end * 2), w.data.decode_s16(0), name + " comes round to its first sample")
+	assert_eq(Synth.wav(PackedFloat32Array(), true).loop_mode, AudioStreamWAV.LOOP_DISABLED, "nothing to loop")
+	assert_eq(Synth.wav(PackedFloat32Array([0.5, -0.5])).data.size(), 4, "a sound that plays once is only itself")
+	sfx.free()
+
+
+func test_only_synth_makes_loops() -> void:
+	var dirs := ["res://autoload", "res://scripts"]
+	while not dirs.is_empty():
+		var dir: String = dirs.pop_back()
+		for d in DirAccess.get_directories_at(dir):
+			dirs.append(dir.path_join(d))
+		for f in DirAccess.get_files_at(dir):
+			if f.ends_with(".gd") and f != "synth.gd":
+				assert_true(not FileAccess.get_file_as_string(dir.path_join(f)).contains(".loop_end"), f)

@@ -147,6 +147,7 @@ func _ready() -> void:
 	if chunk:
 		_voxel_mat = chunk.mesh.surface_get_material(0)
 		_voxel_mat.set_shader_parameter("rot_ok", 1.0)   # the town withers in the final boss's rot (FinalScene)
+	Outskirts.tufts = not Touch.active
 	if not OS.get_cmdline_user_args().has("--no-outskirts"):
 		var outskirts := Outskirts.new()
 		outskirts.material = _voxel_mat
@@ -2935,6 +2936,7 @@ func _begin_loading(status: String) -> void:
 	if _loading:
 		_loading.status = status
 		return
+	_hud.backdrop.covered = true
 	_loading = LoadingScreen.new()
 	_loading.status = status
 	_loading.done.connect(_end_loading)
@@ -2950,6 +2952,7 @@ func _end_loading() -> void:
 	if _loading:
 		_loading.dismiss()
 		_loading = null
+		_hud.backdrop.covered = false
 
 
 ## Play solo from the title menu: through the loading screen (the --solo flag and tests go straight in).
