@@ -181,7 +181,7 @@ func _today_card() -> Control:
 	var today := _l("TODAY", 16, DIM)
 	today.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(today)
-	head.add_child(PlushFaves.make(44.0))
+	head.add_child(PlushFaves.make(60.0))
 	v.add_child(head)
 	var rows := [
 		["coin", "Sales", int(lg.sales), GREEN, ""],

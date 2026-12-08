@@ -457,6 +457,15 @@ func _test_flags() -> void:
 					own[id] = 1
 			_gs().s["plush"] = {"own": own, "fav": {"host": "flan" if own.has("flan") else ""}}
 			_gs().touch())
+	if args.has("plush-duo"):   # spares, a golden one and both favourites (with --test-peers=2: the Give button)
+		get_tree().create_timer(2.0).timeout.connect(func() -> void:
+			if _gs().is_host():
+				_gs().s["plush"] = {"own": {"keso": 3, "ubi": 2, "halo": 1, "flan": 1}, "fav": {"host": "keso", "guest": "ubi"}}
+				_gs().touch())
+	if args.has("plush-give"):   # --plush-give=ID: sent twice, as a double tap would (one gift must come of it)
+		get_tree().create_timer(8.0).timeout.connect(func() -> void:
+			for tap in 2:
+				_gs().request("plush_give", [0, str(args["plush-give"])]))
 	if args.has("buddy"):   # Flan found 2 s in, so the pet walks out
 		get_tree().create_timer(2.0).timeout.connect(func() -> void:
 			if _gs().is_host():

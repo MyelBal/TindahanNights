@@ -68,11 +68,8 @@ static func _gold_material() -> StandardMaterial3D:
 	if _gold == null:
 		_gold = StandardMaterial3D.new()
 		_gold.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_gold.albedo_color = Color(1.0, 0.74, 0.12, 0.34)
-		_gold.metallic_specular = 0.8
-		_gold.roughness = 0.35
-		_gold.emission_enabled = true
-		_gold.emission = Color(0.3, 0.18, 0.0)
+		_gold.albedo_color = Color(0.85, 0.52, 0.0, 0.36)   # deeper than gold: pale friends washed out to white
+		_gold.roughness = 0.6
 	return _gold
 
 
