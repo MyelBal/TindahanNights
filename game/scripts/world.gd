@@ -64,6 +64,7 @@ var _town_parts: Array = []   # [StoreShell, its collision shapes, the lot's gra
 var _store_ui: StoreUI
 var _me: Player
 var _roof: StoreRoof
+var _plush: PlushCorner   # the Sungkit Machine corner (the toys, the shelf, Flan's plate)
 var _roof_test_t := 0.0   # --roof: seconds of night before climbing up
 var _night: NightDirector
 var _feed: NetFeed
@@ -228,6 +229,9 @@ func _ready() -> void:
 	add_child(_store)
 	_roof = StoreRoof.new()
 	add_child(_roof)
+	_plush = PlushCorner.new()
+	_plush.world = self
+	add_child(_plush)
 	_store.pet_fetched.connect(_on_pet_fetched)
 	_store.set_town_parts(_town_parts[0], _town_parts[1], _town_parts[2])
 	_store.layout_changed.connect(func() -> void:
@@ -1963,6 +1967,8 @@ func store_interact(kind: String, pid: String) -> void:
 			GameState.request("handover")
 		"fridge":
 			_store.toggle_fridge()
+		"plush":
+			_plush.use(pid)
 		"staff":
 			if pid == "tindera":
 				GameState.request("tindera_toggle", [StaffRules.tindera_on(s)])
