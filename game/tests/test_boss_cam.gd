@@ -72,3 +72,34 @@ func test_aim_matches_a_camera() -> void:
 	var a := BossCamPath.aim(dir)
 	var forward := -Basis.from_euler(Vector3(a.y, a.x, 0.0)).z
 	assert_true(forward.is_equal_approx(dir))
+
+
+func test_a_boss_type_gets_its_entrance_once() -> void:
+	var s := {"boss_intro_seen": []}
+	assert_true(StoryDirector.claim_intro(s, "boss_kapre", false), "the first Kapre")
+	assert_true(not StoryDirector.claim_intro(s, "boss_kapre", false), "a second one the same night or the next")
+	assert_true(StoryDirector.claim_intro(s, "boss_aswang", false), "another type has its own")
+	var reloaded: Dictionary = JSON.parse_string(JSON.stringify(s))
+	assert_true(not StoryDirector.claim_intro(reloaded, "boss_kapre", false), "still seen after a reload")
+
+
+func test_an_old_save_gets_the_entrance() -> void:
+	var s := {}
+	assert_true(StoryDirector.claim_intro(s, "boss_sitan", false))
+	assert_eq(s.boss_intro_seen, ["boss_sitan"])
+
+
+func test_a_boss_that_arrives_during_a_cutscene_is_not_marked() -> void:
+	var s := {}
+	assert_true(not StoryDirector.claim_intro(s, "boss_pontianak", true))
+	assert_true(StoryDirector.claim_intro(s, "boss_pontianak", false), "it gets its entrance next time")
+
+
+func test_only_bosses_with_a_card_get_one_and_the_test_flag_replays_it() -> void:
+	var s := {}
+	assert_true(not StoryDirector.claim_intro(s, "walker", false))
+	assert_true(not s.has("boss_intro_seen"))
+	for type in BossCamPath.CARDS:
+		assert_true(StoryDirector.claim_intro(s, type, false), type)
+		assert_true(StoryDirector.claim_intro(s, type, false, true), "forced")
+	assert_eq((s.boss_intro_seen as Array).size(), BossCamPath.CARDS.size(), "a forced replay is not listed twice")

@@ -15,6 +15,21 @@ const LOW := 0.75          # lens height over the boss's ground in the opening s
 const HIGH := 2.7          # and in flight
 const SAMPLES := 12        # spline samples per route leg
 const MIN_LEGS := 3        # lane points flown even when the player stands next to the cave
+## Every boss with an entrance: its name card and its English title. A type not listed here never gets one.
+const CARDS := {
+	"boss": ["TIKBALANG KING", "The Horse Who Steals the Road"],
+	"boss_kapre": ["KAPRE LORD", "The Smoking Giant of the Balete"],
+	"boss_aswang": ["ASWANG MATRIARCH", "The Mother Who Hunts by Scent"],
+	"boss_jiangshi": ["JIANGSHI ELDER", "The Hopping Magistrate"],
+	"boss_penanggalan": ["PENANGGALAN MOTHER", "The Head That Flies by Night"],
+	"boss_pontianak": ["PONTIANAK QUEEN", "The Weeper in White"],
+	"boss_sitan": ["SITAN", "Lord of the Underworld"],
+}
+
+
+## Seconds a boss's whole entrance lasts (the host holds the final boss this long).
+static func total(_type: String) -> float:
+	return TOTAL
 
 
 ## Eased 0..1 with no jerk at either end.

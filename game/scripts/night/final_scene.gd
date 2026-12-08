@@ -17,6 +17,8 @@ const TITLE_SEC := 3.6
 var world: Node3D
 var boss_type := ""
 var lane := ""
+var intro := false        # the host's word: this is his first time, play his entrance (BossEntranceCam)
+var rot_floor := 0.0      # the entrance's decay wave left the rot this far out: it never shrinks back
 
 var _t := 0.0
 var _beat := ""
@@ -871,7 +873,7 @@ func _tick_rot(delta: float) -> void:
 		_rot_r = FinalBossRules.heal_radius(_heal_from, _heal_t)
 		_red = clampf(1.0 - _heal_t / FinalBossRules.HEAL_SEC, 0.0, 1.0)
 	elif _t >= bleed:
-		_rot_r = FinalBossRules.rot_radius(_t - bleed)
+		_rot_r = maxf(FinalBossRules.rot_radius(_t - bleed), rot_floor)
 		_red = clampf((_t - bleed) / 2.5, 0.0, 1.0)
 	RenderingServer.global_shader_parameter_set("rot_origin", _face)
 	RenderingServer.global_shader_parameter_set("rot_radius", _rot_r)
@@ -977,7 +979,7 @@ func _wake() -> void:
 	_hidden.clear()
 	for l: Light3D in world._lamps:
 		create_tween().tween_property(l, "light_energy", 1.8 * float(world._night_amount), 1.5)
-	if not BossEntranceCam.play_final(world, boss_type, lane):   # fly from him back to the player
+	if not (intro and BossEntranceCam.play_final(world, boss_type, lane)):   # his entrance, then the player
 		world.set_cutscene_camera(null)
 
 

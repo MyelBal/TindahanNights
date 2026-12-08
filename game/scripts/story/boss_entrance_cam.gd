@@ -80,12 +80,13 @@ static func is_claimed() -> bool:
 	return is_instance_valid(_current) and not _current._ended
 
 
-## "boss_arrive" on this peer. A second boss arriving during an entrance is held with the first.
-static func arrive(host_world: Node3D, type: String) -> void:
+## "boss_arrive" on this peer; `intro` is the host's word that this type has not had its entrance yet. Otherwise only
+## its name shows. A second boss arriving during an entrance is held with the first.
+static func arrive(host_world: Node3D, type: String, intro: bool) -> void:
 	if is_instance_valid(_current) and not _current._ended:
 		_current._hold_newest.call_deferred(type)
 		return
-	if _refused(host_world):
+	if not intro or _refused(host_world):
 		_name_card(host_world, type)
 		return
 	_spawn(host_world, type, "")

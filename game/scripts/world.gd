@@ -1647,6 +1647,7 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_final_scene.world = self
 		_final_scene.boss_type = str(_data.get("boss", ""))
 		_final_scene.lane = str(_data.get("lane", ""))
+		_final_scene.intro = bool(_data.get("intro", false))
 		add_child(_final_scene)
 	if name == "boss_skill" and is_instance_valid(_final_scene):
 		_final_scene.warn(str(_data.get("skill", "")), Vector3(float(_data.get("x", 0.0)), 0.0, float(_data.get("z", 0.0))), float(_data.get("r", 0.0)))

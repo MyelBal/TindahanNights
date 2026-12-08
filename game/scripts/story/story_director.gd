@@ -39,6 +39,19 @@ static func mark(s: Dictionary, id: String) -> bool:
 	return true
 
 
+## Host: does this boss get its entrance? Once per type per save (s.boss_intro_seen). A boss that arrives while a
+## cutscene holds the screen is not marked, so it gets its entrance next time. `force`: the --boss-intro test flag.
+static func claim_intro(s: Dictionary, type: String, busy: bool, force := false) -> bool:
+	if busy or not BossCamPath.CARDS.has(type):
+		return false
+	var seen: Array = s.get("boss_intro_seen", [])
+	if seen.has(type):
+		return force
+	seen.append(type)
+	s["boss_intro_seen"] = seen
+	return true
+
+
 func _ready() -> void:
 	_gs = get_node("/root/GameState")
 	_gs.event.connect(_on_event)
@@ -89,7 +102,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					and str(_gs.s.get("phase", "")) in TIER_PHASES:
 				get_tree().create_timer(TIER_DELAY).timeout.connect(_play_tier)
 		"boss_arrive":
-			BossEntranceCam.arrive(world, str(data.get("type", "")))
+			BossEntranceCam.arrive(world, str(data.get("type", "")), bool(data.get("intro", false)))
 
 
 func _play_tier() -> void:
