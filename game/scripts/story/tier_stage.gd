@@ -77,7 +77,7 @@ func _confetti() -> CPUParticles3D:
 	c.angular_velocity_min = -360.0
 	c.angular_velocity_max = 360.0
 	var q := QuadMesh.new()
-	q.size = Vector2(0.14, 0.14)
+	q.size = Vector2(0.2, 0.2)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.vertex_color_use_as_albedo = true
@@ -86,7 +86,7 @@ func _confetti() -> CPUParticles3D:
 	c.mesh = q
 	var g := Gradient.new()
 	g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
-	g.colors = PackedColorArray([Color("ff6b8a"), Color("ffd166"), Color("7ee0ff"), Color("9dff8a"), Color("ffffff")])
+	g.colors = PackedColorArray([Color("ff2e63"), Color("ffb400"), Color("1fb6ff"), Color("3fe05a"), Color("c264ff")])
 	c.color_initial_ramp = g
 	return c
 
@@ -103,10 +103,10 @@ func _dust_cloud() -> CPUParticles3D:
 	c.initial_velocity_max = 0.3
 	c.gravity = Vector3.ZERO
 	var q := QuadMesh.new()
-	q.size = Vector2(0.12, 0.12)
+	q.size = Vector2(0.05, 0.05)
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.albedo_color = Color(1, 0.95, 0.8, 0.35)
+	m.albedo_color = Color(1, 0.95, 0.8, 0.3)
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 	q.material = m
