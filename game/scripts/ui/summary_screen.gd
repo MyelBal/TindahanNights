@@ -92,7 +92,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 
 ## The backdrop: the whole screen, so the day's HUD and the world stay out of the way.
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM.darkened(0.25), 0.985))
+	# A walk-in shop is fully opaque: the town sign behind it ghosted through at 98.5%.
+	draw_rect(Rect2(Vector2.ZERO, size), Color(PLUM.darkened(0.25), 0.985 if shop == "" else 1.0))
 
 
 # ------------------------------------------------------------------ top bar and wallet
@@ -355,14 +356,18 @@ func refresh() -> void:
 	for c in _body.get_children():
 		c.queue_free()
 	_body.columns = 1 if _tab == "restock" and shop == "" else 2
+	if shop != "":
+		var empty := ShopRules.empty_state(shop, s)
+		if not empty.is_empty():
+			_body.columns = 1
+			_body.add_child(_empty_card("heart" if shop == "pets" else "lock", str(empty.title), str(empty.body)))
+			return
 	match shop:
 		"vehicles":
 			_garage_cards(s)
 			return
 		"pets":
 			_treat_cards(s)
-			if _body.get_child_count() == 0:
-				_body.add_child(_card(CREAM, "heart", "No pets yet", "Treats are for the pets that live in your store.", "", -1, Callable()))
 			return
 	match _tab:
 		"restock":
@@ -370,6 +375,34 @@ func refresh() -> void:
 			_treat_cards(s)
 		"store": _store_cards(s)
 		"garage": _garage_cards(s)
+
+
+## A walk-in shop with nothing to sell: one readable card in the middle, saying why and what unlocks it.
+func _empty_card(icon: String, title: String, body: String) -> Control:
+	var wrap := CenterContainer.new()
+	wrap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrap.custom_minimum_size.y = 300
+	var p := PanelContainer.new()
+	p.add_theme_stylebox_override("panel", _box(CARD, Color(GOLD, 0.35), 2, 18, 28))
+	p.custom_minimum_size.x = 440
+	p.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	p.add_child(v)
+	var ic := UiKit.IconRect.new()
+	ic.kind = icon
+	ic.color = Color("ff9cc2") if icon == "heart" else CREAM
+	ic.custom_minimum_size = Vector2(64, 64)
+	ic.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(ic)
+	var tl := _l(title, 30, CREAM, true)
+	tl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(tl)
+	var bl := _l(body, 19, DIM, true)
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(bl)
+	wrap.add_child(p)
+	return wrap
 
 
 func _treat_cards(s: Dictionary) -> void:

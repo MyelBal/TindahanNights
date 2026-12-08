@@ -100,3 +100,28 @@ static func prompt(i: int, phase: String) -> String:
 	if is_open(phase):
 		return "[F] Enter %s  (%s)" % [sh.name, sh.sells]
 	return "%s: closed at night. Open by day." % sh.name
+
+
+## What a walk-in shop says when it has nothing to sell right now, from the real rules: {} when it has stock,
+## else {"title", "body"}. Pets: treats are for the pets that live in the store, and they move in on their
+## unlock day (PetRules); the cat and the chick must be rescued from the forest or find their way home.
+## Garage: opens after the first memory (VehicleRules.shop_open).
+static func empty_state(id: String, s: Dictionary) -> Dictionary:
+	match id:
+		"pets":
+			if not (s.get("pets", {}) as Dictionary).is_empty():
+				return {}
+			var first := 1 << 30
+			for pid in PetRules.ORDER:
+				first = mini(first, int(PetRules.PETS[pid].unlock_day))
+			var names: Array = PetRules.ORDER.filter(func(p): return int(PetRules.PETS[p].unlock_day) == first) \
+				.map(func(p): return str(PetRules.PETS[p].name))
+			var rescue_names: Array = PetRules.RESCUE.map(func(p): return str(PetRules.PETS[p].name))
+			return {"title": "No pets yet",
+				"body": "%s move into the store on day %d. Then Aling Nena stocks treats for them. Strays like %s wait in the forest: rescue one on an expedition and it gets treats too." % [
+					" and ".join(names), first, " and ".join(rescue_names)]}
+		"vehicles":
+			if VehicleRules.shop_open(s):
+				return {}
+			return {"title": "Not open yet", "body": "Kuya Ben rolls the bikes out after your first memory together."}
+	return {}
