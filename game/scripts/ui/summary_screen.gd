@@ -581,7 +581,7 @@ func _garage_cards(s: Dictionary) -> void:
 		var v: Dictionary = VehicleRules.VEHICLES[vid]
 		var why := VehicleRules.blocker(s, vid)
 		if why == "shop":
-			_body.add_child(_card(CREAM, "lock", "Bike shop", "Opens after a special memory...", "", -1, Callable()))
+			_body.add_child(_card(CREAM, "lock", "Kuya Ben's Garage", "Kuya Ben: \"Not open yet! Come back after your first memory together, and I will roll the bikes out.\"", "Opens after your first memory", -1, Callable()))
 			return
 		var mats := ""
 		for m in v.mats:
@@ -673,8 +673,17 @@ func _bottom_bar() -> Control:
 	go.custom_minimum_size.x = 380
 	go.disabled = not host
 	go.pressed.connect(func() -> void: GameState.request("continue"))
+	var machine := UiKit.button("Sungkit Machine", Color("ff9cc2"), "lg")
+	UiKit.add_icon(machine, "heart")
+	machine.custom_minimum_size = Vector2(300, 64)
+	machine.pressed.connect(_open_plush)
+	h.add_child(machine)
 	h.add_child(go)
 	return h
+
+
+func _open_plush() -> void:
+	PlushPanel.open_over(self)
 
 
 ## A walk-in shop's bottom row: when it closes, and the way out (Esc works too).

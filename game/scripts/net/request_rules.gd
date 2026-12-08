@@ -8,7 +8,7 @@ const MAX_TEXT := 64
 const MAX_NUM := 1.0e6   # no position, price, pad or count in the game is near this
 
 ## Argument kinds: "text" (short string), "int", "num" (int or finite float), "bool", "dict", "product" (a Catalog
-## id), "pet", "tower", "staff", "gun", "skill", "ride", "treat" ("" = none), "line" (ids of their rules), "seen" (an int: the level or state the player saw when they clicked).
+## id), "pet", "tower", "staff", "gun", "skill", "ride", "treat" ("" = none), "line" (ids of their rules), "friend" (a Merienda Friend id, "" = none), "seen" (an int: the level or state the player saw when they clicked).
 const SPEC := {
 	"take": ["product"], "return": ["product"], "handover": [], "shutter": ["bool"],
 	"cash": ["int"], "ewallet": ["bool"], "utang": ["bool"],
@@ -25,6 +25,7 @@ const SPEC := {
 	"ending_choice": ["text"], "expedition": [], "go_home": [], "picnic": ["text"], "wish": [], "chest": ["int", "int"],
 	"vehicle_buy": ["ride"], "ride": [], "buy_lot": ["int", "int"], "branch_up": ["text", "seen"],
 	"skip_prep": [], "speed": ["seen"],
+	"plush_grab": ["seen", "num"], "plush_fav": ["friend"], "plush_boop": ["friend"], "plush_plate": ["seen"],
 }
 
 ## Actions that only make sense in some phases; the rest are checked by their own rules or harmless any time.
@@ -33,6 +34,7 @@ const PHASES := {
 	"buy": ["day", "summary"], "grab": ["day", "summary"], "stock": ["day", "summary"],
 	"rescue": ["expedition"], "buy_lot": ["expedition"], "branch_up": ["expedition"],
 	"speed": ["night"], "skip_prep": ["night"],
+	"plush_grab": ["day", "summary", "dawn"], "plush_plate": ["day", "summary"],
 }
 
 
@@ -83,4 +85,6 @@ static func _fits(v: Variant, kind: String) -> bool:
 			return v is String and (v == "" or PetRules.TREATS.has(v))
 		"line":
 			return v is String and StoreUpgrades.LINES.has(v)
+		"friend":
+			return v is String and (v == "" or PlushRules.FRIENDS.has(v))
 	return false

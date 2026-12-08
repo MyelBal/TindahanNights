@@ -579,6 +579,16 @@ func _request(action: String, args: Array) -> void:
 			if int(args[0]) == now:   # the speed the player saw: both pressing J at once is one change, not two
 				s.night["speed"] = 1 if now == 2 else 2
 			r = {"speed": int(s.night.get("speed", 1))}
+		"plush_grab":   # [plays seen, where the claw dropped]
+			r = PlushRules.grab(s, TowerRules.seat(peer), int(args[0]), float(args[1]), _rng)
+		"plush_fav":
+			r = {"id": str(args[0]), "result": PlushRules.set_fav(s, TowerRules.seat(peer), str(args[0]))}
+		"plush_boop":
+			r = {"id": str(args[0]), "result": "ok" if PlushRules.owns(s, str(args[0])) else "none"}
+		"plush_plate":   # [the step the player saw]
+			r = {"result": PlushRules.plate(s, int(args[0]), str(s.carrying.get(str(peer), "")),
+				PlushRules.is_ninth(s, int(Time.get_date_dict_from_system().day)))}
+			r["step"] = PlushRules.plate_step(s)
 	r["action"] = action
 	r["peer"] = peer
 	_emit("result", r)   # before the snapshot it belongs to (EventGate: the partner handles it once that lands)

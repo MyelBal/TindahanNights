@@ -9,6 +9,7 @@ static var _cache := {}   # key -> Texture2D
 
 var _key := ""
 var _build: Callable      # () -> Node3D: the model to picture
+var _fit := 0.92          # camera distance as a share of the model's bounding sphere: less is closer
 
 
 ## A tower form (TowerModels) at a level and branch.
@@ -17,9 +18,10 @@ static func tower(type: String, level: int, branch := "a") -> ModelThumb:
 		func() -> Node3D: return TowerModels.build(type, level, branch).root)
 
 
-func setup(key: String, build: Callable) -> ModelThumb:
+func setup(key: String, build: Callable, fit := 0.92) -> ModelThumb:
 	_key = key
 	_build = build
+	_fit = fit
 	expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	texture = _cache.get(_key)
@@ -28,7 +30,7 @@ func setup(key: String, build: Callable) -> ModelThumb:
 
 func _ready() -> void:
 	if texture == null and _key != "" and DisplayServer.get_name() != "headless":
-		_request(get_tree(), _key, _build)
+		_request(get_tree(), _key, _build, _fit)
 		set_process(true)
 	else:
 		set_process(false)
@@ -45,7 +47,7 @@ func _process(_delta: float) -> void:
 static var _pending := {}   # keys being rendered right now
 
 
-static func _request(tree: SceneTree, key: String, build: Callable) -> void:
+static func _request(tree: SceneTree, key: String, build: Callable, fit := 0.92) -> void:
 	if _cache.has(key) or _pending.has(key):
 		return
 	_pending[key] = true
@@ -74,7 +76,7 @@ static func _request(tree: SceneTree, key: String, build: Callable) -> void:
 	cam.fov = 30.0
 	vp.add_child(cam)
 	var radius := maxf(0.05, box.size.length() * 0.5)
-	var dist := radius / sin(deg_to_rad(cam.fov * 0.5)) * 0.92
+	var dist := radius / sin(deg_to_rad(cam.fov * 0.5)) * fit
 	var center := box.get_center()
 	var eye := center + Vector3(0.55, 0.45, 1.0).normalized() * dist
 	cam.transform = Transform3D(Basis.looking_at(center - eye, Vector3.UP), eye)   # look_at needs the tree
