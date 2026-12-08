@@ -10,7 +10,6 @@ const ROSE := Color("ff9cc2")
 const TURN := 0.6            # rad/s the model turns on its own
 const TAP_PX := 8.0          # less travel than this is a tap (a boop), more is a drag (a turn)
 const FAV_WAIT := 2.0        # the Carry me and Give buttons wait this long for the host's answer, then is free again
-const THUMB_FIT := 0.84      # a sticker's picture: the toy fills about 70% of the card's width (ModelThumb's default is looser)
 const STAGE_WARM := 3        # frames after a new model before the placeholder heart goes: the 3D view needs a few to show it
 
 var _sel := ""
@@ -221,8 +220,7 @@ func _card(id: String, i: int, is_fav: bool) -> Control:
 		inner.add_child(dots)
 		return card
 	var shiny := owned and PlushRules.golden_now(s, id)
-	var thumb := ModelThumb.new().setup("plush:%s%s" % [id, ":gold" if shiny else ""],
-		func() -> Node3D: return PlushToy.make(id, 1.0, false, shiny), THUMB_FIT)
+	var thumb := PlushFaves.thumb(id, shiny)
 	if thumb.texture == null:
 		_thumbs[id] = thumb
 	thumb.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -38,3 +38,11 @@ func test_friends_order_and_pool_agree() -> void:
 func test_sound_falls_back_without_a_node_to_ask() -> void:
 	CuteFx.sound(null, "claw_start", "click")   # no crash when nothing is in the tree
 	assert_true(true)
+
+
+func test_the_report_cards_show_each_seats_favourite() -> void:
+	assert_eq(PlushFaves.wanted({}), [], "an old save: nothing")
+	var s := {"day": 1, "date": {"d": 3}, "plush": {"own": {"keso": 3, "ubi": 1}, "fav": {"host": "ubi", "guest": "keso"}}}
+	assert_eq(PlushFaves.wanted(s), [["ubi", false], ["keso", true]])
+	s.plush.fav = {"guest": "halo"}
+	assert_eq(PlushFaves.wanted(s), [], "a friend nobody owns is not shown")
