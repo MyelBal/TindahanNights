@@ -13,6 +13,11 @@ func _sfx_names() -> String:
 	return FileAccess.get_file_as_string("res://autoload/sfx.gd")
 
 
+## Sfx builds its menu six into `_streams` and the rest into the worker's `out`; SoundBank holds the newer ones.
+func _sound_exists(text: String, name: String) -> bool:
+	return text.contains("_streams.%s =" % name) or text.contains("out.%s =" % name) or SoundBank.SECONDS.has(name)
+
+
 func test_every_scene_fits_inside_its_length() -> void:
 	var text := _sfx_names()
 	for id in StoryScenes.all_ids():
@@ -27,7 +32,7 @@ func test_every_scene_fits_inside_its_length() -> void:
 			assert_true(float(l[0]) >= 0.0 and float(l[0]) + float(l[1]) <= sp.length, "%s line %s" % [id, str(l[2])])
 		for c in sp.cues:
 			assert_true(float(c[0]) >= 0.0 and float(c[0]) < sp.length, "%s cue %s" % [id, str(c[1])])
-			assert_true(text.contains("_streams.%s =" % str(c[1])), "%s: sound %s exists" % [id, str(c[1])])
+			assert_true(_sound_exists(text, str(c[1])), "%s: sound %s exists" % [id, str(c[1])])
 		if id in ["tier", "tier_in"]:
 			continue   # their words are on their own card and tags (test_tier_reveal.gd)
 		assert_true(sp.title_at >= 0.0 and sp.title_at + sp.title_sec <= sp.length, "%s title" % id)
