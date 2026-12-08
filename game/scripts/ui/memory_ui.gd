@@ -45,6 +45,14 @@ func _ready() -> void:
 	visible = false
 
 
+## The meter sits under the characters' chests by default; Noche Buena's two stand close to the lens, so there it
+## goes down into the letterbox, clear of both faces (phone and PC alike).
+func _place_meter(low: bool) -> void:
+	var y := 0.89 if low else 0.62
+	_meter.anchor_top = y
+	_meter.anchor_bottom = y
+
+
 ## Full-width text band between two vertical anchors (fractions of the screen height).
 func _band(l: Label, top: float, bottom: float) -> void:
 	l.anchor_left = 0.08
@@ -87,6 +95,7 @@ func show_state(m: Dictionary) -> void:
 	_caption.text = ""
 	_prompt.text = ""
 	_meter.mode = ""
+	_place_meter(false)
 	_caption.add_theme_color_override("font_color", CREAM)
 	match step:
 		"title":
@@ -163,6 +172,7 @@ func show_chapter(m: Dictionary, cdata: Dictionary) -> void:
 		if who != "":
 			_caption.add_theme_color_override("font_color", BLUE if who == "him" else ROSE)
 	var acting: String = b.get("role", "him")
+	_place_meter(int(m.get("chapter", 0)) == 6 and kind != "choice")
 	var shared := kind in ["walk_together", "together", "tap"]
 	var mine := shared or acting == role
 	match kind:

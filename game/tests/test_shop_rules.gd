@@ -84,3 +84,11 @@ func test_a_tap_on_the_door_goes_in_and_a_tap_beside_it_does_not() -> void:
 		assert_true(not ShopRules.ray_hits_door(i, eye, (wall + side * 2.5 + Vector3(0, 1.0, 0) - eye).normalized()), "the wall beside it")
 		assert_true(not ShopRules.ray_hits_door(i, eye, out), "looking away")
 		assert_true(not ShopRules.ray_hits_door(i, eye, Vector3.UP), "the sky")
+
+
+func test_an_empty_pet_shop_says_what_unlocks_it_from_the_real_rules() -> void:
+	var e := ShopRules.empty_state("pets", {"pets": {}, "day": 1})
+	assert_eq(str(e.title), "No pets yet")
+	assert_true(str(e.body).contains("Queenchie") and str(e.body).contains("day 2"), str(e.body))
+	assert_eq(ShopRules.empty_state("pets", {"pets": {"dog": {"bond": 0}}}), {}, "a pet at home: stock")
+	assert_eq(ShopRules.empty_state("guns", {"pets": {}}), {}, "other shops are not this empty")

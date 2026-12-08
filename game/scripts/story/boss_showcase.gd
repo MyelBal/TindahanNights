@@ -139,7 +139,7 @@ func _kapre(t: float, sec: float) -> void:
 	_rot("arm_r", Vector3(-0.9 * _bump(t, 0.6, 2.9) - 0.2, 0, 0.14))   # the cigar hand
 	for i in 3:
 		if _cue("ring%d" % i, t, 2.55 + i * 0.26):
-			_smoke_ring(_rig.head.to_global(Vector3(-0.5, 2.0, 11.0) * FolkloreModels.V), h * (0.05 + i * 0.008))
+			_smoke_ring(_rig.head.to_global(Vector3(-0.5, 2.0, 11.0) * FolkloreModels.V), h * (0.035 + i * 0.006))
 	var lift := _ease(t, sec - 1.2, sec - 0.75) * (1.0 - _ease(t, sec - 0.62, sec - 0.52))
 	_rot("leg_r", Vector3(-0.9 * lift, 0, 0))
 	_rot("leg_l", Vector3.ZERO)
@@ -374,8 +374,11 @@ func _smoke_ring(at: Vector3, radius: float) -> void:
 	mi.look_at(to, Vector3.UP)
 	mi.rotate_object_local(Vector3.RIGHT, PI * 0.5)   # a torus lies flat: stand it facing the lens
 	var tw := mi.create_tween().set_parallel()
-	tw.tween_property(mi, "global_position", at.lerp(to, 0.35) + Vector3(0, radius * 3.0, 0), 1.5).set_ease(Tween.EASE_OUT)
-	tw.tween_property(mi, "scale", Vector3.ONE * 2.4, 1.5)
+	# The ring sinks below the chin and drifts back past the shoulder: it used to float up to the lens and
+	# cover the face the whole shot is about.
+	var away := (at - to).normalized()
+	tw.tween_property(mi, "global_position", at + Vector3(0, -radius * 5.0, 0) + away * radius * 3.0, 1.5).set_ease(Tween.EASE_OUT)
+	tw.tween_property(mi, "scale", Vector3.ONE * 1.8, 1.5)
 	tw.tween_property(mat, "albedo_color:a", 0.0, 1.5).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(mi.queue_free)
 
