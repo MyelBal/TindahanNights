@@ -18,7 +18,7 @@ const SECONDS := {
 	"victory": 1.4, "dawn_swell": 3.5, "step_tile": 0.07, "step_grass": 0.07, "step_stone": 0.07, "ui_tick": 0.02,
 	"amb_day": 8.0, "amb_night": 8.0, "trike_by": 4.0, "karaoke_far": 6.0, "rooster": 0.9,
 	"layer_tension": 6.0, "layer_drums": 4.8, "layer_danger": 1.6, "heartbeat": 0.4,
-	"pot": 0.4, "laugh": 1.6,
+	"pot": 0.4, "laugh": 1.6, "snore": 1.8,
 	"claw_hum": 0.6, "claw_slip": 0.4, "plush_win_rare": 1.5,
 	"squeak_keso": 0.2, "squeak_panpan": 0.2, "squeak_pali": 0.2, "squeak_bibi": 0.2, "squeak_ubi": 0.2,
 	"squeak_sago": 0.2, "squeak_ronron": 0.2, "squeak_halo": 0.2, "squeak_kutsi": 0.2, "squeak_flan": 0.2,
@@ -76,6 +76,11 @@ static func make(name: String) -> PackedFloat32Array:
 			Synth.add(out, 0.0, Synth.noise(rng, 0.03, 0.3))
 		"laugh":   # the Bungisngis (BungisngisBrain)
 			return Synth.normalize(Synth.laugh(rng), 0.8)
+		"snore":   # the Batibat settles on a tower: two heavy breaths, in and out
+			for k in 2:
+				_swell(out, Synth.lowpass(Synth.noise(rng, 0.8, 1.0), 300.0, 900.0), 0.3)
+				Synth.add(out, 0.9 * k, Synth.tone("tri", 70.0, 95.0, 0.5, 0.25, 0.0, 0.12, 0.2))
+				Synth.add(out, 0.9 * k + 0.5, Synth.tone("sine", 110.0, 60.0, 0.35, 0.2, 0.0, 0.05, 0.15))
 		"combo_up":
 			Synth.add(out, 0.0, Synth.tone("tri", 523.0, 523.0, 0.16, 0.35, 18.0))
 			Synth.add(out, 0.0, Synth.tone("sine", 1046.0, 1046.0, 0.16, 0.18, 18.0))

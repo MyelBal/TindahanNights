@@ -7,7 +7,7 @@ extends RefCounted
 const V := 0.0625
 const NAMES := {"walker": "Aswang", "runner": "Tiyanak", "brute": "Kapre", "boss": "Tikbalang King", "boss_aswang": "Aswang Matriarch", "boss_kapre": "Kapre Lord", "boss_sitan": "Sitan", "flyer": "Manananggal",
 	"duwende": "Duwende", "santelmo": "Santelmo", "sigbin": "Sigbin",
-	"bungisngis": "Bungisngis", "nuno": "Nuno sa Punso", "bakunawa": "Bakunawa",
+	"bungisngis": "Bungisngis", "nuno": "Nuno sa Punso", "bakunawa": "Bakunawa", "batibat": "Batibat",
 	# Harbor town (TownRules): the harbor's own folklore.
 	"pontianak": "Pontianak", "toyol": "Toyol", "jiangshi": "Jiangshi", "penanggalan": "Penanggalan", "krasue": "Krasue",
 	"boss_jiangshi": "Jiangshi Elder", "boss_penanggalan": "Penanggalan Mother", "boss_pontianak": "Pontianak Queen"}
@@ -78,6 +78,7 @@ static func _make(type: String) -> Dictionary:
 		"sigbin": r = _sigbin()
 		"bungisngis": r = NewCreatureModels.bungisngis()
 		"nuno": r = NewCreatureModels.nuno()
+		"batibat": r = NewCreatureModels.batibat()
 		"bakunawa": r = NewCreatureModels.bakunawa()
 		"pontianak", "boss_pontianak": r = _pontianak()
 		"toyol": r = _toyol()
