@@ -500,6 +500,13 @@ func demon(i: int) -> void:
 	play("_demon", null, 6.0, 0.0)
 
 
+## His speech was skipped: the line sounding now stops.
+func demon_stop() -> void:
+	for p in _players:
+		if p.stream != null and _demon_lines.has(p.stream):
+			p.stop()
+
+
 ## Slow, deep and wrong: the babble's syllables stretched over `dur`, on a 50 Hz growl (a saw, a sine an
 ## octave under it, breath noise) that sags at the end of every syllable, low-passed, over a sub drone,
 ## with two echoes behind it as if from a cave.

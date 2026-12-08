@@ -360,6 +360,14 @@ func _summon() -> void:
 	GameState.host_event("final_boss", {"boss": boss, "lane": lane, "intro": f.intro})
 
 
+## Host: a player held "skip" over his speech (FinalBossRules.vote_skip).
+func vote_final_skip(peer: int, seen: int) -> String:
+	var r := FinalBossRules.vote_skip(GameState.s, peer, seen, _final_t)
+	if r == "ok":
+		GameState.touch()
+	return r
+
+
 ## Host, alone: the player skipped his entrance, so he wakes now instead of standing held until it would have ended.
 ## (With a partner he waits: they may still be watching.)
 func end_final_entrance() -> void:
@@ -499,6 +507,10 @@ func _final_tick(delta: float) -> void:
 	var st := FinalBossRules.stage(GameState.s)
 	if st == "summon":
 		_final_t += delta
+		# counted here, not on the vote: the last one waited on may leave instead of voting
+		if FinalBossRules.skip_agreed(GameState.s, GameState.present_players(), _final_t):
+			_final_t = float(FinalBossRules.BEATS.awake)   # his entrance flight still runs from here
+			GameState.host_event("final_skipped", {})
 		_tick_goons(delta, -1.0)
 		if is_instance_valid(_final):
 			_final.hold = true

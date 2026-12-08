@@ -80,6 +80,11 @@ func is_host() -> bool:
 	return multiplayer.is_server()
 
 
+## The players connected now (s.peers also keeps a dropped partner's place for a while).
+func present_players() -> Array:
+	return WindowLines.peers(s).filter(func(p: Variant) -> bool: return not _away.has(int(p)))
+
+
 ## This machine's seat (TowerRules.SEATS): whose loadout the hotbar and the loadout screen show.
 func my_seat() -> String:
 	return TowerRules.seat(multiplayer.get_unique_id())
@@ -605,6 +610,10 @@ func _request(action: String, args: Array) -> void:
 			var bw := get_tree().current_scene
 			var bk := bw.get_node_or_null("Bakunawa") if bw else null
 			r = {"result": "ok" if bk and bk.bang(peer) else "no"}
+		"final_skip":   # [the day the player saw]: one vote a player while the final boss still speaks
+			var fw := get_tree().current_scene
+			var director: NightDirector = fw.get("_night") if fw else null
+			r = {"result": director.vote_final_skip(peer, int(args[0])) if director else "late"}
 		"speed":   # the fight at 1x or 2x (every peer follows s.night.speed)
 			var now := int(s.night.get("speed", 1))
 			if int(args[0]) == now:   # the speed the player saw: both pressing J at once is one change, not two

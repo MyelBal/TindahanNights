@@ -1704,6 +1704,8 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		add_child(_final_scene)
 	if name == "boss_skill" and is_instance_valid(_final_scene):
 		_final_scene.warn(str(_data.get("skill", "")), Vector3(float(_data.get("x", 0.0)), 0.0, float(_data.get("z", 0.0))), float(_data.get("r", 0.0)))
+	if name == "final_skipped" and is_instance_valid(_final_scene):
+		_final_scene.skip_speech()
 	if name == "final_blink" and is_instance_valid(_final_scene):
 		_final_scene.blink(Vector3(float(_data.get("fx", 0.0)), 0.0, float(_data.get("fz", 0.0))),
 				Vector3(float(_data.get("tx", 0.0)), 0.0, float(_data.get("tz", 0.0))))
