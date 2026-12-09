@@ -297,6 +297,8 @@ func _physics_process(delta: float) -> void:
 		_host_sim(delta)
 	else:
 		_follow_net(delta)
+	if not is_multiplayer_authority():
+		_part_names(delta)
 	_animate(delta)
 	_animate_reaction(delta)
 	if _flash > 0.0 or downed:
@@ -606,6 +608,36 @@ func _hover_from(at: Vector2) -> void:
 ## The name over the head: "You" on your own, the partner's name (or "Partner") on theirs.
 func _tag_text() -> String:
 	return "You" if is_multiplayer_authority() else NameRules.shown(display_name)
+
+
+const NAME_LINE := 48.0   # a name's height in its label's pixels, with a little air
+
+
+## How far to raise the partner's name (label pixels, down is negative) so it clears yours. `gap`: where theirs is from
+## yours on the screen (y down), `reach`: half of both names' widths together.
+static func name_lift(gap: Vector2, reach: float) -> float:
+	if absf(gap.x) >= reach or absf(gap.y) >= NAME_LINE:
+		return 0.0
+	return NAME_LINE + gap.y if gap.y <= 8.0 else gap.y - NAME_LINE   # (8: level names pick up, and stay there)
+
+
+## Both players on one spot (the door at nightfall): the partner's name moves a line away from yours.
+func _part_names(delta: float) -> void:
+	var tag := get_node_or_null("Tag") as Label3D
+	var mine := get_parent().get_node_or_null("%d/Tag" % multiplayer.get_unique_id()) as Label3D
+	var cam := get_viewport().get_camera_3d()
+	if tag == null or mine == null or cam == null:
+		return
+	var want := 0.0
+	if mine.is_visible_in_tree() and not cam.is_position_behind(mine.global_position) and not cam.is_position_behind(tag.global_position):
+		# One label pixel on the screen (a fixed_size label is drawn as if 1 m away).
+		var px := get_viewport().get_visible_rect().size.y * tag.pixel_size / (2.0 * tan(deg_to_rad(cam.fov) * 0.5))
+		var gap := (cam.unproject_position(tag.global_position) - cam.unproject_position(mine.global_position)) / px
+		var font := ThemeDB.fallback_font
+		var wide := font.get_string_size(tag.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tag.font_size).x \
+			+ font.get_string_size(mine.text, HORIZONTAL_ALIGNMENT_LEFT, -1, mine.font_size).x
+		want = name_lift(gap, wide * 0.5 + 10.0)
+	tag.offset.y = lerpf(tag.offset.y, want, 1.0 - exp(-10.0 * delta))
 
 
 func _show_tag() -> void:

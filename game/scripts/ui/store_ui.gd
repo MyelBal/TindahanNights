@@ -165,7 +165,7 @@ func _ready() -> void:
 	_shut.visible = false
 	_shut.pressed.connect(request_shutter)
 	add_child(_shut)
-	_mode = UiKit.button("", GOLD, "lg")
+	_mode = UiKit.button("Build mode  [B]", GOLD, "lg")   # fight mode first: a player joining at night never pressed B
 	_mode.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_mode.position = Vector2(-150, -176 - CombatHud.BOTTOM_LIFT)   # over the hotbar and the vitals notch
 	_mode.custom_minimum_size = Vector2(300, 0)
@@ -468,7 +468,7 @@ func _refresh() -> void:
 		_goal.position.y = get_viewport().get_visible_rect().size.y - 214 - (24 if _goal.text.contains("\n") else 0)
 	_goal.visible = s.phase != "memory" and not covered and not SiegeRules.on(s)
 	_mode.visible = s.phase == "night" and not covered
-	_goal.modulate.a = 0.5 if s.phase in ["night", "expedition"] else 1.0   # in a fight it steps back
+	_goal.modulate.a = {"night": 0.5, "expedition": 0.85}.get(s.phase, 1.0)   # in a fight it steps back (the forest is bright)
 	var ws := WindowLines.view(s, my_id)   # my window's line and tray (each player serves their own)
 	var c := StoreRules.front(ws)
 	var store := get_tree().current_scene.get_node_or_null("StoreInterior") if get_tree().current_scene else null
@@ -573,7 +573,7 @@ func _refresh() -> void:
 			var pv := str(n.get("preview", "")).replace("Incoming: ", "")
 			_night_sub.text = pv.replace("\nfrom ", "   ·   from ") if pv.length() < 90 else pv
 		var under := _night_sub if prep else _night_hud
-		_skip.visible = prep or bool(n.get("next", false))
+		_skip.visible = (prep or bool(n.get("next", false))) and not (Touch.active and TowerUI.open)
 		# The bonus shown is what calling now pays (it read a bare "+₱").
 		_skip.text = "Skip build phase  [N]" if prep else "Call next wave  [N]  +₱%d" % WaveDirector.call_bonus(float(n.get("next_in", 0)))
 		_speed.visible = not prep
@@ -728,7 +728,7 @@ func _on_event(name: String, data: Dictionary) -> void:
 					elif data.result == "sorry":
 						toast("Sold out... the customer left disappointed. -reputation", RED)
 				"shutter":
-					if data.result == "not_yours":
+					if data.get("result", "") == "not_yours":
 						toast(NOT_YOUR_SHUTTER, CREAM)
 				"cash":
 					match data.result:

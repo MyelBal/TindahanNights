@@ -430,6 +430,8 @@ func _request(action: String, args: Array) -> void:
 				r = {"result": WindowLines.set_shut(s, own, bool(args[0]))}
 				if r.result != "stale":
 					_emit("window_shut", {"k": own, "peer": peer, "down": r.result == "down"})
+			else:
+				r = {"result": "bad"}   # not a bool, or not the day: every answer says what happened (StoreUI reads it)
 		"cash":
 			r = WindowLines.as_window(s, win, func() -> Variant: return StoreRules.resolve_cash(s, int(args[0])))
 		"ewallet":

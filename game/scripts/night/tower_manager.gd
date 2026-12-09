@@ -10,6 +10,7 @@ const PICK_LAYER := 512
 var pads := PackedVector3Array()
 var build_mode := false
 var selected_pad := -1
+var _selected_kind := ""   # what was last shown for it: "pad", "tower" or ""
 var _towers := {}      # pad -> Tower
 var _markers: Array[MeshInstance3D] = []
 var _ring: Node3D
@@ -123,6 +124,7 @@ func select(pad: int) -> void:
 	var kind := ""
 	if pad >= 0:
 		kind = "tower" if _towers.has(pad) else "pad"
+	_selected_kind = kind
 	_update_ring()
 	TowerRules.focus_shooter = TowerRules.shooter_id(pad) if kind == "tower" else 0
 	selection_changed.emit(kind, pad)
@@ -317,7 +319,12 @@ func _sync() -> void:
 			(_hatches[i].get_node("Lid") as Node3D).visible = not _towers.has(i)
 	_lift_all(s, up)
 	if selected_pad >= 0:
-		_update_ring()
+		# A tower went up (or down) on the pad being looked at: its card follows. On the guest the host's answer to
+		# "build" comes before the state with the tower in it, so _on_event alone left the Build card open.
+		if _selected_kind != ("tower" if _towers.has(selected_pad) else "pad"):
+			select(selected_pad)
+		else:
+			_update_ring()
 
 
 ## Dev (World --replay-at): the towers sink at once and rise again in order, for a screenshot of the show.

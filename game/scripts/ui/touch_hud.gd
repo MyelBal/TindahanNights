@@ -165,10 +165,12 @@ func _layout() -> void:
 		_put(main, "main", fire_c, FIRE_R)
 	# The rest round the main button, from the left round to straight up: an inner ring of four, then an outer
 	# one. Each ring spreads its buttons over its arc, so two buttons sit as far apart as four would.
-	var ring := RING.filter(func(n: String) -> bool: return names.has(n) and n != main)
+	var ring := TouchRules.ring(RING, names, main)
 	var inner := ring.slice(0, 4)
 	var outer := ring.slice(4)
 	for k in inner.size():
+		if not names.has(inner[k]):
+			continue   # USE's place, kept free
 		var a := deg_to_rad(180.0 + 90.0 * float(k) / 3.0)
 		_put(inner[k], inner[k], fire_c + Vector2(cos(a), sin(a)) * INNER_AT * _u, INNER_R)
 	for k in outer.size():

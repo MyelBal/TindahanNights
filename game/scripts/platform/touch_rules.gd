@@ -116,6 +116,12 @@ static func buttons(ctx: Dictionary) -> Array[String]:
 	return out
 
 
+## The buttons round the main one, in their places. In a fight USE keeps its place while there is nothing to use:
+## it comes and goes with every step near the partner or a door, and the others must not move under a thumb.
+static func ring(order: Array, names: Array, main: String) -> Array:
+	return order.filter(func(n: String) -> bool: return n != main and (names.has(n) or (n == "use" and main == "fire")))
+
+
 ## What each button presses (Game.KEYS actions; "fire" is held, "ads" toggles the sights (TouchHud), the rest
 ## are taps).
 const ACTIONS := {

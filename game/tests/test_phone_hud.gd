@@ -31,3 +31,15 @@ func test_a_small_button_grows_to_a_fingertip_and_a_big_one_is_left_alone() -> v
 	assert_eq(big.custom_minimum_size, Vector2(250, 86))
 	small.free()
 	big.free()
+
+
+func test_two_names_on_one_spot_part_by_a_line() -> void:
+	for y in [-40.0, -8.0, 0.0, 8.0, 20.0, 40.0]:
+		var gap := Vector2(12, y)
+		var lift := Player.name_lift(gap, 100.0)
+		assert_almost(absf(gap.y - lift), Player.NAME_LINE)   # up is positive, the screen's y runs down
+
+
+func test_names_apart_stay_where_they_are() -> void:
+	assert_almost(Player.name_lift(Vector2(140, 0), 100.0), 0.0)
+	assert_almost(Player.name_lift(Vector2(0, 60), 100.0), 0.0)

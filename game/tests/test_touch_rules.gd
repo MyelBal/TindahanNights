@@ -199,3 +199,18 @@ func test_a_panel_too_big_for_the_screen_is_drawn_smaller_until_it_fits() -> voi
 	assert_almost(box.scale.x, 1.0, 0.001, "fits again: back as it was")
 	assert_almost(box.anchor_right, 1.0, 0.001)
 	root.free()
+
+
+func test_the_fight_buttons_never_move_when_use_comes_and_goes() -> void:
+	var far := {"mode": "tp", "use": false, "heal": true, "melee": true, "throw": true}
+	var near := far.duplicate()
+	near["use"] = true
+	var a := TouchRules.ring(TouchHud.RING, TouchRules.buttons(far), "fire")
+	var b := TouchRules.ring(TouchHud.RING, TouchRules.buttons(near), "fire")
+	assert_eq(a, b)
+	assert_true(b.find("use") < 4, "USE sits in the inner ring")
+
+
+func test_outside_a_fight_no_place_is_kept_for_use() -> void:
+	var names := TouchRules.buttons({"mode": "store"})
+	assert_true(not TouchRules.ring(TouchHud.RING, names, "").has("use"))

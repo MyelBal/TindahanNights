@@ -9,16 +9,20 @@ const PLUM := Color("2b1d2e")
 const GOLD := Color("ffd166")
 const TEAL := Color("3f8f86")
 const RED := Color("d8352f")
+const DESC_H := 38.0   # a build card's description: room for two lines
 
 var manager: TowerManager
 var _banner: Label
 var _panel: PanelContainer
 var _kind := ""
 var _pad := -1
+## A card is up. On a phone it sits in the middle, so the HUD puts away what would stick out round it.
+static var open := false
 
 
 func _ready() -> void:
 	layer = 4
+	open = false
 	_banner = Label.new()
 	_banner.text = "BUILD MODE   Click a glowing pad to build, a tower to upgrade.   [B] done"
 	_banner.add_theme_font_size_override("font_size", 20)
@@ -48,9 +52,10 @@ func _refresh() -> void:
 	if _panel:
 		_panel.queue_free()
 		_panel = null
-	if _kind == "" or _pad < 0:
+	open = _kind != "" and _pad >= 0
+	if not open:
 		return
-	_panel = UiKit.panel(GOLD, Color(PLUM, 0.94), 16)
+	_panel = UiKit.panel(GOLD, PLUM, 16)
 	_panel.custom_minimum_size = Vector2(0 if _touch_on() else 940, 0)
 	add_child(_panel)
 	if _kind == "pad":
@@ -134,9 +139,15 @@ func _build_cards() -> void:
 		var pic := ModelThumb.tower(t, 1)
 		pic.custom_minimum_size = Vector2(0, 92)
 		card.add_child(pic)
-		card.add_child(_text(info.name, 19, CREAM))
-		card.add_child(_chips(t, 1, "a"))
-		card.add_child(_text(info.desc, 13, CREAM.darkened(0.25), true))
+		card.add_child(_centred(_text(info.name, 19, CREAM)))
+		# The chips take what height is left over, so every card's description and Build button sit on one line.
+		var chips := _chips(t, 1, "a")
+		chips.alignment = FlowContainer.ALIGNMENT_CENTER
+		chips.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		card.add_child(chips)
+		var desc := _centred(_text(info.desc, 13, CREAM.darkened(0.25), true))
+		desc.custom_minimum_size = Vector2(card_w, DESC_H)
+		card.add_child(desc)
 		var affordable := int(GameState.s.money) >= int(info.cost)
 		var fits := TowerRules.fits(_pad, t)
 		var b := _button(("Build  ₱%d" % info.cost) if fits else "Not on the roof", GOLD if affordable and fits else Color("7a6f68"))
@@ -162,22 +173,26 @@ func _tower_panel() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 24 if not _touch_on() else 14)
 	body.add_child(h)
-	var pic := ModelThumb.tower(t.type, lv, br)
-	pic.custom_minimum_size = Vector2(112, 112)
-	h.add_child(pic)
+	# Left: the tower over its stats, centred; right: what you can do with it. Both centred on each other.
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(300 if _touch_on() else 420, 0)
 	left.add_theme_constant_override("separation", 8)
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_child(left)
+	var pic := ModelThumb.tower(t.type, lv, br)
+	pic.custom_minimum_size = Vector2(0, 112)
+	left.add_child(pic)
 	var chips := _chips(t.type, lv, br)
+	chips.alignment = FlowContainer.ALIGNMENT_CENTER
 	if st.has("dmg") and not st.has("buff"):
 		chips.add_child(StatChip.make("bullet", "%d DPS" % int(TowerRules.dps(t.type, lv, br)), GOLD))
 	left.add_child(chips)
 	var tower := manager.tower_at(_pad) if manager else null
 	if tower and GameState.is_host():
-		left.add_child(_text("Damage dealt: %d" % tower.dealt, 16, CREAM.darkened(0.2)))
+		left.add_child(_centred(_text("Damage dealt: %d" % tower.dealt, 16, CREAM.darkened(0.2))))
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
+	right.alignment = BoxContainer.ALIGNMENT_CENTER
 	right.custom_minimum_size = Vector2(300 if _touch_on() else 440, 0)
 	h.add_child(right)
 	var cost := TowerRules.upgrade_cost(t.type, lv)
@@ -222,6 +237,11 @@ func _tower_panel() -> void:
 	var sell := _button("Sell  +₱%d" % TowerRules.sell_refund(int(t.spent)), Color("e7a18f"))
 	sell.pressed.connect(func() -> void: GameState.request("sell", [_pad]))
 	right.add_child(sell)
+
+
+func _centred(l: Label) -> Label:
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return l
 
 
 func _text(s: String, size: int, c: Color, wrap := false) -> Label:

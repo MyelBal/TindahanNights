@@ -3135,6 +3135,8 @@ func _show_reconnect() -> void:
 		layer.add_child(_reconnect_overlay)
 		var box := VBoxContainer.new()
 		box.set_anchors_preset(Control.PRESET_CENTER)
+		box.grow_horizontal = Control.GROW_DIRECTION_BOTH   # centred on the screen, not starting at its centre
+		box.grow_vertical = Control.GROW_DIRECTION_BOTH
 		box.alignment = BoxContainer.ALIGNMENT_CENTER
 		box.add_theme_constant_override("separation", 16)
 		_reconnect_overlay.add_child(box)

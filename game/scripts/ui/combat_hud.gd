@@ -214,10 +214,10 @@ func _draw() -> void:
 		_draw_top()
 	var lay := _draw_notch()
 	if _touch_on():
-		if build:   # (the PC shows this over its hotbar; a phone has none)
+		if build and not TowerUI.open:   # (the PC shows this over its hotbar; a phone has none)
 			var f := get_theme_default_font()
 			var hint := "BUILD   tap a glowing pad for a tower, a tower to upgrade it"
-			var hy := float(lay.top) - 58.0   # over the notch and the gun button in it
+			var hy := float(lay.medal_c.y) - float(lay.medal) - 16.0   # over the gun button in the notch
 			draw_string_outline(f, Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Ornate.INK)
 			draw_string(f, Vector2(0, hy), hint, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, CREAM)
 	else:
@@ -477,19 +477,23 @@ func _draw_forest_top() -> void:
 	draw_circle(ac, 15.0, Color(Ornate.INK, 0.9))
 	var d := Vector2(0, -1).rotated(ang)
 	draw_colored_polygon(PackedVector2Array([ac + d * 12.0, ac + d.rotated(2.5) * 8.0, ac - d * 3.0, ac + d.rotated(-2.5) * 8.0]), Color("c37bff"))
-	var home_text := "HOME PORTAL  %d m" % int(dist) if dist > 3.0 else "HOME PORTAL  here: walk in to go home"
+	var home_text := "HOME PORTAL  %d m" % int(dist) if dist > 3.0 else ("HOME PORTAL  here: walk in to go home" if cr.size.x > 400.0 else "HOME: walk in")
 	draw_string(f, cr.position + Vector2(66, 27), home_text, HORIZONTAL_ALIGNMENT_LEFT, cr.size.x - 80, 16, CREAM)
 	# Finds.
-	var chips := [["coin", "₱%d found" % int(e.get("coins", 0)), GOLD], ["lock", "%d chests" % (e.get("opened", []) as Array).size(), CREAM],
+	var chests := (e.get("opened", []) as Array).size()
+	var chips := [["coin", "₱%d found" % int(e.get("coins", 0)), GOLD], ["lock", "%d chest%s" % [chests, "" if chests == 1 else "s"], CREAM],
 		["walis", "%d defeated" % int(e.get("kills", 0)), CREAM]]
-	var x := cr.position.x + 10.0
-	var w := minf(140.0, (cr.size.x + 20.0) / 3.0 - 10.0)
-	for ch in chips:
-		var r := Rect2(x, 66, w, 26)
+	# Each as wide as its words, the row centred under the compass.
+	var widths := chips.map(func(ch: Array) -> float: return 30.0 + ceilf(f.get_string_size(ch[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x) + 18.0)
+	var x: float = cr.get_center().x - (float(widths[0]) + float(widths[1]) + float(widths[2]) + 12.0) * 0.5
+	for k in chips.size():
+		var ch: Array = chips[k]
+		var w: float = widths[k]
+		var r := Rect2(x, cr.end.y + 6.0, w, 26)
 		draw_colored_polygon(Ornate.hex(r), Color(Ornate.INK, 0.85))
 		Icons.draw(self, ch[0], Rect2(r.position + Vector2(8, 4), Vector2(18, 18)), ch[2])
-		draw_string(f, r.position + Vector2(30, 18), ch[1], HORIZONTAL_ALIGNMENT_LEFT, w - 34, 13, ch[2])
-		x += w + 10.0
+		draw_string(f, r.position + Vector2(30, 18), ch[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, ch[2])
+		x += w + 6.0
 	# Money (same widget as at night).
 	var mr: Rect2 = rects.money
 	draw_colored_polygon(Ornate.hex(mr), Color(Ornate.INK, 0.9))
@@ -569,8 +573,9 @@ func _draw_top() -> void:
 		if nx < 0:
 			draw_string(f, tr.position + Vector2(0, 19), label, HORIZONTAL_ALIGNMENT_CENTER, tr.size.x, 14, GOLD)
 		else:
-			draw_string(f, tr.position + Vector2(0, 19), "NEXT WAVE", HORIZONTAL_ALIGNMENT_CENTER, tr.size.x * 0.62, 14, Color("ff6b6b") if soon else GOLD)
-			_countdown(f, tr.position + Vector2(tr.size.x * 0.78, 14), "%d:%02d" % [nx / 60, nx % 60], 15, GOLD, nx, "wave")
+			var nfs := 14 if tr.size.x >= 160.0 else 12   # the phone's badge is narrower
+			draw_string(f, tr.position + Vector2(10, 14.0 + nfs * 0.36), "NEXT WAVE", HORIZONTAL_ALIGNMENT_LEFT, -1, nfs, Color("ff6b6b") if soon else GOLD)
+			_countdown(f, tr.position + Vector2(tr.size.x - 30.0, 14), "%d:%02d" % [nx / 60, nx % 60], 15, GOLD, nx, "wave")
 		if nx >= 0:
 			var gap := SiegeRules.gap(wave) if SiegeRules.on(GameState.s) else WaveDirector.wave_slot(waves)
 			var k := clampf(1.0 - float(nx) / gap, 0.0, 1.0)
