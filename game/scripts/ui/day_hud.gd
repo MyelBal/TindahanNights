@@ -246,7 +246,8 @@ func _apply_test_flags() -> void:
 func _gift_spot(safe: Rect2) -> Vector2:
 	var x := safe.position.x + 14.0
 	if _show_on_touch():
-		return Vector2(x, safe.position.y + PHONE_GIFT_DROP)
+		var at := Rect2(x, safe.position.y + PHONE_GIFT_DROP, GIFT_SIZE, GIFT_SIZE)
+		return TouchRules.hand_rect(at, safe, bool(get_node("/root/Touch").left_handed)).position
 	return Vector2(x, safe.position.y + safe.size.y * 0.5 - GIFT_SIZE * 0.5)
 
 

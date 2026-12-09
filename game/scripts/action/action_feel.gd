@@ -229,6 +229,7 @@ func _process(delta: float) -> void:
 	elif _demo < 0.0:
 		hud.arrow = Vector2.INF
 	hud.right_edge = Touch.safe_rect().end.x if Touch.active else hud.size.x
+	hud.chip_left = Touch.safe_rect().position.x if Touch.mirrored() else -1.0
 
 
 func _point_at(cam: Camera3D, at: Vector3) -> void:

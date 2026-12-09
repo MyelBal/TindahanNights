@@ -176,6 +176,7 @@ func _settings_page() -> void:
 	# A phone: the touch controls' own settings (Touch saves each one as it changes).
 	_page.add_child(_title("TOUCH CONTROLS"))
 	_page.add_child(_btn("Edit touch controls (move, resize)", GOLD, _edit_touch_controls, "gear"))
+	_page.add_child(_toggle("Left-handed", touch.left_handed, func(on: bool) -> void: touch.left_handed = on, "keys"))
 	_page.add_child(_slider("Button size", 0.7, 1.5, touch.control_size, func(v: float) -> void: touch.control_size = v, "keys"))
 	_page.add_child(_slider("See-through", 0.25, 1.0, touch.opacity, func(v: float) -> void: touch.opacity = v, "screen"))
 	_page.add_child(_slider("Look speed (first person)", 0.3, 3.0, touch.look_sens, func(v: float) -> void: touch.look_sens = v, "mouse"))

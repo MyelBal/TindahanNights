@@ -314,16 +314,17 @@ func _touch_fit() -> void:
 	# The order card and the shutter: down the right edge, under the round buttons.
 	var u: float = float(t.ui_per_inch()) * float(t.control_size)
 	var y := safe.position.y + 0.55 * u
-	_order.global_position = Vector2(safe.end.x - _order.size.x - 12.0, y)
+	_order.global_position = t.hand_rect(Rect2(safe.end.x - _order.size.x - 12.0, y, _order.size.x, 0.0)).position
 	if _order.visible:
 		y += _order.size.y + 8.0
 	if _shut.visible:
-		_shut.global_position = Vector2(safe.end.x - _shut.size.x - 12.0, y)
-	_top.global_position.x = beside_map
+		_shut.global_position = t.hand_rect(Rect2(safe.end.x - _shut.size.x - 12.0, y, _shut.size.x, 0.0)).position
+	_top.global_position.x = t.hand_rect(Rect2(beside_map, 0.0, _top.size.x, 0.0)).position.x
 	if GameState.s.phase in ["night", "expedition"]:
-		_goal.global_position = Vector2(safe.position.x + 12.0, safe.position.y + 10.0 + CombatHud.TOUCH_MAP + 26.0)   # (the vitals moved to the bottom notch)
+		var under_map := Rect2(safe.position.x + 12.0, safe.position.y + 10.0 + CombatHud.TOUCH_MAP + 26.0, _goal.size.x, 0.0)
+		_goal.global_position = t.hand_rect(under_map).position   # (the vitals moved to the bottom notch)
 	else:
-		_goal.global_position.x = beside_map
+		_goal.global_position.x = t.hand_rect(Rect2(beside_map, 0.0, _goal.size.x, 0.0)).position.x
 
 
 ## G or the Shutter button: my own window's shutter (WindowLines.set_shut). One request per press, carrying
