@@ -141,6 +141,7 @@ func _ready() -> void:
 	town.build(self)
 	_boot_mark("town.build(self)")
 	GameState.changed.connect(_sync_town_look)
+	GameState.changed.connect(_watch_main_window)
 	_bake_nav()
 	_boot_mark("_bake_nav()")
 	var chunk := get_node_or_null("TownChunk_0") as MeshInstance3D
@@ -277,7 +278,7 @@ func _ready() -> void:
 		# a phone every panel nearly fills the screen and the minimap (a layer above) covered the payment's
 		# prices (user 2026-12-03), so any panel hides it there.
 		if _minimap:
-			_minimap.visible = _in_game and not _in_memory and not _store_ui.full_screen_open() and not (Touch.active and _store_ui.has_modal())
+			_minimap.visible = _minimap_wanted()
 		_refresh_cursor.call_deferred())
 	GameState.event.connect(_on_game_event)
 	add_child(DayHud.new())
@@ -1249,6 +1250,12 @@ func _open_tutorial(at := 0) -> void:
 
 
 ## Crosshair only while aiming outside with nothing on screen to click; otherwise the normal pointer.
+## The minimap shows in a game, outside memories, under no panel that owns the screen (on a phone, under no
+## panel at all).
+func _minimap_wanted() -> bool:
+	return _in_game and not _in_memory and not _store_ui.full_screen_open() and not (Touch.active and _store_ui.has_modal())
+
+
 func _refresh_cursor() -> void:
 	if not _in_game:
 		return
@@ -1828,6 +1835,41 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 		_set_night(false)
 
 
+## Ate Lorna has the main window (WindowLines.plan): its player stands a step back beside it, not where she
+## stands to serve.
+func _main_window_aside(at: Vector3) -> Vector3:
+	var out := StoreInterior.queue_at(0, 0) - at
+	out.y = 0.0
+	if out.length() <= 0.01:
+		return at
+	out = out.normalized()
+	var side := Vector3(out.z, 0, -out.x)
+	if (StoreNav.spot("counter") - at).dot(side) > 0.0:
+		side = -side   # away from her counter spot: she idles there, and it stood between the player and the window
+	return StoreNav.free_floor(at - out * 1.3 + side * 0.9, StoreNav.PET_R, at)
+
+
+var _lorna_had_main := false
+
+
+## She takes the main window back in the middle of a day (switched on again, or hired): if its player is still
+## standing at it, they step aside as at the morning, or she walks into their face.
+func _watch_main_window() -> void:
+	if not _in_game or _in_memory or not is_instance_valid(_me):
+		return   # judged once the player stands in the world (the first snapshot comes before them)
+	var hers := str(GameState.s.get("phase", "")) == "day" and StaffRules.serves_main(GameState.s)
+	if hers and not _lorna_had_main and WindowLines.player_window(GameState.s, Net.my_id()) == 0:
+		var spot := StoreInterior.spawn_at(0 if multiplayer.is_server() else 1, 0)
+		var here := _me.global_position
+		if Vector2(here.x - spot.x, here.z - spot.z).length() < 1.0:
+			var at := _main_window_aside(spot)
+			_me.teleport(at)
+			if _fps_on:
+				var to := StoreInterior.queue_at(0, 0) - at
+				_me.set_fps(true, atan2(-to.x, -to.z))
+	_lorna_had_main = hers
+
+
 ## Day = first person inside the store; night = third person outside. `move` teleports the local player.
 func _apply_phase(move: bool) -> void:
 	if not is_instance_valid(_me) or _in_memory:
@@ -1839,12 +1881,7 @@ func _apply_phase(move: bool) -> void:
 		var k := WindowLines.player_window(GameState.s, Net.my_id())
 		var at := StoreInterior.spawn_at(idx, k) if day else StoreInterior.night_exit() + Vector3(idx * 0.8, 0, 0)
 		if day and k == 0 and StaffRules.serves_main(GameState.s):
-			# Ate Lorna has the main window (WindowLines.plan): a step back beside it, not where she stands to serve
-			var out := StoreInterior.queue_at(0, k) - at
-			out.y = 0.0
-			if out.length() > 0.01:
-				out = out.normalized()
-				at = StoreNav.free_floor(at - out * 1.3 + Vector3(out.z, 0, -out.x) * 0.9, StoreNav.PET_R, at)
+			at = _main_window_aside(at)
 		_me.teleport(at)
 		if day:
 			var to := StoreInterior.queue_at(0, k) - at
@@ -3099,7 +3136,7 @@ func _on_connected() -> void:
 
 func _enter_game(status: String) -> void:
 	_in_game = true
-	_minimap.visible = true
+	_minimap.visible = _minimap_wanted()   # a partner joining at closing time walks into the summary already open
 	_hud.show_game(status)
 	if DevMode.on():
 		var dev := DevPanel.new()
@@ -3160,6 +3197,20 @@ func _dev_test(k: String) -> void:
 func _dev_reset() -> void:
 	GameState.dev_start = {}
 	GameState.save_path = "user://save.dat"
+
+
+## Test flag (solo or host): --hire=WHO,.. hires staff; --staff-off=WHO,.. puts them on a day off.
+func _test_hire() -> void:
+	if not _args.has("hire"):
+		return
+	if not GameState.s.has("staff"):
+		GameState.s.staff = {}
+	for who in str(_args["hire"]).split(","):
+		GameState.s.staff[who] = true
+	if _args.has("staff-off"):
+		for who in str(_args["staff-off"]).split(","):
+			StaffRules.set_day_off(GameState.s, who, true)
+	GameState.touch()
 
 
 ## The command center's buttons in a game (DevPanel), host only: skip what is on screen, call a boss in, coins.
@@ -4019,15 +4070,7 @@ func _run_test_flags() -> void:
 			GameState.s.force_cash = true
 		if _args.has("test-peers"):   # test flag: --test-peers=N pretends N players (windows for each)
 			GameState.s.test_peers = range(2, int(_args["test-peers"]) + 1)
-		if _args.has("hire"):
-			if not GameState.s.has("staff"):
-				GameState.s.staff = {}
-			for who in str(_args["hire"]).split(","):
-				GameState.s.staff[who] = true
-			if _args.has("staff-off"):   # test flag: --staff-off=WHO,..: on a day off
-				for who in str(_args["staff-off"]).split(","):
-					StaffRules.set_day_off(GameState.s, who, true)
-			GameState.touch()
+		_test_hire()
 		if _args.has("carry-pet") and _args.has("log"):  # test: where the pet ends up after the drop and its hop down
 			for at in [6.0, 9.0, 17.0]:
 				get_tree().create_timer(at).timeout.connect(func() -> void:
@@ -4413,6 +4456,7 @@ func _run_test_flags() -> void:
 					GameState.touch())
 	elif _args.has("host"):
 		_start_host()
+		_test_hire()
 		if _args.has("tier"):   # online test: a grown store (the partner joins into it: windows, spawn spots)
 			GameState.s.store_tier = int(_args["tier"])
 			GameState.touch()
