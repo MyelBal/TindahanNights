@@ -41,6 +41,7 @@ var _angry_t := 0.0
 var _rng := RandomNumberGenerator.new()
 var _acc_shown := "-"
 var _route: Array = []
+var _stuck := 0.0   # s a walk has been blocked (StoreNav.step_ok)
 var _placed_n := 0              # last pet_place count shown (a new one teleports the pet there)
 var _perched := 0.0             # seconds left sitting where a player put it        # waypoints on the way to _goal (doorway, wing hub)
 var _lids: Array = []   # eyelid nodes (shown to blink or sleep)
@@ -352,7 +353,7 @@ func _process(delta: float) -> void:
 	if not _route.is_empty() and mv.length() < 0.12:
 		_route.pop_front()
 		return
-	position += mv.normalized() * minf(mv.length(), speed * delta)
+	_stride(mv, speed, delta)
 	rotation.y = lerp_angle(rotation.y, atan2(mv.x, mv.z), 1.0 - exp(-8.0 * delta))
 	_body.position.y = absf(sin(_t * (14.0 if pid == "chick" else 10.0))) * 0.04
 
@@ -435,6 +436,24 @@ func _carried_frame(delta: float) -> bool:
 
 
 ## True when nothing solid (layer 1: buildings, towers, trees, walls) stands between two ground points.
+const STUCK_BLINK := 1.2   # s walled off from where it is going before a following pet pops there
+
+
+## One step of a straight walk along `d` (y ignored) at `speed`: never into a shelf or the counter, nor through
+## the store's walls (StoreNav.step_ok). Blocked, it slides along whatever is in the way, else waits.
+func _stride(d: Vector3, speed: float, delta: float) -> void:
+	d.y = 0.0
+	if d.length() < 0.0001:
+		return
+	var step := d.normalized() * minf(d.length(), speed * delta)
+	for s: Vector3 in [step, Vector3(step.x, 0, 0), Vector3(0, 0, step.z)]:
+		if s.length() > 0.0001 and StoreNav.step_ok(global_position, global_position + s):
+			global_position += s
+			_stuck = 0.0
+			return
+	_stuck += delta
+
+
 func _clear_line(a: Vector3, b: Vector3) -> bool:
 	if not is_inside_tree():
 		return true
@@ -566,7 +585,7 @@ func _treat_frame(delta: float) -> bool:
 	var d := spot - global_position
 	d.y = 0.0
 	if d.length() > 0.12:
-		global_position += d.normalized() * minf(d.length(), 3.0 * delta)
+		_stride(d, 3.0, delta)
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-10.0 * delta))
 		_body.position.y = absf(sin(_t * 13.0)) * 0.04
 		_body.rotation.x = 0.0
@@ -718,8 +737,13 @@ func _follow_life(delta: float) -> void:
 			return
 	var d: Vector3 = goal - global_position
 	d.y = 0
-	if d.length() > 0.3 and not sitting:
-		global_position += d.normalized() * minf(d.length(), speed * delta)
+	if d.length() > 0.3 and not sitting and _stuck > STUCK_BLINK:
+		_stuck = 0.0
+		global_position = StoreNav.free_floor(owner_pos + side, StoreNav.PET_R, owner_pos)   # walled off: it pops to the owner
+		_body.scale = Vector3(0.2, 1.6, 0.2)
+		create_tween().tween_property(_body, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_BACK)
+	elif d.length() > 0.3 and not sitting:
+		_stride(d, speed, delta)
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-8.0 * delta))
 		_body.position.y = absf(sin(_t * (14.0 if speed > 2.0 else 9.0))) * (0.05 if speed > 2.0 else 0.03)
 		_body.rotation.x = 0.0
@@ -785,7 +809,7 @@ func _fetch_frame(delta: float) -> bool:
 	var d: Vector3 = goal - global_position
 	d.y = 0
 	if d.length() > 0.05:
-		global_position += d.normalized() * minf(d.length(), float(PetLife.FETCH_SPEED.get(pid, 6.0)) * delta)
+		_stride(d, float(PetLife.FETCH_SPEED.get(pid, 6.0)), delta)
 		rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-10.0 * delta))
 		_body.position.y = absf(sin(_t * 15.0)) * 0.06
 		_body.rotation.x = 0.0
@@ -806,7 +830,7 @@ func _hobby(delta: float) -> void:
 			var pt := _roam_goal + Vector3(cos(a), 0, sin(a)) * 0.9
 			var d := pt - global_position
 			d.y = 0
-			global_position += d.normalized() * minf(d.length(), 5.5 * delta)
+			_stride(d, 5.5, delta)
 			if d.length() > 0.01:
 				rotation.y = lerp_angle(rotation.y, atan2(d.x, d.z), 1.0 - exp(-12.0 * delta))
 			_body.position.y = absf(sin(_t * 16.0)) * 0.07

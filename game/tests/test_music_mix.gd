@@ -19,9 +19,3 @@ func test_the_layers_follow_the_night() -> void:
 	assert_almost(_mix({"hp": 0.15}).danger, 1.0)
 	assert_almost(_mix({"hp": 0.5}).danger, 0.0)
 	assert_true(MusicMix.smooth(0.0, 1.0, 0.1) > 1.0 - MusicMix.smooth(1.0, 0.0, 0.1), "in faster than out")
-
-
-func test_the_ground_under_my_feet() -> void:
-	assert_eq(AudioDirector.surface(Vector3(0, 0, -8), "day"), "step_tile")
-	assert_eq(AudioDirector.surface(Vector3(10, 0, TownBuilder.road_z(10.0)), "night"), "step_stone")
-	assert_eq(AudioDirector.surface(Vector3(20, 0, -20), "day"), "step_grass")

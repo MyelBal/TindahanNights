@@ -1,11 +1,10 @@
 class_name AudioDirector
 extends Node
 ## What the sound does by itself, from watching the game (a child of Sfx, so world.gd needs no line): the night's
-## music layers, day and night ambience, my footsteps, the cheer for a cleared wave, ducking the music under the
+## music layers, day and night ambience, the cheer for a cleared wave, ducking the music under the
 ## loud moments, and a limiter so nothing clips. Everything in the world is read null-safe.
 
 const TICK := 0.25            # the mix is decided 4 times a second
-const STEP_TICK := 0.05
 const NEAR_M := 16.0
 const DOOR := Vector3(0.0, 0.0, -4.5)   # the store's door
 const DUCK_ATTACK := 0.08
@@ -20,10 +19,7 @@ var _level := {"tension": 0.0, "drums": 0.0, "danger": 0.0}
 var _target := {"tension": 0.0, "drums": 0.0, "danger": 0.0}
 var _ambience: AudioStreamPlayer
 var _tick := 0.0
-var _step_tick := 0.0
 var _next_street := 20.0
-var _last_pos := Vector3.INF
-var _walked := 0.0
 var _crowd := false           # more than 3 creatures were out
 var _clear_for := 0.0
 var _cheer_wait := 0.0
@@ -82,10 +78,6 @@ func _process(delta: float) -> void:
 	if _tick <= 0.0:
 		_tick += TICK
 		_watch(TICK)
-	_step_tick -= delta
-	if _step_tick <= 0.0:
-		_step_tick = STEP_TICK
-		_footsteps()
 
 
 func _run_ducks(delta: float) -> void:
@@ -204,36 +196,6 @@ func _watch_ambience(phase: String, prep: int, clock: float, dt: float) -> void:
 	var roll := randf()
 	var street := "trike_by" if roll < 0.45 else ("chirp" if roll < 0.75 or clock < 0.5 else "karaoke_far")
 	sfx.play(street, null, -18.0)
-
-
-## What is underfoot: the store's tiles by day, the road's stones, otherwise grass.
-static func surface(pos: Vector3, phase: String) -> String:
-	if phase == "day" and absf(pos.x) < 5.0 and pos.z > -12.0 and pos.z < -4.0:
-		return "step_tile"
-	if absf(pos.z - TownBuilder.road_z(pos.x)) < 2.0:
-		return "step_stone"
-	return "step_grass"
-
-
-func _footsteps() -> void:
-	var scene := _game()
-	var gs := get_node_or_null("/root/GameState")
-	var me: Player = null
-	if scene and gs and scene.get("_in_game") == true and scene.get("_in_memory") != true:
-		me = _me(scene)
-	if me == null or me.downed or bool(gs.s.get("riding", {}).get(me.name, false)):
-		_last_pos = Vector3.INF
-		return
-	var pos := me.global_position
-	var moved := Vector2(pos.x - _last_pos.x, pos.z - _last_pos.z).length() if _last_pos.is_finite() else 0.0
-	_last_pos = pos
-	if moved > 3.0:   # a teleport (a portal, a respawn), not a walk
-		_walked = 0.0
-		return
-	_walked += moved
-	if _walked >= (1.25 if moved / STEP_TICK > 5.0 else 0.95):
-		_walked = 0.0
-		sfx.play(surface(pos, str(gs.s.get("phase", ""))), null, -18.0, 0.12)
 
 
 func _on_event(name: String, _data: Dictionary) -> void:

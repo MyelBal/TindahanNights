@@ -84,24 +84,6 @@ static func anchor(her: Vector3, heading: Vector2, dist := FOLLOW, side := SIDE)
 	return Vector3(p.x, her.y, p.y)
 
 
-## Is `spot` in front of her, close enough to be in her way? `look` is the unit direction she looks along.
-static func blocks_view(her: Vector3, look: Vector2, spot: Vector3) -> bool:
-	if look.length() < 0.01:
-		return false
-	var d := Vector2(spot.x - her.x, spot.z - her.z)
-	var len := d.length()
-	return len > 0.05 and len < 3.0 and look.normalized().dot(d / len) > 0.5
-
-
-## `spot`, unless it is in her view: then beside her and a little behind, out of the way of the counter or whatever she looks at.
-static func view_safe(her: Vector3, look: Vector2, spot: Vector3) -> Vector3:
-	if not blocks_view(her, look, spot):
-		return spot
-	var l := look.normalized()
-	var p := Vector2(her.x, her.z) + Vector2(-l.y, l.x) * 1.0 - l * 0.6
-	return Vector3(p.x, her.y, p.y)
-
-
 ## Has she stood still long enough for it to curl up?
 static func should_nap(her_idle_sec: float) -> bool:
 	return her_idle_sec >= NAP_AFTER
@@ -484,18 +466,11 @@ func _watch_her(her: Vector3, delta: float) -> void:
 	_her_idle = 0.0 if _her_speed > 0.3 else _her_idle + delta
 
 
-func _look_dir() -> Vector2:
-	var yaw: Variant = _her.get("_look_yaw")   # only the local player has one: the others look where they walk
-	if yaw is float:
-		return Vector2(-sin(yaw), -cos(yaw))
-	return Vector2.ZERO
-
-
 func _pick_target(her: Vector3) -> Vector3:
 	if _night:
 		return night_spot(StoreNav.layout, StoreNav.active())
-	var t := view_safe(her, _look_dir(), anchor(her, _heading))
-	return StoreNav.free_floor(t, BODY_R, her)   # inside the shop it stays on the walkway, outside it is the same point
+	# Where she walks from, not where she looks: looking at it never makes it hop away (user 2026-12-09).
+	return StoreNav.free_floor(anchor(her, _heading), BODY_R, her)   # inside the shop it stays on the walkway, outside it is the same point
 
 
 func _walk(delta: float, her: Vector3) -> void:

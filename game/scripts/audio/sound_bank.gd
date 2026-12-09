@@ -15,7 +15,7 @@ const SECONDS := {
 	"card_pick": 0.25, "card_flip": 0.12, "claw_start": 0.4, "claw_move": 0.3, "claw_drop": 0.7, "claw_grab": 0.2,
 	"claw_miss": 0.45, "plush_win": 1.3, "heart_pop": 0.14, "bakunawa_rise": 3.0, "bakunawa_roar": 3.2,
 	"bakunawa_bite": 0.4, "bakunawa_down": 2.2, "cutscene_in": 0.9, "cutscene_out": 0.5, "cutscene_hit": 0.8,
-	"victory": 1.4, "dawn_swell": 3.5, "step_tile": 0.07, "step_grass": 0.07, "step_stone": 0.07, "ui_tick": 0.02,
+	"victory": 1.4, "dawn_swell": 3.5, "ui_tick": 0.02,
 	"amb_day": 8.0, "amb_night": 8.0, "trike_by": 4.0, "karaoke_far": 6.0, "rooster": 0.9,
 	"layer_tension": 6.0, "layer_drums": 4.8, "layer_danger": 1.6, "heartbeat": 0.4,
 	"pot": 0.4, "laugh": 1.6,
@@ -40,9 +40,6 @@ static func make(name: String) -> PackedFloat32Array:
 	var out := Synth.buffer(SECONDS[name])
 	if name.begins_with("streak_"):
 		_streak(out, rng, int(name.get_slice("_", 1)))
-		return out
-	if name.begins_with("step_"):
-		_step(out, rng, name)
 		return out
 	if name.begins_with("layer_"):
 		_layer(out, rng, name)
@@ -238,18 +235,6 @@ static func _streak(out: PackedFloat32Array, rng: RandomNumberGenerator, n: int)
 		Synth.add(out, 0.07 * i, Synth.tone("tri", STREAK_NOTES[i], STREAK_NOTES[i], hold, 0.28, 0.0, 0.003, hold * 0.8))
 	if n >= 4:
 		Synth.add(out, 0.07 * n, Synth.highpass(Synth.noise(rng, 0.2, 0.08, 10.0), 3000.0))
-
-
-static func _step(out: PackedFloat32Array, rng: RandomNumberGenerator, name: String) -> void:
-	match name:
-		"step_tile":
-			Synth.add(out, 0.0, Synth.tone("tri", 420.0, 260.0, 0.07, 0.1, 40.0))
-			Synth.add(out, 0.0, Synth.noise(rng, 0.008, 0.1))
-		"step_grass":
-			_swell(out, Synth.lowpass(Synth.noise(rng, 0.07, 1.0), 1800.0, 1800.0), 0.28)
-		"step_stone":
-			Synth.add(out, 0.0, Synth.lowpass(Synth.noise(rng, 0.02, 0.14), 3500.0, 3500.0))
-			Synth.add(out, 0.0, Synth.tone("sine", 160.0, 160.0, 0.07, 0.1, 40.0))
 
 
 ## The night's three music layers. No chords: they sit under any track.

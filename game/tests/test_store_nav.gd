@@ -23,3 +23,16 @@ func test_pets_walk_to_a_walkway_they_can_reach_straight() -> void:
 	var k := StoreNav.nearest_clear(behind_gondola)
 	assert_true(StoreNav.clear_line(behind_gondola, StoreNav.NODES[k]), "no shortcut through the gondola")
 	assert_true(not StoreNav.clear_line(Vector3(-2.0, 0, -8.0), Vector3(0.6, 0, -8.0)), "a line through the gondola is blocked")
+
+
+func test_a_walk_never_enters_the_counter_or_a_shelf() -> void:
+	assert_true(not StoreNav.step_ok(Vector3(0, 0, -5.2), Vector3(0, 0, -4.9)), "into the counter")
+	assert_true(StoreNav.step_ok(Vector3(-0.6, 0, -8.0), Vector3(-0.5, 0, -8.0)), "out of a shelf is allowed")
+	assert_true(StoreNav.step_ok(Vector3(-3.3, 0, -7.6), Vector3(-3.3, 0, -7.5)), "along the aisle")
+
+
+func test_a_walk_crosses_the_store_walls_only_at_a_doorway() -> void:
+	assert_true(not StoreNav.step_ok(Vector3(4.6, 0, -8.0), Vector3(4.9, 0, -8.0)), "through the east wall")
+	assert_true(not StoreNav.step_ok(Vector3(-3.0, 0, -11.6), Vector3(-3.0, 0, -11.9)), "through the back wall")
+	assert_true(StoreNav.step_ok(Vector3(4.6, 0, -5.6), Vector3(4.9, 0, -5.6)), "out of the east door")
+	assert_true(StoreNav.step_ok(Vector3(-4.6, 0, -5.5), Vector3(-4.9, 0, -5.5)), "into the wing's doorway")

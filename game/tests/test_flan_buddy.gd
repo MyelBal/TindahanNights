@@ -34,20 +34,6 @@ func test_no_heading_still_gives_a_spot() -> void:
 	assert_almost(Vector2(spot.x, spot.z).length(), sqrt(1.2 * 1.2 + 0.45 * 0.45), 0.001)
 
 
-func test_it_never_stands_between_her_and_what_she_looks_at() -> void:
-	var her := Vector3(2, 0, 2)
-	var look := Vector2(0, -1)
-	var in_front := Vector3(2, 0, 0.8)
-	assert_true(FlanBuddy.blocks_view(her, look, in_front))
-	assert_true(not FlanBuddy.blocks_view(her, look, Vector3(2, 0, 3.2)), "behind her is fine")
-	assert_true(not FlanBuddy.blocks_view(her, look, Vector3(2, 0, -3)), "far ahead is fine")
-	assert_true(not FlanBuddy.blocks_view(her, Vector2.ZERO, in_front), "no known look: nothing to block")
-	var moved := FlanBuddy.view_safe(her, look, in_front)
-	assert_true(not FlanBuddy.blocks_view(her, look, moved), "moved out of her view")
-	assert_almost(Vector2(moved.x - her.x, moved.z - her.z).length(), sqrt(1.0 + 0.36), 0.001)
-	assert_eq(FlanBuddy.view_safe(her, look, Vector3(2, 0, 3.2)), Vector3(2, 0, 3.2))
-
-
 func test_it_naps_after_twelve_seconds_of_her_standing_still() -> void:
 	assert_true(not FlanBuddy.should_nap(0.0))
 	assert_true(not FlanBuddy.should_nap(11.9))

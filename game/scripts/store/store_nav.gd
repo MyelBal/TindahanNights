@@ -69,6 +69,27 @@ static func clear_at(p: Vector3, r: float) -> bool:
 	return true
 
 
+## Inside the old store's plank walls (town_builder._store: voxels x -20..19, z -48..-17), and its two openings in
+## the side walls as [x the wall stands at, z from, z to]: the east door and the west wing's doorway.
+const INSIDE := Rect2(-4.75, -11.75, 9.5, 7.5)
+const OPENINGS := [[4.875, -5.95, -5.3], [-4.875, -5.95, -5.05]]
+const STEP_R := 0.22
+
+
+## Can something walking on the floor go from `a` to the next spot `b`? Not into a shelf, the counter or a
+## partition (STEP_R clear round it), and not through the store's walls, only its doorways (a grown store's
+## walls are in its layout's solids). A step out of a solid is always allowed, so nothing stays stuck in one.
+static func step_ok(a: Vector3, b: Vector3) -> bool:
+	if not clear_at(b, STEP_R) and clear_at(a, STEP_R):
+		return false
+	if active() or INSIDE.has_point(Vector2(a.x, a.z)) == INSIDE.has_point(Vector2(b.x, b.z)):
+		return true
+	for o: Array in OPENINGS:
+		if absf(b.x - float(o[0])) < 0.6 and b.z > float(o[1]) and b.z < float(o[2]):
+			return true
+	return false
+
+
 ## The nearest floor spot to `p` where a body of radius `r` fits (rings of 0.2 m out to 2.4 m, preferring
 ## the side toward `toward`); the nearest walkway node if nothing fits. y = 0.
 static func free_floor(p: Vector3, r: float, toward := Vector3.INF) -> Vector3:
