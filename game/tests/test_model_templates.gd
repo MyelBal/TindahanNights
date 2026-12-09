@@ -136,3 +136,57 @@ func test_tower_models_hand_out_copies_of_one_form() -> void:
 	assert_true((ma[0] as MeshInstance3D).mesh == (mb[0] as MeshInstance3D).mesh, "sharing one mesh")
 	(a.root as Node).free()
 	(b.root as Node).free()
+
+
+func test_a_one_off_jumps_the_line_and_is_handed_over_once() -> void:
+	ModelTemplates.drain()
+	ModelTemplates.tick()
+	ModelTemplates.drain()   # nothing left from the tests before
+	var order := []
+	ModelTemplates.queue("test:later", func() -> Dictionary:
+		order.append("later")
+		return _tree())
+	ModelTemplates.order("test:now", func() -> Node3D:
+		order.append("now")
+		return Node3D.new())
+	for i in 3:
+		ModelTemplates.tick()
+		ModelTemplates.drain()
+	assert_eq(order, ["now", "later"], "the one-off is built first")
+	var got = ModelTemplates.take("test:now")
+	assert_true(got is Node3D, "handed over")
+	assert_eq(ModelTemplates.take("test:now"), null, "only once: it is not kept")
+	(got as Node).free()
+
+
+func test_a_forgotten_one_off_is_never_built_or_is_freed() -> void:
+	ModelTemplates.drain()
+	var made := []
+	var maker := func() -> Node3D:
+		var n := Node3D.new()
+		made.append(n)
+		return n
+	ModelTemplates.queue("test:blocker2", func() -> Dictionary:
+		OS.delay_msec(10)
+		return _tree())
+	ModelTemplates.tick()   # the worker is busy: the order waits in line
+	ModelTemplates.order("test:gone_in_line", maker)
+	ModelTemplates.forget("test:gone_in_line")
+	ModelTemplates.drain()
+	ModelTemplates.tick()
+	ModelTemplates.drain()
+	assert_eq(made.size(), 0, "forgotten in line: never built")
+	ModelTemplates.order("test:gone_building", func() -> Node3D:
+		OS.delay_msec(10)
+		return maker.call())
+	ModelTemplates.forget("test:gone_building")   # the worker has it now
+	ModelTemplates.drain()
+	assert_eq(made.size(), 1)
+	assert_true(not is_instance_valid(made[0]), "forgotten while built: freed when done")
+	assert_eq(ModelTemplates.take("test:gone_building"), null)
+	ModelTemplates.order("test:gone_built", maker)
+	ModelTemplates.drain()
+	assert_true(ModelTemplates.has("test:gone_built"))
+	ModelTemplates.forget("test:gone_built")
+	assert_true(not ModelTemplates.has("test:gone_built") and not is_instance_valid(made[1]), "forgotten after: freed")
+

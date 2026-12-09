@@ -20,6 +20,7 @@ static var _queue: Array = []       # [key, maker: Callable], built in order
 static var _task := -1              # the worker task running now, or -1
 static var _task_key := ""
 static var _task_box := {}          # the worker writes its result here ("out")
+static var _drop := {}              # one-off keys forgotten while the worker built them: freed when done
 
 
 ## A fresh copy of the model `key`, built by `maker` (a Callable returning the model dictionary) the first time.
@@ -34,12 +35,41 @@ static func copy_of(key: String, maker: Callable, root_key: String) -> Dictionar
 
 ## Lines a template up for the background worker (nothing when it is built or already lined up).
 static func queue(key: String, maker: Callable) -> void:
-	if _store.has(key) or key == _task_key:
+	if _store.has(key) or key == _task_key or _queued(key) >= 0:
 		return
-	for q in _queue:
-		if q[0] == key:
-			return
 	_queue.append([key, maker])
+
+
+## A one-off model (a customer walking in, each one different): built ahead of every template in line, handed
+## over once by take() and never kept. `maker` may return any model (a Node3D).
+static func order(key: String, maker: Callable) -> void:
+	if _store.has(key) or key == _task_key or _queued(key) >= 0:
+		return
+	_queue.push_front([key, maker])
+	tick()   # straight to the worker when it is idle
+
+
+## The finished one-off model for `key` (now the caller's), or null while it is still being built.
+static func take(key: String) -> Variant:
+	if key == _task_key and WorkerThreadPool.is_task_completed(_task):
+		_finish_task()
+	if not _store.has(key):
+		return null
+	var out = _store[key]
+	_store.erase(key)
+	return out
+
+
+## A one-off model nobody will take (the customer left first): out of the line, or freed once built.
+static func forget(key: String) -> void:
+	var i := _queued(key)
+	if i >= 0:
+		_queue.remove_at(i)
+	elif key == _task_key:
+		_drop[key] = true
+	elif _store.has(key):
+		_free(_store[key])
+		_store.erase(key)
 
 
 ## Every frame, main thread: adopts the worker's finished template and starts the next one.
@@ -77,11 +107,31 @@ static func has(key: String) -> bool:
 
 static func _finish_task() -> void:
 	WorkerThreadPool.wait_for_task_completion(_task)
-	if _task_box.has("out") and not _store.has(_task_key):
+	if _drop.has(_task_key):
+		_drop.erase(_task_key)
+		_free(_task_box.get("out"))
+	elif _task_box.has("out") and not _store.has(_task_key):
 		_store[_task_key] = _task_box["out"]
 	_task = -1
 	_task_key = ""
 	_task_box = {}
+
+
+static func _queued(key: String) -> int:
+	for i in _queue.size():
+		if _queue[i][0] == key:
+			return i
+	return -1
+
+
+## Frees a model nobody holds: a node tree, or a template dictionary's root.
+static func _free(model: Variant) -> void:
+	if model is Node:
+		(model as Node).free()
+	elif model is Dictionary:
+		for v in (model as Dictionary).values():
+			if v is Node and (v as Node).get_parent() == null:
+				(v as Node).free()
 
 
 ## A fresh model from a template: every node the template's dictionary points at is found again in the copy, by

@@ -2857,26 +2857,19 @@ func _make_customer(c: Dictionary) -> Node3D:
 		look.blush = Color("7a5566")
 		look.shirt = look.shirt.darkened(0.35).lerp(Color("3a3340"), 0.3)
 	look.no_gun = true
-	var model := CharacterBuilder.build_look(look)
-	model.name = "Model"
-	model.scale = Vector3.ONE * {"kid": 0.78, "young": 1.1, "adult": 1.15, "elder": 1.07}.get(who[1], 1.15)
-	root.add_child(model)
-	if who[1] == "elder":
-		(model.get_node("Torso") as Node3D).rotation.x = 0.16  # a gentle stoop
+	# The body is meshed on ModelTemplates' worker (11-14 ms on a PC and several times that on a phone: a
+	# stutter at every arrival). The customer waits unseen at the road's end until _dress() puts it on, a few
+	# frames later; one who leaves before that just goes, unseen.
+	var body := "customer:%d" % int(c.id)
+	root.set_meta("body", body)
+	root.set_meta("age", who[1])
+	root.visible = false
+	ModelTemplates.order(body, CharacterBuilder.build_look.bind(look))
+	root.tree_exiting.connect(func() -> void:
+		if root.has_meta("body"):
+			ModelTemplates.forget(body))
 	root.set_meta("speed", {"kid": 2.6, "elder": 1.5}.get(who[1], 2.2))
 	root.set_meta("voice", CustomerTalk.voice_of(str(c.name), int(c.seed)))
-	# A mouth that opens while they talk (hidden when closed: the drawn smile shows).
-	var mouth := MeshInstance3D.new()
-	mouth.name = "Mouth"
-	var mb := BoxMesh.new()
-	mb.size = Vector3(0.16, 0.07, 0.02)
-	var mm := StandardMaterial3D.new()
-	mm.albedo_color = Color("4a1f22")
-	mb.material = mm
-	mouth.mesh = mb
-	mouth.position = Vector3(-0.03, 0.1, 0.38)
-	mouth.visible = false
-	(model.get_node("Torso/Head") as Node3D).add_child(mouth)
 	root.set_meta("disguised", disguised)
 	if disguised:
 		var glow := OmniLight3D.new()
@@ -2924,16 +2917,49 @@ func _make_customer(c: Dictionary) -> Node3D:
 func _update_customers(delta: float) -> void:
 	for id in _customers:
 		var node: Node3D = _customers[id]
+		if not _dress(node):
+			continue   # still at the road's end, unseen, until the worker has built the body
 		var there := _walk(node, delta)
 		if there and node.get_meta("front", false) and not node.has_meta("arrived"):
 			node.set_meta("arrived", _t)
 		_animate_mouth(node)
 	for i in range(_leaving.size() - 1, -1, -1):
 		var n := _leaving[i]
-		_animate_mouth(n)
-		if _walk(n, delta):
+		if not _dress(n) or _walk(n, delta):   # (gone before the body was ready: nobody saw them)
 			_leaving.remove_at(i)
 			n.queue_free()
+			continue
+		_animate_mouth(n)
+
+
+## Puts a customer's body on once ModelTemplates' worker has built it (see _make_customer). False while not.
+func _dress(root: Node3D) -> bool:
+	if not root.has_meta("body"):
+		return true
+	var model := ModelTemplates.take(str(root.get_meta("body"))) as Node3D
+	if model == null:
+		return false
+	root.remove_meta("body")
+	var age := str(root.get_meta("age"))
+	model.name = "Model"
+	model.scale = Vector3.ONE * {"kid": 0.78, "young": 1.1, "adult": 1.15, "elder": 1.07}.get(age, 1.15)
+	root.add_child(model)
+	if age == "elder":
+		(model.get_node("Torso") as Node3D).rotation.x = 0.16  # a gentle stoop
+	# A mouth that opens while they talk (hidden when closed: the drawn smile shows).
+	var mouth := MeshInstance3D.new()
+	mouth.name = "Mouth"
+	var mb := BoxMesh.new()
+	mb.size = Vector3(0.16, 0.07, 0.02)
+	var mm := StandardMaterial3D.new()
+	mm.albedo_color = Color("4a1f22")
+	mb.material = mm
+	mouth.mesh = mb
+	mouth.position = Vector3(-0.03, 0.1, 0.38)
+	mouth.visible = false
+	(model.get_node("Torso/Head") as Node3D).add_child(mouth)
+	root.visible = true
+	return true
 
 
 ## Seconds to say hello before the order shows (the order card appears after this).
