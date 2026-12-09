@@ -649,6 +649,12 @@ static func _bulk_valid(s: Dictionary, order: Dictionary) -> bool:
 	return true
 
 
+## Continue on a loaded save: a save made at nightfall, or over the closing screen, holds a finished day,
+## so the game opens that night again instead of replaying the day.
+static func resumes_at_night(s: Dictionary) -> bool:
+	return str(s.get("phase", "")) == "summary"
+
+
 static func next_day(s: Dictionary) -> void:
 	s.day += 1
 	s.date.d += 1

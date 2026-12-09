@@ -98,8 +98,10 @@ var save_path := "user://save.dat"
 func begin(continue_save := false) -> void:
 	if not is_host():
 		return
+	var night := false
 	if continue_save and has_save():
 		s = load_save()
+		night = StoreRules.resumes_at_night(s)
 	else:
 		SaveFile.set_aside(save_path)   # New game over an old one: that town is kept as save.dat.old
 		s = StoreRules.new_game()
@@ -107,6 +109,12 @@ func begin(continue_save := false) -> void:
 		s.towers = {}
 	if not s.has("guns"):
 		s.guns = GunRules.default_guns()
+	if night:
+		StoreRules.night_start(s, 0)
+		_peers_dirty = true
+		_dirty_urgent = true
+		_emit("night_start", {"day": s.day})
+		return
 	StoreRules.start_day(s)
 	_peers_dirty = true
 	_dirty_urgent = true

@@ -3555,7 +3555,7 @@ func _run_test_flags() -> void:
 		if _args.has("siege"):
 			_start_siege()
 		else:
-			_start_solo()
+			_start_solo(_args.has("continue"))   # --continue: the test save, as the Continue button opens it
 		if _args.has("carry-pet"):   # test: the pet to carry is ours even on day 1 (the chick is otherwise a day-4 rescue)
 			if not GameState.s.has("pets"):
 				GameState.s["pets"] = {}

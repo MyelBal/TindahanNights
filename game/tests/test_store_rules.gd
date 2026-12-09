@@ -301,3 +301,17 @@ func test_wrong_tray_with_stock_is_still_wrong() -> void:
 	s.shelf.kape = 5
 	StoreRules.take_item(s, "kape")
 	assert_eq(StoreRules.handover(s, 1), "wrong", "stock exists: finish the order instead")
+
+
+## Quit at night, then Continue: the save made at nightfall opens that night, never a replay of the day.
+func test_continue_opens_the_night_a_nightfall_save_was_made_at() -> void:
+	var s := StoreRules.new_game()
+	StoreRules.start_day(s)
+	assert_true(not StoreRules.resumes_at_night(s), "a save made at the day's start opens the day")
+	s.phase = "summary"
+	assert_true(StoreRules.resumes_at_night(s), "the closing screen's save opens the night")
+	StoreRules.night_start(s, 0)
+	assert_eq(str(s.phase), "night", "the night opens")
+	for phase in ["day", "dawn", "memory", ""]:
+		s.phase = phase
+		assert_true(not StoreRules.resumes_at_night(s), "%s never opens a night" % phase)
