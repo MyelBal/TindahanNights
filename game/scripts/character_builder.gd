@@ -27,7 +27,8 @@ const LOOKS := {
 }
 
 
-## Him or her (any other id is him).
+## Him or her (any other id is him). Only the couple flash when hit (the player's hurt flash), so only their
+## bodies carry the flash shader (see VoxelMesher.SHADER_FULL_FLASH).
 static func build(look_id: String) -> Node3D:
 	var id := look_id if LOOKS.has(look_id) else "him"
 	return build_kept(id, LOOKS[id])
@@ -36,18 +37,19 @@ static func build(look_id: String) -> Node3D:
 ## A person whose look never changes, named `key` (him, her, the loading screen's suki): a copy of one template
 ## kept for the session. Building a person costs 15-25 ms on a PC and several times that on a phone, which froze
 ## the menu for a moment after Play or Continue while the loading screen put four of them on its hill. One-off
-## looks (each customer, each tanod) use build_look. A key always names the same look.
+## looks (each customer, each tanod) use build_look. A key always names the same look; the couple's keys (him,
+## her) get the flash shader (see build).
 static func build_kept(key: String, look: Dictionary) -> Node3D:
-	return ModelTemplates.copy_of("character:" + key, _template.bind(look), "model").model
+	return ModelTemplates.copy_of("character:" + key, _template.bind(look, LOOKS.has(key)), "model").model
 
 
 ## Lines `key`'s template up for the background worker (ShaderWarmup, at boot).
 static func prebuild(key: String, look: Dictionary) -> void:
-	ModelTemplates.queue("character:" + key, _template.bind(look))
+	ModelTemplates.queue("character:" + key, _template.bind(look, LOOKS.has(key)))
 
 
-static func _template(look: Dictionary) -> Dictionary:
-	return {"model": build_look(look)}
+static func _template(look: Dictionary, with_flash: bool) -> Dictionary:
+	return {"model": build_look(look, with_flash)}
 
 
 ## Her in a memory chapter, where the camera mostly sees her from the front.
@@ -76,19 +78,20 @@ static func random_look(seed_value: int) -> Dictionary:
 	}
 
 
-static func build_look(look: Dictionary) -> Node3D:
+## `with_flash`: the body can flash when hit (see build).
+static func build_look(look: Dictionary, with_flash := false) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Model"
 	var leg_l := _pivot(root, "LegL", Vector3(-2.5, 7, 0) * V)
-	_mesh(leg_l, _leg(look))
+	_mesh(leg_l, _leg(look), Vector3.ZERO, with_flash)
 	var leg_r := _pivot(root, "LegR", Vector3(2.5, 7, 0) * V)
-	_mesh(leg_r, _leg(look))
+	_mesh(leg_r, _leg(look), Vector3.ZERO, with_flash)
 	var torso := _pivot(root, "Torso", Vector3(0, 7, 0) * V)
-	_mesh(torso, _torso(look))
+	_mesh(torso, _torso(look), Vector3.ZERO, with_flash)
 	var arm_l := _pivot(torso, "ArmL", Vector3(-6.5, 8, 0) * V)
-	_mesh(arm_l, _arm(look), ARM_CENTER)
+	_mesh(arm_l, _arm(look), ARM_CENTER, with_flash)
 	var arm_r := _pivot(torso, "ArmR", Vector3(6.5, 8, 0) * V)
-	_mesh(arm_r, _arm(look), ARM_CENTER)
+	_mesh(arm_r, _arm(look), ARM_CENTER, with_flash)
 	# Half a voxel over in x and z: the gun's voxels are off-centre the same way the arm's were, and it is
 	# turned half round, so this puts it back under the middle of the hand.
 	var gun := _pivot(arm_r, "Gun", Vector3(0.5, -8, 0.5) * V)
@@ -97,9 +100,9 @@ static func build_look(look: Dictionary) -> Node3D:
 	# upsidedown"). First person turns its own copy the other way (+90 deg) and was right already.
 	gun.rotation.y = PI
 	if not look.get("no_gun", false):
-		_mesh(gun, _gun(look))
+		_mesh(gun, _gun(look), Vector3.ZERO, with_flash)
 	var head := _pivot(torso, "Head", Vector3(0, 9, 0) * V)
-	_mesh(head, _head(look))
+	_mesh(head, _head(look), Vector3.ZERO, with_flash)
 	return root
 
 
@@ -117,10 +120,11 @@ static func _pivot(parent: Node3D, n: String, pos: Vector3) -> Node3D:
 const ARM_CENTER := Vector3(-0.5, 0, -0.5) * V
 
 
-static func _mesh(parent: Node3D, m: VoxelMesher, offset := Vector3.ZERO) -> void:
+static func _mesh(parent: Node3D, m: VoxelMesher, offset := Vector3.ZERO, with_flash := false) -> void:
 	# ONE mesh and ONE MeshInstance3D per part: a person is a handful of draw calls instead of dozens (many
 	# people in a store day were choking integrated graphics).
 	var mi := MeshInstance3D.new()
+	m.flashes = with_flash
 	mi.mesh = m.build_mesh(V)
 	mi.position = offset
 	parent.add_child(mi)

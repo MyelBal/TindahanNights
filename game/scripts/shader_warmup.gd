@@ -54,6 +54,8 @@ const LATE_SHADERS := [
 	preload("res://shaders/search_beam.gdshader"),
 	preload("res://shaders/decay_wave.gdshader"),
 	preload("res://shaders/voxel_lite.gdshader"),   # the Smooth level swaps every voxel material to it
+	preload("res://shaders/voxel_flash.gdshader"),   # creatures, the couple, houses (VoxelMesher.SHADER_FULL_FLASH)
+	preload("res://shaders/voxel_lite_flash.gdshader"),
 	preload("res://shaders/mist_bank.gdshader"),
 	preload("res://shaders/portal.gdshader"),
 ]

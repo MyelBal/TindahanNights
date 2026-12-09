@@ -170,6 +170,7 @@ func build(root: Node3D, seed_value: int = 1225) -> void:
 		hn.set_meta("voxels", _house_m[hi].voxels())
 		root.add_child(hn)
 		var hk := 0
+		_house_m[hi].flashes = true   # HouseHurt flashes a house when a creature hits it
 		for mesh in _house_m[hi].build_chunks(S, 32):
 			var mi := MeshInstance3D.new()
 			mi.name = "HouseChunk_%d" % hk

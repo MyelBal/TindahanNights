@@ -239,8 +239,8 @@ func test_kept_people_and_the_cliff_build_on_the_worker_while_waited_for() -> vo
 	ModelTemplates.drain()
 	var makers := {
 		"test:cliff": LoadingScene._cliff_model,
-		"test:her": CharacterBuilder._template.bind(CharacterBuilder.LOOKS["her"]),
-		"test:suki": CharacterBuilder._template.bind(CharacterBuilder.random_look(LoadingScene.SUKI[0])),
+		"test:her": CharacterBuilder._template.bind(CharacterBuilder.LOOKS["her"], true),
+		"test:suki": CharacterBuilder._template.bind(CharacterBuilder.random_look(LoadingScene.SUKI[0]), false),
 	}
 	for key in makers:
 		ModelTemplates.queue(key, makers[key])

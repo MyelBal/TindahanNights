@@ -95,6 +95,7 @@ static func _pivot(parent: Node3D, voxel_pos: Vector3) -> Node3D:
 
 
 static func _attach(r: Dictionary, parent: Node3D, m: VoxelMesher) -> void:
+	m.flashes = true   # Zombie and FinalScene flash r.meshes when hit
 	for mesh in m.build_chunks(V, 4096):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh

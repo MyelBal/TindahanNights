@@ -19,6 +19,9 @@ const FACES := [
 const CORNERS := [Vector2i(-1, -1), Vector2i(-1, 1), Vector2i(1, 1), Vector2i(1, -1)]
 
 var _vox := {}
+## Set before building: the model's meshes can flash white when hit (creatures, the couple, houses). See
+## SHADER_FULL_FLASH for why everything else must not.
+var flashes := false
 
 
 func add(c: Vector3i, color: Color) -> void:
@@ -51,6 +54,12 @@ static func ao_level(side1: bool, side2: bool, corner: bool) -> int:
 
 const SHADER_FULL := preload("res://shaders/voxel.gdshader")
 const SHADER_LITE := preload("res://shaders/voxel_lite.gdshader")
+## The same two with the `flash` instance uniform. Every mesh drawn with a shader that has an instance uniform
+## takes 16 slots of one buffer, and OpenGL (old laptops, phones without Vulkan) holds 4096: 256 such meshes in
+## all, while the town alone is over 1300. Past that, effects stop animating and hits stop flashing, with an
+## error per mesh. So only models that flash use these.
+const SHADER_FULL_FLASH := preload("res://shaders/voxel_flash.gdshader")
+const SHADER_LITE_FLASH := preload("res://shaders/voxel_lite_flash.gdshader")
 ## True on the Smooth graphics level: voxel materials use the lite shader (Lambert, no specular).
 static var _lite := false
 ## Every material made by material(), weakly, so a level change swaps their shader in place without walking the scene.
@@ -65,11 +74,12 @@ static var _lock := Mutex.new()
 
 ## Shared world material: vertex colors + see-through hole around players (see voxel.gdshader). Each call makes a
 ## new material (they hold different parameters); it is remembered so set_lite can swap its shader later.
-static func material() -> ShaderMaterial:
+## `with_flash`: the flash shaders (see SHADER_FULL_FLASH).
+static func material(with_flash := false) -> ShaderMaterial:
 	GfxGlobals.ensure()   # voxel.gdshader reads the gfx_level global
 	var mat := ShaderMaterial.new()
 	_lock.lock()
-	mat.shader = SHADER_LITE if _lite else SHADER_FULL
+	mat.shader = _shader(_lite, with_flash)
 	_made.append(weakref(mat))
 	if _made.size() >= _prune_at:
 		_drop_freed()
@@ -79,14 +89,21 @@ static func material() -> ShaderMaterial:
 
 
 ## Smooth graphics: every voxel material (already made and future) uses the lite shader; false puts the full one back.
-## Parameters (the see-through targets, flash) stay, because both shaders share one body.
+## Parameters (the see-through targets, flash) stay, because both shaders share one body; a flash material stays flash.
 static func set_lite(lite: bool) -> void:
 	_lock.lock()
 	_lite = lite
 	_drop_freed()
 	for w in _made:
-		(w.get_ref() as ShaderMaterial).shader = SHADER_LITE if lite else SHADER_FULL
+		var mat := w.get_ref() as ShaderMaterial
+		mat.shader = _shader(lite, mat.shader == SHADER_FULL_FLASH or mat.shader == SHADER_LITE_FLASH)
 	_lock.unlock()
+
+
+static func _shader(lite: bool, with_flash: bool) -> Shader:
+	if with_flash:
+		return SHADER_LITE_FLASH if lite else SHADER_FULL_FLASH
+	return SHADER_LITE if lite else SHADER_FULL
 
 
 ## Forgets the materials that have been freed (their WeakRef no longer points at anything).
@@ -110,7 +127,7 @@ func build_chunks(voxel_size: float, chunk := 32) -> Array[ArrayMesh]:
 			buckets[key] = {"v": PackedVector3Array(), "n": PackedVector3Array(), "c": PackedColorArray(), "i": PackedInt32Array()}
 		_emit_voxel(c, voxel_size, buckets[key])
 	var out: Array[ArrayMesh] = []
-	var mat := material()
+	var mat := material(flashes)
 	for key in buckets:
 		var b: Dictionary = buckets[key]
 		if b.v.is_empty():

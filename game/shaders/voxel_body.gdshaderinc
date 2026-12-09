@@ -1,5 +1,6 @@
 // Shared by voxel.gdshader (full lighting) and voxel_lite.gdshader (Smooth: Lambert diffuse, no specular).
-// Only the render_mode differs between the two; everything below is the one body.
+// Only the render_mode differs between the two; everything below is the one body. voxel_flash.gdshader and
+// voxel_lite_flash.gdshader are the same two with FLASH defined (see VoxelMesher.SHADER_FULL_FLASH).
 
 // Voxel world material: vertex colors (sRGB, AO already baked in) plus a dithered
 // see-through hole wherever geometry sits between the camera and a player.
@@ -7,7 +8,9 @@
 uniform vec4 targets[2];          // xy = player screen UV, z = player view depth, w = hide strength 0..1
 uniform float hole_radius = 0.13;  // in screen heights
 uniform float min_world_y = 1.6;   // never cut the ground or low props
-instance uniform float flash = 0.0; // hit flash for creatures and players (0..1)
+#ifdef FLASH
+instance uniform float flash = 0.0; // hit flash for creatures, the couple and houses (0..1): voxel_flash, voxel_lite_flash
+#endif
 
 // Graphics level 0..3 (GfxGlobals). Smooth (0): a polynomial sRGB-to-linear instead of pow, and a hard-edged
 // see-through hole instead of the dithered one (no Bayer math per pixel). Medium and up are unchanged.
@@ -43,7 +46,11 @@ void fragment() {
 	} else {
 		lin = pow(COLOR.rgb, vec3(2.2));
 	}
+#ifdef FLASH
 	ALBEDO = mix(lin, vec3(1.0), flash);
+#else
+	ALBEDO = lin;
+#endif
 	ROUGHNESS = 0.9;
 	if (rot_radius > 0.0 && rot_ok > 0.0) {
 		// A ragged front: the distance wobbles a few metres so it creeps in fingers, not a perfect circle.

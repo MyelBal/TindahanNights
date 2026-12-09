@@ -45,3 +45,22 @@ func test_the_material_registry_stays_bounded() -> void:
 		VoxelMesher.material()   # nothing keeps it: it is freed at once
 	var alive := VoxelMesher._made.filter(func(w: WeakRef) -> bool: return w.get_ref() != null).size()
 	assert_true(VoxelMesher._made.size() <= maxi(256, 2 * (alive + 1)), "freed materials are pruned, %d kept, %d alive" % [VoxelMesher._made.size(), alive])
+
+
+## Only the flash shaders declare the `flash` instance uniform (see VoxelMesher.SHADER_FULL_FLASH); each has the
+## render_mode of its plain twin.
+func test_only_the_flash_shaders_declare_the_instance_uniform() -> void:
+	var body := FileAccess.get_file_as_string("res://shaders/voxel_body.gdshaderinc")
+	var at := body.find("instance uniform")
+	assert_eq(body.count("instance uniform"), 1, "one instance uniform")
+	assert_true(body.find("#ifdef FLASH") >= 0 and body.find("#ifdef FLASH") < at and at < body.find("#endif"), "declared under FLASH only")
+	var pairs := [[VoxelMesher.SHADER_FULL, VoxelMesher.SHADER_FULL_FLASH], [VoxelMesher.SHADER_LITE, VoxelMesher.SHADER_LITE_FLASH]]
+	for p in pairs:
+		var plain := (p[0] as Shader).code
+		var lit := (p[1] as Shader).code
+		assert_true(not plain.contains("FLASH"), "the plain shader has no flash")
+		assert_true(lit.find("#define FLASH") >= 0 and lit.find("#define FLASH") < lit.find("#include"), "FLASH defined before the body")
+		var at_mode := plain.find("\nrender_mode ")
+		var mode := plain.substr(at_mode, plain.find(";", at_mode) - at_mode)
+		assert_true(lit.contains(mode), "same render_mode: " + mode)
+	assert_eq(VoxelMesher.material(true).shader, VoxelMesher._shader(VoxelMesher._lite, true), "material(true) is a flash one")
