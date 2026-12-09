@@ -11,6 +11,8 @@ const DEBUT := {
 	"sigbin": ["SIGBIN", "It hides in the dark. Look for the eyes."],
 	"bungisngis": ["BUNGISNGIS", "It laughs, then it throws. Shoot the eye!"],
 	"nuno": ["NUNO SA PUNSO", "It heals the others. Keep your distance."],
+	"batibat": ["BATIBAT", "She sits a tower to sleep. Shoot her while she rests!"],
+	"balbal": ["BAL-BAL", "It feeds on the fallen. Take it down first!"],
 }
 var _debut_done := false
 
@@ -22,6 +24,8 @@ static func make(owner: Zombie) -> CreatureBrain:
 		"sigbin": b = SigbinBrain.new()
 		"bungisngis": b = BungisngisBrain.new()
 		"nuno": b = NunoBrain.new()
+		"batibat": b = BatibatBrain.new()
+		"balbal": b = BalbalBrain.new()
 		"bakunawa": b = BakunawaBrain.new()
 	if b:
 		b.z = owner
@@ -36,6 +40,11 @@ func host_step(_delta: float) -> bool:
 ## Host: the damage to deal.
 func on_hit(amount: int, _zone: String) -> int:
 	return amount
+
+
+## Every peer, once, when it is killed.
+func died() -> void:
+	pass
 
 
 ## Every peer, after the normal pose.

@@ -65,6 +65,7 @@ var _icon: MeshInstance3D   # the purify skill's icon over a Parol/Kampana (nigh
 var _icon_secs: Label3D
 var _sicon: MeshInstance3D  # a stunned or blighted tower's icon
 var _sicon_kind := ""
+var _zz: Label3D             # "Z z" over a tower a Batibat has put to sleep
 var _sdisc: MeshInstance3D  # and the dark ring at its foot
 ## The armory's diorama (TowerDemo) when this tower stands in it, else null. In a stage the tower runs its own
 ## targeting on the stage's creatures (no network, no game state) and its effects, vehicles, jets, tanods and
@@ -387,6 +388,8 @@ func _host_tower(delta: float) -> void:
 	if _boost_t <= 0.0:
 		_boost_t = 0.5
 		_boost = _beacon_boost()
+	if float(status.get("sleep", 0.0)) > 0.0:
+		return   # a Batibat sits by it: nothing at all, the purify skill neither
 	if FinalBossRules.PURIFIERS.has(type):
 		_purify_host(delta)   # a skill, not a shot: it works even while this tower is stunned (and frees itself)
 	if float(status.get("stun", 0.0)) > 0.0:
@@ -1818,6 +1821,43 @@ func afflict(skill: String) -> void:
 		_snd("thud", global_position, -6.0)
 
 
+## Every peer, from the host's Batibat: asleep for `sec` more seconds (0 or less wakes it now).
+@rpc("authority", "call_local", "reliable")
+func doze(sec: float) -> void:
+	BatibatBrain.set_sleep(status, sec)
+
+
+## Every peer: while asleep, "Z z" bobbing over it and its meshes dimmed.
+func _sleep_show(asleep: bool) -> void:
+	if asleep != (_zz != null):
+		if asleep:
+			_zz = Label3D.new()
+			_zz.text = "Z z"
+			_zz.font_size = 96
+			_zz.outline_size = 16
+			_zz.pixel_size = 0.008
+			_zz.modulate = Color("bfe3ff")
+			_zz.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			_zz.no_depth_test = true
+			add_child(_zz)
+		else:
+			_zz.queue_free()
+			_zz = null
+		_dim(asleep)
+	if _zz:
+		_zz.position = Vector3(sin(_t * 1.5) * 0.15, 2.9 + sin(_t * 2.5) * 0.12, 0)
+
+
+func _dim(on: bool) -> void:
+	if _model == null:
+		return
+	var shade: StandardMaterial3D = null
+	if on:
+		shade = _status_disc_mat("sleep")
+	for mi: MeshInstance3D in _model.find_children("*", "MeshInstance3D", true, false):
+		mi.material_overlay = shade
+
+
 ## Host, a Parol or Kampana: when ready and a tower in its reach is stunned or blighted, cleanse them all.
 func _purify_host(delta: float) -> void:
 	_purify_scan -= delta
@@ -1865,6 +1905,7 @@ func purify_fx(pads: PackedInt32Array, cd: float) -> void:
 func _status_show(delta: float) -> void:
 	if not status.is_empty():
 		FinalBossRules.tick_status(status, delta)
+	_sleep_show(float(status.get("sleep", 0.0)) > 0.0)
 	var kind := "stun" if float(status.get("stun", 0.0)) > 0.0 else ("blight" if float(status.get("blight", 0.0)) > 0.0 else "")
 	if kind != _sicon_kind:
 		_sicon_kind = kind
@@ -1925,6 +1966,8 @@ static func _status_disc_mat(kind: String) -> StandardMaterial3D:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.albedo_color = Color(0.35, 0.15, 0.6, 0.45) if kind == "stun" else Color(0.3, 0.45, 0.1, 0.45)
+		if kind == "sleep":   # the dimming laid over an asleep tower's own meshes
+			m.albedo_color = Color(0.02, 0.04, 0.14, 0.42)
 		_disc_mats[kind] = m
 	return _disc_mats[kind]
 

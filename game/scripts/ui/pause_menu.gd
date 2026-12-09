@@ -56,6 +56,7 @@ func _ready() -> void:
 	tabs.add_child(_tab("How to play", Color("8fd3c7"), func() -> void: tutorial_pressed.emit(), "book"))
 	tabs.add_child(_tab("Campaign", Color("c9f2b0"), _campaign_page, "flag"))
 	tabs.add_child(_tab("Our story", Color("ff9cc2"), _story_page, "heart"))
+	tabs.add_child(_tab("Talaan", Color("c9b6ff"), _book_page, "book"))
 	tabs.add_child(_tab("Settings", CREAM, _settings_page, "gear"))
 	tabs.add_child(_tab("Controls", CREAM, _controls_page, "keys"))
 	tabs.add_child(_tab("Credits", Color("ffb3c7"), _credits_page, "heart"))
@@ -151,6 +152,11 @@ func _campaign_page() -> void:
 func _story_page() -> void:
 	_clear("Our story")
 	StoryPage.fill(_page, self)
+
+
+func _book_page() -> void:
+	_clear("Talaan")
+	BookPage.fill(_page, get_tree().root.get_node("GameState").s)
 
 
 func _settings_page() -> void:

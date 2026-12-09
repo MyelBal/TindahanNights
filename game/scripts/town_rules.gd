@@ -26,6 +26,7 @@ static var open := {"barangay": true, "harbor": true}
 const ROSTER := {
 	"harbor": {"walker": "pontianak", "runner": "toyol", "duwende": "toyol", "brute": "jiangshi", "sigbin": "jiangshi",
 		"flyer": "penanggalan", "santelmo": "krasue", "bungisngis": "jiangshi", "nuno": "toyol",
+		"batibat": "jiangshi", "balbal": "penanggalan",
 		"boss_kapre": "boss_jiangshi", "boss_aswang": "boss_penanggalan", "boss": "boss_pontianak"},
 }
 const MONTHS := [["December", 31], ["January", 31], ["February", 28], ["March", 31]]

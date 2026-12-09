@@ -62,8 +62,9 @@ func test_a_harbor_night_brings_only_harbor_creatures_and_the_barangay_is_unchan
 	for w in wd.waves_for_night(12):
 		total_b += int(w.count)
 	# The same crowd plus the Elder, give or take the cap's rounding (cap_crowd keeps one of each kind, and the
-	# harbor has fewer kinds: toyol stands for runner and duwende, jiangshi for brute and sigbin).
-	assert_true(absi(total_h - (total_b + 1)) <= 3, "harbor %d vs barangay %d + the Elder" % [total_h, total_b])
+	# harbor has fewer kinds: toyol stands for runner and duwende, jiangshi for brute and sigbin; since wave 2 also for the Batibat, and
+	# the penanggalan for the Bal-bal, so the rounding can differ by one more).
+	assert_true(absi(total_h - (total_b + 1)) <= 4, "harbor %d vs barangay %d + the Elder" % [total_h, total_b])
 	# Past the authored nights the rotating bosses are the harbor's too.
 	wd.roster = TownRules.ROSTER.harbor
 	for k in _kinds(wd.waves_for_night(40)):

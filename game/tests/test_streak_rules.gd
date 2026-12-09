@@ -54,3 +54,24 @@ func test_a_wave_is_down_when_all_sent_so_far_are_dead() -> void:
 	w.alive = 1
 	assert_true(not w.wave_down())
 	w.free()
+
+
+func test_dawn_tells_the_nights_best_and_pairs() -> void:
+	var s := {"phase": "night", "night": {}, "streak_best": 5}
+	StreakRules.tally(s, 3, false)
+	assert_eq(StreakRules.dawn_line(s.night).text, "Best streak 3  ·  Perfect Pairs 0")
+	assert_true(not StreakRules.dawn_line(s.night).best)
+	StreakRules.tally(s, 5, true)
+	assert_true(not StreakRules.dawn_line(s.night).best, "equal is not beating it")
+	StreakRules.tally(s, 7, false)
+	StreakRules.tally(s, 2, false)
+	assert_eq(StreakRules.dawn_line(s.night).text, "Best streak 7  ·  Perfect Pairs 1  ·  New best!")
+	assert_eq(int(s.streak_best), 7)
+
+
+func test_dawn_stays_quiet_on_a_quiet_night_and_old_saves() -> void:
+	assert_eq(StreakRules.dawn_line({}).text, "")
+	var forest := {"phase": "expedition", "night": {}}   # an old save: no streak_best either
+	StreakRules.tally(forest, 9, true)
+	assert_eq(int(forest.streak_best), 9)
+	assert_true(forest.night.is_empty(), "the forest is not the night's report")

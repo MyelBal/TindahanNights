@@ -667,6 +667,8 @@ func _on_event(name: String, data: Dictionary) -> void:
 			toast("Tindera: \"That's no customer!\" She rolled the shutter down.", Color("ffd166"))
 		"staff_open":
 			toast("Tindera opened the shutter again.", Color("fff4d6"))
+		"book_new":
+			toast("New in the Talaan: %s  +₱%d" % [FolkloreModels.display_name(str(data.get("type", ""))), BookRules.FIRST_PAY], Color("c9b6ff"))
 		"boss_down":
 			toast("%s defeated!" % FolkloreModels.display_name(data.type), Color("7df9ff"))
 		"chapter_done":
