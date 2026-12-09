@@ -11,6 +11,7 @@ signal join_pressed(address: String)
 signal leave_pressed
 signal pause_pressed
 signal tutorial_pressed
+signal dev_pressed
 
 const CREAM := Color("fff4d6")
 const PLUM := Color("2b1d2e")
@@ -24,6 +25,7 @@ var _menu_status: Label
 var _ingame: Label
 var _reticle: Control
 var _logo: Control
+var _dev_btn: Button
 var _press: Label
 var _fade: ColorRect
 var _intro_waiting := false
@@ -110,6 +112,7 @@ func _build_logo() -> void:
 	top.add_theme_constant_override("outline_size", 22)
 	top.rotation = -0.04
 	_logo.add_child(top)
+	_dev_word(top)
 	var bottom := _label("NIGHTS", 70, CREAM)
 	bottom.add_theme_constant_override("outline_size", 20)
 	bottom.position = Vector2(150, 96)
@@ -208,6 +211,25 @@ func _secret_heart(heart: Label) -> void:
 		if taps.size() >= SECRET_TAPS:
 			taps.clear()
 			get_node("/root/Game").open_capsule_editor())
+
+
+## Developer mode (DevMode): five quick taps on the word TINDAHAN turn it on or off on this device.
+func _dev_word(word: Label) -> void:
+	word.mouse_filter = Control.MOUSE_FILTER_STOP
+	var taps: Array = []
+	word.gui_input.connect(func(e: InputEvent) -> void:
+		if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
+			return
+		word.accept_event()
+		taps.append(Time.get_ticks_msec() / 1000.0)
+		if not DevMode.unlocks(taps):
+			return
+		taps.clear()
+		DevMode.set_on(not DevMode.on())
+		if is_instance_valid(_dev_btn):
+			_dev_btn.visible = DevMode.on()
+		if is_instance_valid(_menu_status):
+			_menu_status.text = "Developer mode on: Command center is in the menu." if DevMode.on() else "Developer mode off.")
 
 
 func _label(text: String, size: int, color := CREAM) -> Label:
@@ -309,6 +331,10 @@ func _build_menu() -> void:
 	var how := _button("How to play", Color("8fd3c7"))
 	how.pressed.connect(func() -> void: tutorial_pressed.emit())
 	col.add_child(how)
+	_dev_btn = _button("Command center (dev)", Color("c58bff"))
+	_dev_btn.visible = DevMode.on()
+	_dev_btn.pressed.connect(func() -> void: dev_pressed.emit())
+	col.add_child(_dev_btn)
 	var ips := Net.local_addresses()
 	var hint := "Your address: %s   (Host shows it with a Copy button)" % (Net.describe_addresses(ips.slice(0, 1)) if not ips.is_empty() else "no network")
 	col.add_child(_label(hint, 16))

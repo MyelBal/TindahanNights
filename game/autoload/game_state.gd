@@ -92,6 +92,8 @@ func my_seat() -> String:
 
 ## Tests use --testsave so they never touch the real save.
 var save_path := "user://save.dat"
+## The command center's jump ({day, night}), read once by begin(); the game then plays on DevRules.SAVE.
+var dev_start := {}
 
 
 ## Host only: start a new game, or continue the saved one, and open the store for the day.
@@ -99,7 +101,12 @@ func begin(continue_save := false) -> void:
 	if not is_host():
 		return
 	var night := false
-	if continue_save and has_save():
+	if not dev_start.is_empty():   # the command center (DevPanel): a new game on its own save, on any date
+		s = StoreRules.new_game()
+		DevRules.jump(s, int(dev_start.day), bool(dev_start.night), DevRules.memory_titles().keys())
+		dev_start = {}
+		night = StoreRules.resumes_at_night(s)
+	elif continue_save and has_save():
 		s = load_save()
 		night = StoreRules.resumes_at_night(s)
 	else:
@@ -686,6 +693,16 @@ func _leave_dawn() -> void:
 				StoreRules.next_day(s)
 				save_game()
 				_emit("day_start", _day_start_news())
+
+
+## Host, the command center: end the memory or chapter on screen as if it had played (its reward paid).
+func dev_skip_memory() -> void:
+	if not is_host() or s.phase != "memory" or not s.has("memory"):
+		return
+	if int(s.memory.get("chapter", 1)) >= 2 and not bool(s.memory.get("done", false)):
+		s.money = int(s.get("money", 0)) + int(chapter_data().get("reward_money", 0))
+	s.memory.done = true
+	s.memory.step = "done"
 
 
 ## Debug: jump straight into memory chapter 1 (host).

@@ -308,6 +308,9 @@ func _ready() -> void:
 	_hud.host_pressed.connect(_first_time.bind(_open_host_setup.bind(false)))
 	_hud.continue_solo_pressed.connect(_start_solo_from_menu.bind(true))
 	_hud.continue_host_pressed.connect(_open_host_setup.bind(true))
+	_hud.dev_pressed.connect(_open_dev_title)
+	if _args.has("dev-title"):   # test: the title's command center
+		get_tree().create_timer(float(_args["dev-title"])).timeout.connect(_open_dev_title)
 	_hud.join_pressed.connect(func(_addr: String) -> void: _first_time(_open_join_setup))
 	_hud.leave_pressed.connect(_leave.bind(""))
 	_pause = PauseMenu.new()
@@ -3043,6 +3046,77 @@ func _enter_game(status: String) -> void:
 	_in_game = true
 	_minimap.visible = true
 	_hud.show_game(status)
+	if DevMode.on():
+		var dev := DevPanel.new()
+		dev.in_game = true
+		dev.action.connect(dev_action)
+		add_child(dev)
+
+
+## The command center on the title (developer mode): open any December day on the dev save.
+var _dev_title: DevPanel
+
+
+func _open_dev_title() -> void:
+	if is_instance_valid(_dev_title) or _loading or _in_game:
+		return
+	_dev_title = DevPanel.new()
+	_dev_title.jump.connect(func(day: int, night: bool, host: bool) -> void:
+		_dev_title.queue_free()
+		GameState.save_path = DevRules.SAVE
+		GameState.dev_start = {"day": day, "night": night}
+		if host:
+			_open_host_setup(false)
+			if _host_setup:
+				_host_setup.back.connect(_dev_reset)
+		else:
+			_start_solo_from_menu(false))
+	add_child(_dev_title)
+
+
+func _dev_test(k: String) -> void:
+	var dev := get_children().filter(func(c: Node) -> bool: return c is DevPanel)
+	match k:
+		"dev-open-at":
+			if not dev.is_empty():
+				dev[0].toggle()
+		"dev-skip-at":
+			dev_action("skip", "")
+		"dev-boss-at":
+			dev_action("boss", "boss_kapre")
+
+
+func _dev_reset() -> void:
+	GameState.dev_start = {}
+	GameState.save_path = "user://save.dat"
+
+
+## The command center's buttons in a game (DevPanel), host only: skip what is on screen, call a boss in, coins.
+func dev_action(what: String, arg: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var s: Dictionary = GameState.s
+	match what:
+		"money":
+			s.money = int(s.get("money", 0)) + 1000
+			GameState.touch()
+		"boss":
+			if s.phase == "night":
+				var lanes: Array = s.get("night", {}).get("lanes", [])
+				_night._spawn(arg, str(lanes[0]) if not lanes.is_empty() else "south_w")
+		"skip":
+			match str(s.phase):
+				"day":
+					s.phase = "summary"
+					GameState.request("continue")
+				"summary", "dawn":
+					GameState.request("continue")
+				"night":
+					_night._finish()
+				"memory":
+					GameState.dev_skip_memory()
+				"expedition":
+					GameState.request("go_home")
 
 
 func _add_player(id: int) -> void:
@@ -3248,6 +3322,8 @@ func _parse_args() -> void:
 		get_tree().create_timer(float(_args.get("real-quit", "120")), true, false, true).timeout.connect(get_tree().quit)
 	if _args.has("monkey") and get_tree().root.has_node("Monkey"):
 		get_tree().root.get_node("Monkey").world = self
+	if GameState.save_path == DevRules.SAVE:   # back on the title after a command-center game: the real save again
+		_dev_reset()
 	if _args.has("testsave") or _args.has("storebot") or _args.has("shot"):
 		GameState.save_path = "user://save_test.dat"
 	# GPU safety (docs/LIMITS.md): automated test runs are capped and light unless --hq is given.
@@ -3555,7 +3631,12 @@ func _run_test_flags() -> void:
 		if _args.has("siege"):
 			_start_siege()
 		else:
+			if _args.has("dev-day"):   # test: the command center's jump (--dev-day=N, --dev-night) on the test save
+				GameState.dev_start = {"day": int(_args["dev-day"]), "night": _args.has("dev-night")}
 			_start_solo(_args.has("continue"))   # --continue: the test save, as the Continue button opens it
+			for k in ["dev-open-at", "dev-skip-at", "dev-boss-at"]:   # test: press the command center's buttons
+				if _args.has(k):
+					get_tree().create_timer(float(_args[k])).timeout.connect(_dev_test.bind(k))
 		if _args.has("carry-pet"):   # test: the pet to carry is ours even on day 1 (the chick is otherwise a day-4 rescue)
 			if not GameState.s.has("pets"):
 				GameState.s["pets"] = {}
