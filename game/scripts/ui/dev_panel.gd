@@ -7,6 +7,8 @@ extends CanvasLayer
 
 signal jump(day: int, night: bool, host: bool)
 signal action(name: String, arg: String)
+## The in-game panel opened or closed: the world gives the cursor and the phone controls back.
+signal shown(open: bool)
 
 const PURPLE := Color("c58bff")
 const ROSE := Color("ff8fb1")
@@ -17,6 +19,8 @@ var in_game := false
 var _day := 1
 var _panel: PanelContainer
 var _quick: Button
+var _clear: Button
+var _cheat: Button
 var _state: Label
 var _days: Array[Button] = []
 
@@ -41,6 +45,10 @@ func _ready() -> void:
 		_quick.visible = false
 		_quick.pressed.connect(func() -> void: action.emit("skip", ""))
 		bar.add_child(_quick)
+		_clear = UiKit.button("Clear wave", ROSE, "sm")
+		_clear.visible = false
+		_clear.pressed.connect(func() -> void: action.emit("clear", ""))
+		bar.add_child(_clear)
 	_panel = UiKit.panel(UiKit.GOLD, Color(UiKit.PLUM, 0.97), 18)
 	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_panel.offset_left = 40
@@ -53,7 +61,23 @@ func _ready() -> void:
 
 
 func toggle() -> void:
-	_panel.visible = not _panel.visible
+	_show(not _panel.visible)
+
+
+## F10 on a PC: the panel without freeing the mouse first.
+func _unhandled_input(event: InputEvent) -> void:
+	if in_game and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F10:
+		toggle()
+		get_viewport().set_input_as_handled()
+
+
+func is_open() -> bool:
+	return _panel.visible
+
+
+func _show(on: bool) -> void:
+	_panel.visible = on
+	shown.emit(on)
 
 
 func _process(_d: float) -> void:
@@ -63,10 +87,13 @@ func _process(_d: float) -> void:
 	var phase := str(s.get("phase", ""))
 	var t := DevRules.skip_label(phase)
 	_quick.visible = t != "" and GameState.is_host()
+	_clear.visible = phase == "night" and GameState.is_host()
 	if _quick.text != t:
 		_quick.text = t
 	if _panel.visible:
 		_state.text = "December %d  ·  %s  ·  ₱%d" % [int(s.get("day", 1)), phase, int(s.get("money", 0))]
+		if _cheat:
+			_cheat.text = "%d damage: %s" % [DevRules.CHEAT_DAMAGE, "ON" if GameState.dev_damage else "OFF"]
 
 
 func _build() -> void:
@@ -80,7 +107,7 @@ func _build() -> void:
 	var close := UiKit.button("Close", Color("e7a18f"), "sm")
 	close.pressed.connect(func() -> void:
 		if in_game:
-			_panel.visible = false
+			_show(false)
 		else:
 			queue_free())
 	head.add_child(close)
@@ -110,7 +137,8 @@ func _title_controls(body: VBoxContainer) -> void:
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
 	for n in range(1, DevRules.LAST_DAY + 1):
-		var b := UiKit.button(str(n), UiKit.CREAM, "sm")
+		# Boss nights gold: the act boss comes with that night's last wave.
+		var b := UiKit.button(str(n), UiKit.GOLD if not CampaignRules.bosses_on_time(n).is_empty() else UiKit.CREAM, "sm")
 		b.custom_minimum_size.x = 52
 		b.toggle_mode = true
 		b.button_pressed = n == _day
@@ -145,11 +173,15 @@ func _game_controls(body: VBoxContainer) -> void:
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override("h_separation", 8)
 	row.add_theme_constant_override("v_separation", 8)
-	for spec in [["Skip what is on screen", "skip", UiKit.GOLD], ["+₱1000", "money", Color("7ee081")]]:
+	for spec in [["Skip what is on screen", "skip", UiKit.GOLD], ["Clear wave + next", "clear", ROSE],
+			["+₱1000", "money", Color("7ee081")], ["", "damage", PURPLE]]:
 		var b := UiKit.button(str(spec[0]), spec[2], "md")
 		b.pressed.connect(func() -> void: action.emit(str(spec[1]), ""))
 		row.add_child(b)
+		if spec[1] == "damage":
+			_cheat = b
 	body.add_child(row)
+	body.add_child(UiKit.label("A day opened from the title's command center has every gun and tower line unlocked.", 16, UiKit.MUTED.lightened(0.3), false, true))
 	body.add_child(UiKit.label("Call in a boss (at night):", 18, UiKit.CREAM, false))
 	var bosses := HFlowContainer.new()
 	bosses.add_theme_constant_override("h_separation", 8)

@@ -320,7 +320,9 @@ func _ready() -> void:
 	_pause.resume.connect(_refresh_cursor)
 	_tutorial.closed.connect(_refresh_cursor)
 	_hud.pause_pressed.connect(func() -> void:
-		if not _pause.is_open() and not _tutorial.visible:
+		if _dev_open():
+			_dev_game.toggle()
+		elif not _pause.is_open() and not _tutorial.visible:
 			_pause.open()
 			_refresh_cursor())
 	var map_layer := CanvasLayer.new()
@@ -1250,7 +1252,7 @@ func _open_tutorial(at := 0) -> void:
 func _refresh_cursor() -> void:
 	if not _in_game:
 		return
-	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) or Cutscene.is_playing()
+	var busy: bool = _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) or Cutscene.is_playing() or _dev_open()
 	var d := CursorRules.decide(busy, _in_memory, _build_mode, _fps_on, _fps_combat, Game.store_click and not Touch.active)
 	_hud.set_reticle(d.reticle)
 	Input.mouse_mode = d.mouse
@@ -1541,7 +1543,7 @@ func touch_context() -> Dictionary:
 	if not _in_game or not is_instance_valid(_me) or not is_instance_valid(_store_ui):
 		return {}
 	if _store_ui.has_modal() or _pause.is_open() or _tutorial.visible or (_fullmap != null and _fullmap.visible) \
-			or _loading != null or _cap_layer != null or Cutscene.is_playing() or Net.away.holding():   # (the capsule has its own Go on button: CapsuleView)
+			or _loading != null or _cap_layer != null or Cutscene.is_playing() or Net.away.holding() or _dev_open():   # (the capsule has its own Go on button: CapsuleView)
 		return {}
 	if is_instance_valid(_final_scene) and _final_scene.owns_screen():   # his entrance and words: no stick or buttons over them
 		return {}
@@ -3103,11 +3105,20 @@ func _enter_game(status: String) -> void:
 		var dev := DevPanel.new()
 		dev.in_game = true
 		dev.action.connect(dev_action)
+		dev.shown.connect(func(_open: bool) -> void: _refresh_cursor())
 		add_child(dev)
+		_dev_game = dev
 
 
 ## The command center on the title (developer mode): open any December day on the dev save.
 var _dev_title: DevPanel
+## And in a game: open, it is a menu (the cursor free, no phone controls over it; Esc or Back closes it).
+var _dev_game: DevPanel
+
+
+func _dev_open() -> bool:
+	return is_instance_valid(_dev_game) and _dev_game.is_open()
+
 
 
 func _open_dev_title() -> void:
@@ -3137,6 +3148,10 @@ func _dev_test(k: String) -> void:
 			dev_action("skip", "")
 		"dev-boss-at":
 			dev_action("boss", "boss_kapre")
+		"dev-clear-at":
+			dev_action("clear", "")
+		"dev-damage-at":
+			dev_action("damage", "")
 
 
 func _dev_reset() -> void:
@@ -3153,9 +3168,15 @@ func dev_action(what: String, arg: String) -> void:
 		"money":
 			s.money = int(s.get("money", 0)) + 1000
 			GameState.touch()
+		"clear":
+			if s.phase == "night":
+				_night.dev_clear()
+		"damage":
+			GameState.dev_damage = not GameState.dev_damage
 		"boss":
 			if s.phase == "night":
 				var lanes: Array = s.get("night", {}).get("lanes", [])
+				_night.force_intro = true
 				_night._spawn(arg, str(lanes[0]) if not lanes.is_empty() else "south_w")
 		"skip":
 			match str(s.phase):
@@ -3697,9 +3718,10 @@ func _run_test_flags() -> void:
 			if _args.has("dev-day"):   # test: the command center's jump (--dev-day=N, --dev-night) on the test save
 				GameState.dev_start = {"day": int(_args["dev-day"]), "night": _args.has("dev-night")}
 			_start_solo(_args.has("continue"))   # --continue: the test save, as the Continue button opens it
-			for k in ["dev-open-at", "dev-skip-at", "dev-boss-at"]:   # test: press the command center's buttons
-				if _args.has(k):
-					get_tree().create_timer(float(_args[k])).timeout.connect(_dev_test.bind(k))
+			for k in ["dev-open-at", "dev-skip-at", "dev-boss-at", "dev-clear-at", "dev-damage-at"]:   # test: press the command center's buttons
+				if _args.has(k):   # a comma list presses it again: --dev-clear-at=6,20
+					for t in str(_args[k]).split(","):
+						get_tree().create_timer(float(t)).timeout.connect(_dev_test.bind(k))
 		if _args.has("carry-pet"):   # test: the pet to carry is ours even on day 1 (the chick is otherwise a day-4 rescue)
 			if not GameState.s.has("pets"):
 				GameState.s["pets"] = {}

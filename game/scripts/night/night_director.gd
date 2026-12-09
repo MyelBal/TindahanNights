@@ -17,6 +17,7 @@ var towers: Node
 ## The Bakunawa night's host logic (a child of the world; a wave may start it: BakunawaRules.wave).
 var bakunawa: BakunawaEvent
 static var LOG := OS.get_cmdline_user_args().has("--log")
+var force_intro := false     # the command center's call-in: the next boss plays its entrance even if seen
 var _last_boss_lane := ""   # the cave the last sub-boss came out of: the final boss breaks out of it
 var _final: Node3D          # the final boss (host), once summoned
 var _final_t := 0.0         # seconds since the summon (the cutscene's clock on the host)
@@ -178,6 +179,18 @@ func skip_prep() -> void:
 			GameState.touch()
 
 
+## The command center's Clear (host): the rest of the waves already out is dropped, every creature out dies,
+## and the next wave comes now (in the build phase, the first). On the last wave that clears the night.
+func dev_clear() -> void:
+	if _waves:
+		_waves.dev_drop_called()
+	if enemies:
+		for e in enemies.get_children():
+			if e.has_method("dev_kill"):
+				e.dev_kill()
+	skip_prep()
+
+
 func stop() -> void:
 	_running = false
 	_final = null
@@ -220,7 +233,8 @@ func _spawn_one(type: String, lane: String) -> void:
 	z.set_meta("lane", lane)
 	if type.begins_with("boss"):
 		var intro := StoryDirector.claim_intro(GameState.s, type, Cutscene.is_playing() or BossEntranceCam.is_claimed(),
-				OS.get_cmdline_user_args().has("--boss-intro"))
+				force_intro or OS.get_cmdline_user_args().has("--boss-intro"))
+		force_intro = false
 		GameState.host_event("boss_arrive", {"type": type, "intro": intro})
 	var raid := {}
 	if _raid > 0.0 and not (type in FolkloreModels.FLYING) and not type.begins_with("boss") and _rng.randf() < _raid:

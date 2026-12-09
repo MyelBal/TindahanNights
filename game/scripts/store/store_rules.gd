@@ -781,7 +781,7 @@ const BILL_SHARE := 0.5
 ## Dawn: repair the store (cost scales with damage; a fallen store also costs reputation).
 static func night_end(s: Dictionary) -> void:
 	var budget := int(floor(int(s.money) * BILL_SHARE))
-	var missing := store_hp_max(s) - int(s.store_hp)
+	var missing := maxi(0, store_hp_max(s) - int(s.store_hp))   # never a refund: a store over its max (a test's HP) is just whole
 	var repair := int(round(missing * REPAIR_PER_HP * (1.0 - CampaignRules.bonus(s, "repair"))))
 	var paid := mini(repair, budget)
 	s.money -= paid

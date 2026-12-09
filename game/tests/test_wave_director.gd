@@ -470,3 +470,37 @@ func test_the_call_bonus_is_what_the_button_promises() -> void:
 	assert_eq(WaveDirector.call_bonus(9.0), int(round(9.0 * WaveDirector.CALL_BONUS_PER_SEC)))
 	assert_eq(WaveDirector.call_bonus(0.0), 0)
 	assert_eq(WaveDirector.call_bonus(-1.0), 0, "the last wave (next_in -1) pays nothing")
+
+
+func test_the_command_centers_clear_calls_the_next_wave_at_once() -> void:
+	var d := _make()
+	d.start_night(3, 1, 7)
+	while d.current_wave < 1:
+		d.tick(0.05)
+	d.dev_drop_called()
+	for e in d.queue:
+		assert_true(int(e["wave"]) > d.current_wave, "nothing of wave 1 left to come")
+	assert_true(d.can_call(), "the next wave can be called at once, no cooldown")
+	assert_true(d.call_next() > 0.0, "and it comes")
+	d.tick(0.01)
+	assert_eq(d.current_wave, 2, "wave 2 is out")
+	d.free()
+
+
+func test_the_command_centers_clear_on_the_last_wave_clears_the_night() -> void:
+	var d := _make()
+	d.start_night(1, 1, 7)
+	var last := 0
+	for e in d.queue:
+		last = maxi(last, int(e["wave"]))
+	var guard := 0
+	while d.current_wave < last and guard < 20000:
+		d.tick(0.05)
+		guard += 1
+	var cleared := [false]
+	d.night_cleared.connect(func(_n: int) -> void: cleared[0] = true)
+	for i in d.alive:
+		d.enemy_died()
+	d.dev_drop_called()
+	assert_true(cleared[0], "the last wave gone: the night is cleared")
+	d.free()

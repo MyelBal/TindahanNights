@@ -907,13 +907,14 @@ var _status_t := 0.0
 func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "") -> void:
 	if not multiplayer.is_server() or health.is_dead() or untargetable:
 		return
-	if type.begins_with("boss"):   # the Giant slayer perk (the autoload by path: tests load this script without it)
-		var gs := get_tree().root.get_node_or_null("GameState")
-		if gs:
-			amount = int(round(amount * (1.0 + CampaignRules.bonus(gs.s, "boss_dmg"))))
+	var gs := get_tree().root.get_node_or_null("GameState")   # the autoload by path: tests load this script without it
+	if type.begins_with("boss") and gs:   # the Giant slayer perk
+		amount = int(round(amount * (1.0 + CampaignRules.bonus(gs.s, "boss_dmg"))))
 	if _brain:   # the creature's own answer to a hit first (a shield, a weak spot)
 		amount = _brain.on_hit(amount, zone)
 	amount = BlessHooks.scale(self, amount, shooter)
+	if shooter > 0 and gs and gs.dev_damage:   # the command center's cheat: a player's hit, not a tower's
+		amount = maxi(amount, DevRules.CHEAT_DAMAGE)
 	var killed_now := health.take_damage(amount)
 	if knock:
 		var push := global_position - at
@@ -925,14 +926,28 @@ func apply_hit(amount: int, shooter: int, at: Vector3, knock := false, zone := "
 		_hit_slow_t = GunRules.HIT_SLOW_SEC
 	show_hit.rpc(health.hp, amount, at, shooter, zone)
 	if killed_now:
-		state = State.DEAD
-		collision_layer = 0
-		killed.emit(type, shooter)
-		BalbalBrain.smell(self)
-		BlessHooks.killed(self, shooter)
-		die.rpc(global_position)
-		# Short delay so the death rpc reaches clients before the spawner despawns the node.
-		get_tree().create_timer(0.25).timeout.connect(queue_free)
+		_die_now(shooter)
+
+
+## Host: the command center's Clear. Dies as a kill with no shooter (counted, so the wave and the night move
+## on), through any shield or burrow.
+func dev_kill() -> void:
+	if not multiplayer.is_server() or health.is_dead():
+		return
+	health.take_damage(health.hp)
+	show_hit.rpc(health.hp, 0, global_position, 0, "")
+	_die_now(0)
+
+
+func _die_now(shooter: int) -> void:
+	state = State.DEAD
+	collision_layer = 0
+	killed.emit(type, shooter)
+	BalbalBrain.smell(self)
+	BlessHooks.killed(self, shooter)
+	die.rpc(global_position)
+	# Short delay so the death rpc reaches clients before the spawner despawns the node.
+	get_tree().create_timer(0.25).timeout.connect(queue_free)
 
 
 # --- Broadcast cosmetics -----------------------------------------------------------

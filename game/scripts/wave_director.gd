@@ -526,6 +526,18 @@ func call_next() -> float:
 
 ## Can the next wave be called now? Only once every creature of the current wave is out, and not within
 ## CALL_COOLDOWN of the last call (so the night cannot be rushed to its last wave).
+## The command center's Clear (DevPanel): what is still to come of the waves already out is dropped and the
+## call cooldown is off, so the next wave can be called at once.
+func dev_drop_called() -> void:
+	var later: Array[Dictionary] = []
+	for e in queue:
+		if int(e["wave"]) > current_wave:
+			later.append(e)
+	queue = later
+	_last_call = -999.0
+	_check_cleared()
+
+
 func can_call() -> bool:
 	if elapsed - _last_call < CALL_COOLDOWN or current_wave <= 0:
 		return false

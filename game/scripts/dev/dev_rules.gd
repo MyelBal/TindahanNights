@@ -13,6 +13,8 @@ const COINS_PER_DAY := 700
 const SAVE := "user://save_dev.dat"
 const MEMORY_FILE := "res://data/memory_chapter%d.json"
 const MAX_MEMORY := 12
+## The cheat a dev can switch on: every player hit does at least this much (towers keep their own damage).
+const CHEAT_DAMAGE := 9999
 
 
 ## The act December `n` falls in when every act is on time (CampaignRules.ACTS): each act ends on its boss night.
@@ -61,6 +63,41 @@ static func jump(s: Dictionary, day: int, night: bool, memories: Array) -> void:
 	s.memories = seen
 	s.money = int(s.get("money", 0)) + COINS_PER_DAY * (day - 1)
 	s.phase = "summary" if night else "day"
+	# The dawn voices (OmenRules) of the nights before it were heard at those dawns, not at this one.
+	var omens: Array = []
+	for o in OmenRules.OMENS.get(FinalBossRules.boss_for(s), []):
+		var after := str(o.after)
+		if (after == "" and day > 1) or (after != "" and _boss_act(after) < a):
+			omens.append(str(o.id))
+	c["omens"] = omens
+	unlock_all(s)
+
+
+## The act whose boss night `kind` comes on; past the calendar when no act has it.
+static func _boss_act(kind: String) -> int:
+	for i in CampaignRules.ACTS.size():
+		if str(CampaignRules.ACTS[i].boss) == kind:
+			return i
+	return CampaignRules.ACTS.size()
+
+
+## Every gun owned (levels already bought kept) and every tower line, their blueprints too: a dev tests any
+## of them on any night.
+static func unlock_all(s: Dictionary) -> void:
+	var guns: Dictionary = s.get("guns", {})
+	for g in GunRules.GUNS:
+		if not guns.has(g):
+			guns[g] = {"level": 1}
+	s.guns = guns
+	var bps: Dictionary = s.get("blueprints", {})
+	for bp in GunRules.BLUEPRINT.values() + TowerRules.BP_PRICE.keys():
+		bps[bp] = true
+	s.blueprints = bps
+	var towers: Array = s.get("tower_owned", [])
+	for t in TowerRules.ALL:
+		if not towers.has(t):
+			towers.append(t)
+	s.tower_owned = towers
 
 
 ## One row per December night: {day, act, waves, bosses (names), memories (titles)}.

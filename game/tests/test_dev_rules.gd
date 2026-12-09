@@ -53,3 +53,28 @@ func test_the_logo_unlock_needs_five_taps_inside_three_seconds() -> void:
 func test_the_title_memory_list_comes_from_the_data() -> void:
 	var titles := DevRules.memory_titles()
 	assert_true(titles.has(1) and titles.has(ChapterRules.MONTHSARY), "memory 1 and the Monthsary are in the data")
+
+
+func test_a_jump_unlocks_every_gun_and_tower_line() -> void:
+	var s := StoreRules.new_game()
+	DevRules.jump(s, 4, true, [])
+	for g in GunRules.GUNS:
+		assert_eq(GunRules.lock_tag(s, g), "", "%s owned" % g)
+	for t in TowerRules.ALL:
+		assert_true(TowerRules.owned(s, t), "%s owned" % t)
+	s.guns.pistol.level = 3
+	DevRules.unlock_all(s)
+	assert_eq(int(s.guns.pistol.level), 3, "a level already bought is kept")
+	assert_eq((s.tower_owned as Array).count("turret"), 1, "no line listed twice")
+
+
+func test_a_jump_has_heard_the_dawn_voices_of_the_nights_before_it() -> void:
+	var s := StoreRules.new_game()
+	DevRules.jump(s, 1, true, [])
+	assert_eq(str(OmenRules.due(s, false).get("id", "")), "first", "December 1: its dawn still says the first line")
+	s = StoreRules.new_game()
+	DevRules.jump(s, 4, true, [])
+	assert_true(OmenRules.due(s, false).is_empty(), "December 4: the first line was heard on the 1st, the Kapre Lord still stands")
+	s = StoreRules.new_game()
+	DevRules.jump(s, 10, false, [])
+	assert_eq(CampaignRules.data(s).omens, ["first", "kapre"], "December 10: the first line and the Kapre Lord's are behind us")

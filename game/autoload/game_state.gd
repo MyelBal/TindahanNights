@@ -94,6 +94,9 @@ func my_seat() -> String:
 var save_path := "user://save.dat"
 ## The command center's jump ({day, night}), read once by begin(); the game then plays on DevRules.SAVE.
 var dev_start := {}
+## Host, this session only (never saved): the command center's cheat, every player hit at least
+## DevRules.CHEAT_DAMAGE.
+var dev_damage := false
 
 
 ## Host only: start a new game, or continue the saved one, and open the store for the day.
