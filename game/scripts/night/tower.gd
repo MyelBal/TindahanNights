@@ -37,6 +37,8 @@ var _vehicles := {}
 var _vehicle_id := 0
 # Tanod Outpost: its tanods ({node, hp, home, cd, down_t}), every peer shows them; the host fights.
 var _troops: Array = []
+static var _tanod_seq := 0   # each tanod's body has its own key in ModelTemplates' line
+static var _kali: CylinderMesh
 var _rally := Vector3.INF
 static var LOG := OS.get_cmdline_user_args().has("--log")   # read once (the call builds an array each time)
 var _rally_dir := Vector3.FORWARD   # down the lane, toward the entrance
@@ -626,8 +628,7 @@ func _exit_tree() -> void:
 		if is_instance_valid(j):
 			(j as Node3D).queue_free()
 	for tr in _troops:
-		if is_instance_valid(tr.node):
-			(tr.node as Node3D).queue_free()
+		_drop_troop(tr)
 	if _lamp and is_instance_valid(_lamp):
 		_lamp.queue_free()
 	if _fence and is_instance_valid(_fence):
@@ -902,13 +903,54 @@ func _clear_troops() -> void:
 	if not _troops.is_empty():
 		print("TROOPS cleared %d at %s" % [_troops.size(), GameState.s.get("phase", "")])   # playtest log: none left at dawn
 	for tr in _troops:
-		if is_instance_valid(tr.node):
-			(tr.node as Node3D).queue_free()
+		_drop_troop(tr)
 	_troops.clear()
 	if _lamp and is_instance_valid(_lamp):
 		_lamp.queue_free()
 	_lamp = null
 	_rally = Vector3.INF
+
+
+## Puts a tanod's body on once the worker has built it: true when it is on. The kali stick goes in its right
+## fist.
+func _dress_troop(tr: Dictionary) -> bool:
+	if tr.model != null:
+		return true
+	var m := ModelTemplates.take(str(tr.body)) as Node3D
+	if m == null:
+		return false
+	m.scale = Vector3.ONE * 0.95
+	var stick := MeshInstance3D.new()
+	stick.mesh = _kali_mesh()
+	stick.rotation.x = -PI * 0.5   # out of the fist forward (the Gun pivot is turned half round): up and forward as the arm rises
+	stick.position = Vector3(0, 0, 0.24)
+	stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.get_node("Torso/ArmR/Gun").add_child(stick)
+	(tr.node as Node3D).add_child(m)
+	tr.model = m
+	return true
+
+
+## A tanod leaves: its node goes, and its body too if the worker is still on it (nobody will take it).
+func _drop_troop(tr: Dictionary) -> void:
+	if tr.model == null:
+		ModelTemplates.forget(str(tr.body))
+	if is_instance_valid(tr.node):
+		(tr.node as Node3D).queue_free()
+
+
+## The rattan kali stick, one mesh for every tanod.
+static func _kali_mesh() -> CylinderMesh:
+	if _kali == null:
+		_kali = CylinderMesh.new()
+		_kali.top_radius = 0.022
+		_kali.bottom_radius = 0.026
+		_kali.height = 0.62
+		_kali.radial_segments = 6
+		var sm := StandardMaterial3D.new()
+		sm.albedo_color = Color("9a6a32")
+		_kali.material = sm
+	return _kali
 
 
 ## Night (or the armory's stage, always a night): the tanods, vehicles and lamps only exist then.
@@ -947,24 +989,14 @@ func _troops_show(delta: float) -> void:
 		look.skirt = false
 		look.cap = Color("1f2a4a")
 		look.mustache = _troops.size() % 2 == 0
-		var m := CharacterBuilder.build_look(look)
-		m.scale = Vector3.ONE * 0.95
-		var stick := MeshInstance3D.new()
-		var sc := CylinderMesh.new()
-		sc.top_radius = 0.022
-		sc.bottom_radius = 0.026
-		sc.height = 0.62
-		sc.radial_segments = 6
-		var sm := StandardMaterial3D.new()
-		sm.albedo_color = Color("9a6a32")
-		sc.material = sm
-		stick.mesh = sc
-		stick.rotation.x = -PI * 0.5   # out of the fist forward (the Gun pivot is turned half round): up and forward as the arm rises
-		stick.position = Vector3(0, 0, 0.24)
-		stick.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		m.get_node("Torso/ArmR/Gun").add_child(stick)
+		# The body is built on ModelTemplates' worker (a person is 15-25 ms on a PC, far more on a phone, and a
+		# barracks musters up to five at once: at every dusk, and when one is built or upgraded mid-night). The
+		# tanod stays hidden until it is on (_dress_troop), a frame or two.
+		_tanod_seq += 1
+		var body := "tanod:%d" % _tanod_seq
+		ModelTemplates.order(body, CharacterBuilder.build_look.bind(look))
 		var t := Node3D.new()
-		t.add_child(m)
+		t.visible = false
 		var vest := MeshInstance3D.new()   # a TANOD vest
 		var vb := BoxMesh.new()
 		vb.size = Vector3(0.68, 0.44, 0.4)
@@ -982,11 +1014,13 @@ func _troops_show(delta: float) -> void:
 		bar.set_hp(int(_st.hp), int(_st.hp))
 		_fx_add(t)
 		t.global_position = global_position
-		_troops.append({"node": t, "hp": int(_st.hp), "cd": 0.0, "down": 0.0, "slot": _troops.size(), "bar": bar})
+		_troops.append({"node": t, "hp": int(_st.hp), "cd": 0.0, "down": 0.0, "slot": _troops.size(), "bar": bar,
+				"body": body, "model": null})
 	while _troops.size() > n:
-		var gone: Dictionary = _troops.pop_back()
-		if is_instance_valid(gone.node):
-			(gone.node as Node3D).queue_free()
+		_drop_troop(_troops.pop_back())
+	for tr in _troops:
+		if is_instance_valid(tr.node) and _dress_troop(tr):
+			(tr.node as Node3D).visible = float(tr.down) <= 0.0
 	if _rally == Vector3.INF:
 		return
 	if _lamp == null:   # a warm post lamp so the squad reads at night
@@ -999,9 +1033,8 @@ func _troops_show(delta: float) -> void:
 	var across := Vector3(-_rally_dir.z, 0, _rally_dir.x)
 	for tr in _troops:
 		var node: Node3D = tr.node
-		if not is_instance_valid(node):
-			continue
-		node.visible = float(tr.down) <= 0.0
+		if not is_instance_valid(node) or tr.model == null:
+			continue   # its body is not on yet
 		var spot := _rally + across * ((float(tr.slot) - (n - 1) * 0.5) * 0.9)
 		var goal: Vector3 = tr.get("fight", spot)
 		var to := goal - node.global_position
@@ -1012,7 +1045,7 @@ func _troops_show(delta: float) -> void:
 			if to.length() > 0.3:
 				face = to
 		node.rotation.y = lerp_angle(node.rotation.y, atan2(face.x, face.z), 1.0 - exp(-10.0 * delta))
-		var model := node.get_child(0) as Node3D
+		var model: Node3D = tr.model
 		var arm := model.get_node_or_null("Torso/ArmR") as Node3D
 		var off := model.get_node_or_null("Torso/ArmL") as Node3D
 		if arm:
