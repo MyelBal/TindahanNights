@@ -3105,7 +3105,10 @@ func _enter_game(status: String) -> void:
 		var dev := DevPanel.new()
 		dev.in_game = true
 		dev.action.connect(dev_action)
-		dev.shown.connect(func(_open: bool) -> void: _refresh_cursor())
+		dev.shown.connect(func(open: bool) -> void:
+			if multiplayer.multiplayer_peer is OfflineMultiplayerPeer and not _pause.is_open():
+				get_tree().paused = open   # solo: the night waits while the command center is up, as in the pause menu
+			_refresh_cursor())
 		add_child(dev)
 		_dev_game = dev
 

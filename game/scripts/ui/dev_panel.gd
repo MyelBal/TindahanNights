@@ -27,6 +27,7 @@ var _days: Array[Button] = []
 
 func _ready() -> void:
 	layer = 95
+	process_mode = Node.PROCESS_MODE_ALWAYS   # its buttons work while it holds a solo game paused
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
