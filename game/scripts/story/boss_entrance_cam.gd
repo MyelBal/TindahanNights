@@ -39,6 +39,16 @@ void fragment() {
 }"
 
 static var _current: BossEntranceCam
+static var _blur_shader: Shader
+
+
+## The motion blur's shader, made once: a new Shader each entrance was compiled again each time (a stall as the
+## flight began). ShaderWarmup compiles it at startup.
+static func blur_shader() -> Shader:
+	if _blur_shader == null:
+		_blur_shader = Shader.new()
+		_blur_shader.code = BLUR_SHADER
+	return _blur_shader
 
 var world: Node3D
 var boss_type := ""
@@ -497,10 +507,8 @@ func _build_ui() -> void:
 	# the world's level: --quality and the setting. Over the decay wave only in the finale's flight, where it follows
 	# the camera's speed and leaves the middle of the picture, and so the front, clear.
 	if int(world.get("_quality")) > GraphicsQuality.SMOOTH and (boss_type != "boss_sitan" or _talk_given):
-		var shader := Shader.new()
-		shader.code = BLUR_SHADER
 		var mat := ShaderMaterial.new()
-		mat.shader = shader
+		mat.shader = blur_shader()
 		_blur = ColorRect.new()
 		_blur.material = mat
 		_blur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

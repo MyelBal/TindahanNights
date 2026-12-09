@@ -43,6 +43,55 @@ static func plan() -> Array:
 	return items
 
 
+## Custom shaders first used in the middle of play: a night's effects, the lane reveal, the skill icons, the boss
+## flight's blur, the finale. Godot compiles a shader the first time a material uses it, 12-20 ms each on a PC
+## and several times that on a phone (the first night's effects stalled for 40-80 ms on a fast PC), so
+## compile_shaders() does it at startup instead. Listing them here also keeps them loaded, so they stay compiled.
+const LATE_SHADERS := [
+	preload("res://shaders/lane_rise.gdshader"),
+	preload("res://shaders/lane_ghost.gdshader"),
+	preload("res://shaders/skill_icon.gdshader"),
+	preload("res://shaders/search_beam.gdshader"),
+	preload("res://shaders/decay_wave.gdshader"),
+	preload("res://shaders/voxel_lite.gdshader"),   # the Smooth level swaps every voxel material to it
+	preload("res://shaders/mist_bank.gdshader"),
+	preload("res://shaders/portal.gdshader"),
+]
+
+
+static func late_shaders() -> Array[Shader]:
+	var out: Array[Shader] = []
+	for sh in FxKit.SHADERS.values():
+		out.append(sh)
+	for sh in LATE_SHADERS:
+		out.append(sh)
+	out.append(BossEntranceCam.blur_shader())
+	return out
+
+
+## Compiles every late shader now (startup, before the first frame). A throwaway material is enough: the
+## compiled shader belongs to the shader, not to the material.
+static func compile_shaders() -> void:
+	var mat := RenderingServer.material_create()
+	for sh in late_shaders():
+		RenderingServer.material_set_shader(mat, sh.get_rid())
+	RenderingServer.free_rid(mat)
+
+
+## Lines up every creature's and tower form's template for ModelTemplates' background worker, so neither the
+## warm-up nor the first spawn, build or upgrade of a session meshes a model on the main thread. Creatures first
+## (they spawn in the middle of a fight), then tower forms in the order they are reached.
+static func prebuild_models() -> void:
+	for type in ZombieScript.STATS:
+		FolkloreModels.prebuild(type)
+	for level in [1, 2]:
+		for type in TowerRules.ALL:
+			TowerModels.prebuild(type, level)
+	for type in TowerRules.ALL:
+		TowerModels.prebuild(type, 3, "a")
+		TowerModels.prebuild(type, 3, "b")
+
+
 ## Start warming. `camera` is the view the items are placed in front of; `materials` are the live shared
 ## materials (the voxel one) that cannot be rebuilt from a name.
 func start(camera: Node3D, materials: Array) -> void:
@@ -62,6 +111,8 @@ func _process(_delta: float) -> void:
 	if not is_instance_valid(_camera):
 		queue_free()
 		return
+	if ModelTemplates.pending() > 0:
+		return   # the models are still being built in the background: copying them then is free
 	for i in mini(PER_FRAME, _todo.size()):
 		var item: Dictionary = _todo.pop_front()
 		var node := _make(item)

@@ -58,6 +58,9 @@ static var _made: Array[WeakRef] = []
 ## material() drops the freed entries from _made once it holds this many; then it waits for twice the live count
 ## (at least 256) so the cleanup is amortized and the list never grows beyond twice what is alive.
 static var _prune_at := 256
+## ModelTemplates builds models on a worker thread while the main thread may build others (or change the level):
+## _lite and _made are only read or changed under this lock.
+static var _lock := Mutex.new()
 
 
 ## Shared world material: vertex colors + see-through hole around players (see voxel.gdshader). Each call makes a
@@ -65,21 +68,25 @@ static var _prune_at := 256
 static func material() -> ShaderMaterial:
 	GfxGlobals.ensure()   # voxel.gdshader reads the gfx_level global
 	var mat := ShaderMaterial.new()
+	_lock.lock()
 	mat.shader = SHADER_LITE if _lite else SHADER_FULL
 	_made.append(weakref(mat))
 	if _made.size() >= _prune_at:
 		_drop_freed()
 		_prune_at = maxi(256, _made.size() * 2)
+	_lock.unlock()
 	return mat
 
 
 ## Smooth graphics: every voxel material (already made and future) uses the lite shader; false puts the full one back.
 ## Parameters (the see-through targets, flash) stay, because both shaders share one body.
 static func set_lite(lite: bool) -> void:
+	_lock.lock()
 	_lite = lite
 	_drop_freed()
 	for w in _made:
 		(w.get_ref() as ShaderMaterial).shader = SHADER_LITE if lite else SHADER_FULL
+	_lock.unlock()
 
 
 ## Forgets the materials that have been freed (their WeakRef no longer points at anything).

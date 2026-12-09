@@ -1,0 +1,138 @@
+extends TestCase
+## ModelTemplates: models are built once (in the background when lined up) and handed out as copies.
+## Keys here start with "test:" so the game's own templates never collide with them.
+
+
+func _tree() -> Dictionary:
+	var root := Node3D.new()
+	var body := Node3D.new()
+	root.add_child(body)
+	var head := Node3D.new()
+	body.add_child(head)
+	var arm := Node3D.new()
+	body.add_child(arm)
+	return {"root": root, "head": head, "spin": [arm, head], "none": null, "size": 3}
+
+
+## Child indexes from `root` down to `n` (copies get new generated names, so names cannot be compared).
+func _place(root: Node, n: Node) -> Array:
+	var out := []
+	while n != root:
+		out.push_front(n.get_index())
+		n = n.get_parent()
+	return out
+
+
+func test_a_copy_points_at_its_own_nodes_in_the_same_places() -> void:
+	var t := _tree()
+	var c := ModelTemplates.copy(t, "root")
+	assert_true(c.root != t.root, "a new root")
+	assert_true((c.root as Node).is_ancestor_of(c.head), "the head is inside the copy")
+	assert_eq(_place(c.root, c.head), _place(t.root, t.head), "in the same place")
+	assert_true(c.spin[0] != t.spin[0] and (c.root as Node).is_ancestor_of(c.spin[0]), "arrays of nodes are remapped")
+	assert_true(c.spin[1] == c.head, "a node listed twice stays one node")
+	assert_eq(c.none, null)
+	assert_eq(c.size, 3, "plain values are kept")
+	(t.root as Node).free()
+	(c.root as Node).free()
+
+
+func test_a_template_is_built_once() -> void:
+	var calls := [0]
+	var maker := func() -> Dictionary:
+		calls[0] += 1
+		return _tree()
+	var a := ModelTemplates.copy_of("test:once", maker, "root")
+	var b := ModelTemplates.copy_of("test:once", maker, "root")
+	assert_eq(calls[0], 1, "the second copy reuses the template")
+	assert_true(a.root != b.root, "each caller gets its own model")
+	(a.root as Node).free()
+	(b.root as Node).free()
+
+
+func test_a_queued_template_is_built_by_the_worker() -> void:
+	var main_thread := OS.get_thread_caller_id()
+	var built_on := [main_thread]
+	ModelTemplates.drain()
+	ModelTemplates.queue("test:worker", func() -> Dictionary:
+		built_on[0] = OS.get_thread_caller_id()
+		return _tree())
+	assert_true(not ModelTemplates.has("test:worker"), "nothing is built by queue() itself")
+	ModelTemplates.tick()
+	ModelTemplates.drain()
+	assert_true(ModelTemplates.has("test:worker"), "adopted once the worker is done")
+	assert_true(built_on[0] != main_thread, "built off the main thread")
+	var calls := [0]
+	var c := ModelTemplates.copy_of("test:worker", func() -> Dictionary:
+		calls[0] += 1
+		return _tree(), "root")
+	assert_eq(calls[0], 0, "the copy comes from the worker's template")
+	(c.root as Node).free()
+
+
+func test_a_copy_needed_while_the_worker_builds_it_waits_for_it() -> void:
+	ModelTemplates.drain()
+	var worker_calls := [0]
+	ModelTemplates.queue("test:busy", func() -> Dictionary:
+		OS.delay_msec(30)
+		worker_calls[0] += 1
+		return _tree())
+	ModelTemplates.tick()   # the worker starts on it
+	var main_calls := [0]
+	var c := ModelTemplates.copy_of("test:busy", func() -> Dictionary:
+		main_calls[0] += 1
+		return _tree(), "root")
+	assert_eq(worker_calls[0], 1, "the worker's build was waited for")
+	assert_eq(main_calls[0], 0, "and not built a second time")
+	(c.root as Node).free()
+
+
+func test_a_copy_needed_while_still_in_line_is_built_now_and_not_again() -> void:
+	ModelTemplates.drain()
+	ModelTemplates.queue("test:blocker", func() -> Dictionary:
+		OS.delay_msec(10)
+		return _tree())
+	var line_calls := [0]
+	ModelTemplates.queue("test:line", func() -> Dictionary:
+		line_calls[0] += 1
+		return _tree())
+	ModelTemplates.tick()   # the worker takes the blocker; "test:line" waits in line
+	var c := ModelTemplates.copy_of("test:line", _tree, "root")
+	assert_true(ModelTemplates.has("test:line"), "built on the spot")
+	ModelTemplates.drain()
+	ModelTemplates.tick()   # the line moves on: the built one is skipped
+	ModelTemplates.drain()
+	assert_eq(line_calls[0], 0, "the queued maker never runs for a template that exists")
+	assert_eq(ModelTemplates.pending(), 0)
+	(c.root as Node).free()
+
+
+func test_a_real_creature_and_tower_mesh_on_the_worker() -> void:
+	ModelTemplates.drain()
+	ModelTemplates.queue("test:nuno", func() -> Dictionary: return FolkloreModels._make("nuno"))
+	ModelTemplates.queue("test:bakod", func() -> Dictionary: return TowerModels._make("bakod", 3, "b"))
+	for i in 2:
+		ModelTemplates.tick()
+		ModelTemplates.drain()
+	assert_true(ModelTemplates.has("test:nuno") and ModelTemplates.has("test:bakod"), "both built off the main thread")
+	var n := ModelTemplates.copy_of("test:nuno", func() -> Dictionary: return {}, "model")
+	var meshes := (n.model as Node).find_children("*", "MeshInstance3D", true, false)
+	assert_true(meshes.size() > 0, "the creature has its meshes")
+	assert_true((meshes[0] as MeshInstance3D).mesh.get_surface_count() > 0, "and they hold geometry")
+	assert_true((n.model as Node).is_ancestor_of(n.head), "its parts point into the copy")
+	var t := ModelTemplates.copy_of("test:bakod", func() -> Dictionary: return {}, "root")
+	assert_true((t.root as Node).find_children("*", "MeshInstance3D", true, false).size() > 0, "the tower has its meshes")
+	(n.model as Node).free()
+	(t.root as Node).free()
+
+
+func test_tower_models_hand_out_copies_of_one_form() -> void:
+	var a := TowerModels.build("salt", 2)
+	var b := TowerModels.build("salt", 2)
+	assert_true(a.root != b.root, "two towers, two models")
+	var ma := (a.root as Node).find_children("*", "MeshInstance3D", true, false)
+	var mb := (b.root as Node).find_children("*", "MeshInstance3D", true, false)
+	assert_eq(ma.size(), mb.size())
+	assert_true((ma[0] as MeshInstance3D).mesh == (mb[0] as MeshInstance3D).mesh, "sharing one mesh")
+	(a.root as Node).free()
+	(b.root as Node).free()

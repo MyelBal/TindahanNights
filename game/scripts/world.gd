@@ -102,6 +102,7 @@ var _see_exp_synced := false
 
 var _boot_t := 0
 var _hitch_watch := 20.0
+var _hitch_prev := 0   # usec of the previous frame (the hitch log's real frame time)
 var _ff := 1.0   # --ff=N: the whole game runs N times faster (QA runs)
 
 
@@ -135,8 +136,12 @@ func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	add_to_group("brownout_light")
 	_parse_args()
+	_hitch_watch = float(_args.get("hitch-watch", _hitch_watch))   # test flag: --hitch-watch=SECS logs stutters for longer
 	_build_environment()
 	_boot_mark("_build_environment()")
+	ShaderWarmup.prebuild_models()   # built in the background from now on: no model is meshed mid-play
+	ShaderWarmup.compile_shaders()   # under the startup screen, not at a night's first effect
+	_boot_mark("ShaderWarmup.compile_shaders()")
 	var town := TownBuilder.new()
 	town.build(self)
 	_boot_mark("town.build(self)")
@@ -409,12 +414,16 @@ func _place_phone_map() -> void:
 
 
 func _process(_delta: float) -> void:
+	ModelTemplates.tick()
 	_update_loading()
 	_predawn()
 	if _hitch_watch > 0.0:  # first 20 s: log frames slower than 50 ms (stutters)
 		_hitch_watch -= _delta
-		if _delta > 0.05:
-			print("HITCH %.0f ms at %.1f s phase=%s" % [_delta * 1000.0, Time.get_ticks_msec() / 1000.0, GameState.s.get("phase", "")])
+		var now := Time.get_ticks_usec()
+		var real := (now - _hitch_prev) / 1000.0 if _hitch_prev > 0 else 0.0   # not _delta: delta smoothing hid half of a stall
+		_hitch_prev = now
+		if real > 50.0:
+			print("HITCH %.0f ms at %.1f s phase=%s %s" % [real, now / 1000000.0, GameState.s.get("phase", ""), "loading" if _loading != null else ("in game" if _in_game else "title")])
 	_update_lane_arrows()
 	_update_house_labels()
 	_update_shop_signs()
@@ -3444,6 +3453,10 @@ func safe_quit() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		safe_quit()
+
+
+func _exit_tree() -> void:
+	ModelTemplates.drain()   # never leave a model template half built on a worker when the world closes
 
 
 func _parse_args() -> void:

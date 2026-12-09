@@ -12,7 +12,23 @@ const ACCENT := {"turret": Color("ffd166"), "wizard": Color("c58bff"), "cannon":
 	"railgun": Color("ffb02e"), "garage": Color("ffb347"), "airfield": Color("8fd3ff"), "barracks": Color("7ee081"), "parol": Color("ff4f6d"), "kampana": Color("d9a441"), "lechon": Color("ff7a1a"), "bakod": Color("c9b26a"), "paputok": Color("ff3b2e")}
 
 
+## A copy of the (type, level, branch) form. Meshing a tower took 10-20 ms (more on a phone) on every build,
+## upgrade and placement preview; now each form is meshed once (ModelTemplates) and copied. The copies share
+## meshes and materials, which is safe: towers only change their own nodes (material_override, visible).
 static func build(type: String, level: int, branch := "a") -> Dictionary:
+	return ModelTemplates.copy_of(_key(type, level, branch), _make.bind(type, level, branch), "root")
+
+
+## Has ModelTemplates' worker build this form in the background before a build or an upgrade needs it.
+static func prebuild(type: String, level: int, branch := "a") -> void:
+	ModelTemplates.queue(_key(type, level, branch), _make.bind(type, level, branch))
+
+
+static func _key(type: String, level: int, branch: String) -> String:
+	return "tower:%s:%d:%s" % [type, level, branch]
+
+
+static func _make(type: String, level: int, branch: String) -> Dictionary:
 	var r := _build_body(type, level, branch)
 	_plinth(r, type, level, branch)
 	return r

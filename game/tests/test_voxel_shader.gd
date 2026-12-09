@@ -37,8 +37,11 @@ func test_a_level_change_swaps_existing_voxel_materials() -> void:
 	assert_true(mat.shader == full, "High: the full shader back")
 
 
+## The list never grows beyond twice what is alive (at least 256). Models other tests keep (cached templates)
+## keep their materials alive, so the bound is measured against what is alive, after enough freed materials to
+## force a prune whatever the threshold is now.
 func test_the_material_registry_stays_bounded() -> void:
-	for i in 600:
+	for i in VoxelMesher._prune_at + 600:
 		VoxelMesher.material()   # nothing keeps it: it is freed at once
-	VoxelMesher.material()
-	assert_true(VoxelMesher._made.size() < 600, "freed materials are pruned, %d kept" % VoxelMesher._made.size())
+	var alive := VoxelMesher._made.filter(func(w: WeakRef) -> bool: return w.get_ref() != null).size()
+	assert_true(VoxelMesher._made.size() <= maxi(256, 2 * (alive + 1)), "freed materials are pruned, %d kept, %d alive" % [VoxelMesher._made.size(), alive])
