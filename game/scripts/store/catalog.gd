@@ -60,7 +60,11 @@ static var town := "barangay"
 
 ## A product as sold in the current town (the barangay's entry with the town's swaps over it).
 static func info(pid: String) -> Dictionary:
-	var swap: Dictionary = TOWN_GOODS.get(town, {}).get(pid, {})
+	return _info(pid, town)
+
+
+static func _info(pid: String, in_town: String) -> Dictionary:
+	var swap: Dictionary = TOWN_GOODS.get(in_town, {}).get(pid, {})
 	if swap.is_empty():
 		return PRODUCTS[pid]
 	var out: Dictionary = PRODUCTS[pid].duplicate()
@@ -99,10 +103,33 @@ static func new_at(tier: int) -> Array[String]:
 	return out
 
 
-## Small voxel model of one unit (1/32 m voxels), standing on y = 0, facing +Z.
+## Small voxel model of one unit (1/32 m voxels), standing on y = 0, facing +Z. A copy of the product's template
+## (ModelTemplates): a tray or a shelf rebuilds every unit on it at each change, and meshing them each time cost
+## a few milliseconds per tap while serving on a PC, several times that on a phone.
 static func build_model(pid: String) -> Node3D:
+	return ModelTemplates.copy_of(_key(pid, town), _template.bind(pid, town), "root").root
+
+
+## Has ModelTemplates' worker build every product of every town in the background (the save's town is known
+## only once it loads), before the first day needs them. They are tiny: well under a millisecond each.
+static func prebuild() -> void:
+	for in_town in ["barangay"] + TOWN_GOODS.keys():
+		for pid in PRODUCTS:
+			ModelTemplates.queue(_key(pid, in_town), _template.bind(pid, in_town))
+
+
+static func _key(pid: String, in_town: String) -> String:
+	return "product:%s:%s" % [in_town, pid]
+
+
+static func _template(pid: String, in_town: String) -> Dictionary:
+	return {"root": _make_model(pid, in_town)}
+
+
+## The town is passed in, not read from `town`: the worker builds while the main thread may move the store.
+static func _make_model(pid: String, in_town: String) -> Node3D:
 	var m := VoxelMesher.new()
-	var c: Array = info(pid).colors
+	var c: Array = _info(pid, in_town).colors
 	var a: Color = c[0]
 	var b: Color = c[1]
 	match pid:

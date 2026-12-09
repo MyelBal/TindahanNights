@@ -78,10 +78,12 @@ static func compile_shaders() -> void:
 	RenderingServer.free_rid(mat)
 
 
-## Lines up every creature's and tower form's template for ModelTemplates' background worker, so neither the
-## warm-up nor the first spawn, build or upgrade of a session meshes a model on the main thread. Creatures first
-## (they spawn in the middle of a fight), then tower forms in the order they are reached.
+## Lines up every product's, creature's and tower form's template for ModelTemplates' background worker, so
+## neither the warm-up nor the first spawn, build or upgrade of a session meshes a model on the main thread.
+## Products first (the day comes first), then creatures (they spawn in the middle of a fight), then tower forms
+## in the order they are reached.
 static func prebuild_models() -> void:
+	Catalog.prebuild()   # the first day's shelves and trays
 	for type in ZombieScript.STATS:
 		FolkloreModels.prebuild(type)
 	for level in [1, 2]:

@@ -190,3 +190,20 @@ func test_a_forgotten_one_off_is_never_built_or_is_freed() -> void:
 	ModelTemplates.forget("test:gone_built")
 	assert_true(not ModelTemplates.has("test:gone_built") and not is_instance_valid(made[1]), "forgotten after: freed")
 
+
+
+func test_products_are_copies_of_one_template_per_town() -> void:
+	var was := Catalog.town
+	Catalog.town = "barangay"
+	var a := Catalog.build_model("sardinas")
+	var b := Catalog.build_model("sardinas")
+	assert_true(a != b, "two units, two nodes")
+	var ma := a.find_children("*", "MeshInstance3D", true, false)
+	assert_true(ma.size() > 0 and (ma[0] as MeshInstance3D).mesh == (b.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh, "one shared mesh")
+	assert_eq(a.name, "Product_sardinas")
+	Catalog.town = "harbor"   # the harbor's Canned Lychee: another look, so another template
+	var h := Catalog.build_model("sardinas")
+	assert_true((h.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh != (ma[0] as MeshInstance3D).mesh, "each town its own")
+	Catalog.town = was
+	for n in [a, b, h]:
+		(n as Node).free()
