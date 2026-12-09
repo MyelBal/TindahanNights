@@ -151,6 +151,7 @@ func _save(section: String, key: String, value: Variant) -> void:
 
 
 func _ready() -> void:
+	_pc_fps(true)
 	for bus in ["Music", "SFX"]:
 		if AudioServer.get_bus_index(bus) < 0:
 			AudioServer.add_bus()
@@ -274,3 +275,19 @@ func open_capsule_view() -> void:
 	v.closed.connect(layer.queue_free)
 	layer.add_child(v)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+## A PC draws at GraphicsQuality.pc_fps, and at BACKGROUND_FPS while the window is in the background (a laptop
+## left on the game kept heating at full rate). Test runs set their own rate (World --max-fps) and are left alone.
+const BACKGROUND_FPS := 15
+
+
+func _pc_fps(focused: bool) -> void:
+	if OS.has_feature("mobile") or not OS.get_cmdline_user_args().is_empty():
+		return
+	Engine.max_fps = GraphicsQuality.pc_fps(DisplayServer.screen_get_refresh_rate()) if focused else BACKGROUND_FPS
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_pc_fps(what == NOTIFICATION_APPLICATION_FOCUS_IN)

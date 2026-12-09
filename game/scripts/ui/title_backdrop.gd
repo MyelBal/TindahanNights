@@ -19,6 +19,7 @@ const HINTS := [
 
 var progress := 1.0   # 0..1 while loading; 1 hides the bar
 var covered := false  # under the loading screen: drawing this too made a phone draw two 3D scenes at once
+var _drawn := false   # the view has drawn at least one frame
 var status := ""
 const MENU_RIGHT := 650.0   # the title menu's right edge plus a gap (HUD menu panel)
 var scene: TitleScene
@@ -59,12 +60,15 @@ func intro() -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
-	var on := is_visible_in_tree() and not covered
+	# Covered, it rests, but only once it has drawn a frame: an image never drawn is garbage on a phone, and it shows
+	# through the loading screen as that fades (user 2026-12-09: glitches quitting to the title).
+	var on := is_visible_in_tree() and (not covered or not _drawn)
 	# The diorama renders only while the title is up (no cost during play).
 	_view.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 	scene.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	_shown = lerpf(_shown, progress, 1.0 - exp(-6.0 * delta))
 	if on:
+		_drawn = true
 		_overlay.queue_redraw()
 
 

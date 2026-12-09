@@ -57,7 +57,7 @@ func _ready() -> void:
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
 	vp.transparent_bg = true
-	vp.msaa_3d = Viewport.MSAA_4X
+	vp.msaa_3d = GraphicsQuality.preview_msaa(Viewport.MSAA_4X)
 	_svc.add_child(vp)
 	StaffDemo.tune_preview(_svc, vp)
 	var env := Environment.new()

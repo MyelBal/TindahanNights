@@ -99,7 +99,7 @@ func _ready() -> void:
 	split.add_child(svc)
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_2X
+	vp.msaa_3d = GraphicsQuality.preview_msaa(Viewport.MSAA_2X)
 	svc.add_child(vp)
 	StaffDemo.tune_preview(svc, vp)
 	_demo = StaffDemo.new()

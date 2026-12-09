@@ -56,7 +56,7 @@ func _ready() -> void:
 	show.add_child(svc)
 	var vp := SubViewport.new()
 	vp.own_world_3d = true
-	vp.msaa_3d = Viewport.MSAA_4X
+	vp.msaa_3d = GraphicsQuality.preview_msaa(Viewport.MSAA_4X)
 	svc.add_child(vp)
 	StaffDemo.tune_preview(svc, vp)
 	_build_stage(vp)

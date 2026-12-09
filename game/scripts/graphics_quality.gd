@@ -32,6 +32,20 @@ const LEVELS := [
 ]
 
 
+## A PC's frame cap: the screen's refresh rate, or an even share of it near 60 on a fast screen (a 144 Hz laptop
+## draws 72, not 144: half the heat, and every frame still lands on a refresh). 60 when the rate is unknown.
+static func pc_fps(refresh: float) -> int:
+	if refresh < 30.0:
+		return 60
+	return roundi(refresh / float(maxi(1, floori(refresh / 60.0))))
+
+
+## A preview's own view (a 3D panel, the claw machine) asks for MSAA: none on a phone, where an MSAA sub-view
+## came out as garbage on the Sungkit Machine (user 2026-12-09) and the phone's main view has none either.
+static func preview_msaa(want: Viewport.MSAA) -> Viewport.MSAA:
+	return Viewport.MSAA_DISABLED if OS.has_feature("mobile") else want
+
+
 static func clamp_level(level: int) -> int:
 	return clampi(level, SMOOTH, ULTRA)
 

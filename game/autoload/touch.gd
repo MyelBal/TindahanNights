@@ -248,7 +248,23 @@ func safe_rect() -> Rect2:
 	return Rect2(inner.position * k, inner.size * k)
 
 
-## `idle`: a still menu is up, and drawing it 60 times a second only heats the phone.
+## Calm: a store, closing or dawn moment with no finger on the screen for CALM_SEC. Nothing there needs 60 frames a
+## second while you only watch, and a phone kept at 60 all session ran hot (user 2026-12-09). The next touch is
+## back at the full rate on that very frame.
+const CALM_SEC := 3.0
+const CALM_PHASES := ["day", "summary", "dawn"]
+var _fingers := {}           # index -> true while that finger is down
+var _last_touch_ms := 0
+
+
+func _calm() -> bool:
+	if not _fingers.is_empty() or Time.get_ticks_msec() - _last_touch_ms < int(CALM_SEC * 1000.0):
+		return false
+	var gs := get_node_or_null("/root/GameState")
+	return gs != null and CALM_PHASES.has(str(gs.s.get("phase", ""))) and _still_scene()
+
+
+## `idle`: a still menu is up, or a calm moment (_calm): drawing it 60 times a second only heats the phone.
 func _apply_fps(idle := false) -> void:
 	if active and OS.has_feature("mobile"):
 		var want := 30 if idle else fps_cap
@@ -258,9 +274,14 @@ func _apply_fps(idle := false) -> void:
 
 ## Inside a game with no controls up. A loading screen, the capsule and a memory move, so they keep the full rate.
 func _still_menu() -> bool:
+	return hud != null and hud.is_idle() and not device_in_use and _still_scene()
+
+
+## In a game, with no loading screen, capsule or memory playing (those move).
+func _still_scene() -> bool:
 	var scene := get_tree().current_scene
-	return hud != null and hud.is_idle() and not device_in_use and scene != null and scene.get("_in_game") == true \
-		and scene.get("_loading") == null and scene.get("_cap_layer") == null and scene.get("_in_memory") != true
+	return scene != null and scene.get("_in_game") == true and scene.get("_loading") == null \
+		and scene.get("_cap_layer") == null and scene.get("_in_memory") != true
 
 
 # ---------------------------------------------------------------- long press: tooltips without a mouse
@@ -365,7 +386,13 @@ func buzz(ms: int, strength := 0.6) -> void:
 func _input(event: InputEvent) -> void:
 	if not active:
 		return
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		_last_touch_ms = Time.get_ticks_msec()
 	if event is InputEventScreenTouch:
+		if event.pressed:
+			_fingers[event.index] = true
+		else:
+			_fingers.erase(event.index)
 		_touch(event)
 		get_viewport().set_input_as_handled()
 	elif event is InputEventScreenDrag:
@@ -565,7 +592,7 @@ func _process(delta: float) -> void:
 	if not _script.is_empty():
 		_play_script(delta)
 	if active:
-		_apply_fps(_still_menu())
+		_apply_fps(_still_menu() or _calm())
 		_hold_tick(delta)
 		# No pointer to capture or hide on a phone (the game captures the mouse for first person on a PC).
 		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE and not device_in_use:

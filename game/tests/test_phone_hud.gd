@@ -43,3 +43,12 @@ func test_two_names_on_one_spot_part_by_a_line() -> void:
 func test_names_apart_stay_where_they_are() -> void:
 	assert_almost(Player.name_lift(Vector2(140, 0), 100.0), 0.0)
 	assert_almost(Player.name_lift(Vector2(0, 60), 100.0), 0.0)
+
+
+func test_a_pc_draws_an_even_share_of_a_fast_screen() -> void:
+	assert_eq(GraphicsQuality.pc_fps(60.0), 60)
+	assert_eq(GraphicsQuality.pc_fps(75.0), 75)
+	assert_eq(GraphicsQuality.pc_fps(120.0), 60)
+	assert_eq(GraphicsQuality.pc_fps(144.0), 72)
+	assert_eq(GraphicsQuality.pc_fps(165.0), 83)
+	assert_eq(GraphicsQuality.pc_fps(0.0), 60, "unknown")

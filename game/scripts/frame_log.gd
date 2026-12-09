@@ -24,9 +24,11 @@ func _process(delta: float) -> void:
 	var sc := get_tree().current_scene
 	var en := sc.get_node_or_null("Enemies") if sc else null
 	var bu := sc.get_node_or_null("Bullets") if sc else null
-	print("FRAME %.0f s avg %.1f ms worst %.1f ms script %.2f ms creatures %d bullets %d" % [
+	print("FRAME %.0f s avg %.1f ms worst %.1f ms script %.2f ms creatures %d bullets %d draws %d objects %d prims %dk phase %s" % [
 		Time.get_ticks_msec() / 1000.0, _sum / _n * 1000.0, _worst * 1000.0, _script / _n * 1000.0,
-		en.get_child_count() if en else 0, bu.get_child_count() if bu else 0])
+		en.get_child_count() if en else 0, bu.get_child_count() if bu else 0,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_OBJECTS_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000, str(GameState.s.get("phase", ""))])
 	_t = 0.0
 	_n = 0
 	_sum = 0.0

@@ -80,7 +80,7 @@ func _left() -> Control:
 	col.add_child(svc)
 	_vp = SubViewport.new()
 	_vp.own_world_3d = true
-	_vp.msaa_3d = Viewport.MSAA_4X
+	_vp.msaa_3d = GraphicsQuality.preview_msaa(Viewport.MSAA_4X)
 	svc.add_child(_vp)
 	StaffDemo.tune_preview(svc, _vp)
 	_build_stage()
