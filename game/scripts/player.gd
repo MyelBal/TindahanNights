@@ -1651,7 +1651,7 @@ func _refresh_gun() -> void:
 	var lk: Dictionary = CharacterBuilder.LOOKS.get(look_id if look_id != "" else "him", CharacterBuilder.LOOKS.him)
 	var r := CharacterBuilder.gun_mesh(gun, lk)
 	var gun_node := MeshInstance3D.new()   # one node for all chunks (one draw call per gun)
-	gun_node.mesh = CharacterBuilder.merge_chunks((r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096))
+	gun_node.mesh = (r[0] as VoxelMesher).build_mesh(CharacterBuilder.V)
 	holder.add_child(gun_node)
 	_muzzle = Node3D.new()
 	_muzzle.position = Vector3(0, float(r[1]) * CharacterBuilder.V, 0)

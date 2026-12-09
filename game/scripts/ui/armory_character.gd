@@ -452,5 +452,5 @@ static func _gun_mesh(g: String) -> MeshInstance3D:
 	var look: Dictionary = CharacterBuilder.LOOKS.him
 	var r := CharacterBuilder.gun_mesh(g, look)
 	var mi := MeshInstance3D.new()
-	mi.mesh = CharacterBuilder.merge_chunks((r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096))
+	mi.mesh = (r[0] as VoxelMesher).build_mesh(CharacterBuilder.V)
 	return mi

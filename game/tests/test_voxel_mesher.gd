@@ -139,3 +139,13 @@ func test_lanes_start_at_edge_and_end_at_store() -> void:
 		assert_true(absf(start.x) > 21.0 or absf(start.z) > 21.0, lane + " starts inside the map")
 		var end := p[p.size() - 1]
 		assert_true(absf(end.x) < 6.5 and end.z < -3.0 and end.z > -14.0, lane + " does not end at the store")
+
+
+func test_build_mesh_is_the_whole_model_in_one_mesh() -> void:
+	var m := VoxelMesher.new()
+	assert_eq(m.build_mesh(0.1).get_surface_count(), 0, "no voxels: an empty mesh, not an error")
+	for x in range(-3, 3):
+		m.add(Vector3i(x, 0, x), Color.RED)
+	var mesh := m.build_mesh(0.1)
+	assert_eq(mesh.get_surface_count(), 1, "one surface for voxels on both sides of the origin")
+	assert_eq(mesh.surface_get_array_len(0), 6 * 6 * 4, "every face of the six voxels")

@@ -37,6 +37,8 @@ const HORDE_SPEED := 0.9
 const REVEAL_CUTS := [1.7, 3.6]
 ## The sari-sari store on the hill behind the couple, its front (and serving window) toward the sea (-Z).
 const STORE_AT := Vector3(5.6, 0.0, 3.6)
+## The look seeds of the two suki at the store's window (random_look).
+const SUKI := [11, 23]
 ## How far below its place the lunging face starts: it pops up into the frame, then rushes.
 const POP_DROP := 1.3
 const POP_SEC := 0.2
@@ -73,6 +75,22 @@ var _horde: Array[Dictionary] = []
 var _shot := 0          # the story shot (LoadingScreen.set_shot): one per story line
 var _shot_t := 0.0      # seconds into it
 var _rng := RandomNumberGenerator.new()
+
+
+## Lines up, for the background worker, every model this screen builds that takes more than a few milliseconds
+## (ShaderWarmup, at boot). Built in _ready they froze the menu for a quarter second on a PC, much longer on a
+## phone, right after Play or Continue was tapped.
+static func prebuild() -> void:
+	ModelTemplates.queue("loading:cliff", _cliff_model)
+	ModelTemplates.queue("loading:hill", _hill_model)
+	for id in ["him", "her"]:
+		CharacterBuilder.prebuild(id, CharacterBuilder.LOOKS[id])
+	for k in SUKI:
+		CharacterBuilder.prebuild("suki:%d" % k, CharacterBuilder.random_look(k))
+	# Through its script, not its class name (see _couple).
+	load("res://scripts/store/pet_actor.gd").prebuild("queenchie")
+	for d in MOBS + HORDE + [["walker"]]:
+		FolkloreModels.prebuild(str(d[0]))
 
 
 func _ready() -> void:
@@ -270,6 +288,15 @@ func _environment() -> void:
 
 ## The hilltop (grass, z > -1) breaking off into a cliff down to the sea, with grass tufts in front.
 func _cliff() -> void:
+	add_child(ModelTemplates.copy_of("loading:cliff", _cliff_model, "root").root)
+	# Tufts that sway in the evening wind.
+	for i in 70:
+		var p := Vector3(_rng.randf_range(-8.0, 8.0), 0.0, _rng.randf_range(-0.4, 9.0))
+		var tuft := _box(p + Vector3(0, 0.05, 0), Vector3(0.14, 0.08 + _rng.randf() * 0.08, 0.14), GRASS.lightened(0.1))
+		_leaves.append(tuft)
+
+
+static func _cliff_model() -> Dictionary:
 	var m := VoxelMesher.new()
 	for x in range(-40, 41):
 		for z in range(-4, 72):
@@ -284,12 +311,7 @@ func _cliff() -> void:
 			if z <= edge + 1:   # the cliff face below the edge
 				for y in range(-28, top - 1):
 					m.add(Vector3i(x, y, z), CLIFF.darkened(0.08 * float((x + y) % 3)))
-	_vox(m, Vector3.ZERO)
-	# Tufts that sway in the evening wind.
-	for i in 70:
-		var p := Vector3(_rng.randf_range(-8.0, 8.0), 0.0, _rng.randf_range(-0.4, 9.0))
-		var tuft := _box(p + Vector3(0, 0.05, 0), Vector3(0.14, 0.08 + _rng.randf() * 0.08, 0.14), GRASS.lightened(0.1))
-		_leaves.append(tuft)
+	return {"root": _vox_model(m)}
 
 
 ## The sea far below, reflecting the sky, with dark islands on the horizon.
@@ -410,6 +432,12 @@ func _birds_make(n: int) -> void:
 
 ## Behind the camera (seen only at the turn): bare black trees along the far side of the hill.
 func _hill_behind() -> void:
+	var hill: Node3D = ModelTemplates.copy_of("loading:hill", _hill_model, "root").root
+	hill.scale = Vector3.ONE * 2.0   # half-meter voxels
+	add_child(hill)
+
+
+static func _hill_model() -> Dictionary:
 	var m := VoxelMesher.new()
 	var bark := Color("120c10")
 	for i in 9:   # in half-meter voxels (the root is scaled x2): x from -9 m to +9 m, 16-18 m out
@@ -421,7 +449,7 @@ func _hill_behind() -> void:
 		for k in 4:   # crooked bare branches
 			m.add(Vector3i(x + (k % 2) * 2 - 1, h - k, z), bark)
 			m.add(Vector3i(x + (k % 2) * 3 - 2, h - k + 1, z), bark)
-	_vox(m, Vector3.ZERO).scale = Vector3.ONE * 2.0
+	return {"root": _vox_model(m)}
 
 
 ## The store on the hill: walls round a lit room, the serving window toward the sea with its counter and a
@@ -466,14 +494,14 @@ func _store_on_hill() -> void:
 	board.position = b + Vector3(0, 2.32, -1.31)
 	board.rotation.y = PI   # reads from the sea side
 	add_child(board)
-	_standing(CharacterBuilder.LOOKS["her"], b + Vector3(0.3, 0, -0.75), PI)    # at the window, facing out
-	_standing(CharacterBuilder.LOOKS["him"], b + Vector3(-0.9, 0, 0.55), 0.0)   # at the shelves
-	_standing(CharacterBuilder.random_look(11), b + Vector3(-0.45, 0, -2.0), 0.0)   # suki at the counter
-	_standing(CharacterBuilder.random_look(23), b + Vector3(0.75, 0, -2.45), -0.25)
+	_standing("her", CharacterBuilder.LOOKS["her"], b + Vector3(0.3, 0, -0.75), PI)    # at the window, facing out
+	_standing("him", CharacterBuilder.LOOKS["him"], b + Vector3(-0.9, 0, 0.55), 0.0)   # at the shelves
+	_standing("suki:%d" % SUKI[0], CharacterBuilder.random_look(SUKI[0]), b + Vector3(-0.45, 0, -2.0), 0.0)   # at the counter
+	_standing("suki:%d" % SUKI[1], CharacterBuilder.random_look(SUKI[1]), b + Vector3(0.75, 0, -2.45), -0.25)
 
 
-func _standing(look: Dictionary, at: Vector3, yaw: float) -> Node3D:
-	var p := CharacterBuilder.build_look(look)
+func _standing(key: String, look: Dictionary, at: Vector3, yaw: float) -> Node3D:
+	var p := CharacterBuilder.build_kept(key, look)
 	var gun := p.get_node_or_null("Torso/ArmR/Gun")
 	if gun:
 		gun.visible = false
@@ -676,14 +704,20 @@ func _animate_lunge() -> void:
 
 # ------------------------------------------------------------------ helpers
 
-func _vox(m: VoxelMesher, at: Vector3) -> Node3D:
+## A voxel model's chunks under one root that is not in any tree yet (a template: built on the worker).
+static func _vox_model(m: VoxelMesher) -> Node3D:
 	var root := Node3D.new()
-	root.position = at
-	add_child(root)
 	for mesh in m.build_chunks(V, 32):
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		root.add_child(mi)
+	return root
+
+
+func _vox(m: VoxelMesher, at: Vector3) -> Node3D:
+	var root := _vox_model(m)
+	root.position = at
+	add_child(root)
 	return root
 
 

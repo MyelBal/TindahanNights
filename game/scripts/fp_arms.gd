@@ -231,7 +231,7 @@ func set_combat(on: bool, gun_id: String, look: Dictionary) -> void:
 		_body = body
 		var r := CharacterBuilder.gun_mesh(gun_id, look)
 		var gmi := MeshInstance3D.new()   # one mesh for all chunks, like the third-person model
-		gmi.mesh = CharacterBuilder.merge_chunks((r[0] as VoxelMesher).build_chunks(CharacterBuilder.V, 4096))
+		gmi.mesh = (r[0] as VoxelMesher).build_mesh(CharacterBuilder.V)
 		gmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		body.add_child(gmi)
 		_muzzle = Node3D.new()

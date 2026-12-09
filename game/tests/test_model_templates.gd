@@ -207,3 +207,47 @@ func test_products_are_copies_of_one_template_per_town() -> void:
 	Catalog.town = was
 	for n in [a, b, h]:
 		(n as Node).free()
+
+
+func test_him_and_her_are_copies_of_one_person_each() -> void:
+	var a := CharacterBuilder.build("her")
+	var b := CharacterBuilder.build("her")
+	var fresh := CharacterBuilder.build_look(CharacterBuilder.LOOKS["her"])
+	assert_true(a != b, "two people, two nodes")
+	assert_eq(a.name, "Model")
+	# The player, the cutscenes and the loading screen find the joints by these paths.
+	for path in ["LegL", "LegR", "Torso", "Torso/ArmL", "Torso/ArmR", "Torso/ArmR/Gun", "Torso/Head"]:
+		assert_true(a.get_node_or_null(path) != null, path + " is there")
+		assert_eq((a.get_node(path) as Node3D).transform, (fresh.get_node(path) as Node3D).transform, path + " in its place")
+	var ma := a.find_children("*", "MeshInstance3D", true, false)
+	var mb := b.find_children("*", "MeshInstance3D", true, false)
+	var mf := fresh.find_children("*", "MeshInstance3D", true, false)
+	assert_eq(ma.size(), mf.size(), "every part")
+	for i in ma.size():
+		assert_true((ma[i] as MeshInstance3D).mesh == (mb[i] as MeshInstance3D).mesh, "sharing one mesh")
+		assert_eq(((ma[i] as MeshInstance3D).mesh as ArrayMesh).surface_get_array_len(0), ((mf[i] as MeshInstance3D).mesh as ArrayMesh).surface_get_array_len(0), "the same voxels as a fresh build")
+	var nobody := CharacterBuilder.build("nobody")
+	var him := CharacterBuilder.build("him")
+	assert_true((nobody.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh == (him.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh, "an unknown id is him")
+	for n in [a, b, fresh, nobody, him]:
+		(n as Node).free()
+
+
+## The main thread waits on the worker mid-build (copy_of of the template being built). A build that read
+## anything back from the RenderingServer would hang here: the worker would wait for the main thread forever.
+func test_kept_people_and_the_cliff_build_on_the_worker_while_waited_for() -> void:
+	ModelTemplates.drain()
+	var makers := {
+		"test:cliff": LoadingScene._cliff_model,
+		"test:her": CharacterBuilder._template.bind(CharacterBuilder.LOOKS["her"]),
+		"test:suki": CharacterBuilder._template.bind(CharacterBuilder.random_look(LoadingScene.SUKI[0])),
+	}
+	for key in makers:
+		ModelTemplates.queue(key, makers[key])
+		ModelTemplates.tick()   # the worker starts on it
+		var root_key := "root" if key == "test:cliff" else "model"
+		var c := ModelTemplates.copy_of(key, func() -> Dictionary: return {}, root_key)
+		var model: Node = c[root_key]
+		assert_true(model != null and model.find_children("*", "MeshInstance3D", true, false).size() > 0, key + " built by the worker, with its meshes")
+		model.free()
+	assert_eq(ModelTemplates.pending(), 0)

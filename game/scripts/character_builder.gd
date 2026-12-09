@@ -27,8 +27,27 @@ const LOOKS := {
 }
 
 
+## Him or her (any other id is him).
 static func build(look_id: String) -> Node3D:
-	return build_look(LOOKS.get(look_id, LOOKS["him"]))
+	var id := look_id if LOOKS.has(look_id) else "him"
+	return build_kept(id, LOOKS[id])
+
+
+## A person whose look never changes, named `key` (him, her, the loading screen's suki): a copy of one template
+## kept for the session. Building a person costs 15-25 ms on a PC and several times that on a phone, which froze
+## the menu for a moment after Play or Continue while the loading screen put four of them on its hill. One-off
+## looks (each customer, each tanod) use build_look. A key always names the same look.
+static func build_kept(key: String, look: Dictionary) -> Node3D:
+	return ModelTemplates.copy_of("character:" + key, _template.bind(look), "model").model
+
+
+## Lines `key`'s template up for the background worker (ShaderWarmup, at boot).
+static func prebuild(key: String, look: Dictionary) -> void:
+	ModelTemplates.queue("character:" + key, _template.bind(look))
+
+
+static func _template(look: Dictionary) -> Dictionary:
+	return {"model": build_look(look)}
 
 
 ## Her in a memory chapter, where the camera mostly sees her from the front.
@@ -99,46 +118,12 @@ const ARM_CENTER := Vector3(-0.5, 0, -0.5) * V
 
 
 static func _mesh(parent: Node3D, m: VoxelMesher, offset := Vector3.ZERO) -> void:
-	# Parts straddle the origin, so the mesher returns up to 4 chunks. They all share one material and one
-	# pivot, so they go into ONE mesh and ONE MeshInstance3D: a person is then a handful of draw calls instead
-	# of dozens (many people in a store day were choking integrated graphics).
+	# ONE mesh and ONE MeshInstance3D per part: a person is a handful of draw calls instead of dozens (many
+	# people in a store day were choking integrated graphics).
 	var mi := MeshInstance3D.new()
-	mi.mesh = merge_chunks(m.build_chunks(V, 4096))
+	mi.mesh = m.build_mesh(V)
 	mi.position = offset
 	parent.add_child(mi)
-
-
-## Joins the mesher's chunks (all one surface with the same material) into a single one-surface ArrayMesh,
-## keeping vertices, normals and the baked vertex colors exactly, so the look does not change at all.
-static func merge_chunks(chunks: Array) -> ArrayMesh:
-	if chunks.is_empty():
-		return ArrayMesh.new()
-	if chunks.size() == 1:
-		return chunks[0]
-	var vs := PackedVector3Array()
-	var ns := PackedVector3Array()
-	var cs := PackedColorArray()
-	var ix := PackedInt32Array()
-	var mat: Material = null
-	for ch in chunks:
-		var a: Array = (ch as ArrayMesh).surface_get_arrays(0)
-		var base := vs.size()
-		vs.append_array(a[Mesh.ARRAY_VERTEX])
-		ns.append_array(a[Mesh.ARRAY_NORMAL])
-		cs.append_array(a[Mesh.ARRAY_COLOR])
-		for i in (a[Mesh.ARRAY_INDEX] as PackedInt32Array):
-			ix.append(i + base)
-		mat = (ch as ArrayMesh).surface_get_material(0)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vs
-	arrays[Mesh.ARRAY_NORMAL] = ns
-	arrays[Mesh.ARRAY_COLOR] = cs
-	arrays[Mesh.ARRAY_INDEX] = ix
-	var out := ArrayMesh.new()
-	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	out.surface_set_material(0, mat)
-	return out
 
 
 static func _fill(m: VoxelMesher, from: Vector3i, to: Vector3i, c: Color) -> void:

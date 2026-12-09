@@ -83,6 +83,7 @@ static func compile_shaders() -> void:
 ## Products first (the day comes first), then creatures (they spawn in the middle of a fight), then tower forms
 ## in the order they are reached.
 static func prebuild_models() -> void:
+	LoadingScene.prebuild()   # first: the loading screen comes right after the title's Play or Continue
 	Catalog.prebuild()   # the first day's shelves and trays
 	for type in ZombieScript.STATS:
 		FolkloreModels.prebuild(type)

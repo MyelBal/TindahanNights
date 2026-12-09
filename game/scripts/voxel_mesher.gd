@@ -128,6 +128,12 @@ func build_chunks(voxel_size: float, chunk := 32) -> Array[ArrayMesh]:
 	return out
 
 
+## The whole model as one mesh (an empty one when there are no voxels).
+func build_mesh(voxel_size: float) -> ArrayMesh:
+	var chunks := build_chunks(voxel_size, ONE_MESH)
+	return chunks[0] if not chunks.is_empty() else ArrayMesh.new()
+
+
 func _emit_voxel(c: Vector3i, s: float, b: Dictionary) -> void:
 	var color: Color = _vox[c]
 	var center := (Vector3(c) + Vector3(0.5, 0.5, 0.5)) * s

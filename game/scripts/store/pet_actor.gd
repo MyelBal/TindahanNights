@@ -1006,7 +1006,25 @@ static func _ball(m: VoxelMesher, center: Vector3, r: Vector3, c: Color, c2: Col
 					m.add(Vector3i(x, y, z), c2 if (x + 2 * y + 3 * z) % 5 == 0 else c)
 
 
+## [body, tail (null for the chick), head, lids] of `kind`: a copy of one template kept for the session. The
+## shih tzu model takes ~50 ms to build on a PC; built fresh it stalled the loading screen (Queenchie on the
+## cliff) and every pet walking into the store.
 static func _build(kind: String) -> Array:
+	var r := ModelTemplates.copy_of("pet:" + kind, _template.bind(kind), "body")
+	return [r.body, r.tail, r.head, r.lids]
+
+
+## Lines `kind`'s template up for the background worker (ShaderWarmup, at boot).
+static func prebuild(kind: String) -> void:
+	ModelTemplates.queue("pet:" + kind, _template.bind(kind))
+
+
+static func _template(kind: String) -> Dictionary:
+	var r := _make(kind)
+	return {"body": r[0], "tail": r[1], "head": r[2], "lids": r[3]}
+
+
+static func _make(kind: String) -> Array:
 	# Queenchie and Queenie (the couple's real shih tzus) use the detailed fine-voxel model.
 	if kind == "queenchie" or kind == "dog":
 		return ShihTzuModel.build("queenchie" if kind == "queenchie" else "queenie")

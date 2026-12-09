@@ -11,9 +11,15 @@ func test_a_customer_walks_in_with_a_body_built_off_the_main_thread() -> void:
 	var c: Dictionary = StoreRules.make_customer(gs.s, rng)
 	gs.s.queue.append(c)
 	gs.touch()
-	await frames(1)
-	var node: Node3D = store._customers.get(c.id)
-	assert_true(node != null, "the customer exists at once")
+	# The store makes the customer in its next _process. Not "one physics frame": a long frame (templates still
+	# building at boot) runs two physics ticks in one go, and this would look before that _process ran.
+	var node: Node3D = null
+	for i in 10:
+		await frames(1)
+		node = store._customers.get(c.id)
+		if node != null:
+			break
+	assert_true(node != null, "the customer exists within a few frames")
 	var dressed := false
 	for i in 60:
 		if node.has_node("Model"):
