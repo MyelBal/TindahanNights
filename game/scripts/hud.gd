@@ -221,6 +221,8 @@ func _dev_word(word: Label) -> void:
 		if not (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT):
 			return
 		word.accept_event()
+		if not DevMode.available():
+			return
 		taps.append(Time.get_ticks_msec() / 1000.0)
 		if not DevMode.unlocks(taps):
 			return

@@ -2,6 +2,8 @@ class_name DevMode
 extends RefCounted
 ## Developer mode on this device: five taps on the title logo turn it on or off. It shows the command
 ## center (DevPanel) on the title and in a game; it is kept in its own file, never in the save.
+## Debug builds only (the editor, the tests): a released game never shows it, whatever dev.cfg says. The user,
+## before the Monthsary release: "remove the dev mode".
 
 const CFG := "user://dev.cfg"
 ## Taps on the logo, and the time they must fall in (s).
@@ -12,7 +14,14 @@ static var _loaded := false
 static var _on := false
 
 
+## False in a release build: the logo taps do nothing and the command center never opens.
+static func available() -> bool:
+	return OS.is_debug_build()
+
+
 static func on() -> bool:
+	if not available():
+		return false
 	if not _loaded:
 		_loaded = true
 		var c := ConfigFile.new()
