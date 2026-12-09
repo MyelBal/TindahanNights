@@ -3244,6 +3244,10 @@ func dev_action(what: String, arg: String) -> void:
 		"skip":
 			match str(s.phase):
 				"day":
+					# The line goes home first, as a day's end waits for it to (they stood at the counter all night).
+					s.queue.clear()
+					for k in s.get("lines", {}):
+						s.lines[k].clear()
 					s.phase = "summary"
 					GameState.request("continue")
 				"summary", "dawn":
