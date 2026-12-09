@@ -22,7 +22,7 @@ func _init() -> void:
 			if f.begins_with("test_") and f != "test_case.gd":
 				await _file(f)
 			# soak_* take minutes: only when asked for by name.
-			elif f.begins_with("live_") or (f.begins_with("soak_") and only != ""):
+			elif (f.begins_with("live_") and f != "live_case.gd") or (f.begins_with("soak_") and only != ""):
 				live.append(f)
 	if not live.is_empty():
 		# After the first frame the tree runs and the autoloads are in, so a live test can play the real world.
