@@ -134,6 +134,10 @@ func _boot_mark(step: String) -> void:
 func _ready() -> void:
 	_boot_t = Time.get_ticks_usec()
 	get_tree().auto_accept_quit = false
+	if OS.has_feature("shipped"):
+		# The Windows release is the signed Godot editor program next to the pack (release.yml), a debug build, and
+		# Godot ends a debug build's window title with " (DEBUG)". Set on the DisplayServer, the name stays plain.
+		DisplayServer.window_set_title.call_deferred(str(ProjectSettings.get_setting("application/config/name")))
 	add_to_group("brownout_light")
 	_parse_args()
 	_hitch_watch = float(_args.get("hitch-watch", _hitch_watch))   # test flag: --hitch-watch=SECS logs stutters for longer
