@@ -278,6 +278,9 @@ const CALM_SEC := 3.0
 const CALM_PHASES := ["day", "summary", "dawn"]
 var _fingers := {}           # index -> true while that finger is down
 var _last_touch_ms := 0
+## Drops a phone that cannot hold 60 to a steady 30 (FpsGovernor); _frame_us times each frame for it.
+var _governor := FpsGovernor.new()
+var _frame_us := 0
 
 
 func _calm() -> bool:
@@ -290,9 +293,26 @@ func _calm() -> bool:
 ## `idle`: a still menu is up, or a calm moment (_calm): drawing it 60 times a second only heats the phone.
 func _apply_fps(idle := false) -> void:
 	if active and OS.has_feature("mobile"):
-		var want := 30 if idle else fps_cap
+		var want := 30 if idle else _governor.cap(fps_cap)
 		if Engine.max_fps != want:
 			Engine.max_fps = want
+
+
+## Once a frame: shows the governor how long the last frame took, if it was drawn at the 60 cap.
+func _govern() -> void:
+	var now := Time.get_ticks_usec()
+	var ms := (now - _frame_us) / 1000.0 if _frame_us > 0 else 0.0
+	_frame_us = now
+	if ms <= 0.0:
+		return
+	var was := _governor.steady
+	if Engine.max_fps == 60:
+		_governor.feed(ms)
+	else:
+		_governor.reset_window()
+		_governor.wait(ms / 1000.0)
+	if _governor.steady != was:
+		print("FPS %s" % ("steady 30: this phone is not keeping 60" if _governor.steady else "trying 60 again"))
 
 
 ## Inside a game with no controls up. A loading screen, the capsule and a memory move, so they keep the full rate.
@@ -615,6 +635,8 @@ func _process(delta: float) -> void:
 	if not _script.is_empty():
 		_play_script(delta)
 	if active:
+		if OS.has_feature("mobile"):
+			_govern()
 		_apply_fps(_still_menu() or _calm())
 		_hold_tick(delta)
 		# No pointer to capture or hide on a phone (the game captures the mouse for first person on a PC).
