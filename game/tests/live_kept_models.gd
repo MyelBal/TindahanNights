@@ -56,3 +56,35 @@ func test_the_loading_screen_builds_nothing_once_its_models_are_lined_up() -> vo
 	assert_eq(ModelTemplates._store.size(), kept, "no template was built on the spot")
 	assert_true(scene.get_child_count() > 50, "the diorama is all there")
 	view.free()
+
+
+func test_staff_wear_copies_of_one_body_per_role_and_tier() -> void:
+	var a := StoreInterior._staff_body("tindera", 2)
+	var b := StoreInterior._staff_body("tindera", 2)
+	var ma := a.find_children("*", "MeshInstance3D", true, false)
+	assert_true(a != b and (ma[0] as MeshInstance3D).mesh == (b.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D).mesh, "two of her, one mesh")
+	var other := StoreInterior._staff_body("tindera", 3)
+	assert_true((other.find_children("*", "MeshInstance3D", true, false)[1] as MeshInstance3D).mesh != (ma[1] as MeshInstance3D).mesh, "another tier, another uniform")
+	assert_eq(StoreInterior._staff_key("manager", 9), StoreInterior._staff_key("manager", 5), "past the last uniform, the same body")
+	for n in [a, b, other]:
+		(n as Node).free()
+
+
+## Every role's body for the store's tier is lined up for the worker, and each hire's for the next tier: hiring
+## and the upgrade's re-dressing copy, they do not build.
+func test_the_store_lines_up_staff_bodies_for_now_and_the_next_tier() -> void:
+	await open_world(false)
+	var tier := int(gs.s.get("store_tier", 1))
+	gs.s.staff = {"tindera": true, "restocker": true}
+	gs.touch()
+	await frames(3)
+	for who in StaffRules.ORDER:
+		var k := "character:" + StoreInterior._staff_key(who, tier)
+		assert_true(ModelTemplates.has(k) or ModelTemplates._queued(k) >= 0 or ModelTemplates._task_key == k, k + " lined up")
+	for who in ["tindera", "restocker"]:
+		var k := "character:" + StoreInterior._staff_key(who, tier + 1)
+		assert_true(ModelTemplates.has(k) or ModelTemplates._queued(k) >= 0 or ModelTemplates._task_key == k, k + " lined up")
+	var mgr := "character:" + StoreInterior._staff_key("manager", tier + 1)
+	assert_true(ModelTemplates._queued(mgr) < 0 and not ModelTemplates.has(mgr), "not the next uniform of someone not hired")
+	gs.s.staff = {}
+	await close_world()

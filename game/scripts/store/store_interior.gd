@@ -2191,14 +2191,28 @@ func _flush_panels() -> void:
 	_panel_batches.clear()
 
 
+## A staff member's body in this tier's uniform: a copy of one template per role and tier (a person is 15-25 ms
+## to build on a PC; a store upgrade re-dresses everyone at once).
+static func _staff_body(who: String, tier: int) -> Node3D:
+	return CharacterBuilder.build_kept(_staff_key(who, tier), StaffRules.look(who, tier))
+
+
+static func _staff_key(who: String, tier: int) -> String:
+	return "staff:%s:%d" % [who, clampi(tier, 1, 5)]   # StaffRules.uniform: tiers past 5 dress as 5
+
+
+## Lines up `who`'s body in `tier` for the background worker.
+static func _prebuild_staff(who: String, tier: int) -> void:
+	CharacterBuilder.prebuild(_staff_key(who, tier), StaffRules.look(who, tier))
+
+
 ## Where the manager stands: by the shelves, watching the floor.
 const MANAGER_SPOT := Vector3(-1.9, 0, -6.4)
 
 
 func _make_staff(who: String) -> Node3D:
 	var root := Node3D.new()
-	var look := StaffRules.look(who, int(GameState.s.get("store_tier", 1)))
-	var m := CharacterBuilder.build_look(look)
+	var m := _staff_body(who, int(GameState.s.get("store_tier", 1)))
 	m.scale = Vector3.ONE * 1.2
 	root.add_child(m)
 	var tag := Label3D.new()
@@ -2656,10 +2670,13 @@ func _refresh() -> void:
 		for who in _staff:
 			_staff[who].queue_free()
 		_staff.clear()
+		for who in StaffRules.ORDER:   # a hire in this tier is a copy, never a build
+			_prebuild_staff(who, _staff_tier)
 	for who in s.get("staff", {}):
 		var on: bool = StaffRules.working(s, who)   # not on a day off, and the store has room for them
 		if on and not _staff.has(who):
 			_staff[who] = _make_staff(who)
+			_prebuild_staff(who, _staff_tier + 1)   # the store's upgrade re-dresses everyone in one frame
 		elif not on and _staff.has(who):
 			_staff[who].queue_free()
 			_staff.erase(who)
