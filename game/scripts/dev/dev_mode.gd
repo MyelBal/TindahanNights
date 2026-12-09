@@ -2,7 +2,7 @@ class_name DevMode
 extends RefCounted
 ## Developer mode on this device: five taps on the title logo turn it on or off. It shows the command
 ## center (DevPanel) on the title and in a game; it is kept in its own file, never in the save.
-## Debug builds only (the editor, the tests): a released game never shows it, whatever dev.cfg says. The user,
+## The editor and the tests only: a released game never shows it, whatever dev.cfg says. The user,
 ## before the Monthsary release: "remove the dev mode".
 
 const CFG := "user://dev.cfg"
@@ -14,9 +14,11 @@ static var _loaded := false
 static var _on := false
 
 
-## False in a release build: the logo taps do nothing and the command center never opens.
+## False in an exported game: the logo taps do nothing and the command center never opens. Both export presets
+## bake the "shipped" feature into the game pack. is_debug_build() alone is not enough: the Windows release is
+## the signed Godot editor program next to the pack (release.yml), a debug build.
 static func available() -> bool:
-	return OS.is_debug_build()
+	return OS.is_debug_build() and not OS.has_feature("shipped")
 
 
 static func on() -> bool:
