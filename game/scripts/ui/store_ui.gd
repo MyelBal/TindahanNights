@@ -522,7 +522,7 @@ func _refresh() -> void:
 	if s.phase == "summary" and _summary_shown_for != int(s.day):
 		_summary_shown_for = int(s.day)
 		_open_summary()
-	elif s.phase == "dawn" and _modal_kind != "dawn":
+	elif s.phase == "dawn" and _modal_kind != "dawn" and Time.get_ticks_msec() >= _dawn_hold_until:
 		_open_dawn()
 	elif (s.phase == "day" or s.phase == "night" or s.phase == "expedition") and (_modal_kind.begins_with("summary") or _modal_kind == "dawn"):
 		_close_modal()
@@ -912,7 +912,9 @@ func _sound_for(name: String, data: Dictionary) -> void:
 		"arrive": sfx.play("bell", null, -6.0)
 		"day_start": sfx.play("jingle", null, -4.0)
 		"wave": sfx.play("wave", null, -4.0)
-		"dawn": sfx.play("dawn", null, -4.0)
+		"dawn":
+			sfx.play("dawn", null, -4.0)
+			_sunrise_card(data)
 		"result":
 			if int(data.peer) != my_id or str(data.get("result", "")) == "refused":
 				return
@@ -1521,6 +1523,49 @@ func _open_summary() -> void:
 func _update_summary_shop() -> void:
 	if _modal is SummaryScreen and is_instance_valid(_modal):
 		_modal.refresh_if_changed()
+
+
+## Sunrise: "We made it through the night" and the coming date in the middle of the screen while the creatures
+## burn away; the dawn report opens after it. Not on the arcade or the finale (it has its own ending).
+const SUNRISE_HOLD_MS := 4800
+var _dawn_hold_until := 0
+
+
+func _sunrise_card(night: Dictionary) -> void:
+	var s: Dictionary = GameState.s
+	if SiegeRules.on(s) or FinalBossRules.stage(s) != "":   # the finale ends with its own scene
+		return
+	_dawn_hold_until = Time.get_ticks_msec() + SUNRISE_HOLD_MS
+	get_tree().create_timer(SUNRISE_HOLD_MS / 1000.0 + 0.05).timeout.connect(_refresh)
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_theme_constant_override("separation", 6)
+	var fell := bool(night.get("destroyed", false))
+	var head := UiKit.label("We're still here" if fell else "We made it through the night", 44, GOLD)
+	head.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	head.add_theme_constant_override("outline_size", 14)
+	box.add_child(head)
+	var date := UiKit.label(TownRules.date_text(s, TownRules.night(s) + 1), 24, CREAM)
+	date.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(date)
+	add_child(box)
+	box.modulate.a = 0.0
+	head.pivot_offset = Vector2(get_viewport().get_visible_rect().size.x * 0.5, 30)
+	head.scale = Vector2(0.92, 0.92)
+	var tw := box.create_tween()
+	tw.tween_interval(1.0)
+	tw.tween_property(box, "modulate:a", 1.0, 0.6)
+	tw.parallel().tween_property(head, "scale", Vector2.ONE, 0.9).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_interval(2.3)
+	tw.tween_property(box, "modulate:a", 0.0, 0.7)
+	tw.tween_callback(box.queue_free)
+	var sfx := get_tree().root.get_node_or_null("Sfx")
+	if sfx:
+		get_tree().create_timer(1.0).timeout.connect(func() -> void:
+			sfx.play("rooster", null, -6.0)
+			sfx.play("dawn_swell", null, -8.0))
 
 
 func _open_dawn() -> void:

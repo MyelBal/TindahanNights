@@ -417,6 +417,8 @@ func _physics_process(delta: float) -> void:
 		Prof.end("creature logic", pt)
 	if not multiplayer.is_server() and state != State.DEAD:
 		_follow_net(real_dt)
+	if _doom_on:
+		_tick_doom(real_dt)
 	# Far from the camera nobody sees the limbs: pose them every 4th frame with the time they missed.
 	# Movement, attacks and damage above always run every frame.
 	_anim_dt += delta
@@ -426,7 +428,7 @@ func _physics_process(delta: float) -> void:
 		var cam := get_viewport().get_camera_3d()
 		_cam_d2 = cam.global_position.distance_squared_to(global_position) if cam else 0.0
 		_far = _cam_d2 > FAR_ANIM_SQ
-	if _far and _flash <= 0.0 and _status_t <= 0.0 and (Engine.get_physics_frames() + get_instance_id()) % 4 != 0:
+	if _far and _flash <= 0.0 and _status_t <= 0.0 and not _doom_on and (Engine.get_physics_frames() + get_instance_id()) % 4 != 0:
 		return
 	var pa := Prof.begin()
 	if _model:   # _animate eases the height from where it was: take the last offset off first
@@ -469,6 +471,9 @@ func _host_step(delta: float) -> void:
 				positions = kept
 				break
 	_tick_status(delta / _pace)
+	if _doom_on and _doom_flee:
+		_flee(delta)
+		return
 	if hold:
 		velocity = Vector3.ZERO
 		return
@@ -817,6 +822,63 @@ func knock_back(meters: float, from: Vector3) -> void:
 	if dir.length() < 0.01:
 		return
 	_knock = dir.normalized() * sqrt(2.0 * KNOCK_DECAY * meters)   # decays to a stop after `meters`
+
+
+## Sunrise (NightDirector.sunrise): the sun catches every creature left. Most stop where they stand and burn
+## away; some turn and run for the trees and burn on the way. Every peer plays it; nothing can hit them now
+## and they hit nothing; the host frees the bodies when the night director stops.
+const DOOM_SEC := 2.4
+const FLEE_SPEED := 1.8
+var _doom_on := false
+var _doom_flee := false
+var _doom := 0.0   # seconds since the sun caught it (below 0: still waiting its turn)
+
+
+@rpc("authority", "call_local", "reliable")
+func sunrise(flee: bool, delay: float) -> void:
+	if state == State.DEAD or _doom_on:
+		return
+	_doom_on = true
+	_doom_flee = flee
+	_doom = -delay
+	untargetable = true
+	hold = true
+
+
+func _tick_doom(dt: float) -> void:
+	var was := _doom
+	_doom += dt
+	if _doom < 0.0 or not visible:
+		return
+	if was < 0.0:   # the light reaches it: a flinch
+		_flash = FLASH_SEC
+	_burn_vis = 1.0   # flames up the body (BurnFlames), kept lit until it is gone
+	var k := clampf(_doom / DOOM_SEC, 0.0, 1.0)
+	if not _doom_flee or k > 0.6:   # the ones that ran sink only at the end of their run
+		sunk = float(_s["scale"]) * 1.3 * k * k
+	if _flash <= 0.0:
+		for mi: MeshInstance3D in _mats:
+			mi.set_instance_shader_parameter("flash", 0.25 + 0.5 * k + 0.12 * sin(_t * 31.0))
+	if _doom >= DOOM_SEC:
+		visible = false
+		_poof(global_position + Vector3(0, 0.6, 0))
+		if get_instance_id() % 2 == 0:
+			Snd.play(self, "kill", global_position, -12.0)
+
+
+## Host: running from the light, straight away from the store, toward the trees.
+func _flee(delta: float) -> void:
+	var away := global_position - store_pos
+	away.y = 0.0
+	if away.length() < 0.1:
+		away = Vector3.RIGHT
+	away = away.normalized()
+	velocity = away * float(_s["speed"]) * FLEE_SPEED
+	if not flyer:
+		velocity.y = -GRAVITY * 0.1
+	move_and_slide()
+	rotation.y = lerp_angle(rotation.y, atan2(away.x, away.z), clampf(delta * 10.0, 0.0, 1.0))
+	state = State.WALK
 
 
 ## Every peer: little flames licking up the body while it burns (BurnFlames).

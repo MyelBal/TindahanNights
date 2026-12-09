@@ -617,17 +617,40 @@ func _finish() -> void:
 	_running = false
 	if LOG:
 		print("NIGHT finished, stage ", FinalBossRules.stage(GameState.s))
-	if enemies:   # sunrise: whatever is left burns away
-		for e in enemies.get_children():
-			e.queue_free()
 	if SiegeRules.on(GameState.s):   # the arcade mode ends here: no repairs, no omen, no campaign
+		if enemies:
+			for e in enemies.get_children():
+				e.queue_free()
 		GameState.s.phase = "dawn"
 		GameState.touch()
 		GameState.host_event("dawn", GameState.s.night)
 		get_tree().create_timer(0.5).timeout.connect(stop)
 		return
+	var burn := _sunrise()
 	StoreRules.night_end(GameState.s)
 	OmenRules.at_dawn(GameState.s)   # a voice from below, at a few dawns before the finale
 	GameState.touch()
 	GameState.host_event("dawn", GameState.s.night)
-	get_tree().create_timer(0.5).timeout.connect(stop)
+	get_tree().create_timer(0.5 + burn).timeout.connect(stop)
+
+
+## Sunrise: the sun catches every creature left. They stop and burn away, one in three runs for the trees first
+## (Zombie.sunrise, played on every peer); the bodies go when stop() runs. Returns how long the last one takes.
+const SUNRISE_STAGGER := 1.2
+const FLEE_EVERY := 3
+
+
+func _sunrise() -> float:
+	if enemies == null:
+		return 0.0
+	var last := -1.0
+	var i := 0
+	for e in enemies.get_children():
+		if e is Zombie and e.state != Zombie.State.DEAD and not e.is_queued_for_deletion():
+			var wait := randf() * SUNRISE_STAGGER
+			e.sunrise.rpc(i % FLEE_EVERY == 0 and not str(e.type).begins_with("boss"), wait)
+			last = maxf(last, wait)
+			i += 1
+		else:
+			e.queue_free()
+	return 0.0 if last < 0.0 else last + Zombie.DOOM_SEC + 0.2

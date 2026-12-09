@@ -398,6 +398,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_loading()
+	_predawn()
 	if _hitch_watch > 0.0:  # first 20 s: log frames slower than 50 ms (stutters)
 		_hitch_watch -= _delta
 		if _delta > 0.05:
@@ -512,9 +513,32 @@ func _build_lamps() -> void:
 
 
 ## Tween between day (0) and night (1): moonlight, deep-blue sky, cooler haze, lamps on.
-func _set_night(on: bool) -> void:
+func _set_night(on: bool, sec := 2.5) -> void:
 	var tw := create_tween()
-	tw.tween_method(_apply_night, _night_amount, 1.0 if on else 0.0, 2.5)
+	tw.tween_method(_apply_night, _night_amount, 1.0 if on else 0.0, sec)
+
+
+## The last PREDAWN_SEC of an ordinary night: the sky warms and lightens toward the sunrise (every peer, from
+## the synced clock); at dawn it comes up over SUNRISE_SEC instead of switching. A finale (it ends when its
+## boss falls) and the arcade have no sunrise.
+const PREDAWN_SEC := 40.0
+const PREDAWN_NIGHT := 0.55
+const SUNRISE_SEC := 4.5
+var _dawn_glow := 0.0
+
+
+func _predawn() -> void:
+	var s: Dictionary = GameState.s
+	if str(s.get("phase", "")) != "night" or _in_memory or SiegeRules.on(s) or CampaignRules.night_kind(s) == "finale":
+		return
+	var nn: Dictionary = s.get("night", {}) if s.get("night") is Dictionary else {}
+	if int(nn.get("prep", 0)) > 0 or not nn.has("left"):
+		return
+	var k := 1.0 - clampf(float(nn.left) / PREDAWN_SEC, 0.0, 1.0)   # 0 with 40 s to go, 1 at sunrise
+	if absf(k - _dawn_glow) < 0.01:
+		return
+	_dawn_glow = k
+	_apply_night(lerpf(1.0, PREDAWN_NIGHT, k))
 
 
 func _apply_night(t: float) -> void:
@@ -532,6 +556,12 @@ func _apply_night(t: float) -> void:
 	_sky_mat.sky_top_color = Color("6fa4d8").lerp(Color("0b1026"), t)
 	_sky_mat.sky_horizon_color = Color("f2d7b6").lerp(Color("2a2347"), t)
 	_sky_mat.ground_horizon_color = Color("d9b99a").lerp(Color("1d1a30"), t)
+	if _dawn_glow > 0.0:   # first light: a warm horizon that fades with the night itself
+		var g := _dawn_glow * t
+		_sky_mat.sky_horizon_color = _sky_mat.sky_horizon_color.lerp(Color("ff9e6e"), g * 0.75)
+		_sky_mat.sky_top_color = _sky_mat.sky_top_color.lerp(Color("5b5a9e"), g * 0.5)
+		sun.light_color = sun.light_color.lerp(Color("ffb27f"), g * 0.8)
+		_env.volumetric_fog_albedo = _env.volumetric_fog_albedo.lerp(Color("ffb48a"), g * 0.6)
 	for l in _lamps:
 		l.light_energy = 1.8 * t
 		(l.get_meta("bulb") as StandardMaterial3D).emission_energy_multiplier = 4.0 * t
@@ -1778,7 +1808,12 @@ func _on_game_event(name: String, _data: Dictionary) -> void:
 				_me.bot = false)
 		if multiplayer.is_server():
 			_night.start(TownRules.night(GameState.s), _players.get_child_count())
-	elif name == "day_start" or name == "dawn":
+	elif name == "dawn":
+		if not SiegeRules.on(GameState.s):
+			_dawn_glow = 1.0   # a night cleared early still has its sunrise
+		_set_night(false, SUNRISE_SEC)
+	elif name == "day_start":
+		_dawn_glow = 0.0
 		_set_night(false)
 
 
@@ -3872,6 +3907,10 @@ func _run_test_flags() -> void:
 					_test_upgrade(pad, "a")
 					_test_upgrade(pad, "a" if k % 2 == 0 else "b")
 				GameState.request("skip_prep"))
+		if _args.has("dawn-in"):  # test flag: --dawn-in=S: 6 s in, the clock jumps to S seconds before sunrise
+			get_tree().create_timer(6.0).timeout.connect(func() -> void:
+				if _night._waves:
+					_night._waves.elapsed += _night._waves.time_left() - float(_args["dawn-in"]))
 		if _args.has("night-clock"):  # test flag: jump the night clock to S seconds once the fight starts
 			get_tree().create_timer(6.0).timeout.connect(func() -> void:
 				if _night._waves:
