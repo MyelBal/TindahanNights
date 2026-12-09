@@ -1827,6 +1827,13 @@ func _apply_phase(move: bool) -> void:
 	if move:
 		var k := WindowLines.player_window(GameState.s, Net.my_id())
 		var at := StoreInterior.spawn_at(idx, k) if day else StoreInterior.night_exit() + Vector3(idx * 0.8, 0, 0)
+		if day and k == 0 and StaffRules.serves_main(GameState.s):
+			# Ate Lorna has the main window (WindowLines.plan): a step back beside it, not where she stands to serve
+			var out := StoreInterior.queue_at(0, k) - at
+			out.y = 0.0
+			if out.length() > 0.01:
+				out = out.normalized()
+				at = StoreNav.free_floor(at - out * 1.3 + Vector3(out.z, 0, -out.x) * 0.9, StoreNav.PET_R, at)
 		_me.teleport(at)
 		if day:
 			var to := StoreInterior.queue_at(0, k) - at
@@ -2069,6 +2076,8 @@ func store_interact(kind: String, pid: String) -> void:
 		"staff":
 			if pid == "tindera":
 				GameState.request("tindera_toggle", [StaffRules.tindera_on(s)])
+			elif WindowLines.CASHIERS.has(pid):   # take her window and serve it, or give it back
+				GameState.request("take_window", [pid, int(s.get("took", {}).get(pid, 0)) == Net.my_id()])
 			elif pid == "manager":
 				_store_ui.toast("Ma'am Cora: \"I order stock every morning. Keep the shelves full, hija!\"", Color("c9f2b0"))
 			else:

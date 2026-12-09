@@ -286,9 +286,9 @@ func test_at_one_window_the_tindera_has_it_alone_until_clicked_off() -> void:
 	assert_true(StaffRules.serves_main(s), "sari-sari, one window: hers")
 	StaffRules.toggle_tindera(s, StaffRules.tindera_on(s))
 	assert_true(not StaffRules.serves_main(s), "clicked off: the player serves")
-	s.store_tier = 2   # Dale: two windows, she gets window 2 of her own (with one player)
+	s.store_tier = 2   # Dale: two windows; the second is another cashier's, never hers
 	StaffRules.toggle_tindera(s, StaffRules.tindera_on(s))
-	assert_true(not StaffRules.serves_main(s), "with a window of her own she does not take the main one")
+	assert_true(StaffRules.serves_main(s), "a bigger store: she still keeps the main window")
 
 
 func test_switching_her_on_puts_the_players_half_picked_tray_back() -> void:

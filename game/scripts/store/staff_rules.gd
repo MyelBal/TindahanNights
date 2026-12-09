@@ -247,11 +247,18 @@ static func player_busy(s: Dictionary) -> bool:
 static func toggle_tindera(s: Dictionary, seen_on: bool) -> bool:
 	if tindera_on(s) != seen_on or str(StoreRules.front(s).get("state", "")) == "paying":
 		return tindera_on(s)
+	var had := WindowLines.window_of(s, "tindera")   # off, she served a free window of her own
 	s["tindera_on"] = not tindera_on(s)
 	if s.tindera_on:
 		for pid in s.get("tray", {}):
 			s.shelf[pid] = int(s.shelf.get(pid, 0)) + int(s.tray[pid])
 		s.tray = {}
+		if had > 0:   # back to the main window: her half-picked order goes back, her line walks to another window
+			var ln := WindowLines.line(s, had)
+			if not ln.is_empty() and (ln[0] as Dictionary).has("job"):
+				WindowLines._give_back(s, ln[0].job)
+				(ln[0] as Dictionary).erase("job")
+			WindowLines.rehome(s, had)
 	else:
 		_release(s)   # her basket back on the shelves: the order is yours now
 	return bool(s.tindera_on)

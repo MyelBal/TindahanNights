@@ -420,6 +420,9 @@ func set_hover(kind: String, pid: String) -> void:
 		"staff":
 			if pid == "tindera":
 				_prompt.text = "[Click] %s   %s" % [StaffRules.STAFF.tindera.name, "She serves the window. Click: you serve" if StaffRules.tindera_on(s) else "You serve. Click: let her serve"]
+			elif WindowLines.CASHIERS.has(pid) and StaffRules.working(s, pid) and my_id != int(WindowLines.peers(s)[0]):
+				var mine := int(s.get("took", {}).get(pid, 0)) == my_id
+				_prompt.text = "[Click] %s   %s" % [StaffRules.STAFF[pid].name, "You serve her window. Click: give it back" if mine else "She serves her window. Click: you serve it"]
 			else:
 				_prompt.text = "%s (%s)" % [StaffRules.STAFF[pid].name, StaffRules.STAFF[pid].role]
 		"pet":
@@ -832,6 +835,13 @@ func _on_event(name: String, data: Dictionary) -> void:
 						toast("Your partner is holding %s." % PetRules.PETS[data.pid].name, CREAM)
 					elif data.result == "full":
 						toast("Your arms are full. Put the other one down first (P).", CREAM)
+				"take_window":
+					var nm := str(StaffRules.STAFF.get(str(data.get("who", "")), {}).get("name", "She"))
+					match str(data.get("result", "")):
+						"took": toast("%s: \"Sige, sa'yo muna ang bintana.\" You serve her window." % nm, Color("ffd166"))
+						"gave": toast("%s: \"Ako na ulit!\" She serves her window again." % nm, Color("ffd166"))
+						"host": toast("Your window is the main one. Click Ate Lorna to serve it yourself.", CREAM)
+						"busy": toast("Your partner is serving that window.", CREAM)
 				"tindera_toggle":
 					toast("%s: \"%s\"" % [StaffRules.STAFF.tindera.name, "Ako na sa bintana! I'll serve." if data.on else "Sige, ikaw muna. You serve, I'll wait."], Color("ffd166"))
 				"pet_name":

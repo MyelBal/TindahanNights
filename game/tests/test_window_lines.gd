@@ -160,15 +160,17 @@ func test_positions_uniforms_and_skills() -> void:
 	assert_eq(StaffRules.skills("restocker")[0][0], "lift", "the restocker lifts boxes")
 
 
-func test_open_windows_are_the_players_plus_the_cashiers_at_work() -> void:
+func test_open_windows_are_the_cashiers_first_then_the_players() -> void:
 	var s := _store(3)   # Osev: four windows
 	StaffRules.hire(s, "tindera")
-	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera"}, "one for me, one for Ate Lorna")
-	assert_eq(WindowLines.open(s), [1] as Array[int], "the other two stay shut")
+	assert_eq(WindowLines.plan(s), {0: "p1"}, "Ate Lorna helps at the main window, never one of her own")
+	assert_true(WindowLines.open(s).is_empty(), "the other three stay shut")
+	StaffRules.hire(s, "tindera2")
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera2"}, "a second cashier has a window of her own")
 	s.peers = [1, 7]
-	assert_eq(WindowLines.plan(s), {0: "p1", 1: "p7", 2: "tindera"}, "two players and a cashier: three open")
-	assert_eq(WindowLines.player_window(s, 7), 1)
-	assert_eq(WindowLines.cashier_windows(s), [2] as Array[int])
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera2", 2: "p7"}, "the cashier before the partner")
+	assert_eq(WindowLines.player_window(s, 7), 2)
+	assert_eq(WindowLines.cashier_windows(s), [1] as Array[int])
 	var small := _store(1)   # the sari-sari store: one window
 	StaffRules.hire(small, "tindera")
 	assert_eq(WindowLines.window_of(small, "tindera"), -1, "no window free: she helps at the main one")
@@ -208,10 +210,10 @@ func test_each_player_controls_only_their_own_window() -> void:
 	s.peers = [1, 7]
 	StaffRules.hire(s, "tindera2")
 	assert_true(WindowLines.owns(s, 1, 0), "the host serves window 1 (k 0)")
-	assert_true(not WindowLines.owns(s, 1, 1), "not the second player's")
-	assert_true(WindowLines.owns(s, 7, 1), "the second player serves window 2")
+	assert_true(not WindowLines.owns(s, 1, 1), "not the cashier's")
+	assert_true(not WindowLines.owns(s, 7, 1), "window 2 is the cashier's: she comes first")
 	assert_true(not WindowLines.owns(s, 7, 0))
-	assert_true(not WindowLines.owns(s, 7, 2), "window 3 is the cashier's")
+	assert_true(WindowLines.owns(s, 7, 2), "the second player serves window 3")
 	assert_true(not WindowLines.owns(s, 1, 2))
 	var small := _store(1)
 	small.peers = [1, 7]
@@ -270,3 +272,51 @@ func test_a_window_the_tindera_serves_stays_quiet() -> void:
 	assert_eq(WindowLines.talk_window(s, 1), -1)
 	s.tindera_on = false
 	assert_eq(WindowLines.talk_window(s, 1), 0, "taken back: the player talks to them again")
+
+
+## User, 2026-12-09: two windows and two cashiers: the cashiers have both; a partner serves one only after
+## clicking her and taking charge, and every morning she has it again.
+func test_a_partner_takes_a_cashiers_window_only_by_clicking_her() -> void:
+	var s := _store(2)   # Dale: two windows
+	s.peers = [1, 7]
+	StaffRules.hire(s, "tindera")
+	StaffRules.hire(s, "tindera2")
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera2"}, "two cashiers have both windows (Ate Lorna the main one)")
+	assert_true(StaffRules.serves_main(s), "Ate Lorna serves the main window")
+	assert_eq(WindowLines.own_window(s, 7), -1, "the partner has no window of their own")
+	assert_eq(WindowLines.take_charge(s, "tindera2", 1, false), "host", "the host's window is the main one")
+	WindowLines.line(s, 1).append(_customer(5, {"kape": 1}))
+	var before := int(s.shelf.kape)
+	s.shelf.kape = before - 1
+	WindowLines.line(s, 1)[0].job = {"plan": [], "got": {"kape": 1}, "t": 0.0, "wait": 0.0}
+	assert_eq(WindowLines.take_charge(s, "tindera2", 7, false), "took")
+	assert_eq(int(s.shelf.kape), before, "her half-picked order is back on the shelf")
+	assert_true(not WindowLines.line(s, 1)[0].has("job"), "the partner starts the order fresh")
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "p7"}, "the partner serves her window")
+	assert_eq(WindowLines.take_charge(s, "tindera2", 7, false), "stale", "the same click twice is one change")
+	WindowLines.tray(s, 1)["kape"] = 1
+	s.shelf.kape = before - 1
+	assert_eq(WindowLines.take_charge(s, "tindera2", 7, true), "gave")
+	assert_eq(int(s.shelf.kape), before, "the partner's tray goes back on the shelf")
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera2"}, "she serves it again")
+	WindowLines.take_charge(s, "tindera2", 7, false)
+	StoreRules.start_day(s)
+	assert_eq(WindowLines.window_of(s, "tindera2"), 1, "every morning she has her window again")
+	assert_eq(WindowLines.take_charge(s, "tindera", 7, false), "none", "Ate Lorna is clicked on her own (toggle_tindera)")
+
+
+## Clicking Ate Lorna to serve the main window yourself: she opens a free window instead of standing idle; clicked
+## back, the main window is hers again and her line walks to another open window.
+func test_taking_the_main_window_sends_ate_lorna_to_a_free_one() -> void:
+	var s := _store(2)   # Dale: two windows
+	StaffRules.hire(s, "tindera")
+	assert_eq(WindowLines.plan(s), {0: "p1"}, "she serves the main window with me")
+	StaffRules.toggle_tindera(s, true)
+	assert_eq(WindowLines.plan(s), {0: "p1", 1: "tindera"}, "I serve the main one, she opens window 2")
+	assert_true(not StaffRules.serves_main(s))
+	WindowLines.line(s, 1).append(_customer(8, {"kape": 1}))
+	StaffRules.toggle_tindera(s, false)
+	assert_eq(WindowLines.plan(s), {0: "p1"}, "back at the main window")
+	assert_true(WindowLines.line(s, 1).is_empty(), "nobody left waiting at a shut window")
+	assert_eq(int(s.queue.back().id), 8, "her customer walked to the main line")
+

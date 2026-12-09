@@ -505,6 +505,8 @@ func _request(action: String, args: Array) -> void:
 			r = {"pid": PetRules.put_down(s, peer, at)}
 		"tindera_toggle":
 			r = {"on": StaffRules.toggle_tindera(s, bool(args[0]))}
+		"take_window":
+			r = {"who": str(args[0]), "result": WindowLines.take_charge(s, str(args[0]), peer, bool(args[1]))}
 		"tower_unlock":
 			r = {"type": args[0], "result": TowerRules.unlock(s, args[0])}
 		"store_up":   # [line, the level the buyer saw]: a repeat of the same click is "stale" and charges nothing

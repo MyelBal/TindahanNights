@@ -27,19 +27,86 @@ static func peers(s: Dictionary) -> Array:
 
 
 ## Who serves each open window: {k: "p<peer>" for a player, or a cashier id}. Windows not in it are shut.
+## Window 0, the main one, is the host's; Ate Lorna serves it with them unless they take charge
+## (StaffRules.toggle_tindera), so she never has a window of her own. The other cashiers come before the
+## players (user, 2026-12-09: "by default cashiers take priority to having their window"): a hired cashier has a
+## window of her own, and a partner serves it only after clicking her and taking charge (take_charge,
+## s.took[who] = peer). A window no cashier has goes to the next player; a partner without one shares the main.
 static func plan(s: Dictionary) -> Dictionary:
 	var nw := StoreLayout.windows(int(s.get("store_tier", 1)))
-	var out := {}
-	var k := 0
-	for p in peers(s):
-		if k < nw:
-			out[k] = "p%d" % int(p)
-			k += 1
+	var ps := peers(s)
+	var out := {0: "p%d" % int(ps[0])}
+	var placed := [int(ps[0])]
+	var took: Dictionary = s.get("took", {})
+	var k := 1
 	for who in CASHIERS:
-		if k < nw and StaffRules.working(s, who):
+		if who == "tindera" or k >= nw or not StaffRules.working(s, who):
+			continue
+		var by := int(took.get(who, 0))
+		if by != 0 and ps.has(by) and not placed.has(by):
+			out[k] = "p%d" % by
+			placed.append(by)
+		else:
 			out[k] = who
+		k += 1
+	for p in ps:
+		if k < nw and not placed.has(int(p)):
+			out[k] = "p%d" % int(p)
+			placed.append(int(p))
 			k += 1
+	if k < nw and StaffRules.working(s, "tindera") and not StaffRules.tindera_on(s):
+		out[k] = "tindera"   # the host took the main window from her: she opens a free one
 	return out
+
+
+## A partner clicks a cashier (not Ate Lorna: StaffRules.toggle_tindera): take her window and serve it, or give it
+## back. `seen_mine` is what the clicker saw (true: they were serving it), so a double click is one change.
+## Taking it puts her half-picked order back on the shelves; giving it back puts the partner's tray back; a window
+## the partner leaves sends its line to the shortest other one. Returns "took", "gave", "host" (the host's window
+## is the main one), "busy" (the other player has it), "none" (she has no window) or "stale".
+static func take_charge(s: Dictionary, who: String, peer: int, seen_mine: bool) -> String:
+	if not CASHIERS.has(who) or who == "tindera" or not StaffRules.working(s, who):
+		return "none"
+	if int(peers(s)[0]) == peer:
+		return "host"
+	var took: Dictionary = s.get("took", {})
+	var now := int(took.get(who, 0))
+	if (now == peer) != seen_mine:
+		return "stale"
+	if now == peer:
+		var mine := own_window(s, peer)
+		_tray_back(s, mine)
+		took.erase(who)
+		s["took"] = took
+		return "gave"
+	if now != 0 and peers(s).has(now):
+		return "busy"
+	var k := window_of(s, who)
+	if k < 0:
+		return "none"
+	var ln := line(s, k)
+	if not ln.is_empty() and (ln[0] as Dictionary).has("job"):
+		_give_back(s, ln[0].job)
+		(ln[0] as Dictionary).erase("job")
+	var before := own_window(s, peer)
+	_tray_back(s, before)
+	for w in took.keys():   # one window per player
+		if int(took[w]) == peer:
+			took.erase(w)
+	took[who] = peer
+	s["took"] = took
+	if before > 0 and not plan(s).has(before):
+		rehome(s, before)
+	return "took"
+
+
+static func _tray_back(s: Dictionary, k: int) -> void:
+	if k <= 0:
+		return
+	var t := tray(s, k)
+	for pid in t:
+		s.shelf[pid] = int(s.shelf.get(pid, 0)) + int(t[pid])
+	t.clear()
 
 
 ## The open windows besides the main one.

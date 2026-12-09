@@ -51,6 +51,7 @@ static func start_day(s: Dictionary) -> void:
 	s["lines"] = {}
 	s["trays"] = {}
 	s["cashiers"] = {}
+	s.erase("took")   # every morning the cashiers have their own windows again (WindowLines.take_charge)
 	s.tray = {}
 	s.carrying = {}
 	s.cashier = 0

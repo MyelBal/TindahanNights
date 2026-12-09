@@ -19,7 +19,7 @@ const SPEC := {
 	"pet_acc": ["pet", "text"], "pet_pose": ["pet", "text"], "pet_coat": ["pet", "text"], "pet_groom": ["pet", "text"],
 	"pet_trick": ["pet", "text"], "pet_wear": ["pet"], "rescue": ["pet"],
 	"buy_treat": ["text", "treat", "int"], "hold_treat": ["treat"], "give_treat": ["pet"],
-	"tindera_toggle": ["bool"], "hire": ["staff"], "staff_off": ["staff", "bool"], "tier_up": ["seen"], "store_up": ["line", "seen"],
+	"tindera_toggle": ["bool"], "take_window": ["staff", "bool"], "hire": ["staff"], "staff_off": ["staff", "bool"], "tier_up": ["seen"], "store_up": ["line", "seen"],
 	"tower_unlock": ["tower"], "tower_bp": ["text"], "tower_equip": ["text", "int"],
 	"gun_buy": ["gun"], "gun_up": ["gun", "seen"], "armor_up": ["seen"], "melee_buy": ["text"], "skill_up": ["skill", "seen"],
 	"ending_choice": ["text"], "expedition": [], "go_home": [], "picnic": ["text"], "wish": [], "chest": ["int", "int"],
