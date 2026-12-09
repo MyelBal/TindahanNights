@@ -7,16 +7,22 @@ extends RefCounted
 ## The host's own capsule is never touched; the copy lives next to it (`<folder>_send`) and is rebuilt only when
 ## the capsule changes (STAMP). Built in a worker thread: ffmpeg takes seconds per video, the game keeps running.
 ## Without ffmpeg the videos go as they are (bigger, slower, still correct).
+## User test 2026-12-09 (the Monthsary on the partner's phone): at 5 MB the photos looked damaged and the videos
+## glitched (Theora at 250 kbit/s smears every movement). The copy is now near the host's own quality: 24 MB,
+## about 1.5 Mbit/s for the user's 105 s of video, which the stream (at most 256 KB/s) sends in under two
+## minutes on one Wi-Fi and in about ten over a slow relay, long before the 9th.
 
-const BUDGET := 5 * 1024 * 1024
-const PHOTO_MAX_SIDE := 1280
-const PHOTO_QUALITY := 0.8
-const VIDEO_MAX_SIDE := 640
+const BUDGET := 24 * 1024 * 1024
+const PHOTO_MAX_SIDE := 1920
+const PHOTO_QUALITY := 0.92
+const VIDEO_MAX_SIDE := 960   # the host's own videos are at most 960 wide (CapsuleEditor)
 const VIDEO_FPS := 24
 const AUDIO_KBIT := 48        # libvorbis, mono, -q:a 0: about this
-const VIDEO_KBIT_MIN := 120   # below this a video is mush: rather over the budget than unwatchable
-const VIDEO_KBIT_MAX := 900
+const VIDEO_KBIT_MIN := 700   # below this Theora smears movement at this size: rather over the budget than glitching
+const VIDEO_KBIT_MAX := 2500
 const STAMP := ".source"
+## Part of the stamp: a copy made by an older version of these rules is built again (a 5 MB copy is not reused).
+const COPY_VERSION := 2
 
 var _src := ""
 var _dst := ""
@@ -49,7 +55,7 @@ static func video_kbit(bytes: int, seconds: float) -> int:
 static func source_stamp(src: String) -> String:
 	var json := FileAccess.get_file_as_string(src + "/capsule.json")
 	var data := CapsuleRules.load_data(src)
-	var parts: PackedStringArray = [json]
+	var parts: PackedStringArray = ["copy %d" % COPY_VERSION, json]
 	for name in data.photos + data.videos:
 		var p := src + "/" + str(name)
 		parts.append("%s:%d:%d" % [name, FileAccess.get_size(p) if FileAccess.file_exists(p) else -1,
@@ -73,6 +79,18 @@ static func ffmpeg() -> String:
 					if FileAccess.file_exists(exe):
 						return exe
 	return ""
+
+
+## `img` flattened onto white, as RGB8. Dropping the alpha alone shows whatever color the transparent pixels hold
+## (often black or noise): a damaged-looking photo.
+static func on_white(img: Image) -> Image:
+	var src := img.duplicate() as Image
+	src.convert(Image.FORMAT_RGBA8)
+	var out := Image.create(src.get_width(), src.get_height(), false, Image.FORMAT_RGBA8)
+	out.fill(Color.WHITE)
+	out.blend_rect(src, Rect2i(Vector2i.ZERO, src.get_size()), Vector2i.ZERO)
+	out.convert(Image.FORMAT_RGB8)
+	return out
 
 
 ## Whether `src`'s copy is built and up to date.
@@ -129,7 +147,7 @@ func _build() -> void:
 			var k := float(PHOTO_MAX_SIDE) / side
 			img.resize(maxi(1, roundi(img.get_width() * k)), maxi(1, roundi(img.get_height() * k)), Image.INTERPOLATE_LANCZOS)
 		if img.detect_alpha() != Image.ALPHA_NONE:
-			img.convert(Image.FORMAT_RGB8)   # JPEG has no transparency
+			img = on_white(img)   # JPEG has no transparency
 		var jpg := img.save_jpg_to_buffer(PHOTO_QUALITY)
 		var to := photo_name(str(name))
 		var f := FileAccess.open(_dst + "/" + to, FileAccess.WRITE)
